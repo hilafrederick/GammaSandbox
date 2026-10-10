@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.16...3.27)
+project(g4_worker_nai LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Headless configuration: only core Geant4 required (no Qt, OpenGL, or UI executives)
+find_package(Geant4 REQUIRED)
+include(${Geant4_USE_FILE})
+
+file(GLOB_RECURSE SOURCES "${PROJECT_SOURCE_DIR}/src/*.cc")
+file(GLOB_RECURSE HEADERS "${PROJECT_SOURCE_DIR}/include/*.hh")
+
+add_executable(${PROJECT_NAME} 
+  main.cc
+  ${SOURCES}
+  ${HEADERS}
+)
+
+target_include_directories(${PROJECT_NAME} PRIVATE
+  ${PROJECT_SOURCE_DIR}/include
+  ${Geant4_INCLUDE_DIRS}
+)
+
+target_link_libraries(${PROJECT_NAME} PRIVATE
+  ${Geant4_LIBRARIES}
+)

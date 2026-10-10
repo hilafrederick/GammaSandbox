@@ -1,0 +1,707 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:GammaSandbox.ViewModels"
+        xmlns:models="using:GammaSandbox.Models"
+        xmlns:sp="clr-namespace:ScottPlot.Avalonia;assembly=ScottPlot.Avalonia"
+        xmlns:views="using:GammaSandbox.Views"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="1260" d:DesignHeight="880"
+        x:Class="GammaSandbox.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="GammaSandbox — Gamma-Ray Spectroscopy"
+        Width="1280" Height="880"
+        KeyDown="OnWindowKeyDown"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid RowDefinitions="Auto,*" Margin="16">
+        <!-- Top Header Bar -->
+        <Border Grid.Row="0" Margin="0,0,0,12" Padding="16,12" 
+                Background="{DynamicResource SystemChromeLowColor}" CornerRadius="8">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Orientation="Vertical" Spacing="3">
+                    <TextBlock Text="GammaSandbox — MCA Gamma-Ray Spectroscopy" FontSize="20" FontWeight="Bold"/>
+                    <TextBlock Text="Native Headless Geant4 Engine • Radionuclide Library &amp; Decay Modeling • Decoupled Real-Time Resolution Broadening" 
+                               FontSize="12.5" Opacity="0.75"/>
+                </StackPanel>
+                <Border Grid.Column="1" VerticalAlignment="Center" Padding="12,6" 
+                        Background="{DynamicResource SystemAccentColor}" CornerRadius="16">
+                    <TextBlock Text="Geant4 v11.4.3 • Standalone Engine" 
+                               Foreground="White" FontWeight="SemiBold" FontSize="11.5"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Main Content Area: Left Controls + Right Workspace -->
+        <Grid Grid.Row="1" ColumnDefinitions="380,*">
+            <!-- Left Panel: Controls, Thread Budgeting & Tallies -->
+            <ScrollViewer Grid.Column="0" Margin="0,0,14,0">
+                <StackPanel Spacing="12">
+                    <!-- Detector Configuration Card -->
+                    <Border Background="{DynamicResource SystemChromeLowColor}" Padding="13" CornerRadius="8" IsEnabled="{Binding CanEditParameters}">
+                        <StackPanel Spacing="9">
+                            <TextBlock Text="Detector Geometry &amp; Preset" FontWeight="SemiBold" FontSize="14"/>
+
+                            <!-- Detector Preset Dropdown -->
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Detector Model Preset:" FontSize="11.5" Opacity="0.8"/>
+                                <ComboBox SelectedIndex="{Binding SelectedPresetIndex}" HorizontalAlignment="Stretch">
+                                    <ComboBoxItem Content="3&quot;×3&quot; NaI(Tl 0.2 wt%) Scintillator"/>
+                                    <ComboBoxItem Content="2&quot;×2&quot; NaI(Tl 0.2 wt%) Scintillator"/>
+                                    <ComboBoxItem Content="3&quot;×3&quot; Well-Type NaI(Tl) Counter"/>
+                                    <ComboBoxItem Content="Closed-End Coaxial HPGe"/>
+                                    <ComboBoxItem Content="LaBr3(Ce 5.0 wt%) Scintillator"/>
+                                    <ComboBoxItem Content="BGO (Bi4Ge3O12) Scintillator"/>
+                                    <ComboBoxItem Content="Custom Detector..."/>
+                                </ComboBox>
+                            </StackPanel>
+
+                            <!-- Detector Topology Selection -->
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Detector Topology:" FontSize="11" Opacity="0.8"/>
+                                <ComboBox SelectedIndex="{Binding TopologyIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding IsCustomPreset}">
+                                    <ComboBoxItem Content="Solid Cylinder"/>
+                                    <ComboBoxItem Content="Well-Type Counter"/>
+                                    <ComboBoxItem Content="Closed-End Coaxial HPGe"/>
+                                </ComboBox>
+                            </StackPanel>
+
+                            <!-- Geometry Dimensions (Radius & Length) -->
+                            <Grid ColumnDefinitions="*,*">
+                                <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
+                                    <TextBlock Text="Radius (mm):" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding DetectorRadiusMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
+                                    <TextBlock Text="Length (mm):" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding DetectorLengthMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Material & Density -->
+                            <Grid ColumnDefinitions="*,*">
+                                <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
+                                    <TextBlock Text="Material:" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding DetectorMaterial, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
+                                    <TextBlock Text="Density (g/cm³):" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding DetectorDensityGcm3, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Housing Layers -->
+                            <Grid ColumnDefinitions="*,*">
+                                <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
+                                    <TextBlock Text="Reflector (mm):" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding ReflectorThicknessMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
+                                    <TextBlock Text="Casing (mm):" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding CasingThicknessMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Well Counter Specific Parameters -->
+                            <StackPanel Spacing="6" IsVisible="{Binding IsWellType}">
+                                <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="8" CornerRadius="6">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="Well Cavity &amp; Liner (Scintillator)" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource SystemAccentColor}"/>
+                                        <Grid ColumnDefinitions="*,*">
+                                            <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="2">
+                                                <TextBlock Text="Well Radius (mm):" FontSize="10.5" Opacity="0.8"/>
+                                                <TextBox Text="{Binding WellRadiusMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Margin="4,0,0,0" Spacing="2">
+                                                <TextBlock Text="Well Depth (mm):" FontSize="10.5" Opacity="0.8"/>
+                                                <TextBox Text="{Binding WellDepthMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,*">
+                                            <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="2">
+                                                <TextBlock Text="Al Liner (mm):" FontSize="10.5" Opacity="0.8"/>
+                                                <TextBox Text="{Binding WellLinerThicknessMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                            </StackPanel>
+                                            <CheckBox Grid.Column="1" Margin="4,12,0,0"
+                                                      Content="Source in Well (4π)" 
+                                                      IsChecked="{Binding SourceInWell, Mode=TwoWay}"
+                                                      FontSize="11" FontWeight="SemiBold"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- Coaxial HPGe Specific Parameters -->
+                            <StackPanel Spacing="6" IsVisible="{Binding IsCoaxial}">
+                                <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="8" CornerRadius="6">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="Coaxial Core Bore &amp; Dead Layers" FontWeight="SemiBold" FontSize="11.5" Foreground="#A78BFA"/>
+                                        <Grid ColumnDefinitions="*,*">
+                                            <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="2">
+                                                <TextBlock Text="Core Radius (mm):" FontSize="10.5" Opacity="0.8"/>
+                                                <TextBox Text="{Binding CoaxialCoreRadiusMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Margin="4,0,0,0" Spacing="2">
+                                                <TextBlock Text="Core Depth (mm):" FontSize="10.5" Opacity="0.8"/>
+                                                <TextBox Text="{Binding CoaxialCoreDepthMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,*">
+                                            <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="2">
+                                                <TextBlock Text="Outer Dead Layer (mm):" FontSize="10.5" Opacity="0.8"/>
+                                                <TextBox Text="{Binding CoaxialOuterDeadLayerMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Margin="4,0,0,0" Spacing="2">
+                                                <TextBlock Text="Inner Dead Layer (mm):" FontSize="10.5" Opacity="0.8"/>
+                                                <TextBox Text="{Binding CoaxialInnerDeadLayerMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Radionuclide Library Card -->
+                    <Border Background="{DynamicResource SystemChromeLowColor}" Padding="13" CornerRadius="8" IsEnabled="{Binding CanEditParameters}">
+                        <StackPanel Spacing="9">
+                            <TextBlock Text="Radionuclide Library &amp; Placement" FontWeight="SemiBold" FontSize="14"/>
+
+                            <!-- Radionuclide Selector -->
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Radionuclide Source:" FontSize="11.5" Opacity="0.8"/>
+                                <ComboBox ItemsSource="{Binding Nuclides}" 
+                                          SelectedIndex="{Binding SelectedNuclideIndex}" 
+                                          HorizontalAlignment="Stretch">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="models:NuclideDefinition">
+                                            <TextBlock Text="{Binding DisplayName}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+
+                            <!-- Nuclide Details Pill -->
+                            <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="8,5" CornerRadius="4">
+                                <TextBlock Text="{Binding NuclideInfoText}" FontSize="11" TextWrapping="Wrap" Opacity="0.9"/>
+                            </Border>
+
+                            <!-- Standoff Distance -->
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Stand-off (mm):" FontSize="11" Opacity="0.8"/>
+                                <TextBox Text="{Binding StandoffDistanceMm, Mode=TwoWay}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Sample Container & Volumetric Matrix Card -->
+                    <Border Background="{DynamicResource SystemChromeLowColor}" Padding="13" CornerRadius="8" IsEnabled="{Binding CanEditParameters}">
+                        <StackPanel Spacing="9">
+                            <TextBlock Text="Sample Container &amp; Matrix" FontWeight="SemiBold" FontSize="14"/>
+
+                            <!-- Container Preset Selector -->
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Sample Container &amp; Matrix:" FontSize="11.5" Opacity="0.8"/>
+                                <ComboBox ItemsSource="{Binding ContainerPresets}"
+                                          SelectedIndex="{Binding SelectedContainerPresetIndex}"
+                                          HorizontalAlignment="Stretch">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="models:ContainerPreset">
+                                            <TextBlock Text="{Binding Name}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+
+                            <!-- Active Disk Radius (Visible only when Point / Thin Disk Source is active) -->
+                            <StackPanel Spacing="3" IsVisible="{Binding IsPointDisk}">
+                                <TextBlock Text="Disk Radius (mm):" FontSize="11" Opacity="0.8"/>
+                                <TextBox Text="{Binding SourceDiskRadiusMm, Mode=TwoWay}"/>
+                            </StackPanel>
+
+                            <!-- Container Geometry Dropdown -->
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Container Topology:" FontSize="11" Opacity="0.8"/>
+                                <ComboBox SelectedIndex="{Binding ContainerGeometryIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding IsCustomContainerPreset}">
+                                    <ComboBoxItem Content="Point / Thin Disk Source"/>
+                                    <ComboBoxItem Content="Cylindrical Vial / Beaker"/>
+                                    <ComboBoxItem Content="Re-entrant Marinelli Beaker"/>
+                                </ComboBox>
+                            </StackPanel>
+
+                            <!-- Matrix Details Pill -->
+                            <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="8,5" CornerRadius="4">
+                                <TextBlock Text="{Binding ContainerInfoText}" FontSize="11" TextWrapping="Wrap" Opacity="0.9"/>
+                            </Border>
+
+                            <!-- Volumetric Matrix Settings (Visible for Vial or Marinelli) -->
+                            <StackPanel Spacing="6" IsVisible="{Binding !IsPointDisk}">
+                                <Grid ColumnDefinitions="*,*">
+                                    <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
+                                        <TextBlock Text="Matrix Material:" FontSize="11" Opacity="0.8"/>
+                                        <TextBox Text="{Binding MatrixMaterial, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomContainerPreset}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
+                                        <TextBlock Text="Density (g/cm³):" FontSize="11" Opacity="0.8"/>
+                                        <TextBox Text="{Binding MatrixDensityGcm3, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomContainerPreset}"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,*">
+                                    <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
+                                        <TextBlock Text="Fill Height (mm):" FontSize="11" Opacity="0.8"/>
+                                        <TextBox Text="{Binding MatrixFillHeightMm, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
+                                        <TextBlock Text="Container Wall (mm):" FontSize="11" Opacity="0.8"/>
+                                        <TextBox Text="{Binding ContainerWallMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomContainerPreset}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- Cylindrical Vial Dimension Controls -->
+                            <StackPanel Spacing="6" IsVisible="{Binding IsVial}">
+                                <Grid ColumnDefinitions="*,*">
+                                    <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
+                                        <TextBlock Text="Vial Outer Radius (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding VialOuterRadiusMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomContainerPreset}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
+                                        <TextBlock Text="Vial Height (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding VialHeightMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomContainerPreset}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- Marinelli Beaker Dimension Controls -->
+                            <StackPanel Spacing="6" IsVisible="{Binding IsMarinelli}">
+                                <Grid ColumnDefinitions="*,*">
+                                    <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
+                                        <TextBlock Text="Marinelli Outer Radius (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding MarinelliOuterRadiusMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomContainerPreset}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
+                                        <TextBlock Text="Total Height (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding MarinelliTotalHeightMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomContainerPreset}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*">
+                                    <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
+                                        <TextBlock Text="Well Depth (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding MarinelliWellDepthMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomContainerPreset}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
+                                        <TextBlock Text="Annular Gap (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding MarinelliAnnularGapMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomContainerPreset}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Source Activity & Measurement Timing Card -->
+                    <Border Background="{DynamicResource SystemChromeLowColor}" Padding="13" CornerRadius="8" IsEnabled="{Binding CanEditParameters}">
+                        <StackPanel Spacing="9">
+                            <TextBlock Text="Activity &amp; Acquisition Timing" FontWeight="SemiBold" FontSize="14"/>
+
+                            <Grid ColumnDefinitions="*,*">
+                                <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
+                                    <TextBlock Text="Initial Activity A₀ (kBq):" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding ActivityKBq, Mode=TwoWay}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
+                                    <TextBlock Text="Cooling Time (min):" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding CoolingTimeMinutes, Mode=TwoWay}"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Live Acquisition Time T_live (seconds):" FontSize="11" Opacity="0.8"/>
+                                <TextBox Text="{Binding LiveTimeSeconds, Mode=TwoWay}"/>
+                            </StackPanel>
+
+                            <!-- Analytical Decay Metrics Box -->
+                            <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="8,6" CornerRadius="4">
+                                <StackPanel Spacing="4">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Grid.Column="0" Text="Activity at Measurement:" FontSize="11" Opacity="0.75"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding CurrentActivityText}" FontSize="11" FontWeight="SemiBold"/>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Grid.Column="0" Text="Expected Decays:" FontSize="11" Opacity="0.75"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding ExpectedDecaysText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SystemAccentColor}"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Empirical Resolution Broadening Model Card -->
+                    <Border Background="{DynamicResource SystemChromeLowColor}" Padding="13" CornerRadius="8">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Text="Empirical Resolution Model" FontWeight="SemiBold" FontSize="13.5"/>
+                                <Border Grid.Column="1" Background="{DynamicResource SystemAccentColor}" Padding="6,2" CornerRadius="4">
+                                    <TextBlock Text="FWHM(E) = a + b√(E + cE²)" FontSize="10.5" Foreground="White" FontWeight="SemiBold"/>
+                                </Border>
+                            </Grid>
+
+                            <!-- Live Readout Box -->
+                            <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="8,6" CornerRadius="4">
+                                <StackPanel Spacing="2">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Grid.Column="0" Text="Energy Resolution:" FontSize="11" Opacity="0.8"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding ResolutionReadoutText}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource SystemAccentColor}"/>
+                                    </Grid>
+                                    <TextBlock Text="{Binding ResolutionFormulaText}" FontSize="10" Opacity="0.7"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Coefficients a, b, c Inputs -->
+                            <Grid ColumnDefinitions="*,*,*">
+                                <StackPanel Grid.Column="0" Margin="0,0,3,0" Spacing="2">
+                                    <TextBlock Text="Coeff a:" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding CoeffA, Mode=TwoWay}" FontSize="11"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="3,0,3,0" Spacing="2">
+                                    <TextBlock Text="Coeff b:" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding CoeffB, Mode=TwoWay}" FontSize="11"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Margin="3,0,0,0" Spacing="2">
+                                    <TextBlock Text="Coeff c:" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding CoeffC, Mode=TwoWay}" FontSize="11"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock Text="💡 Formula uses E in MeV. Coefficients update spectrum and photopeak broadening in real-time." 
+                                       FontSize="10" Opacity="0.65" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Simulation Parameters Card -->
+                    <Border Background="{DynamicResource SystemChromeLowColor}" Padding="13" CornerRadius="8">
+                        <StackPanel Spacing="9">
+                            <TextBlock Text="Monte Carlo Execution" FontWeight="SemiBold" FontSize="13.5"/>
+
+                            <!-- Primary Events -->
+                            <StackPanel Spacing="3" IsEnabled="{Binding CanEditParameters}">
+                                <TextBlock Text="Primary Histories (Events):" FontSize="11" Opacity="0.8"/>
+                                <TextBox Text="{Binding TotalEvents, Mode=TwoWay}"/>
+                            </StackPanel>
+
+                            <!-- Worker Thread Slider -->
+                            <StackPanel Spacing="3" IsEnabled="{Binding CanEditParameters}">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Grid.Column="0" Text="Worker Threads:" FontSize="11" Opacity="0.8"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding ThreadLoadText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SystemAccentColor}"/>
+                                </Grid>
+                                <Slider Minimum="1" 
+                                        Maximum="{Binding MaxProcessors}" 
+                                        Value="{Binding Threads, Mode=TwoWay}"
+                                        TickFrequency="1"
+                                        IsSnapToTickEnabled="True"/>
+                            </StackPanel>
+
+                            <!-- 3D Trajectory Recording Toggle -->
+                            <StackPanel Spacing="3" IsEnabled="{Binding CanEditParameters}">
+                                <CheckBox Content="Record 3D Trajectories (Max 25 events)" 
+                                          IsChecked="{Binding RecordTrajectories, Mode=TwoWay}"
+                                          FontSize="11"/>
+                            </StackPanel>
+
+                            <!-- Action Buttons -->
+                            <StackPanel Spacing="7" Margin="0,3,0,0">
+                                <Button x:Name="RunButton"
+                                        Content="▶  Run Simulation" 
+                                        HorizontalAlignment="Stretch" 
+                                        HorizontalContentAlignment="Center"
+                                        Padding="0,9"
+                                        FontWeight="SemiBold"
+                                        IsEnabled="{Binding CanRun}"
+                                        Click="OnRunButtonClicked"/>
+
+                                <Button x:Name="ContinuousButton"
+                                        Content="{Binding ContinuousButtonText}" 
+                                        HorizontalAlignment="Stretch" 
+                                        HorizontalContentAlignment="Center"
+                                        Padding="0,8"
+                                        FontWeight="SemiBold"
+                                        IsEnabled="{Binding !IsRunning}"
+                                        Click="OnContinuousButtonClicked"/>
+
+                                <Button x:Name="ExportButton"
+                                        Content="💾  Export Spectrum CSV" 
+                                        HorizontalAlignment="Stretch" 
+                                        HorizontalContentAlignment="Center"
+                                        Padding="0,7"
+                                        FontSize="12"
+                                        IsEnabled="{Binding HasSpectrum}"
+                                        Click="OnExportButtonClicked"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Status & Progress Card -->
+                    <Border Background="{DynamicResource SystemChromeLowColor}" Padding="13" CornerRadius="8">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Execution Progress" FontWeight="SemiBold" FontSize="13"/>
+                            <ProgressBar Value="{Binding ProgressValue}" Minimum="0" Maximum="100" Height="10"/>
+                            <TextBlock Text="{Binding StatusText}" FontSize="11.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Results Summary Card -->
+                    <Border Background="{DynamicResource SystemChromeLowColor}" Padding="13" CornerRadius="8">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Spectrum Tallies &amp; Physical Yield" FontWeight="SemiBold" FontSize="13"/>
+                            <TextBlock Text="{Binding SummaryText}" FontSize="11.5" TextWrapping="Wrap" Opacity="0.9"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Right Panel: Tabs for Spectrum Plot & Real-time Console -->
+            <Border Grid.Column="1" Background="{DynamicResource SystemChromeLowColor}" Padding="12" CornerRadius="8">
+                <TabControl>
+                    <!-- Tab 1: Interactive MCA Spectrum -->
+                    <TabItem Header="📊 MCA Spectrum (Interactive)">
+                        <Grid RowDefinitions="Auto,3*,6,2*" Margin="4,8,4,4">
+                            <!-- Spectrum Toolbar -->
+                            <Border Grid.Row="0" Margin="0,0,0,8" Padding="10,6" 
+                                    Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
+                                <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
+                                    <CheckBox Grid.Column="0" 
+                                              Content="Overlay Raw Deposition" 
+                                              IsChecked="{Binding ShowRawOverlay, Mode=TwoWay}"
+                                              Margin="0,0,14,0"
+                                              FontSize="12"/>
+
+                                    <CheckBox Grid.Column="1" 
+                                              Content="Log₁₀ Counts Scale" 
+                                              IsChecked="{Binding IsLogScale, Mode=TwoWay}"
+                                              Margin="0,0,14,0"
+                                              FontSize="12"/>
+
+                                    <CheckBox Grid.Column="2" 
+                                              Content="Scale to Physical Counts (A₀, T_live)" 
+                                              IsChecked="{Binding ScaleToPhysicalCounts, Mode=TwoWay}"
+                                              Margin="0,0,14,0"
+                                              FontSize="12"
+                                              FontWeight="SemiBold"/>
+
+                                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6">
+                                        <Button Content="🔍 Reset View" 
+                                                Padding="8,5" 
+                                                FontSize="11.5"
+                                                Click="OnResetViewClicked"/>
+                                        <Button Content="[X+] Zoom In" 
+                                                Padding="8,5" 
+                                                FontSize="11.5"
+                                                ToolTip.Tip="Zoom in energy axis (or press + / =)"
+                                                Click="OnZoomInXClicked"/>
+                                        <Button Content="[X-] Zoom Out" 
+                                                Padding="8,5" 
+                                                FontSize="11.5"
+                                                ToolTip.Tip="Zoom out energy axis (or press - / _)"
+                                                Click="OnZoomOutXClicked"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- Interactive ScottPlot Canvas -->
+                            <sp:AvaPlot Grid.Row="1" x:Name="PlotControl" MinHeight="220" />
+
+                            <!-- GridSplitter between Plot and ROI Spectrometry Table -->
+                            <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch" 
+                                          Background="Transparent" ResizeDirection="Rows"/>
+
+                            <!-- Quantitative ROI Spectrometry & Peak Fitting Panel -->
+                            <Border Grid.Row="3" Margin="0,4,0,0" Padding="10,8" 
+                                    Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
+                                <Grid RowDefinitions="Auto,Auto,*">
+                                    <!-- ROI Action Bar -->
+                                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8">
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <TextBlock Text="🎯 Quantitative ROI Spectrometry &amp; Peak Fitting" FontWeight="Bold" FontSize="13"/>
+                                            <Border Background="{DynamicResource SystemAccentColor}" Padding="6,2" CornerRadius="10">
+                                                <TextBlock Text="{Binding Rois.Count, StringFormat='{}{0} Peak(s)'}" FontSize="10.5" Foreground="White" FontWeight="SemiBold"/>
+                                            </Border>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                <TextBlock Text="ROI (keV):" FontSize="11" VerticalAlignment="Center" Opacity="0.8"/>
+                                                <TextBox Text="{Binding RoiStartEnergyKeV, Mode=TwoWay}" Width="56" FontSize="11" Padding="4,2"/>
+                                                <TextBlock Text="–" FontSize="11" VerticalAlignment="Center"/>
+                                                <TextBox Text="{Binding RoiEndEnergyKeV, Mode=TwoWay}" Width="56" FontSize="11" Padding="4,2"/>
+                                                <Button Content="+ Add ROI" Padding="8,4" FontSize="11" FontWeight="SemiBold" Click="OnAddRoiClicked" IsEnabled="{Binding HasSpectrum}"/>
+                                            </StackPanel>
+
+                                            <Button Content="🔍 Auto-Find Peaks" Padding="8,4" FontSize="11" FontWeight="SemiBold" Click="OnAutoFindPeaksClicked" IsEnabled="{Binding HasSpectrum}"/>
+                                            <Button Content="Clear ROIs" Padding="8,4" FontSize="11" Click="OnClearRoisClicked" IsEnabled="{Binding HasRois}"/>
+                                            <Button Content="💾 Export Report CSV" Padding="8,4" FontSize="11" FontWeight="SemiBold" Click="OnExportRoiReportClicked" IsEnabled="{Binding HasRois}"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- Table Column Headers -->
+                                    <Border Grid.Row="1" Background="{DynamicResource SystemChromeLowColor}" Padding="8,5" CornerRadius="4,4,0,0">
+                                        <Grid ColumnDefinitions="36,170,110,90,75,70,85,130,80,35">
+                                            <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="Nuclide / Peak" FontWeight="SemiBold" FontSize="10.5"/>
+                                            <TextBlock Grid.Column="2" Text="Range (keV)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="3" Text="Centroid" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="4" Text="FWHM" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="5" Text="Res (%)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="6" Text="Gross (cts)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="7" Text="Net Area ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="8" Text="Net CPS" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="9" Text="" FontSize="10.5"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Table Rows ListBox -->
+                                    <ListBox Grid.Row="2" ItemsSource="{Binding Rois}" 
+                                             SelectedItem="{Binding SelectedRoi, Mode=TwoWay}"
+                                             Background="Transparent" Padding="0">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="models:RoiRecord">
+                                                <Border Padding="4,3" BorderBrush="{DynamicResource SystemChromeLowColor}" BorderThickness="0,0,0,1">
+                                                    <Grid ColumnDefinitions="36,170,110,90,75,70,85,130,80,35">
+                                                        <!-- Color Badge ID -->
+                                                        <Border Grid.Column="0" Background="{Binding ColorHex}" CornerRadius="10" 
+                                                                Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Id}" FontSize="10" FontWeight="Bold" Foreground="White" 
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        </Border>
+
+                                                        <!-- Label -->
+                                                        <TextBlock Grid.Column="1" Text="{Binding Label}" FontWeight="SemiBold" FontSize="11" 
+                                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+
+                                                        <!-- Energy Range -->
+                                                        <TextBlock Grid.Column="2" Text="{Binding RangeDisplay}" FontSize="11" 
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- Centroid -->
+                                                        <TextBlock Grid.Column="3" Text="{Binding CentroidDisplay}" FontWeight="SemiBold" FontSize="11" 
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- FWHM -->
+                                                        <TextBlock Grid.Column="4" Text="{Binding FwhmDisplay}" FontSize="11" 
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- Resolution -->
+                                                        <TextBlock Grid.Column="5" Text="{Binding ResolutionDisplay}" FontSize="11" 
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- Gross -->
+                                                        <TextBlock Grid.Column="6" Text="{Binding GrossDisplay}" FontSize="11" 
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- Net Area ± Uncertainty -->
+                                                        <TextBlock Grid.Column="7" Text="{Binding NetAreaDisplay}" FontWeight="SemiBold" FontSize="11" 
+                                                                   Foreground="{DynamicResource SystemAccentColor}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- Net CPS -->
+                                                        <TextBlock Grid.Column="8" Text="{Binding NetCpsDisplay}" FontSize="11" 
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- Delete button -->
+                                                        <Button Grid.Column="9" Content="✕" Padding="3,1" FontSize="9.5" 
+                                                                HorizontalAlignment="Center" VerticalAlignment="Center" 
+                                                                Click="OnRemoveRoiClicked" Tag="{Binding}"/>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </TabItem>
+
+                    <!-- Tab 2: 3D Particle Trajectory & Geometry Viewport -->
+                    <TabItem Header="🌐 3D Event Display &amp; Geometry">
+                        <Grid RowDefinitions="Auto,*" Margin="4,8,4,4">
+                            <!-- 3D Viewport Toolbar -->
+                            <Border Grid.Row="0" Margin="0,0,0,8" Padding="10,6" 
+                                    Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
+                                <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
+                                    <!-- Event Selection / Scrubbing -->
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <TextBlock Text="Event:" VerticalAlignment="Center" FontSize="11.5" FontWeight="SemiBold"/>
+                                        <Button Content="◀ Prev" Padding="6,3" FontSize="11" Click="OnPrevEventClicked" ToolTip.Tip="Previous event"/>
+                                        <ComboBox ItemsSource="{Binding Trajectories}" 
+                                                  SelectedItem="{Binding SelectedTrajectoryEvent, Mode=TwoWay}"
+                                                  Width="240" FontSize="11">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="models:EventTrajectory">
+                                                    <TextBlock Text="{Binding DisplayName}" FontSize="11"/>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <Button Content="Next ▶" Padding="6,3" FontSize="11" Click="OnNextEventClicked" ToolTip.Tip="Next event"/>
+                                    </StackPanel>
+
+                                    <!-- Filter Checkboxes -->
+                                    <CheckBox Grid.Column="1" 
+                                              Content="Show All Events" 
+                                              IsChecked="{Binding ShowAllTrajectories, Mode=TwoWay}"
+                                              Margin="0,0,10,0"
+                                              FontSize="11.5"
+                                              ToolTip.Tip="Overlay all recorded events simultaneously in 3D"/>
+
+                                    <CheckBox Grid.Column="2" 
+                                              Content="Interacting Only" 
+                                              IsChecked="{Binding FilterInteractingOnly, Mode=TwoWay}"
+                                              Margin="0,0,10,0"
+                                              FontSize="11.5"
+                                              ToolTip.Tip="Filter events that deposited energy in the detector"/>
+
+                                    <!-- Camera Preset Buttons -->
+                                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                        <Button Content="Isometric" Padding="7,4" FontSize="11" Click="On3DIsometricClicked"/>
+                                        <Button Content="Top (XY)" Padding="7,4" FontSize="11" Click="On3DTopClicked"/>
+                                        <Button Content="Side (XZ)" Padding="7,4" FontSize="11" Click="On3DSideClicked"/>
+                                        <Button Content="Front (YZ)" Padding="7,4" FontSize="11" Click="On3DFrontClicked"/>
+                                        <Button Content="🔍 Reset View" Padding="7,4" FontSize="11" Click="On3DResetClicked"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- Interactive 3D Perspective Control -->
+                            <views:EventDisplay3DControl Grid.Row="1" x:Name="EventDisplay3D" 
+                                                        HorizontalAlignment="Stretch" 
+                                                        VerticalAlignment="Stretch"/>
+                        </Grid>
+                    </TabItem>
+
+                    <!-- Tab 3: 2D Geometry Schematic -->
+                    <TabItem Header="📐 2D Geometry Schematic">
+                        <Grid Margin="4,8,4,4">
+                            <views:DetectorSchematicControl HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+                        </Grid>
+                    </TabItem>
+
+                    <!-- Tab 3: Real-time Worker Logs -->
+                    <TabItem Header="📋 Worker Logs">
+                        <Grid RowDefinitions="Auto,*" Margin="4,8,4,4">
+                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                                <TextBlock Grid.Column="0" Text="Geant4 Native Process Stdout / Stderr" FontWeight="SemiBold" FontSize="13"/>
+                                <Button Grid.Column="1" Content="Clear Logs" Padding="8,4" FontSize="11" Click="OnClearLogClicked"/>
+                            </Grid>
+                            <TextBox Grid.Row="1" 
+                                     x:Name="LogTextBox"
+                                     Text="{Binding LogOutput}" 
+                                     IsReadOnly="True" 
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap" 
+                                     FontFamily="Consolas, Cascadia Code, Courier New"
+                                     FontSize="11.5"/>
+                        </Grid>
+                    </TabItem>
+                </TabControl>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

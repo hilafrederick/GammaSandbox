@@ -1,0 +1,103 @@
+#include "EventAction.hh"
+#include "Run.hh"
+
+#include "G4Event.hh"
+#include "G4RunManager.hh"
+#include "G4SystemOfUnits.hh"
+
+#include <iostream>
+#include <iomanip>
+#include <atomic>
+#include <chrono>
+#include <algorithm>
+
+extern std::atomic<long long> g_EventCounter;
+extern std::chrono::steady_clock::time_point g_SimulationStartTime;
+std::atomic<int> g_RecordedInteractingCount{0};
+std::atomic<int> g_RecordedNonInteractingCount{0};
+
+EventAction::EventAction(const SimConfig& config)
+: G4UserEventAction(),
+  fConfig(config),
+  fEdep(0.0),
+  fRecordThisEvent(false)
+{
+}
+
+void EventAction::BeginOfEventAction(const G4Event* anEvent)
+{
+    fEdep = 0.0;
+    fRecordThisEvent = false;
+
+    if (fConfig.record_trajectories.enabled) {
+        int maxEvts = fConfig.record_trajectories.max_events;
+        if (g_RecordedInteractingCount.load(std::memory_order_relaxed) < maxEvts ||
+            g_RecordedNonInteractingCount.load(std::memory_order_relaxed) < std::max(5, maxEvts / 4) ||
+            anEvent->GetEventID() < maxEvts) {
+            fRecordThisEvent = true;
+            fCurrentTrajectory.event_id = anEvent->GetEventID();
+            fCurrentTrajectory.total_edep_keV = 0.0;
+            fCurrentTrajectory.tracks.clear();
+        }
+    }
+}
+
+void EventAction::AddTrack(const TrackTrajectory& track)
+{
+    if (!fRecordThisEvent) return;
+    fCurrentTrajectory.tracks.push_back(track);
+}
+
+void EventAction::AddStepToCurrentTrack(int trackId, const TrajectoryStep& step)
+{
+    if (!fRecordThisEvent) return;
+    for (auto it = fCurrentTrajectory.tracks.rbegin(); it != fCurrentTrajectory.tracks.rend(); ++it) {
+        if (it->track_id == trackId) {
+            if (it->steps.size() < 250) {
+                it->steps.push_back(step);
+            }
+            return;
+        }
+    }
+}
+
+void EventAction::EndOfEventAction(const G4Event* /*anEvent*/)
+{
+    // Progress reporting
+    if (fConfig.emitProgress) {
+        long long c = ++g_EventCounter;
+        long long step = std::max(1LL, fConfig.nEvents / 50); // Report ~every 2%
+        if (c % step == 0 || c == fConfig.nEvents) {
+            double pct = (static_cast<double>(c) / static_cast<double>(fConfig.nEvents)) * 100.0;
+            if (pct > 100.0) pct = 100.0;
+            auto now = std::chrono::steady_clock::now();
+            double elapsed = std::chrono::duration<double>(now - g_SimulationStartTime).count();
+            std::cout << "PROGRESS:" << std::fixed << std::setprecision(1) << pct
+                      << ":" << std::setprecision(2) << elapsed << std::endl;
+        }
+    }
+
+    G4double edep_keV = fEdep / CLHEP::keV;
+
+    auto run = static_cast<Run*>(G4RunManager::GetRunManager()->GetNonConstCurrentRun());
+
+    // Record spectrum edep
+    if (edep_keV > 0.0 && run) {
+        run->RecordEvent(edep_keV);
+    }
+
+    // Record trajectory if enabled
+    if (fRecordThisEvent && run && !fCurrentTrajectory.tracks.empty()) {
+        fCurrentTrajectory.total_edep_keV = edep_keV;
+        int maxEvts = fConfig.record_trajectories.max_events;
+        if (edep_keV > 0.0) {
+            if (g_RecordedInteractingCount.fetch_add(1) < maxEvts) {
+                run->AddTrajectory(fCurrentTrajectory);
+            }
+        } else {
+            if (g_RecordedNonInteractingCount.fetch_add(1) < std::max(5, maxEvts / 4)) {
+                run->AddTrajectory(fCurrentTrajectory);
+            }
+        }
+    }
+}

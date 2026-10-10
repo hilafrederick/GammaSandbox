@@ -1,0 +1,280 @@
+[
+  {
+    "id": "In116m",
+    "name": "In-116m",
+    "displayName": "In-116m (Neutron-Activated Foil)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 3257.4,
+    "halfLifeDisplay": "54.29 min",
+    "z": 49,
+    "a": 116,
+    "isomerEnergyKeV": 127.3,
+    "isomerLevel": 1,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 2500.0,
+    "targetLines": [
+      {
+        "energyKeV": 416.9,
+        "intensity": 27.7,
+        "isSumPeak": false,
+        "label": "416.9 keV (27.7%)"
+      },
+      {
+        "energyKeV": 1097.3,
+        "intensity": 56.2,
+        "isSumPeak": false,
+        "label": "1097.3 keV (56.2%)"
+      },
+      {
+        "energyKeV": 1293.6,
+        "intensity": 84.8,
+        "isSumPeak": false,
+        "label": "1293.6 keV (84.8%)"
+      }
+    ]
+  },
+  {
+    "id": "Co60",
+    "name": "Co-60",
+    "displayName": "Co-60 Cascade (1173.2 + 1332.5 keV)",
+    "sourceType": "DiscreteLines",
+    "halfLifeSeconds": 166348349.0,
+    "halfLifeDisplay": "5.27 years",
+    "z": 27,
+    "a": 60,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 3000.0,
+    "targetLines": [
+      {
+        "energyKeV": 1173.2,
+        "intensity": 99.85,
+        "isSumPeak": false,
+        "label": "1173.2 keV (γ₁)"
+      },
+      {
+        "energyKeV": 1332.5,
+        "intensity": 99.98,
+        "isSumPeak": false,
+        "label": "1332.5 keV (γ₂)"
+      },
+      {
+        "energyKeV": 2505.7,
+        "intensity": 0.0,
+        "isSumPeak": true,
+        "label": "2505.7 keV (Sum Peak)"
+      }
+    ]
+  },
+  {
+    "id": "Cs137",
+    "name": "Cs-137",
+    "displayName": "Cs-137 (661.7 keV Photopeak)",
+    "sourceType": "DiscreteLines",
+    "halfLifeSeconds": 949242912.0,
+    "halfLifeDisplay": "30.08 years",
+    "z": 55,
+    "a": 137,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1000.0,
+    "targetLines": [
+      {
+        "energyKeV": 661.7,
+        "intensity": 85.1,
+        "isSumPeak": false,
+        "label": "661.7 keV (Photopeak)"
+      }
+    ]
+  },
+  {
+    "id": "Cs134",
+    "name": "Cs-134",
+    "displayName": "Cs-134 (604.7 + 795.9 keV)",
+    "sourceType": "DiscreteLines",
+    "halfLifeSeconds": 65171731.0,
+    "halfLifeDisplay": "2.07 years",
+    "z": 55,
+    "a": 134,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 1800.0,
+    "targetLines": [
+      {
+        "energyKeV": 604.7,
+        "intensity": 97.6,
+        "isSumPeak": false,
+        "label": "604.7 keV (97.6%)"
+      },
+      {
+        "energyKeV": 795.9,
+        "intensity": 85.5,
+        "isSumPeak": false,
+        "label": "795.9 keV (85.5%)"
+      },
+      {
+        "energyKeV": 1400.6,
+        "intensity": 0.0,
+        "isSumPeak": true,
+        "label": "1400.6 keV (Sum Peak)"
+      }
+    ]
+  },
+  {
+    "id": "Na22",
+    "name": "Na-22",
+    "displayName": "Na-22 Positron Emitter (511 + 1274.5 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 82103554.0,
+    "halfLifeDisplay": "2.60 years",
+    "z": 11,
+    "a": 22,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 2200.0,
+    "targetLines": [
+      {
+        "energyKeV": 511.0,
+        "intensity": 180.7,
+        "isSumPeak": false,
+        "label": "511.0 keV (Annihilation)"
+      },
+      {
+        "energyKeV": 1274.5,
+        "intensity": 99.9,
+        "isSumPeak": false,
+        "label": "1274.5 keV (Prompt γ)"
+      },
+      {
+        "energyKeV": 1785.5,
+        "intensity": 0.0,
+        "isSumPeak": true,
+        "label": "1785.5 keV (Sum Peak)"
+      }
+    ]
+  },
+  {
+    "id": "Eu152",
+    "name": "Eu-152",
+    "displayName": "Eu-152 Wide-Band (121.8 - 1408.0 keV)",
+    "sourceType": "DiscreteLines",
+    "halfLifeSeconds": 426569117.0,
+    "halfLifeDisplay": "13.52 years",
+    "z": 63,
+    "a": 152,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1600.0,
+    "targetLines": [
+      {
+        "energyKeV": 121.8,
+        "intensity": 28.6,
+        "isSumPeak": false,
+        "label": "121.8 keV"
+      },
+      {
+        "energyKeV": 344.3,
+        "intensity": 26.5,
+        "isSumPeak": false,
+        "label": "344.3 keV"
+      },
+      {
+        "energyKeV": 778.9,
+        "intensity": 12.9,
+        "isSumPeak": false,
+        "label": "778.9 keV"
+      },
+      {
+        "energyKeV": 964.1,
+        "intensity": 14.6,
+        "isSumPeak": false,
+        "label": "964.1 keV"
+      },
+      {
+        "energyKeV": 1112.1,
+        "intensity": 13.6,
+        "isSumPeak": false,
+        "label": "1112.1 keV"
+      },
+      {
+        "energyKeV": 1408.0,
+        "intensity": 21.0,
+        "isSumPeak": false,
+        "label": "1408.0 keV"
+      }
+    ]
+  },
+  {
+    "id": "Ba133",
+    "name": "Ba-133",
+    "displayName": "Ba-133 Multi-line (81.0 - 383.8 keV)",
+    "sourceType": "DiscreteLines",
+    "halfLifeSeconds": 332971279.0,
+    "halfLifeDisplay": "10.55 years",
+    "z": 56,
+    "a": 133,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 81.0,
+        "intensity": 32.9,
+        "isSumPeak": false,
+        "label": "81.0 keV"
+      },
+      {
+        "energyKeV": 276.4,
+        "intensity": 7.16,
+        "isSumPeak": false,
+        "label": "276.4 keV"
+      },
+      {
+        "energyKeV": 302.9,
+        "intensity": 18.3,
+        "isSumPeak": false,
+        "label": "302.9 keV"
+      },
+      {
+        "energyKeV": 356.0,
+        "intensity": 62.1,
+        "isSumPeak": false,
+        "label": "356.0 keV (Main)"
+      },
+      {
+        "energyKeV": 383.8,
+        "intensity": 8.9,
+        "isSumPeak": false,
+        "label": "383.8 keV"
+      }
+    ]
+  },
+  {
+    "id": "Am241",
+    "name": "Am-241",
+    "displayName": "Am-241 Low-Energy (59.54 keV)",
+    "sourceType": "DiscreteLines",
+    "halfLifeSeconds": 13639891200.0,
+    "halfLifeDisplay": "432.2 years",
+    "z": 95,
+    "a": 241,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 200.0,
+    "targetLines": [
+      {
+        "energyKeV": 59.54,
+        "intensity": 35.9,
+        "isSumPeak": false,
+        "label": "59.5 keV (Photopeak)"
+      }
+    ]
+  }
+]

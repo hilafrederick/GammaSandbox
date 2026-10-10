@@ -1,0 +1,877 @@
+using System;
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using GammaSandbox.ViewModels;
+
+namespace GammaSandbox.Views
+{
+    public class DetectorSchematicControl : Control
+    {
+        private MainViewModel? _viewModel;
+
+        static DetectorSchematicControl()
+        {
+            AffectsRender<DetectorSchematicControl>(BoundsProperty);
+        }
+
+        protected override void OnDataContextChanged(EventArgs e)
+        {
+            base.OnDataContextChanged(e);
+            if (_viewModel != null)
+            {
+                _viewModel.GeometryChanged -= OnGeometryChanged;
+            }
+
+            _viewModel = DataContext as MainViewModel;
+            if (_viewModel != null)
+            {
+                _viewModel.GeometryChanged += OnGeometryChanged;
+            }
+            InvalidateVisual();
+        }
+
+        private void OnGeometryChanged()
+        {
+            InvalidateVisual();
+        }
+
+        public override void Render(DrawingContext context)
+        {
+            base.Render(context);
+
+            var bounds = Bounds;
+            double w = bounds.Width;
+            double h = bounds.Height;
+            if (w < 40 || h < 40) return;
+
+            // 1. Dark technical background & subtle grid
+            var bgBrush = new SolidColorBrush(Color.Parse("#0F172A")); // Slate 900
+            var gridPen = new Pen(new SolidColorBrush(Color.Parse("#1E293B")), 1.0); // Slate 800
+            context.FillRectangle(bgBrush, new Rect(0, 0, w, h));
+
+            const double gridSize = 30.0;
+            for (double x = 0; x < w; x += gridSize)
+            {
+                context.DrawLine(gridPen, new Point(x, 0), new Point(x, h));
+            }
+            for (double y = 0; y < h; y += gridSize)
+            {
+                context.DrawLine(gridPen, new Point(0, y), new Point(w, y));
+            }
+
+            var vm = _viewModel ?? (DataContext as MainViewModel);
+            if (vm == null)
+            {
+                DrawText(context, "No Geometry Data Available", new Point(20, 20), 14, Brushes.Gray);
+                return;
+            }
+
+            // Extract geometry in mm
+            string topology = vm.Topology;
+            string material = vm.DetectorMaterial;
+            double rCryst = Math.Max(5.0, vm.DetectorRadiusMm);
+            double lCryst = Math.Max(10.0, vm.DetectorLengthMm);
+            double tRef = Math.Max(0.0, vm.ReflectorThicknessMm);
+            double tCas = Math.Max(0.0, vm.CasingThicknessMm);
+            double standoff = Math.Max(0.0, vm.StandoffDistanceMm);
+
+            // Well parameters
+            double rWell = Math.Min(rCryst - 2.0, Math.Max(2.0, vm.WellRadiusMm));
+            double dWell = Math.Min(lCryst - 5.0, Math.Max(5.0, vm.WellDepthMm));
+            double tLiner = Math.Max(0.0, vm.WellLinerThicknessMm);
+            bool inWell = vm.SourceInWell && vm.IsWellType;
+
+            // Coaxial parameters
+            double rCore = Math.Min(rCryst - 3.0, Math.Max(2.0, vm.CoaxialCoreRadiusMm));
+            double dCore = Math.Min(lCryst - 5.0, Math.Max(5.0, vm.CoaxialCoreDepthMm));
+            double tOdl = Math.Max(0.0, vm.CoaxialOuterDeadLayerMm);
+            double tIdl = Math.Max(0.0, vm.CoaxialInnerDeadLayerMm);
+
+            // Coordinate system:
+            // Orientation: Z axis vertical.
+            // Detector Front (+Z) is at the TOP.
+            // Detector Rear (-Z) is at the BOTTOM.
+            // Symmetry axis R=0 is horizontal center.
+            // Container parameters
+            string containerGeom = vm.SourceGeometry;
+            string matrixMat = vm.MatrixMaterial;
+            double matrixDensity = vm.MatrixDensityGcm3;
+            double fillHeight = Math.Max(1.0, vm.MatrixFillHeightMm);
+            double containerWall = Math.Max(0.5, vm.ContainerWallMm);
+            double vialRadius = Math.Max(containerWall + 1.0, vm.VialOuterRadiusMm);
+            double vialHeight = Math.Max(2 * containerWall + 2.0, vm.VialHeightMm);
+            double marRadius = Math.Max(30.0, vm.MarinelliOuterRadiusMm);
+            double marHeight = Math.Max(40.0, vm.MarinelliTotalHeightMm);
+            double marWellDepth = Math.Max(10.0, vm.MarinelliWellDepthMm);
+            double marGap = Math.Max(0.5, vm.MarinelliAnnularGapMm);
+            double sampleVolMl = vm.SampleVolumeMl;
+
+            double containerSpanR = rCryst;
+            double containerSpanH = 15.0;
+            if (containerGeom == "cylinder_vial")
+            {
+                containerSpanR = Math.Max(containerSpanR, vialRadius);
+                containerSpanH = vialHeight;
+            }
+            else if (containerGeom == "marinelli")
+            {
+                containerSpanR = Math.Max(containerSpanR, marRadius);
+                containerSpanH = marHeight;
+            }
+
+            double totalRadius = Math.Max(rCryst + tRef + tCas + (topology == "coaxial" ? 3.0 : 0.0), containerSpanR);
+            double totalLength = lCryst + 2 * (tRef + tCas) + (topology == "coaxial" ? 12.0 : 0.0);
+            double sourceSpan = inWell ? 0.0 : (standoff + containerSpanH);
+
+            double sceneWidthMm = totalRadius * 2.8;
+            double sceneHeightMm = totalLength + sourceSpan + 25.0;
+
+            // Available drawing rect leaving margin for legends and labels
+            double marginX = 80;
+            double marginY = 60;
+            double availW = Math.Max(100, w - marginX * 2);
+            double availH = Math.Max(100, h - marginY * 2);
+
+            double scale = Math.Min(availW / sceneWidthMm, availH / sceneHeightMm);
+            scale = Math.Max(1.0, Math.Min(4.5, scale));
+
+            // Origin: center of crystal (Z=0, R=0) in screen coordinates
+            double cx = w / 2.0;
+            // Center Y accounts for source above
+            double cy = (h / 2.0) + (sourceSpan * scale / 3.0);
+
+            // Helper lambda: mm (r, z) -> screen Point
+            Point ToScreen(double rMm, double zMm) => new Point(cx + rMm * scale, cy - zMm * scale);
+
+            // Brushes and Pens
+            IBrush crystalBrush = GetCrystalBrush(material);
+            IPen crystalPen = new Pen(GetCrystalOutlineBrush(material), 1.5);
+            IBrush casingBrush = new SolidColorBrush(Color.Parse("#475569")); // Slate 600
+            IPen casingPen = new Pen(new SolidColorBrush(Color.Parse("#94A3B8")), 1.2);
+            IBrush reflectorBrush = new SolidColorBrush(Color.Parse("#E2E8F0")); // White/light grey
+            IPen reflectorPen = new Pen(new SolidColorBrush(Color.Parse("#CBD5E1")), 1.0);
+            IBrush cavityBrush = new SolidColorBrush(Color.Parse("#090D16")); // Deep dark cavity
+            IBrush deadLayerBrush = new SolidColorBrush(Color.Parse("#3B0764")); // Dark purple for inactive Ge
+            IPen deadLayerPen = new Pen(new SolidColorBrush(Color.Parse("#6B21A8")), 1.0);
+
+            // 2. Draw Symmetry Axis (Z center-line)
+            var axisPen = new Pen(new SolidColorBrush(Color.Parse("#38BDF8")), 1.0,
+                new DashStyle(new double[] { 6, 4, 2, 4 }, 0));
+            context.DrawLine(axisPen, new Point(cx, 25), new Point(cx, h - 35));
+
+            // 3. Draw Geometry by Topology
+            if (topology == "well_type")
+            {
+                DrawWellType(context, ToScreen, scale, rCryst, lCryst, tRef, tCas, rWell, dWell, tLiner,
+                    casingBrush, casingPen, reflectorBrush, reflectorPen, crystalBrush, crystalPen, cavityBrush);
+            }
+            else if (topology == "coaxial")
+            {
+                DrawCoaxial(context, ToScreen, scale, rCryst, lCryst, tCas, rCore, dCore, tOdl, tIdl,
+                    casingBrush, casingPen, crystalBrush, crystalPen, deadLayerBrush, deadLayerPen, cavityBrush);
+            }
+            else
+            {
+                DrawSolidCylinder(context, ToScreen, scale, rCryst, lCryst, tRef, tCas,
+                    casingBrush, casingPen, reflectorBrush, reflectorPen, crystalBrush, crystalPen);
+            }
+
+            // 4. Draw Radioactive Source & Container
+            DrawSource(context, ToScreen, scale, cx, cy, topology, inWell, rCryst, lCryst, tRef, tCas,
+                rWell, dWell, standoff, vm.SelectedNuclide.Name, vm.SourceDiskRadiusMm,
+                containerGeom, matrixMat, fillHeight, containerWall, vialRadius, vialHeight,
+                marRadius, marHeight, marWellDepth, marGap, sampleVolMl);
+
+            // 5. Dimension Annotations & Callouts
+            DrawAnnotations(context, ToScreen, scale, topology, inWell, rCryst, lCryst, tRef, tCas,
+                rWell, dWell, rCore, dCore, standoff);
+
+            // 6. Header Badge and Information Overlay
+            DrawInfoOverlay(context, w, h, vm, topology, material, rCryst, lCryst, rWell, dWell, rCore, dCore, tOdl, inWell);
+        }
+
+        private static void DrawSolidCylinder(
+            DrawingContext context,
+            Func<double, double, Point> toScreen,
+            double scale,
+            double rCryst,
+            double lCryst,
+            double tRef,
+            double tCas,
+            IBrush casingBrush, IPen casingPen,
+            IBrush reflectorBrush, IPen reflectorPen,
+            IBrush crystalBrush, IPen crystalPen)
+        {
+            // Outer casing
+            if (tCas > 0.01)
+            {
+                double rCan = rCryst + tRef + tCas;
+                double zTopCan = (lCryst / 2.0) + tRef + tCas;
+                double zBotCan = -(lCryst / 2.0) - tRef - tCas;
+                var pTopLeft = toScreen(-rCan, zTopCan);
+                var pBotRight = toScreen(rCan, zBotCan);
+                context.FillRectangle(casingBrush, new Rect(pTopLeft, pBotRight), 3);
+                context.DrawRectangle(casingPen, new Rect(pTopLeft, pBotRight), 3);
+            }
+
+            // Reflector
+            if (tRef > 0.01)
+            {
+                double rRef = rCryst + tRef;
+                double zTopRef = (lCryst / 2.0) + tRef;
+                double zBotRef = -(lCryst / 2.0) - tRef;
+                var pTopLeft = toScreen(-rRef, zTopRef);
+                var pBotRight = toScreen(rRef, zBotRef);
+                context.FillRectangle(reflectorBrush, new Rect(pTopLeft, pBotRight), 2);
+                context.DrawRectangle(reflectorPen, new Rect(pTopLeft, pBotRight), 2);
+            }
+
+            // Active Crystal
+            var pCrystTopLeft = toScreen(-rCryst, lCryst / 2.0);
+            var pCrystBotRight = toScreen(rCryst, -lCryst / 2.0);
+            context.FillRectangle(crystalBrush, new Rect(pCrystTopLeft, pCrystBotRight), 1);
+            context.DrawRectangle(crystalPen, new Rect(pCrystTopLeft, pCrystBotRight), 1);
+        }
+
+        private static void DrawWellType(
+            DrawingContext context,
+            Func<double, double, Point> toScreen,
+            double scale,
+            double rCryst,
+            double lCryst,
+            double tRef,
+            double tCas,
+            double rWell,
+            double dWell,
+            double tLiner,
+            IBrush casingBrush, IPen casingPen,
+            IBrush reflectorBrush, IPen reflectorPen,
+            IBrush crystalBrush, IPen crystalPen,
+            IBrush cavityBrush)
+        {
+            double rCut = rWell + tLiner + tRef;
+            double zFrontCan = (lCryst / 2.0) + tRef + tCas;
+            double zRearCan = -(lCryst / 2.0) - tRef - tCas;
+            double zFrontCryst = lCryst / 2.0;
+            double zRearCryst = -lCryst / 2.0;
+            double zWellBot = zFrontCryst - dWell;
+
+            // 1. Outer Casing Can
+            if (tCas > 0.01)
+            {
+                double rCan = rCryst + tRef + tCas;
+                var pTopLeft = toScreen(-rCan, zFrontCan);
+                var pBotRight = toScreen(rCan, zRearCan);
+                context.FillRectangle(casingBrush, new Rect(pTopLeft, pBotRight), 3);
+                context.DrawRectangle(casingPen, new Rect(pTopLeft, pBotRight), 3);
+            }
+
+            // 2. Reflector
+            if (tRef > 0.01)
+            {
+                double rRef = rCryst + tRef;
+                var pTopLeft = toScreen(-rRef, zFrontCryst + tRef);
+                var pBotRight = toScreen(rRef, zRearCryst - tRef);
+                context.FillRectangle(reflectorBrush, new Rect(pTopLeft, pBotRight), 2);
+                context.DrawRectangle(reflectorPen, new Rect(pTopLeft, pBotRight), 2);
+            }
+
+            // 3. Active Crystal Base
+            var pCrystTopLeft = toScreen(-rCryst, zFrontCryst);
+            var pCrystBotRight = toScreen(rCryst, zRearCryst);
+            context.FillRectangle(crystalBrush, new Rect(pCrystTopLeft, pCrystBotRight), 1);
+            context.DrawRectangle(crystalPen, new Rect(pCrystTopLeft, pCrystBotRight), 1);
+
+            // 4. Well Cut-out (displays Reflector + Liner + Cavity)
+            double zCutBot = zWellBot - tLiner - tRef;
+            var pCutTopLeft = toScreen(-rCut, zFrontCryst + tRef + 0.1);
+            var pCutBotRight = toScreen(rCut, zCutBot);
+            context.FillRectangle(reflectorBrush, new Rect(pCutTopLeft, pCutBotRight));
+            context.DrawRectangle(reflectorPen, new Rect(pCutTopLeft, pCutBotRight));
+
+            // 5. Aluminum Liner inside well
+            if (tLiner > 0.01)
+            {
+                double rLiner = rWell + tLiner;
+                double zLinerBot = zWellBot - tLiner;
+                var pLinerTopLeft = toScreen(-rLiner, zFrontCan + 0.1);
+                var pLinerBotRight = toScreen(rLiner, zLinerBot);
+                context.FillRectangle(casingBrush, new Rect(pLinerTopLeft, pLinerBotRight));
+                context.DrawRectangle(casingPen, new Rect(pLinerTopLeft, pLinerBotRight));
+            }
+
+            // 6. Well Cavity (Air space)
+            var pCavTopLeft = toScreen(-rWell, zFrontCan + 0.5);
+            var pCavBotRight = toScreen(rWell, zWellBot);
+            context.FillRectangle(cavityBrush, new Rect(pCavTopLeft, pCavBotRight));
+            context.DrawRectangle(new Pen(new SolidColorBrush(Color.Parse("#38BDF8")), 1.0), new Rect(pCavTopLeft, pCavBotRight));
+        }
+
+        private static void DrawCoaxial(
+            DrawingContext context,
+            Func<double, double, Point> toScreen,
+            double scale,
+            double rCryst,
+            double lCryst,
+            double tCas,
+            double rCore,
+            double dCore,
+            double tOdl,
+            double tIdl,
+            IBrush casingBrush, IPen casingPen,
+            IBrush crystalBrush, IPen crystalPen,
+            IBrush deadLayerBrush, IPen deadLayerPen,
+            IBrush cavityBrush)
+        {
+            double zFrontCryst = lCryst / 2.0;
+            double zRearCryst = -lCryst / 2.0;
+
+            // 1. Cryostat Aluminum Endcap
+            if (tCas > 0.01)
+            {
+                double rCryo = rCryst + 2.0 + tCas;
+                double zFrontCryo = zFrontCryst + 3.0 + tCas;
+                double zRearCryo = zRearCryst - 5.0 - tCas;
+                var pTopLeft = toScreen(-rCryo, zFrontCryo);
+                var pBotRight = toScreen(rCryo, zRearCryo);
+                context.FillRectangle(new SolidColorBrush(Color.Parse("#334155")), new Rect(pTopLeft, pBotRight), 3);
+                context.DrawRectangle(casingPen, new Rect(pTopLeft, pBotRight), 3);
+
+                // Vacuum gap
+                double rVac = rCryst + 2.0;
+                double zFrontVac = zFrontCryst + 3.0;
+                double zRearVac = zRearCryst - 5.0;
+                var pVacTopLeft = toScreen(-rVac, zFrontVac);
+                var pVacBotRight = toScreen(rVac, zRearVac);
+                context.FillRectangle(cavityBrush, new Rect(pVacTopLeft, pVacBotRight));
+            }
+
+            // 2. Full Germanium Crystal (Outer Dead Layer as base)
+            var pGeTopLeft = toScreen(-rCryst, zFrontCryst);
+            var pGeBotRight = toScreen(rCryst, zRearCryst);
+            context.FillRectangle(deadLayerBrush, new Rect(pGeTopLeft, pGeBotRight));
+            context.DrawRectangle(deadLayerPen, new Rect(pGeTopLeft, pGeBotRight));
+
+            // 3. Active Germanium Region
+            double rAct = rCryst - tOdl;
+            double zFrontAct = zFrontCryst - tOdl;
+            double zRearAct = zRearCryst + tOdl;
+            var pActTopLeft = toScreen(-rAct, zFrontAct);
+            var pActBotRight = toScreen(rAct, zRearAct);
+            context.FillRectangle(crystalBrush, new Rect(pActTopLeft, pActBotRight));
+            context.DrawRectangle(crystalPen, new Rect(pActTopLeft, pActBotRight));
+
+            // 4. Core Bore Hole (Cut from Rear / Bottom upwards)
+            double zCoreTop = zRearCryst + dCore;
+            double rCutAct = rCore + tIdl;
+
+            // Inner Dead Layer
+            var pIdlTopLeft = toScreen(-rCutAct, zCoreTop + tIdl);
+            var pIdlBotRight = toScreen(rCutAct, zRearCryst - 0.5);
+            context.FillRectangle(deadLayerBrush, new Rect(pIdlTopLeft, pIdlBotRight));
+            context.DrawRectangle(deadLayerPen, new Rect(pIdlTopLeft, pIdlBotRight));
+
+            // Core Air Cavity
+            var pCoreTopLeft = toScreen(-rCore, zCoreTop);
+            var pCoreBotRight = toScreen(rCore, zRearCryst - 1.0);
+            context.FillRectangle(cavityBrush, new Rect(pCoreTopLeft, pCoreBotRight));
+            context.DrawRectangle(new Pen(new SolidColorBrush(Color.Parse("#38BDF8")), 1.0), new Rect(pCoreTopLeft, pCoreBotRight));
+        }
+
+        private static void DrawSource(
+            DrawingContext context,
+            Func<double, double, Point> toScreen,
+            double scale,
+            double cx,
+            double cy,
+            string topology,
+            bool inWell,
+            double rCryst,
+            double lCryst,
+            double tRef,
+            double tCas,
+            double rWell,
+            double dWell,
+            double standoff,
+            string nuclideName,
+            double diskRadius,
+            string containerGeom,
+            string matrixMat,
+            double fillHeight,
+            double containerWall,
+            double vialRadius,
+            double vialHeight,
+            double marRadius,
+            double marHeight,
+            double marWellDepth,
+            double marGap,
+            double sampleVolMl)
+        {
+            var wallBrush = new SolidColorBrush(Color.Parse("#1A38BDF8")); // Translucent polyethylene
+            var wallPen = new Pen(new SolidColorBrush(Color.Parse("#38BDF8")), 1.2);
+            var matrixBrush = GetMatrixBrush(matrixMat);
+            var matrixPen = new Pen(GetMatrixOutlineBrush(matrixMat), 1.0);
+            var sparkBrush = new SolidColorBrush(Color.Parse("#EF4444")); // Red-500 radiation sparkles
+            var rayPen = new Pen(new SolidColorBrush(Color.Parse("#F59E0B")), 1.0, new DashStyle(new double[] { 3, 3 }, 0));
+
+            double zFront = topology == "coaxial" ? (lCryst / 2.0) + 3.0 + tCas : (lCryst / 2.0) + tRef + tCas;
+
+            if (containerGeom == "cylinder_vial")
+            {
+                double zVialBot = (topology == "well_type" && inWell) 
+                    ? ((lCryst / 2.0) - dWell + Math.Max(0.5, standoff))
+                    : (zFront + standoff);
+
+                double rVial = vialRadius;
+                if (topology == "well_type" && inWell && rVial >= rWell)
+                {
+                    rVial = Math.Max(containerWall + 1.0, rWell - 0.5);
+                }
+
+                double zVialTop = zVialBot + vialHeight;
+
+                // 1. Polyethylene Container Shell
+                var pVialTopLeft = toScreen(-rVial, zVialTop);
+                var pVialBotRight = toScreen(rVial, zVialBot);
+                context.FillRectangle(wallBrush, new Rect(pVialTopLeft, pVialBotRight), 2);
+                context.DrawRectangle(wallPen, new Rect(pVialTopLeft, pVialBotRight), 2);
+
+                // 2. Matrix Fill
+                double rMatrix = Math.Max(0.5, rVial - containerWall);
+                double zMatBot = zVialBot + containerWall;
+                double hAvail = Math.Max(1.0, vialHeight - 2 * containerWall);
+                double hMat = Math.Min(hAvail, fillHeight);
+                double zMatTop = zMatBot + hMat;
+
+                var pMatTopLeft = toScreen(-rMatrix, zMatTop);
+                var pMatBotRight = toScreen(rMatrix, zMatBot);
+                context.FillRectangle(matrixBrush, new Rect(pMatTopLeft, pMatBotRight), 1);
+                context.DrawRectangle(matrixPen, new Rect(pMatTopLeft, pMatBotRight), 1);
+
+                // 3. Volumetric Radioactive Point Cloud (Deterministic seed for stable visual sparkles)
+                var rng = new Random(42);
+                for (int i = 0; i < 20; i++)
+                {
+                    double pr = (rng.NextDouble() * 2.0 - 1.0) * rMatrix * 0.85;
+                    double pz = zMatBot + rng.NextDouble() * hMat;
+                    Point pSpark = toScreen(pr, pz);
+                    context.DrawEllipse(sparkBrush, null, pSpark, 2.0, 2.0);
+
+                    // Occasional photon emission ray towards detector
+                    if (i % 4 == 0)
+                    {
+                        Point pTarget = toScreen(pr * 0.5, zFront);
+                        context.DrawLine(rayPen, pSpark, pTarget);
+                    }
+                }
+
+                // Callout label
+                string matLabel = matrixMat.Contains("WATER") ? "Water" : (matrixMat.Contains("SILICON") ? "Soil" : "Air");
+                string vialText = $"☢ {nuclideName} in Vial ({sampleVolMl:F1} mL {matLabel})";
+                DrawText(context, vialText, new Point(pVialBotRight.X + 8, (pVialTopLeft.Y + pVialBotRight.Y) / 2.0 - 8), 11,
+                    new SolidColorBrush(Color.Parse("#38BDF8")));
+            }
+            else if (containerGeom == "marinelli")
+            {
+                double rDetOuter = topology == "coaxial" ? (rCryst + 2.0 + tCas) : (rCryst + tRef + tCas);
+                double rCav = rDetOuter + marGap;
+                double rMarOut = marRadius;
+                double zCavCeil = zFront + standoff;
+                double zMarBot = zCavCeil - marWellDepth;
+                double zMarTop = zMarBot + marHeight;
+
+                // 1. Polyethylene Container Cross-Section Shell:
+                // Left mantle: [-rMarOut, -rCav] from zMarBot to zCavCeil
+                var pLeftMantleTopLeft = toScreen(-rMarOut, zCavCeil);
+                var pLeftMantleBotRight = toScreen(-rCav, zMarBot);
+                context.FillRectangle(wallBrush, new Rect(pLeftMantleTopLeft, pLeftMantleBotRight), 2);
+                context.DrawRectangle(wallPen, new Rect(pLeftMantleTopLeft, pLeftMantleBotRight), 2);
+
+                // Right mantle: [rCav, rMarOut] from zMarBot to zCavCeil
+                var pRightMantleTopLeft = toScreen(rCav, zCavCeil);
+                var pRightMantleBotRight = toScreen(rMarOut, zMarBot);
+                context.FillRectangle(wallBrush, new Rect(pRightMantleTopLeft, pRightMantleBotRight), 2);
+                context.DrawRectangle(wallPen, new Rect(pRightMantleTopLeft, pRightMantleBotRight), 2);
+
+                // Top cylinder: [-rMarOut, rMarOut] from zCavCeil to zMarTop
+                var pTopCylTopLeft = toScreen(-rMarOut, zMarTop);
+                var pTopCylBotRight = toScreen(rMarOut, zCavCeil);
+                context.FillRectangle(wallBrush, new Rect(pTopCylTopLeft, pTopCylBotRight), 2);
+                context.DrawRectangle(wallPen, new Rect(pTopCylTopLeft, pTopCylBotRight), 2);
+
+                // 2. Sample Matrix Fill:
+                double rAnnIn = rCav + containerWall;
+                double rAnnOut = rMarOut - containerWall;
+                double zAnnBot = zMarBot + containerWall;
+                double zAnnTopMax = zCavCeil + containerWall;
+                double hAnnMax = zAnnTopMax - zAnnBot;
+                double hFill = fillHeight;
+
+                double hAnnMat = Math.Min(hAnnMax, hFill);
+                double zAnnMatTop = zAnnBot + hAnnMat;
+
+                // Left annular matrix fill
+                var pLMatTopLeft = toScreen(-rAnnOut, zAnnMatTop);
+                var pLMatBotRight = toScreen(-rAnnIn, zAnnBot);
+                context.FillRectangle(matrixBrush, new Rect(pLMatTopLeft, pLMatBotRight), 1);
+                context.DrawRectangle(matrixPen, new Rect(pLMatTopLeft, pLMatBotRight), 1);
+
+                // Right annular matrix fill
+                var pRMatTopLeft = toScreen(rAnnIn, zAnnMatTop);
+                var pRMatBotRight = toScreen(rAnnOut, zAnnBot);
+                context.FillRectangle(matrixBrush, new Rect(pRMatTopLeft, pRMatBotRight), 1);
+                context.DrawRectangle(matrixPen, new Rect(pRMatTopLeft, pRMatBotRight), 1);
+
+                // Top matrix fill (if fillHeight > hAnnMax)
+                if (hFill > hAnnMax)
+                {
+                    double hTopAvail = Math.Max(0.0, zMarTop - containerWall - zAnnTopMax);
+                    double hTopMat = Math.Min(hTopAvail, hFill - hAnnMax);
+                    double zTopMatTop = zAnnTopMax + hTopMat;
+
+                    var pTMatTopLeft = toScreen(-rAnnOut, zTopMatTop);
+                    var pTMatBotRight = toScreen(rAnnOut, zAnnTopMax);
+                    context.FillRectangle(matrixBrush, new Rect(pTMatTopLeft, pTMatBotRight), 1);
+                    context.DrawRectangle(matrixPen, new Rect(pTMatTopLeft, pTMatBotRight), 1);
+                }
+
+                // 3. Volumetric sparkles
+                var rng = new Random(77);
+                for (int i = 0; i < 28; i++)
+                {
+                    double pr, pz;
+                    if (rng.NextDouble() < 0.55 || hFill <= hAnnMax)
+                    {
+                        // In annular mantles (left or right)
+                        double sign = rng.NextDouble() < 0.5 ? -1.0 : 1.0;
+                        pr = sign * (rAnnIn + rng.NextDouble() * (rAnnOut - rAnnIn));
+                        pz = zAnnBot + rng.NextDouble() * hAnnMat;
+                    }
+                    else
+                    {
+                        // In top disk
+                        pr = (rng.NextDouble() * 2.0 - 1.0) * rAnnOut * 0.9;
+                        double hTopMat = Math.Min(zMarTop - containerWall - zAnnTopMax, hFill - hAnnMax);
+                        pz = zAnnTopMax + rng.NextDouble() * hTopMat;
+                    }
+
+                    Point pSpark = toScreen(pr, pz);
+                    context.DrawEllipse(sparkBrush, null, pSpark, 2.0, 2.0);
+
+                    if (i % 5 == 0)
+                    {
+                        Point pTarget = toScreen(pr * 0.3, zFront - 10.0);
+                        context.DrawLine(rayPen, pSpark, pTarget);
+                    }
+                }
+
+                // Callout label
+                string matLabel = matrixMat.Contains("WATER") ? "Water" : (matrixMat.Contains("SILICON") ? "Soil" : "Air");
+                string marText = $"☢ {nuclideName} Marinelli ({sampleVolMl:F1} mL {matLabel})";
+                DrawText(context, marText, new Point(pRightMantleBotRight.X + 8, (pTopCylTopLeft.Y + pTopCylBotRight.Y) / 2.0 - 8), 11,
+                    new SolidColorBrush(Color.Parse("#38BDF8")));
+            }
+            else
+            {
+                // Baseline: Point / Thin Disk Source
+                double srcZ;
+                double srcR = Math.Max(0.1, diskRadius);
+
+                if (topology == "well_type" && inWell)
+                {
+                    double zWellBot = (lCryst / 2.0) - dWell;
+                    srcZ = zWellBot + Math.Max(1.0, standoff);
+                    srcR = Math.Min(srcR, rWell - 0.5);
+                }
+                else
+                {
+                    srcZ = zFront + standoff;
+                }
+
+                Point srcCenter = toScreen(0, srcZ);
+
+                if (topology == "well_type" && inWell)
+                {
+                    for (int a = 0; a < 360; a += 30)
+                    {
+                        double rad = a * Math.PI / 180.0;
+                        double rayLen = (rWell + 8.0) * scale;
+                        Point pEnd = new Point(srcCenter.X + Math.Cos(rad) * rayLen, srcCenter.Y + Math.Sin(rad) * rayLen);
+                        context.DrawLine(rayPen, srcCenter, pEnd);
+                    }
+                }
+                else
+                {
+                    double coneSpan = rCryst * 1.1 * scale;
+                    Point pLeft = new Point(srcCenter.X - coneSpan, srcCenter.Y + (standoff + 20.0) * scale);
+                    Point pRight = new Point(srcCenter.X + coneSpan, srcCenter.Y + (standoff + 20.0) * scale);
+                    Point pMid = new Point(srcCenter.X, srcCenter.Y + (standoff + 20.0) * scale);
+                    context.DrawLine(rayPen, srcCenter, pLeft);
+                    context.DrawLine(rayPen, srcCenter, pRight);
+                    context.DrawLine(rayPen, srcCenter, pMid);
+                }
+
+                var haloBrush = new SolidColorBrush(Color.Parse("#45EF4444"));
+                var sourceBrush = new SolidColorBrush(Color.Parse("#EF4444"));
+                var sourcePen = new Pen(Brushes.White, 1.2);
+
+                double drawRadius = Math.Max(4.0, srcR * scale);
+                context.DrawEllipse(haloBrush, null, srcCenter, drawRadius + 4, drawRadius + 4);
+                context.DrawEllipse(sourceBrush, sourcePen, srcCenter, drawRadius, drawRadius);
+
+                string srcLabel = inWell 
+                    ? $"☢ {nuclideName} (In Well, r={srcR:F1} mm)" 
+                    : $"☢ {nuclideName} (r={srcR:F1} mm)";
+                DrawText(context, srcLabel, new Point(srcCenter.X + drawRadius + 6, srcCenter.Y - 8), 11,
+                    new SolidColorBrush(Color.Parse("#FCA5A5")));
+            }
+        }
+
+        private static void DrawAnnotations(
+            DrawingContext context,
+            Func<double, double, Point> toScreen,
+            double scale,
+            string topology,
+            bool inWell,
+            double rCryst,
+            double lCryst,
+            double tRef,
+            double tCas,
+            double rWell,
+            double dWell,
+            double rCore,
+            double dCore,
+            double standoff)
+        {
+            var dimPen = new Pen(new SolidColorBrush(Color.Parse("#64748B")), 1.0); // Slate 500
+            var dimTextBrush = new SolidColorBrush(Color.Parse("#94A3B8"));
+
+            // 1. Crystal Diameter (horizontal annotation at bottom)
+            double zRear = -(lCryst / 2.0);
+            Point pCrystLeft = toScreen(-rCryst, zRear);
+            Point pCrystRight = toScreen(rCryst, zRear);
+            double dimY = pCrystLeft.Y + 28;
+
+            context.DrawLine(dimPen, new Point(pCrystLeft.X, dimY), new Point(pCrystRight.X, dimY));
+            context.DrawLine(dimPen, new Point(pCrystLeft.X, dimY - 4), new Point(pCrystLeft.X, dimY + 4));
+            context.DrawLine(dimPen, new Point(pCrystRight.X, dimY - 4), new Point(pCrystRight.X, dimY + 4));
+            string diamText = $"Ø {rCryst * 2.0:F1} mm";
+            DrawTextCentered(context, diamText, (pCrystLeft.X + pCrystRight.X) / 2.0, dimY + 4, 10.5, dimTextBrush);
+
+            // 2. Crystal Length (vertical annotation on left)
+            Point pTopCryst = toScreen(-rCryst, lCryst / 2.0);
+            Point pBotCryst = toScreen(-rCryst, -lCryst / 2.0);
+            double dimX = pTopCryst.X - 25;
+
+            context.DrawLine(dimPen, new Point(dimX, pTopCryst.Y), new Point(dimX, pBotCryst.Y));
+            context.DrawLine(dimPen, new Point(dimX - 4, pTopCryst.Y), new Point(dimX + 4, pTopCryst.Y));
+            context.DrawLine(dimPen, new Point(dimX - 4, pBotCryst.Y), new Point(dimX + 4, pBotCryst.Y));
+            string lenText = $"L = {lCryst:F1} mm";
+            DrawText(context, lenText, new Point(dimX - 65, (pTopCryst.Y + pBotCryst.Y) / 2.0 - 7), 10.5, dimTextBrush);
+
+            // 3. Topology specific dimensions
+            if (topology == "well_type")
+            {
+                Point pWellTop = toScreen(rWell, lCryst / 2.0);
+                Point pWellBot = toScreen(rWell, (lCryst / 2.0) - dWell);
+                double wellDimX = pWellTop.X + 22;
+                context.DrawLine(dimPen, new Point(wellDimX, pWellTop.Y), new Point(wellDimX, pWellBot.Y));
+                context.DrawLine(dimPen, new Point(wellDimX - 3, pWellTop.Y), new Point(wellDimX + 3, pWellTop.Y));
+                context.DrawLine(dimPen, new Point(wellDimX - 3, pWellBot.Y), new Point(wellDimX + 3, pWellBot.Y));
+                DrawText(context, $"Well D={dWell:F1} mm", new Point(wellDimX + 6, (pWellTop.Y + pWellBot.Y) / 2.0 - 7), 10,
+                    new SolidColorBrush(Color.Parse("#38BDF8")));
+            }
+            else if (topology == "coaxial")
+            {
+                Point pCoreBot = toScreen(rCore, -lCryst / 2.0);
+                Point pCoreTop = toScreen(rCore, (-lCryst / 2.0) + dCore);
+                double coreDimX = pCoreBot.X + 18;
+                context.DrawLine(dimPen, new Point(coreDimX, pCoreBot.Y), new Point(coreDimX, pCoreTop.Y));
+                context.DrawLine(dimPen, new Point(coreDimX - 3, pCoreBot.Y), new Point(coreDimX + 3, pCoreBot.Y));
+                context.DrawLine(dimPen, new Point(coreDimX - 3, pCoreTop.Y), new Point(coreDimX + 3, pCoreTop.Y));
+                DrawText(context, $"Bore D={dCore:F1} mm", new Point(coreDimX + 6, (pCoreBot.Y + pCoreTop.Y) / 2.0 - 7), 10,
+                    new SolidColorBrush(Color.Parse("#A78BFA")));
+            }
+
+            // 4. Standoff distance (if external)
+            if (!inWell)
+            {
+                double zFront = (lCryst / 2.0) + tRef + tCas + (topology == "coaxial" ? 3.0 : 0.0);
+                Point pFront = toScreen(0, zFront);
+                Point pSrc = toScreen(0, zFront + standoff);
+                if (Math.Abs(pFront.Y - pSrc.Y) > 6)
+                {
+                    double sX = pFront.X + 35;
+                    context.DrawLine(dimPen, new Point(sX, pFront.Y), new Point(sX, pSrc.Y));
+                    context.DrawLine(dimPen, new Point(sX - 3, pFront.Y), new Point(sX + 3, pFront.Y));
+                    context.DrawLine(dimPen, new Point(sX - 3, pSrc.Y), new Point(sX + 3, pSrc.Y));
+                    DrawText(context, $"Standoff {standoff:F1} mm", new Point(sX + 6, (pFront.Y + pSrc.Y) / 2.0 - 6), 10,
+                        new SolidColorBrush(Color.Parse("#F59E0B")));
+                }
+            }
+        }
+
+        private static void DrawInfoOverlay(
+            DrawingContext context,
+            double w, double h,
+            MainViewModel vm,
+            string topology,
+            string material,
+            double rCryst, double lCryst,
+            double rWell, double dWell,
+            double rCore, double dCore, double tOdl,
+            bool inWell)
+        {
+            // Info Card at Top Left
+            var cardBg = new SolidColorBrush(Color.Parse("#D00F172A")); // 80% opacity
+            var cardBorder = new Pen(new SolidColorBrush(Color.Parse("#334155")), 1.0);
+            Rect cardRect = new Rect(14, 14, 280, 110);
+            context.FillRectangle(cardBg, cardRect, 6);
+            context.DrawRectangle(cardBorder, cardRect, 6);
+
+            string topoName = topology switch
+            {
+                "well_type" => "Well-Type Scintillation Counter",
+                "coaxial" => "Closed-End Coaxial HPGe",
+                _ => "Solid Cylindrical Detector"
+            };
+
+            DrawText(context, topoName, new Point(24, 22), 12.5, Brushes.White);
+
+            // Compute active volume in cm3
+            double activeVolCm3 = (Math.PI * rCryst * rCryst * lCryst) / 1000.0;
+            if (topology == "well_type")
+            {
+                double wellVolCm3 = (Math.PI * rWell * rWell * dWell) / 1000.0;
+                activeVolCm3 = Math.Max(0.1, activeVolCm3 - wellVolCm3);
+            }
+            else if (topology == "coaxial")
+            {
+                double rAct = Math.Max(1.0, rCryst - tOdl);
+                double lAct = Math.Max(1.0, lCryst - 2.0 * tOdl);
+                double coreVolCm3 = (Math.PI * rCore * rCore * dCore) / 1000.0;
+                activeVolCm3 = Math.Max(0.1, (Math.PI * rAct * rAct * lAct) / 1000.0 - coreVolCm3);
+            }
+
+            string matText = $"Material: {material} (ρ = {vm.DetectorDensityGcm3:F2} g/cm³)";
+            string volText = $"Active Crystal Volume: {activeVolCm3:F1} cm³";
+            string placeText = inWell
+                ? "Geometry: 4π Internal Cavity (Near 100% Geometry)"
+                : $"Geometry: 2π External Facing (Standoff = {vm.StandoffDistanceMm:F1} mm)";
+
+            DrawText(context, matText, new Point(24, 43), 10.5, new SolidColorBrush(Color.Parse("#94A3B8")));
+            DrawText(context, volText, new Point(24, 63), 10.5, new SolidColorBrush(Color.Parse("#38BDF8")));
+            DrawText(context, placeText, new Point(24, 83), 10.5, new SolidColorBrush(Color.Parse("#F59E0B")));
+
+            // Legend badges at Bottom Left
+            DrawLegend(context, 14, h - 35, topology, vm);
+        }
+
+        private static void DrawLegend(DrawingContext context, double x, double y, string topology, MainViewModel vm)
+        {
+            double curX = x;
+
+            void DrawBadge(string label, IBrush fill, IBrush stroke)
+            {
+                context.FillRectangle(fill, new Rect(curX, y, 14, 14), 2);
+                context.DrawRectangle(new Pen(stroke, 1.0), new Rect(curX, y, 14, 14), 2);
+                DrawText(context, label, new Point(curX + 18, y + 1), 10, new SolidColorBrush(Color.Parse("#94A3B8")));
+                curX += 90;
+            }
+
+            DrawBadge("Active Crystal", new SolidColorBrush(Color.Parse("#38BDF8")), Brushes.SkyBlue);
+            if (topology == "well_type")
+            {
+                DrawBadge("Well Liner", new SolidColorBrush(Color.Parse("#475569")), Brushes.LightGray);
+                DrawBadge("Well Cavity", new SolidColorBrush(Color.Parse("#090D16")), Brushes.Cyan);
+            }
+            else if (topology == "coaxial")
+            {
+                DrawBadge("Dead Layer", new SolidColorBrush(Color.Parse("#3B0764")), Brushes.Purple);
+                DrawBadge("Bore Hole", new SolidColorBrush(Color.Parse("#090D16")), Brushes.Cyan);
+            }
+            else
+            {
+                DrawBadge("Al Casing", new SolidColorBrush(Color.Parse("#475569")), Brushes.LightGray);
+                DrawBadge("Reflector", new SolidColorBrush(Color.Parse("#E2E8F0")), Brushes.White);
+            }
+
+            if (vm.SourceGeometry == "cylinder_vial")
+            {
+                DrawBadge("PE Vial", new SolidColorBrush(Color.Parse("#0284C7")), Brushes.LightSkyBlue);
+                DrawBadge($"Matrix ({vm.SampleVolumeMl:F1} mL)", GetMatrixBrush(vm.MatrixMaterial), Brushes.White);
+            }
+            else if (vm.SourceGeometry == "marinelli")
+            {
+                DrawBadge("Marinelli Beaker", new SolidColorBrush(Color.Parse("#0284C7")), Brushes.LightSkyBlue);
+                DrawBadge($"Matrix ({vm.SampleVolumeMl:F1} mL)", GetMatrixBrush(vm.MatrixMaterial), Brushes.White);
+            }
+        }
+
+        private static IBrush GetCrystalBrush(string material)
+        {
+            if (material.Contains("HPGe") || material.Contains("Ge"))
+                return new SolidColorBrush(Color.Parse("#7C3AED")); // Purple 600
+            if (material.Contains("LaBr") || material.Contains("LANTHANUM"))
+                return new SolidColorBrush(Color.Parse("#059669")); // Emerald 600
+            if (material.Contains("BGO"))
+                return new SolidColorBrush(Color.Parse("#D97706")); // Amber 600
+            return new SolidColorBrush(Color.Parse("#0284C7"));     // Sky 600 (NaI default)
+        }
+
+        private static IBrush GetCrystalOutlineBrush(string material)
+        {
+            if (material.Contains("HPGe") || material.Contains("Ge"))
+                return new SolidColorBrush(Color.Parse("#C084FC")); // Purple 400
+            if (material.Contains("LaBr") || material.Contains("LANTHANUM"))
+                return new SolidColorBrush(Color.Parse("#34D399")); // Emerald 400
+            if (material.Contains("BGO"))
+                return new SolidColorBrush(Color.Parse("#FCD34D")); // Amber 300
+            return new SolidColorBrush(Color.Parse("#7DD3FC"));     // Sky 300
+        }
+
+        private static IBrush GetMatrixBrush(string material)
+        {
+            if (material.Contains("SILICON") || material.Contains("soil") || material.Contains("Soil") || material.Contains("sand"))
+                return new SolidColorBrush(Color.Parse("#8092400E")); // Amber 800 translucent
+            if (material.Contains("AIR") || material.Contains("air"))
+                return new SolidColorBrush(Color.Parse("#2594A3B8")); // Translucent air
+            return new SolidColorBrush(Color.Parse("#600284C7"));     // Cyan 600 translucent (Water)
+        }
+
+        private static IBrush GetMatrixOutlineBrush(string material)
+        {
+            if (material.Contains("SILICON") || material.Contains("soil") || material.Contains("Soil") || material.Contains("sand"))
+                return new SolidColorBrush(Color.Parse("#F59E0B")); // Amber 500
+            if (material.Contains("AIR") || material.Contains("air"))
+                return new SolidColorBrush(Color.Parse("#CBD5E1")); // Slate 300
+            return new SolidColorBrush(Color.Parse("#38BDF8"));     // Sky 400
+        }
+
+        private static void DrawText(DrawingContext context, string text, Point origin, double fontSize, IBrush brush)
+        {
+            var formatted = new FormattedText(
+                text,
+                CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight,
+                new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold),
+                fontSize,
+                brush);
+            context.DrawText(formatted, origin);
+        }
+
+        private static void DrawTextCentered(DrawingContext context, string text, double centerX, double topY, double fontSize, IBrush brush)
+        {
+            var formatted = new FormattedText(
+                text,
+                CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight,
+                new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold),
+                fontSize,
+                brush);
+            context.DrawText(formatted, new Point(centerX - formatted.Width / 2.0, topY));
+        }
+    }
+}

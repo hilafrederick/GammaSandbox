@@ -1,0 +1,92 @@
+# ====================================================================
+# Git Ignore Configuration for GammaSandbox (.NET 10 + Native Geant4)
+# ====================================================================
+
+# --------------------------------------------------------------------
+# Visual Studio / Rider / IDE Caches and User Settings
+# --------------------------------------------------------------------
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+*.db
+*.opendb
+*.VC.db
+*.VC.opendb
+*.ide/
+
+# --------------------------------------------------------------------
+# .NET / C# Build Artifacts
+# --------------------------------------------------------------------
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+project.lock.json
+project.assets.json
+*.nuget.props
+*.nuget.targets
+GammaSandbox.csproj.nuget.*
+
+# --------------------------------------------------------------------
+# Native C++ / CMake / MSVC Build Outputs (g4_worker_nai)
+# --------------------------------------------------------------------
+build/
+**/build/
+CMakeFiles/
+**/CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+*.vcxproj.user
+*.dir/
+*.tlog
+*.lastcodeanalysissucceeded
+*.ilk
+*.exp
+*.lib
+*.obj
+*.pdb
+
+# Compiled Executables & Native Shared Libraries
+*.exe
+*.dll
+*.so
+*.dylib
+
+# --------------------------------------------------------------------
+# Standalone Packaged Distribution & Geant4 Data Assets (~1 GB)
+# --------------------------------------------------------------------
+dist/
+**/dist/
+publish/
+**/publish/
+[Pp]ackages/
+*.nupkg
+*.snupkg
+engine/
+**/engine/
+
+# --------------------------------------------------------------------
+# Temporary Simulation Files, IPC Buffers, and Test Data
+# --------------------------------------------------------------------
+*.tmp
+*.temp
+g4_config_*.json
+g4_spec_*.json
+spectrum.json
+test_spec.json
+roi_report_*.csv
+*.log
+
+# --------------------------------------------------------------------
+# OS-Specific Metadata
+# --------------------------------------------------------------------
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store

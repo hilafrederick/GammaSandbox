@@ -1,0 +1,1262 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Serialization;
+
+namespace GammaSandbox.Models
+{
+    public class WellConfig
+    {
+        public double RadiusMm { get; set; } = 8.0;
+        public double DepthMm { get; set; } = 40.0;
+        public double LinerThicknessMm { get; set; } = 0.5;
+    }
+
+    public class CoaxialConfig
+    {
+        public double CoreRadiusMm { get; set; } = 5.0;
+        public double CoreDepthMm { get; set; } = 50.0;
+        public double OuterDeadLayerMm { get; set; } = 0.7;
+        public double InnerDeadLayerMm { get; set; } = 0.3;
+    }
+
+    public class SourceMatrixConfig
+    {
+        public string Material { get; set; } = "G4_WATER";
+        public double DensityGcm3 { get; set; } = 1.0;
+        public double FillHeightMm { get; set; } = 40.0;
+        public double ContainerWallMm { get; set; } = 1.0;
+    }
+
+    public class VialConfig
+    {
+        public double OuterRadiusMm { get; set; } = 12.0;
+        public double HeightMm { get; set; } = 50.0;
+    }
+
+    public class MarinelliConfig
+    {
+        public double OuterRadiusMm { get; set; } = 65.0;
+        public double TotalHeightMm { get; set; } = 100.0;
+        public double WellDepthMm { get; set; } = 65.0;
+        public double AnnularGapMm { get; set; } = 2.0;
+    }
+
+    public class ContainerPreset
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string Geometry { get; set; } = "point_disk"; // "point_disk", "cylinder_vial", "marinelli"
+        public string MatrixMaterial { get; set; } = "G4_WATER";
+        public double MatrixDensityGcm3 { get; set; } = 1.0;
+        public double MatrixFillHeightMm { get; set; } = 40.0;
+        public double ContainerWallMm { get; set; } = 1.0;
+        public double VialOuterRadiusMm { get; set; } = 12.0;
+        public double VialHeightMm { get; set; } = 50.0;
+        public double MarinelliOuterRadiusMm { get; set; } = 65.0;
+        public double MarinelliTotalHeightMm { get; set; } = 100.0;
+        public double MarinelliWellDepthMm { get; set; } = 65.0;
+        public double MarinelliAnnularGapMm { get; set; } = 2.0;
+    }
+
+    public static class ContainerPresetLibrary
+    {
+        public static readonly IReadOnlyList<ContainerPreset> Presets = new List<ContainerPreset>
+        {
+            new ContainerPreset
+            {
+                Id = "point_disk",
+                Name = "Point / Thin Disk Check Source",
+                Geometry = "point_disk",
+                MatrixMaterial = "G4_AIR",
+                MatrixDensityGcm3 = 0.0012,
+                MatrixFillHeightMm = 1.0,
+                ContainerWallMm = 0.5
+            },
+            new ContainerPreset
+            {
+                Id = "vial_20ml_water",
+                Name = "20 mL Scintillation Vial (Water Matrix)",
+                Geometry = "cylinder_vial",
+                MatrixMaterial = "G4_WATER",
+                MatrixDensityGcm3 = 1.00,
+                MatrixFillHeightMm = 45.0,
+                ContainerWallMm = 1.2,
+                VialOuterRadiusMm = 14.0,
+                VialHeightMm = 60.0
+            },
+            new ContainerPreset
+            {
+                Id = "tube_50ml_well",
+                Name = "Test Tube / Well Counter Vial (Water Matrix)",
+                Geometry = "cylinder_vial",
+                MatrixMaterial = "G4_WATER",
+                MatrixDensityGcm3 = 1.00,
+                MatrixFillHeightMm = 35.0,
+                ContainerWallMm = 0.8,
+                VialOuterRadiusMm = 7.5,
+                VialHeightMm = 75.0
+            },
+            new ContainerPreset
+            {
+                Id = "marinelli_500ml_water",
+                Name = "500 mL Marinelli Beaker (Water Matrix)",
+                Geometry = "marinelli",
+                MatrixMaterial = "G4_WATER",
+                MatrixDensityGcm3 = 1.00,
+                MatrixFillHeightMm = 95.0,
+                ContainerWallMm = 2.0,
+                MarinelliOuterRadiusMm = 65.0,
+                MarinelliTotalHeightMm = 105.0,
+                MarinelliWellDepthMm = 70.0,
+                MarinelliAnnularGapMm = 2.0
+            },
+            new ContainerPreset
+            {
+                Id = "marinelli_500ml_soil",
+                Name = "500 mL Marinelli Beaker (Soil / Sediment Matrix)",
+                Geometry = "marinelli",
+                MatrixMaterial = "G4_SILICON_DIOXIDE",
+                MatrixDensityGcm3 = 1.50,
+                MatrixFillHeightMm = 95.0,
+                ContainerWallMm = 2.0,
+                MarinelliOuterRadiusMm = 65.0,
+                MarinelliTotalHeightMm = 105.0,
+                MarinelliWellDepthMm = 70.0,
+                MarinelliAnnularGapMm = 2.0
+            },
+            new ContainerPreset
+            {
+                Id = "filter_air",
+                Name = "Aerosol Filter Disk (Air Matrix)",
+                Geometry = "cylinder_vial",
+                MatrixMaterial = "G4_AIR",
+                MatrixDensityGcm3 = 0.0012,
+                MatrixFillHeightMm = 5.0,
+                ContainerWallMm = 0.5,
+                VialOuterRadiusMm = 25.0,
+                VialHeightMm = 8.0
+            },
+            new ContainerPreset
+            {
+                Id = "custom",
+                Name = "Custom Container...",
+                Geometry = "cylinder_vial",
+                MatrixMaterial = "G4_WATER",
+                MatrixDensityGcm3 = 1.00,
+                MatrixFillHeightMm = 40.0,
+                ContainerWallMm = 1.0,
+                VialOuterRadiusMm = 12.0,
+                VialHeightMm = 50.0,
+                MarinelliOuterRadiusMm = 65.0,
+                MarinelliTotalHeightMm = 100.0,
+                MarinelliWellDepthMm = 65.0,
+                MarinelliAnnularGapMm = 2.0
+            }
+        };
+    }
+
+    public class DetectorPreset
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Topology { get; set; } = "solid_cylinder"; // "solid_cylinder", "well_type", "coaxial"
+        public string Material { get; set; } = "G4_SODIUM_IODIDE";
+        public double DensityGcm3 { get; set; } = 3.67;
+        public double RadiusMm { get; set; } = 38.1;
+        public double LengthMm { get; set; } = 76.2;
+        public double ReflectorThicknessMm { get; set; } = 0.5;
+        public double CasingThicknessMm { get; set; } = 0.8;
+        public WellConfig Well { get; set; } = new();
+        public CoaxialConfig Coaxial { get; set; } = new();
+
+        // Three-parameter empirical resolution model: FWHM(E_MeV) = a + b * sqrt(max(0, E + c * E^2))
+        public double CoeffA { get; set; } = 0.0;
+        public double CoeffB { get; set; } = 0.05599;
+        public double CoeffC { get; set; } = 0.289452;
+
+        public double CalculateFwhmKeV(double energyKeV = 661.657) => McaSpectrum.CalculateFwhmKeV(energyKeV, CoeffA, CoeffB, CoeffC);
+        public double CalculateResolutionPct(double energyKeV = 661.657) => McaSpectrum.CalculateResolutionPct(energyKeV, CoeffA, CoeffB, CoeffC);
+    }
+
+    public class GammaLine
+    {
+        public double EnergyKeV { get; set; }
+        public double Yield { get; set; } = 1.0; // Emission probability per decay (0.0 to 1.0)
+        public string Description { get; set; } = string.Empty;
+
+        public GammaLine() { }
+
+        public GammaLine(double energyKeV, double yield, string description = "")
+        {
+            EnergyKeV = energyKeV;
+            Yield = yield;
+            Description = description;
+        }
+    }
+
+    public class NuclidePeak
+    {
+        public double EnergyKeV { get; set; }
+        public string Label { get; set; } = string.Empty;
+
+        public NuclidePeak() { }
+
+        public NuclidePeak(double energyKeV, string label)
+        {
+            EnergyKeV = energyKeV;
+            Label = label;
+        }
+    }
+
+    public class TargetLine
+    {
+        [JsonPropertyName("energyKeV")]
+        public double EnergyKeV { get; set; }
+
+        [JsonPropertyName("intensity")]
+        public double Intensity { get; set; }
+
+        [JsonPropertyName("isSumPeak")]
+        public bool IsSumPeak { get; set; } = false;
+
+        [JsonPropertyName("label")]
+        public string Label { get; set; } = string.Empty;
+
+        public TargetLine() { }
+
+        public TargetLine(double energyKeV, double intensity, bool isSumPeak = false, string label = "")
+        {
+            EnergyKeV = energyKeV;
+            Intensity = intensity;
+            IsSumPeak = isSumPeak;
+            Label = string.IsNullOrEmpty(label) ? $"{energyKeV:F1} keV" : label;
+        }
+    }
+
+    public enum NuclideSourceType
+    {
+        DiscreteLines,
+        RadioactiveIon
+    }
+
+    public class NuclideDefinition
+    {
+        [JsonPropertyName("id")]
+        public string Id { get; set; } = string.Empty;
+
+        [JsonPropertyName("name")]
+        public string Name { get; set; } = string.Empty;
+
+        [JsonPropertyName("displayName")]
+        public string DisplayName { get; set; } = string.Empty;
+
+        [JsonPropertyName("sourceType")]
+        [JsonConverter(typeof(JsonStringEnumConverter))]
+        public NuclideSourceType SourceType { get; set; } = NuclideSourceType.DiscreteLines;
+
+        [JsonPropertyName("halfLifeSeconds")]
+        public double HalfLifeSeconds { get; set; }
+
+        [JsonPropertyName("halfLifeDisplay")]
+        public string HalfLifeDisplay { get; set; } = string.Empty;
+
+        [JsonPropertyName("isCascade")]
+        public bool IsCascade { get; set; } = false;
+
+        // Mode A: Discrete lines
+        [JsonPropertyName("discreteLines")]
+        public List<GammaLine> DiscreteLines { get; set; } = new();
+
+        // Mode B: Radioactive Ion parameters
+        [JsonPropertyName("z")]
+        public int Z { get; set; }
+
+        [JsonPropertyName("a")]
+        public int A { get; set; }
+
+        [JsonPropertyName("isomerLevel")]
+        public int IsomerLevel { get; set; } = 0;
+
+        [JsonPropertyName("isomerEnergyKeV")]
+        public double IsomerEnergyKeV { get; set; } = 0.0;
+
+        // Unified Target / Characteristic Photopeak Lines for Automated ROI Seeding
+        [JsonPropertyName("targetLines")]
+        public List<TargetLine> TargetLines { get; set; } = new();
+
+        // Characteristic peaks to annotate on spectrum
+        [JsonPropertyName("characteristicPeaks")]
+        public List<NuclidePeak> CharacteristicPeaks { get; set; } = new();
+
+        // Default suggested max energy range for MCA display
+        [JsonPropertyName("defaultMaxEnergyKeV")]
+        public double DefaultMaxEnergyKeV { get; set; } = 3000.0;
+
+        public void SynchronizeCollections()
+        {
+            if (string.IsNullOrEmpty(Name)) Name = Id;
+
+            if (TargetLines.Count > 0)
+            {
+                if (CharacteristicPeaks.Count == 0)
+                {
+                    CharacteristicPeaks = TargetLines.Select(tl => new NuclidePeak(tl.EnergyKeV, tl.Label)).ToList();
+                }
+
+                if (DiscreteLines.Count == 0 && SourceType == NuclideSourceType.DiscreteLines)
+                {
+                    DiscreteLines = TargetLines
+                        .Where(tl => !tl.IsSumPeak)
+                        .Select(tl => new GammaLine(tl.EnergyKeV, tl.Intensity > 1.0 ? tl.Intensity / 100.0 : tl.Intensity, tl.Label))
+                        .ToList();
+                }
+            }
+            else if (CharacteristicPeaks.Count > 0)
+            {
+                TargetLines = CharacteristicPeaks.Select(cp =>
+                {
+                    var dl = DiscreteLines.FirstOrDefault(l => Math.Abs(l.EnergyKeV - cp.EnergyKeV) < 1.0);
+                    double intensity = dl != null ? dl.Yield * 100.0 : 0.0;
+                    bool isSum = cp.Label.Contains("Sum", StringComparison.OrdinalIgnoreCase);
+                    return new TargetLine(cp.EnergyKeV, intensity, isSum, cp.Label);
+                }).ToList();
+            }
+
+            if (string.IsNullOrEmpty(HalfLifeDisplay) && HalfLifeSeconds > 0)
+            {
+                if (HalfLifeSeconds < 60.0)
+                    HalfLifeDisplay = $"{HalfLifeSeconds:F1} s";
+                else if (HalfLifeSeconds < 3600.0)
+                    HalfLifeDisplay = $"{HalfLifeSeconds / 60.0:F2} min";
+                else if (HalfLifeSeconds < 86400.0)
+                    HalfLifeDisplay = $"{HalfLifeSeconds / 3600.0:F2} hours";
+                else if (HalfLifeSeconds < 365.25 * 86400.0)
+                    HalfLifeDisplay = $"{HalfLifeSeconds / 86400.0:F1} days";
+                else
+                    HalfLifeDisplay = $"{HalfLifeSeconds / (365.25 * 86400.0):F2} years";
+            }
+        }
+
+        /// <summary>
+        /// Calculates the expected number of physical nuclear decays occurring during acquisition live time T_live
+        /// after a cooling/decay time t_cool has elapsed:
+        /// N_expected = (A0 / lambda) * exp(-lambda * t_cool) * (1 - exp(-lambda * T_live))
+        /// </summary>
+        public static double CalculateExpectedDecays(
+            double activityBq,
+            double halfLifeSeconds,
+            double coolingTimeSeconds,
+            double liveTimeSeconds)
+        {
+            if (activityBq <= 0.0 || liveTimeSeconds <= 0.0) return 0.0;
+            if (halfLifeSeconds <= 0.0 || double.IsPositiveInfinity(halfLifeSeconds) || double.IsNaN(halfLifeSeconds))
+            {
+                return activityBq * liveTimeSeconds;
+            }
+
+            double lambda = Math.Log(2.0) / halfLifeSeconds;
+
+            // Stable or extremely long half-life: linear approximation avoids numeric precision loss
+            if (lambda * liveTimeSeconds < 1e-6 && lambda * coolingTimeSeconds < 1e-6)
+            {
+                double actAtCool = activityBq * Math.Exp(-lambda * coolingTimeSeconds);
+                return actAtCool * liveTimeSeconds;
+            }
+
+            double nExpected = (activityBq / lambda) * Math.Exp(-lambda * coolingTimeSeconds) * (1.0 - Math.Exp(-lambda * liveTimeSeconds));
+            return Math.Max(0.0, nExpected);
+        }
+
+        /// <summary>
+        /// Calculates remaining activity after elapsed cooling time: A(t) = A0 * exp(-lambda * t)
+        /// </summary>
+        public static double CalculateActivityAtTime(double activityBq, double halfLifeSeconds, double elapsedSeconds)
+        {
+            if (activityBq <= 0.0) return 0.0;
+            if (halfLifeSeconds <= 0.0 || double.IsPositiveInfinity(halfLifeSeconds) || double.IsNaN(halfLifeSeconds))
+            {
+                return activityBq;
+            }
+
+            double lambda = Math.Log(2.0) / halfLifeSeconds;
+            return activityBq * Math.Exp(-lambda * elapsedSeconds);
+        }
+    }
+
+    public static class RadionuclideLibrary
+    {
+        public static IReadOnlyList<NuclideDefinition> All => Services.RadionuclideLibraryService.Instance.Nuclides;
+
+        public static NuclideDefinition GetById(string id) => Services.RadionuclideLibraryService.Instance.GetById(id);
+
+        public static readonly IReadOnlyList<NuclideDefinition> FallbackNuclides = new List<NuclideDefinition>
+        {
+            // 1. Cs-137
+            new NuclideDefinition
+            {
+                Id = "Cs-137",
+                Name = "Cs-137",
+                DisplayName = "Cs-137 (661.7 keV Photopeak)",
+                SourceType = NuclideSourceType.DiscreteLines,
+                HalfLifeSeconds = 30.08 * 365.25 * 86400.0, // 30.08 years
+                HalfLifeDisplay = "30.08 years",
+                IsCascade = false,
+                DefaultMaxEnergyKeV = 1000.0,
+                DiscreteLines = new()
+                {
+                    new GammaLine(661.657, 0.851, "661.7 keV (85.1%)")
+                },
+                CharacteristicPeaks = new()
+                {
+                    new NuclidePeak(661.7, "661.7 keV (Photopeak)")
+                }
+            },
+
+            // 2. Co-60
+            new NuclideDefinition
+            {
+                Id = "Co-60",
+                Name = "Co-60",
+                DisplayName = "Co-60 Cascade (1173.2 + 1332.5 keV)",
+                SourceType = NuclideSourceType.DiscreteLines,
+                HalfLifeSeconds = 5.2714 * 365.25 * 86400.0, // 5.2714 years
+                HalfLifeDisplay = "5.27 years",
+                IsCascade = true,
+                DefaultMaxEnergyKeV = 3000.0,
+                DiscreteLines = new()
+                {
+                    new GammaLine(1173.228, 0.9985, "1173.2 keV (99.85%)"),
+                    new GammaLine(1332.492, 0.9998, "1332.5 keV (99.98%)")
+                },
+                CharacteristicPeaks = new()
+                {
+                    new NuclidePeak(1173.2, "1173.2 keV (γ₁)"),
+                    new NuclidePeak(1332.5, "1332.5 keV (γ₂)"),
+                    new NuclidePeak(2505.7, "2505.7 keV (Sum Peak)")
+                }
+            },
+
+            // 3. Ba-133
+            new NuclideDefinition
+            {
+                Id = "Ba-133",
+                Name = "Ba-133",
+                DisplayName = "Ba-133 Multi-line (81.0, 356.0 keV)",
+                SourceType = NuclideSourceType.DiscreteLines,
+                HalfLifeSeconds = 10.551 * 365.25 * 86400.0, // 10.551 years
+                HalfLifeDisplay = "10.55 years",
+                IsCascade = false,
+                DefaultMaxEnergyKeV = 600.0,
+                DiscreteLines = new()
+                {
+                    new GammaLine(80.997, 0.329, "81.0 keV (32.9%)"),
+                    new GammaLine(276.398, 0.0716, "276.4 keV (7.16%)"),
+                    new GammaLine(302.858, 0.1834, "302.9 keV (18.34%)"),
+                    new GammaLine(356.012, 0.6205, "356.0 keV (62.05%)"),
+                    new GammaLine(383.848, 0.0894, "383.8 keV (8.94%)")
+                },
+                CharacteristicPeaks = new()
+                {
+                    new NuclidePeak(81.0, "81.0 keV"),
+                    new NuclidePeak(276.4, "276.4 keV"),
+                    new NuclidePeak(302.9, "302.9 keV"),
+                    new NuclidePeak(356.0, "356.0 keV (Main)"),
+                    new NuclidePeak(383.8, "383.8 keV")
+                }
+            },
+
+            // 4. Eu-152
+            new NuclideDefinition
+            {
+                Id = "Eu-152",
+                Name = "Eu-152",
+                DisplayName = "Eu-152 Wide-Band (121.8 - 1408.0 keV)",
+                SourceType = NuclideSourceType.DiscreteLines,
+                HalfLifeSeconds = 13.517 * 365.25 * 86400.0, // 13.517 years
+                HalfLifeDisplay = "13.52 years",
+                IsCascade = false,
+                DefaultMaxEnergyKeV = 1600.0,
+                DiscreteLines = new()
+                {
+                    new GammaLine(121.78, 0.286, "121.8 keV (28.6%)"),
+                    new GammaLine(244.70, 0.076, "244.7 keV (7.6%)"),
+                    new GammaLine(344.28, 0.265, "344.3 keV (26.5%)"),
+                    new GammaLine(778.90, 0.129, "778.9 keV (12.9%)"),
+                    new GammaLine(964.08, 0.146, "964.1 keV (14.6%)"),
+                    new GammaLine(1112.07, 0.136, "1112.1 keV (13.6%)"),
+                    new GammaLine(1408.01, 0.210, "1408.0 keV (21.0%)")
+                },
+                CharacteristicPeaks = new()
+                {
+                    new NuclidePeak(121.8, "121.8 keV"),
+                    new NuclidePeak(344.3, "344.3 keV"),
+                    new NuclidePeak(778.9, "778.9 keV"),
+                    new NuclidePeak(964.1, "964.1 keV"),
+                    new NuclidePeak(1112.1, "1112.1 keV"),
+                    new NuclidePeak(1408.0, "1408.0 keV")
+                }
+            },
+
+            // 5. Am-241
+            new NuclideDefinition
+            {
+                Id = "Am-241",
+                Name = "Am-241",
+                DisplayName = "Am-241 Low-Energy (59.54 keV)",
+                SourceType = NuclideSourceType.DiscreteLines,
+                HalfLifeSeconds = 432.2 * 365.25 * 86400.0, // 432.2 years
+                HalfLifeDisplay = "432.2 years",
+                IsCascade = false,
+                DefaultMaxEnergyKeV = 200.0,
+                DiscreteLines = new()
+                {
+                    new GammaLine(59.54, 0.359, "59.54 keV (35.9%)")
+                },
+                CharacteristicPeaks = new()
+                {
+                    new NuclidePeak(59.5, "59.5 keV (Photopeak)")
+                }
+            },
+
+            // 6. In-116m (Radioactive Ion Decay)
+            new NuclideDefinition
+            {
+                Id = "In-116m",
+                Name = "In-116m",
+                DisplayName = "In-116m Ion Decay (Isomer level 1, t½ = 54.29 min)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 54.29 * 60.0, // 54.29 min = 3257.4 s
+                HalfLifeDisplay = "54.29 min",
+                IsCascade = false,
+                Z = 49,
+                A = 116,
+                IsomerLevel = 1,
+                DefaultMaxEnergyKeV = 2500.0,
+                CharacteristicPeaks = new()
+                {
+                    new NuclidePeak(138.3, "138.3 keV"),
+                    new NuclidePeak(416.9, "416.9 keV"),
+                    new NuclidePeak(1097.3, "1097.3 keV"),
+                    new NuclidePeak(1293.6, "1293.6 keV"),
+                    new NuclidePeak(2112.3, "2112.3 keV")
+                }
+            },
+
+            // 7. Na-22 (Radioactive Ion Decay / β+ annihilation + prompt gamma)
+            new NuclideDefinition
+            {
+                Id = "Na-22",
+                Name = "Na-22",
+                DisplayName = "Na-22 Ion Decay (511 keV + 1274.5 keV)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 2.6018 * 365.25 * 86400.0, // 2.6018 years
+                HalfLifeDisplay = "2.60 years",
+                IsCascade = false,
+                Z = 11,
+                A = 22,
+                IsomerLevel = 0,
+                DefaultMaxEnergyKeV = 2000.0,
+                CharacteristicPeaks = new()
+                {
+                    new NuclidePeak(511.0, "511.0 keV (Annihilation)"),
+                    new NuclidePeak(1274.5, "1274.5 keV (Prompt γ)"),
+                    new NuclidePeak(1785.5, "1785.5 keV (Coincidence Sum)")
+                }
+            }
+        };
+    }
+
+    public class TrajectoryStep
+    {
+        [JsonPropertyName("x")]
+        public double X { get; set; }
+
+        [JsonPropertyName("y")]
+        public double Y { get; set; }
+
+        [JsonPropertyName("z")]
+        public double Z { get; set; }
+
+        [JsonPropertyName("edep_keV")]
+        public double EdepKeV { get; set; }
+
+        [JsonPropertyName("process")]
+        public string Process { get; set; } = string.Empty;
+
+        [JsonPropertyName("volume")]
+        public string Volume { get; set; } = string.Empty;
+    }
+
+    public class TrackTrajectory
+    {
+        [JsonPropertyName("track_id")]
+        public int TrackId { get; set; }
+
+        [JsonPropertyName("parent_id")]
+        public int ParentId { get; set; }
+
+        [JsonPropertyName("particle")]
+        public string Particle { get; set; } = string.Empty;
+
+        [JsonPropertyName("charge")]
+        public double Charge { get; set; }
+
+        [JsonPropertyName("initial_energy_keV")]
+        public double InitialEnergyKeV { get; set; }
+
+        [JsonPropertyName("steps")]
+        public List<TrajectoryStep> Steps { get; set; } = new();
+    }
+
+    public class EventTrajectory
+    {
+        [JsonPropertyName("event_id")]
+        public long EventId { get; set; }
+
+        [JsonPropertyName("total_edep_keV")]
+        public double TotalEdepKeV { get; set; }
+
+        [JsonPropertyName("tracks")]
+        public List<TrackTrajectory> Tracks { get; set; } = new();
+
+        public string DisplayName => $"Event #{EventId} ({TotalEdepKeV:F1} keV, {Tracks.Count} track{(Tracks.Count == 1 ? "" : "s")})";
+    }
+
+    public class SimulationConfig
+    {
+        public long TotalEvents { get; set; } = 100_000;
+        public int Threads { get; set; } = Math.Max(1, (int)Math.Floor(Environment.ProcessorCount * 0.80));
+        public int Channels { get; set; } = 2048;
+        public double MaxEnergyKeV { get; set; } = 3000.0;
+        public string Source { get; set; } = "Co-60";
+        public double MonoEnergyKeV { get; set; } = 1332.5;
+        public long Seed { get; set; } = 12345;
+        public string? OutputPath { get; set; }
+        public bool RecordTrajectories { get; set; } = true;
+        public int MaxRecordedTrajectories { get; set; } = 25;
+
+        // Nuclide and Activity Modeling
+        public NuclideDefinition? Nuclide { get; set; }
+        public double ActivityKBq { get; set; } = 37.0; // 37 kBq = 1.0 uCi
+        public double CoolingTimeSeconds { get; set; } = 0.0;
+        public double LiveTimeSeconds { get; set; } = 60.0;
+        public double StandoffDistanceMm { get; set; } = 10.0;
+        public double SourceDiskRadiusMm { get; set; } = 2.5;
+
+        // Volumetric Container & Matrix Modeling
+        public string SourceGeometry { get; set; } = "point_disk"; // "point_disk", "cylinder_vial", "marinelli"
+        public SourceMatrixConfig Matrix { get; set; } = new();
+        public VialConfig Vial { get; set; } = new();
+        public MarinelliConfig Marinelli { get; set; } = new();
+
+        // Parameterized detector properties
+        public string Topology { get; set; } = "solid_cylinder";
+        public string DetectorMaterial { get; set; } = "G4_SODIUM_IODIDE";
+        public double DetectorDensityGcm3 { get; set; } = 3.67;
+        public double DetectorRadiusMm { get; set; } = 38.1;
+        public double DetectorLengthMm { get; set; } = 76.2;
+        public double ReflectorThicknessMm { get; set; } = 0.5;
+        public double CasingThicknessMm { get; set; } = 0.8;
+        public WellConfig Well { get; set; } = new();
+        public CoaxialConfig Coaxial { get; set; } = new();
+        public bool SourceInWell { get; set; } = false;
+
+        // Empirical three-parameter energy resolution: FWHM(E_MeV) = a + b * sqrt(max(0, E + c * E^2))
+        public double ResolutionCoeffA { get; set; } = 0.0;
+        public double ResolutionCoeffB { get; set; } = 0.05599;
+        public double ResolutionCoeffC { get; set; } = 0.289452;
+
+        public double ResolutionPct662 => McaSpectrum.CalculateResolutionPct(661.657, ResolutionCoeffA, ResolutionCoeffB, ResolutionCoeffC);
+    }
+
+    public class SpectrumMetadata
+    {
+        [JsonPropertyName("totalEvents")]
+        public long TotalEvents { get; set; }
+
+        [JsonPropertyName("scoredEvents")]
+        public long ScoredEvents { get; set; }
+
+        [JsonPropertyName("elapsedSeconds")]
+        public double ElapsedSeconds { get; set; }
+
+        [JsonPropertyName("threads")]
+        public int Threads { get; set; }
+
+        [JsonPropertyName("channels")]
+        public int Channels { get; set; }
+
+        [JsonPropertyName("maxEnergy_keV")]
+        public double MaxEnergyKeV { get; set; }
+
+        [JsonPropertyName("keVPerChannel")]
+        public double KeVPerChannel { get; set; }
+
+        [JsonPropertyName("source")]
+        public string Source { get; set; } = string.Empty;
+
+        [JsonPropertyName("detector")]
+        public string Detector { get; set; } = string.Empty;
+    }
+
+    public class SimulationResult
+    {
+        [JsonPropertyName("metadata")]
+        public SpectrumMetadata Metadata { get; set; } = new();
+
+        [JsonPropertyName("edep_raw")]
+        public long[] EdepRaw { get; set; } = Array.Empty<long>();
+
+        [JsonPropertyName("edep_smeared")]
+        public long[]? EdepSmeared { get; set; }
+
+        [JsonPropertyName("trajectories")]
+        public List<EventTrajectory>? Trajectories { get; set; }
+    }
+
+    public class RoiRecord
+    {
+        public int Id { get; set; }
+        public string Label { get; set; } = string.Empty;
+        public int LowerChannel { get; set; }
+        public int UpperChannel { get; set; }
+        public double LowerEnergyKeV { get; set; }
+        public double UpperEnergyKeV { get; set; }
+
+        public double GrossCounts { get; set; }
+        public double BackgroundCounts { get; set; }
+        public double NetCounts { get; set; }
+        public double NetCountsUncertainty { get; set; }
+
+        public double CentroidChannel { get; set; }
+        public double CentroidEnergyKeV { get; set; }
+        public double FwhmChannels { get; set; }
+        public double FwhmKeV { get; set; }
+        public double ResolutionPercent { get; set; }
+
+        public double PhysicalNetCounts { get; set; }
+        public double PhysicalNetUncertainty { get; set; }
+        public double NetCPS { get; set; }
+
+        public string ColorHex { get; set; } = "#38BDF8";
+
+        public string RangeDisplay => $"{LowerEnergyKeV:F1} – {UpperEnergyKeV:F1}";
+        public string CentroidDisplay => $"{CentroidEnergyKeV:F1} keV";
+        public string FwhmDisplay => $"{FwhmKeV:F1} keV";
+        public string ResolutionDisplay => $"{ResolutionPercent:F2}%";
+        public string GrossDisplay => $"{GrossCounts:N0}";
+        public string NetAreaDisplay => $"{NetCounts:N0} ± {NetCountsUncertainty:F0}";
+        public string PhysicalNetAreaDisplay => $"{PhysicalNetCounts:N0} ± {PhysicalNetUncertainty:F0}";
+        public string NetCpsDisplay => $"{NetCPS:F1} CPS";
+
+        public string SummaryDisplay =>
+            $"{Label}: {CentroidEnergyKeV:F1} keV | Net Area: {NetCounts:N0} ± {NetCountsUncertainty:F0} | FWHM: {FwhmKeV:F1} keV ({ResolutionPercent:F2}%)";
+    }
+
+    public class McaSpectrum
+    {
+        public SpectrumMetadata Metadata { get; }
+        public long[] RawCounts { get; }
+        public long[] SmearedCounts { get; set; }
+        public double[]? FractionalRawCounts { get; set; }
+        public double[]? FractionalSmearedCounts { get; set; }
+        public NuclideDefinition? Nuclide { get; }
+        public List<EventTrajectory>? Trajectories { get; }
+
+        // Resolution Broadening Empirical Coefficients: FWHM(E_MeV) = a + b * sqrt(max(0, E + c * E^2))
+        public double CoeffA { get; private set; }
+        public double CoeffB { get; private set; }
+        public double CoeffC { get; private set; }
+
+        public double FwhmKeV662 => CalculateFwhmKeV(661.657, CoeffA, CoeffB, CoeffC);
+        public double ResolutionPct662 => CalculateResolutionPct(661.657, CoeffA, CoeffB, CoeffC);
+
+        // Analytical activity & measurement parameters
+        public double ActivityKBq { get; }
+        public double CoolingTimeSeconds { get; }
+        public double LiveTimeSeconds { get; }
+        public double StandoffDistanceMm { get; }
+
+        public double ExpectedDecays { get; }
+        public double CurrentActivityKBq { get; }
+        public double ScaleFactor { get; }
+
+        public int Channels => Metadata.Channels;
+        public double MaxEnergyKeV => Metadata.MaxEnergyKeV;
+        public double KeVPerChannel => Metadata.KeVPerChannel;
+        public long TotalScoredEvents => Metadata.ScoredEvents;
+
+        public double TotalPhysicalCounts => TotalScoredEvents * ScaleFactor;
+        public double TotalCPS => LiveTimeSeconds > 0 ? TotalPhysicalCounts / LiveTimeSeconds : 0.0;
+        public double AbsoluteEfficiencyPct => Metadata.TotalEvents > 0 ? (double)TotalScoredEvents / Metadata.TotalEvents * 100.0 : 0.0;
+
+        public McaSpectrum(
+            SimulationResult result, 
+            double coeffA,
+            double coeffB,
+            double coeffC,
+            NuclideDefinition? nuclide = null,
+            double activityKBq = 37.0,
+            double coolingTimeSeconds = 0.0,
+            double liveTimeSeconds = 60.0,
+            double standoffDistanceMm = 10.0)
+        {
+            Metadata = result.Metadata;
+            RawCounts = result.EdepRaw ?? Array.Empty<long>();
+            CoeffA = coeffA;
+            CoeffB = coeffB;
+            CoeffC = coeffC;
+            SmearedCounts = ConvolveResolution(RawCounts, KeVPerChannel, coeffA, coeffB, coeffC);
+            Nuclide = nuclide ?? RadionuclideLibrary.GetById(Metadata.Source);
+            Trajectories = result.Trajectories;
+
+            ActivityKBq = activityKBq;
+            CoolingTimeSeconds = coolingTimeSeconds;
+            LiveTimeSeconds = liveTimeSeconds;
+            StandoffDistanceMm = standoffDistanceMm;
+
+            double halfLife = Nuclide?.HalfLifeSeconds ?? double.PositiveInfinity;
+            double activityBq = activityKBq * 1000.0;
+
+            ExpectedDecays = NuclideDefinition.CalculateExpectedDecays(activityBq, halfLife, coolingTimeSeconds, liveTimeSeconds);
+            CurrentActivityKBq = NuclideDefinition.CalculateActivityAtTime(activityBq, halfLife, coolingTimeSeconds) / 1000.0;
+
+            long simEvents = Metadata.TotalEvents > 0 ? Metadata.TotalEvents : 1;
+            ScaleFactor = ExpectedDecays > 0 ? ExpectedDecays / simEvents : 1.0;
+        }
+
+        public McaSpectrum(
+            SimulationResult result, 
+            double resolutionPct662 = 7.0,
+            NuclideDefinition? nuclide = null,
+            double activityKBq = 37.0,
+            double coolingTimeSeconds = 0.0,
+            double liveTimeSeconds = 60.0,
+            double standoffDistanceMm = 10.0)
+            : this(
+                result, 
+                0.0, 
+                (Math.Max(0.001, resolutionPct662) / 100.0) * Math.Sqrt(0.661657), 
+                0.0, 
+                nuclide, 
+                activityKBq, 
+                coolingTimeSeconds, 
+                liveTimeSeconds, 
+                standoffDistanceMm)
+        {
+        }
+
+        public void ApplyResolutionBroadening(double a, double b, double c)
+        {
+            CoeffA = a;
+            CoeffB = b;
+            CoeffC = c;
+            SmearedCounts = ConvolveResolution(RawCounts, KeVPerChannel, a, b, c);
+        }
+
+        public void ApplyResolutionBroadening(double resolutionPct662)
+        {
+            double b = (Math.Max(0.001, resolutionPct662) / 100.0) * Math.Sqrt(0.661657);
+            ApplyResolutionBroadening(0.0, b, 0.0);
+        }
+
+        public static double CalculateFwhmKeV(double energyKeV, double a, double b, double c)
+        {
+            if (energyKeV <= 0.0) return 0.0;
+            double eMeV = energyKeV / 1000.0;
+            double insideSqrt = Math.Max(0.0, eMeV + c * eMeV * eMeV);
+            double fwhmMeV = Math.Max(0.0, a + b * Math.Sqrt(insideSqrt));
+            return fwhmMeV * 1000.0;
+        }
+
+        public static double CalculateResolutionPct(double energyKeV, double a, double b, double c)
+        {
+            if (energyKeV <= 0.0) return 0.0;
+            double fwhmKeV = CalculateFwhmKeV(energyKeV, a, b, c);
+            return (fwhmKeV / energyKeV) * 100.0;
+        }
+
+        public static long[] ConvolveResolution(long[] rawCounts, double keVPerChannel, double resolutionPct662)
+        {
+            double b = (Math.Max(0.001, resolutionPct662) / 100.0) * Math.Sqrt(0.661657);
+            return ConvolveResolution(rawCounts, keVPerChannel, 0.0, b, 0.0);
+        }
+
+        public static long[] ConvolveResolution(long[] rawCounts, double keVPerChannel, double a, double b, double c)
+        {
+            int n = rawCounts.Length;
+            if (n == 0 || keVPerChannel <= 0.0) return Array.Empty<long>();
+
+            double[] smeared = new double[n];
+            const double fwhmToSigma = 2.354820045; // 2 * sqrt(2 * ln 2)
+
+            for (int i = 0; i < n; i++)
+            {
+                long count = rawCounts[i];
+                if (count <= 0) continue;
+
+                double eKeV = (i + 0.5) * keVPerChannel;
+                if (eKeV <= 0.0)
+                {
+                    smeared[i] += count;
+                    continue;
+                }
+
+                // Empirical three-parameter formulation:
+                // FWHM(E_MeV) = a + b * sqrt(max(0, E_MeV + c * E_MeV^2))
+                double eMeV = eKeV / 1000.0;
+                double insideSqrt = Math.Max(0.0, eMeV + c * eMeV * eMeV);
+                double fwhmMeV = Math.Max(0.0, a + b * Math.Sqrt(insideSqrt));
+                double fwhmKeV = fwhmMeV * 1000.0;
+                double fwhmCh = fwhmKeV / keVPerChannel;
+                double sigmaCh = fwhmCh / fwhmToSigma;
+
+                if (sigmaCh < 0.25)
+                {
+                    smeared[i] += count;
+                    continue;
+                }
+
+                int span = (int)Math.Ceiling(4.0 * sigmaCh);
+                int minJ = Math.Max(0, i - span);
+                int maxJ = Math.Min(n - 1, i + span);
+
+                double twoSigmaSq = 2.0 * sigmaCh * sigmaCh;
+                double weightSum = 0.0;
+
+                for (int j = minJ; j <= maxJ; j++)
+                {
+                    double d = j - i;
+                    double w = Math.Exp(-(d * d) / twoSigmaSq);
+                    weightSum += w;
+                }
+
+                if (weightSum > 0.0)
+                {
+                    double factor = count / weightSum;
+                    for (int j = minJ; j <= maxJ; j++)
+                    {
+                        double d = j - i;
+                        double w = Math.Exp(-(d * d) / twoSigmaSq);
+                        smeared[j] += w * factor;
+                    }
+                }
+                else
+                {
+                    smeared[i] += count;
+                }
+            }
+
+            long[] result = new long[n];
+            for (int i = 0; i < n; i++)
+            {
+                result[i] = (long)Math.Round(smeared[i]);
+            }
+            return result;
+        }
+
+        public RoiRecord CalculateRoiByEnergy(double lowerKeV, double upperKeV, int bgWidth = 3, bool useSmeared = true)
+        {
+            int chLow = (int)Math.Max(0, Math.Round(lowerKeV / KeVPerChannel));
+            int chHigh = (int)Math.Min(Channels - 1, Math.Round(upperKeV / KeVPerChannel));
+            return CalculateRoi(chLow, chHigh, bgWidth, useSmeared);
+        }
+
+        public RoiRecord CalculateRoi(int lowerCh, int upperCh, int bgWidth = 3, bool useSmeared = true)
+        {
+            int n = Channels;
+            int L = Math.Max(0, Math.Min(lowerCh, upperCh));
+            int R = Math.Min(n - 1, Math.Max(lowerCh, upperCh));
+            int W = R - L + 1;
+            int m = Math.Max(1, bgWidth);
+
+            long[] counts = useSmeared ? SmearedCounts : RawCounts;
+
+            // 1. Gross counts in [L, R]
+            double gross = 0;
+            for (int i = L; i <= R; i++)
+            {
+                gross += counts[i];
+            }
+
+            // 2. Left baseline average
+            double leftSum = 0;
+            int leftCount = 0;
+            for (int i = Math.Max(0, L - m); i < L; i++)
+            {
+                leftSum += counts[i];
+                leftCount++;
+            }
+            double cLeftBar = leftCount > 0 ? leftSum / leftCount : counts[L];
+
+            // 3. Right baseline average
+            double rightSum = 0;
+            int rightCount = 0;
+            for (int i = R + 1; i <= Math.Min(n - 1, R + m); i++)
+            {
+                rightSum += counts[i];
+                rightCount++;
+            }
+            double cRightBar = rightCount > 0 ? rightSum / rightCount : counts[R];
+
+            // 4. Background counts & Net counts
+            double background = (W / 2.0) * (cLeftBar + cRightBar);
+            double net = gross - background;
+
+            // 5. Poisson uncertainty of Net area: sigma_N = sqrt(G + (W^2 / (4*m)) * (cLeftBar + cRightBar))
+            double bgVarFactor = (leftCount > 0 && rightCount > 0)
+                ? (Math.Pow(W / 2.0, 2) * (cLeftBar / leftCount + cRightBar / rightCount))
+                : (Math.Pow(W / 2.0, 2) * ((cLeftBar + cRightBar) / m));
+            double sigmaN = Math.Sqrt(Math.Max(0.0, gross + bgVarFactor));
+
+            // 6. Centroid via first moment over net distribution: mu = sum(i * n_i) / sum(n_i)
+            double sumNetMoment = 0.0;
+            double sumNet = 0.0;
+            double[] netDist = new double[W];
+            double maxNet = 0.0;
+            int maxNetIdx = 0;
+
+            for (int i = L; i <= R; i++)
+            {
+                double bi = (R > L)
+                    ? cLeftBar + ((double)(i - L) / (R - L)) * (cRightBar - cLeftBar)
+                    : cLeftBar;
+                double ni = Math.Max(0.0, counts[i] - bi);
+                int idx = i - L;
+                netDist[idx] = ni;
+                if (ni > maxNet)
+                {
+                    maxNet = ni;
+                    maxNetIdx = idx;
+                }
+                sumNet += ni;
+                sumNetMoment += i * ni;
+            }
+
+            double centroidCh = sumNet > 0 ? (sumNetMoment / sumNet) : ((L + R) / 2.0);
+            double centroidEnergy = centroidCh * KeVPerChannel;
+
+            // 7. FWHM: compute both moment-derived Gaussian width and linear interpolation
+            double sigmaCh = 0.0;
+            if (sumNet > 0)
+            {
+                double sumSq = 0.0;
+                for (int i = L; i <= R; i++)
+                {
+                    double d = i - centroidCh;
+                    sumSq += d * d * netDist[i - L];
+                }
+                sigmaCh = Math.Sqrt(sumSq / sumNet);
+            }
+            double fwhmMoment = 2.354820045 * sigmaCh;
+
+            // Half-max linear interpolation
+            double fwhmInterp = 0.0;
+            if (maxNet > 0)
+            {
+                double halfMax = maxNet / 2.0;
+                double xLeft = -1.0;
+                double xRight = -1.0;
+
+                // Left crossing
+                for (int j = maxNetIdx; j > 0; j--)
+                {
+                    if (netDist[j - 1] <= halfMax && netDist[j] >= halfMax)
+                    {
+                        double denom = netDist[j] - netDist[j - 1];
+                        double frac = denom > 1e-9 ? (halfMax - netDist[j - 1]) / denom : 0.5;
+                        xLeft = (L + j - 1) + frac;
+                        break;
+                    }
+                }
+
+                // Right crossing
+                for (int j = maxNetIdx; j < W - 1; j++)
+                {
+                    if (netDist[j] >= halfMax && netDist[j + 1] <= halfMax)
+                    {
+                        double denom = netDist[j] - netDist[j + 1];
+                        double frac = denom > 1e-9 ? (netDist[j] - halfMax) / denom : 0.5;
+                        xRight = (L + j) + frac;
+                        break;
+                    }
+                }
+
+                if (xLeft >= 0 && xRight >= xLeft)
+                {
+                    fwhmInterp = xRight - xLeft;
+                }
+            }
+
+            double fwhmCh = (fwhmInterp > 0.5 && Math.Abs(fwhmInterp - fwhmMoment) < fwhmMoment * 1.5)
+                ? fwhmInterp
+                : (fwhmMoment > 0.5 ? fwhmMoment : 1.0);
+            double fwhmKeV = fwhmCh * KeVPerChannel;
+            double resPct = centroidEnergy > 0 ? (fwhmKeV / centroidEnergy) * 100.0 : 0.0;
+
+            // 8. Scaled physical metrics
+            double physNet = net * ScaleFactor;
+            double physSigma = sigmaN * ScaleFactor;
+            double netCPS = LiveTimeSeconds > 0 ? physNet / LiveTimeSeconds : 0.0;
+
+            return new RoiRecord
+            {
+                LowerChannel = L,
+                UpperChannel = R,
+                LowerEnergyKeV = L * KeVPerChannel,
+                UpperEnergyKeV = R * KeVPerChannel,
+                GrossCounts = gross,
+                BackgroundCounts = background,
+                NetCounts = net,
+                NetCountsUncertainty = sigmaN,
+                CentroidChannel = centroidCh,
+                CentroidEnergyKeV = centroidEnergy,
+                FwhmChannels = fwhmCh,
+                FwhmKeV = fwhmKeV,
+                ResolutionPercent = resPct,
+                PhysicalNetCounts = physNet,
+                PhysicalNetUncertainty = physSigma,
+                NetCPS = netCPS
+            };
+        }
+
+        public List<RoiRecord> AutoFindPeaks(double sensitivitySigma = 2.0, bool useSmeared = true)
+        {
+            var results = new List<RoiRecord>();
+            int n = Channels;
+            if (n < 20) return results;
+
+            long[] counts = useSmeared ? SmearedCounts : RawCounts;
+            double keVCh = KeVPerChannel;
+
+            // Palette colors for distinct ROI spans
+            string[] palette = { "#38BDF8", "#F59E0B", "#10B981", "#A855F7", "#EC4899", "#06B6D4", "#F97316" };
+
+            // 1. Scan spectrum and compute discrete curvature significance
+            var candidates = new List<(int Channel, double Significance, double Count, double FwhmCh)>();
+
+            for (int i = 5; i < n - 5; i++)
+            {
+                double eKeV = i * keVCh;
+                if (eKeV < 25.0) continue; // Skip low energy electronic cutoff noise
+
+                double expFwhmKeV = CalculateFwhmKeV(eKeV, CoeffA, CoeffB, CoeffC);
+                if (expFwhmKeV <= 0.0) expFwhmKeV = 0.075 * eKeV;
+                double fwhmCh = Math.Max(3.0, expFwhmKeV / keVCh);
+                int k = Math.Max(2, (int)Math.Round(fwhmCh / 3.0));
+
+                if (i - k < 0 || i + k >= n) continue;
+
+                double c0 = counts[i];
+                double cm = counts[i - k];
+                double cp = counts[i + k];
+
+                if (c0 < 10) continue; // Skip low statistical fluctuations
+
+                double secondDiff = cm - 2.0 * c0 + cp;
+                if (secondDiff >= 0) continue; // Downward curvature only
+
+                double varD = cm + 4.0 * c0 + cp;
+                double z = -secondDiff / Math.Sqrt(Math.Max(1.0, varD));
+
+                if (z >= sensitivitySigma)
+                {
+                    candidates.Add((i, z, c0, fwhmCh));
+                }
+            }
+
+            if (candidates.Count == 0) return results;
+
+            // 2. Identify local maxima peaks and suppress adjacent duplicates
+            var peakCentroids = new List<(int Channel, double FwhmCh)>();
+            for (int c = 0; c < candidates.Count; c++)
+            {
+                var curr = candidates[c];
+                bool isLocalMax = true;
+                if (c > 0 && candidates[c - 1].Channel == curr.Channel - 1 && candidates[c - 1].Significance > curr.Significance)
+                    isLocalMax = false;
+                if (c < candidates.Count - 1 && candidates[c + 1].Channel == curr.Channel + 1 && candidates[c + 1].Significance > curr.Significance)
+                    isLocalMax = false;
+
+                if (isLocalMax)
+                {
+                    bool alreadyFound = false;
+                    for (int p = 0; p < peakCentroids.Count; p++)
+                    {
+                        if (Math.Abs(peakCentroids[p].Channel - curr.Channel) < curr.FwhmCh * 0.75)
+                        {
+                            alreadyFound = true;
+                            break;
+                        }
+                    }
+
+                    if (!alreadyFound)
+                    {
+                        peakCentroids.Add((curr.Channel, curr.FwhmCh));
+                    }
+                }
+            }
+
+            // 3. For each detected peak, define ROI bounds and compute full metrics
+            int roiId = 1;
+            foreach (var pc in peakCentroids)
+            {
+                int ch = pc.Channel;
+                double fwhmCh = pc.FwhmCh;
+                int halfSpan = Math.Max(3, (int)Math.Round(1.35 * fwhmCh));
+                int L = Math.Max(1, ch - halfSpan);
+                int R = Math.Min(n - 2, ch + halfSpan);
+
+                var roi = CalculateRoi(L, R, 3, useSmeared);
+                if (roi.NetCounts > 0 && roi.NetCounts >= 2.0 * roi.NetCountsUncertainty)
+                {
+                    roi.Id = roiId++;
+                    roi.ColorHex = palette[(roi.Id - 1) % palette.Length];
+
+                    // Match with known nuclide line if available
+                    string label = $"Peak @ {roi.CentroidEnergyKeV:F1} keV";
+                    if (Nuclide != null)
+                    {
+                        NuclidePeak? matchPeak = null;
+                        double bestDelta = double.MaxValue;
+                        foreach (var cp in Nuclide.CharacteristicPeaks)
+                        {
+                            double d = Math.Abs(cp.EnergyKeV - roi.CentroidEnergyKeV);
+                            if (d < bestDelta && d <= Math.Max(25.0, roi.FwhmKeV * 1.5))
+                            {
+                                bestDelta = d;
+                                matchPeak = cp;
+                            }
+                        }
+
+                        if (matchPeak != null)
+                        {
+                            label = $"{Nuclide.Name} ({matchPeak.EnergyKeV:F1} keV)";
+                        }
+                        else
+                        {
+                            foreach (var line in Nuclide.DiscreteLines)
+                            {
+                                double d = Math.Abs(line.EnergyKeV - roi.CentroidEnergyKeV);
+                                if (d < bestDelta && d <= Math.Max(25.0, roi.FwhmKeV * 1.5))
+                                {
+                                    bestDelta = d;
+                                    label = $"{Nuclide.Name} ({line.EnergyKeV:F1} keV)";
+                                }
+                            }
+                        }
+                    }
+
+                    roi.Label = label;
+                    results.Add(roi);
+                }
+            }
+
+            return results;
+        }
+
+        public double GetChannelEnergy(int channel) => channel * KeVPerChannel;
+    }
+
+    public record SimulationProgress(double Percent, double ElapsedSeconds);
+}

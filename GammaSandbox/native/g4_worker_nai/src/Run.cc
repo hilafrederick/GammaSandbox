@@ -1,0 +1,46 @@
+#include "Run.hh"
+
+Run::Run(int channels, double maxEnergy_keV)
+: G4Run(),
+  fChannels(channels),
+  fMaxEnergy(maxEnergy_keV),
+  fScoredEvents(0),
+  fRawCounts(channels, 0)
+{
+}
+
+void Run::RecordEvent(double edepRaw_keV)
+{
+    if (edepRaw_keV <= 0.0) return;
+
+    fScoredEvents++;
+
+    double binWidth = fMaxEnergy / static_cast<double>(fChannels);
+    if (binWidth <= 0.0) return;
+
+    int binRaw = static_cast<int>(edepRaw_keV / binWidth);
+    if (binRaw >= 0 && binRaw < fChannels) {
+        fRawCounts[binRaw]++;
+    }
+}
+
+void Run::AddTrajectory(const EventTrajectory& traj)
+{
+    fTrajectories.push_back(traj);
+}
+
+void Run::Merge(const G4Run* aRun)
+{
+    const auto localRun = static_cast<const Run*>(aRun);
+    if (localRun) {
+        fScoredEvents += localRun->fScoredEvents;
+        for (int i = 0; i < fChannels && i < static_cast<int>(localRun->fRawCounts.size()); ++i) {
+            fRawCounts[i] += localRun->fRawCounts[i];
+        }
+        fTrajectories.insert(fTrajectories.end(),
+                             localRun->fTrajectories.begin(),
+                             localRun->fTrajectories.end());
+    }
+
+    G4Run::Merge(aRun);
+}
