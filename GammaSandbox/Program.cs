@@ -468,6 +468,38 @@ namespace GammaSandbox
                     }
                 }
 
+                // Test 12: Preset Read-Only / Custom Editable Toggles
+                Console.WriteLine("\n[IPC Test 12: Preset Read-Only & Custom Editing Toggles]");
+                var toggleVm = new ViewModels.MainViewModel();
+                
+                // Detector presets
+                toggleVm.SelectedPresetIndex = 0; // 3"x3" NaI
+                if (toggleVm.IsCustomPreset) throw new Exception("Preset 0 should be read-only standard preset!");
+                toggleVm.SelectedPresetIndex = 6; // Custom Solid Cylinder
+                if (!toggleVm.IsCustomPreset) throw new Exception("Preset 6 should be editable custom preset!");
+                toggleVm.SelectedPresetIndex = 7; // Custom Well Counter
+                if (!toggleVm.IsCustomPreset) throw new Exception("Preset 7 should be editable custom preset!");
+                toggleVm.SelectedPresetIndex = 8; // Custom Coaxial HPGe
+                if (!toggleVm.IsCustomPreset) throw new Exception("Preset 8 should be editable custom preset!");
+                toggleVm.SelectedPresetIndex = 1; // 2"x2" NaI
+                if (toggleVm.IsCustomPreset) throw new Exception("Preset 1 should be read-only standard preset!");
+                Console.WriteLine(" - Detector presets toggle IsCustomPreset cleanly (standard = read-only, custom = editable).");
+
+                // Container presets
+                toggleVm.SelectedContainerPresetIndex = 0; // Point / Disk
+                if (toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 0 should be read-only standard preset!");
+                toggleVm.SelectedContainerPresetIndex = 1; // 20 mL Vial
+                if (toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 1 should be read-only standard preset!");
+                toggleVm.SelectedContainerPresetIndex = 3; // 500 mL Marinelli
+                if (toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 3 should be read-only standard preset!");
+                toggleVm.SelectedContainerPresetIndex = 6; // Custom Cylindrical Vial
+                if (!toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 6 should be editable custom preset!");
+                toggleVm.SelectedContainerPresetIndex = 7; // Custom Marinelli Beaker
+                if (!toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 7 should be editable custom preset!");
+                toggleVm.SelectedContainerPresetIndex = 4; // Marinelli Soil
+                if (toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 4 should be read-only standard preset!");
+                Console.WriteLine(" - Container presets toggle IsCustomContainerPreset cleanly (standard = read-only, custom = editable).");
+
                 Console.WriteLine("\n[ALL TESTS PASSED SUCCESSFULLY]");
                 return;
             }

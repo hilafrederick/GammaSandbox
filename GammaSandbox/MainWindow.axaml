@@ -15,6 +15,49 @@
         KeyDown="OnWindowKeyDown"
         WindowStartupLocation="CenterScreen">
 
+    <Window.Styles>
+        <!-- Read-Only Input Styling (Muted, Desaturated, Dimmed Border, Arrow Cursor) -->
+        <Style Selector="TextBox[IsReadOnly=True], TextBox:read-only">
+            <Setter Property="Opacity" Value="0.55"/>
+            <Setter Property="Background" Value="#1E2430"/>
+            <Setter Property="Foreground" Value="#64748B"/>
+            <Setter Property="BorderBrush" Value="#334155"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Arrow"/>
+        </Style>
+        <Style Selector="TextBox[IsReadOnly=True]:pointerover /template/ Border#PART_BorderElement, TextBox:read-only:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#1E2430"/>
+            <Setter Property="BorderBrush" Value="#334155"/>
+        </Style>
+        <Style Selector="TextBox[IsReadOnly=True]:focus /template/ Border#PART_BorderElement, TextBox:read-only:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#1E2430"/>
+            <Setter Property="BorderBrush" Value="#334155"/>
+        </Style>
+
+        <!-- Editable Input Styling (Full Contrast & Active Caret) -->
+        <Style Selector="TextBox[IsReadOnly=False]">
+            <Setter Property="Opacity" Value="1.0"/>
+            <Setter Property="Cursor" Value="IBeam"/>
+        </Style>
+
+        <!-- Terminal Console Log Viewer Override (Full Opacity & Slate Contrast) -->
+        <Style Selector="TextBox#LogTextBox">
+            <Setter Property="Opacity" Value="1.0"/>
+            <Setter Property="Background" Value="#0F172A"/>
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="BorderBrush" Value="#334155"/>
+            <Setter Property="Cursor" Value="IBeam"/>
+        </Style>
+        <Style Selector="TextBox#LogTextBox:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#0F172A"/>
+            <Setter Property="BorderBrush" Value="#475569"/>
+        </Style>
+        <Style Selector="TextBox#LogTextBox:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#0F172A"/>
+            <Setter Property="BorderBrush" Value="#38BDF8"/>
+        </Style>
+    </Window.Styles>
+
     <Grid RowDefinitions="Auto,*" Margin="16">
         <!-- Top Header Bar -->
         <Border Grid.Row="0" Margin="0,0,0,12" Padding="16,12" 
