@@ -392,11 +392,162 @@ namespace GammaSandbox.ViewModels
                 {
                     ApplyPreset(value);
                     OnPropertyChanged(nameof(IsCustomPreset));
+                    OnPropertyChanged(nameof(DetectorSummaryBadge));
+                    if (IsCustomPreset)
+                    {
+                        IsDetectorExpanded = true;
+                    }
                 }
             }
         }
 
         public bool IsCustomPreset => _selectedPresetIndex >= 0 && _selectedPresetIndex < Presets.Count && Presets[_selectedPresetIndex].IsCustom;
+
+        // Left Setup Accordion Expansion States & Summary Header Badges
+        private bool _isDetectorExpanded = false;
+        private bool _isSourceExpanded = true;
+        private bool _isSampleExpanded = false;
+        private bool _isShieldingExpanded = false;
+        private bool _isMcaExpanded = false;
+
+        public bool IsDetectorExpanded
+        {
+            get => _isDetectorExpanded;
+            set => SetField(ref _isDetectorExpanded, value);
+        }
+
+        public bool IsSourceExpanded
+        {
+            get => _isSourceExpanded;
+            set => SetField(ref _isSourceExpanded, value);
+        }
+
+        public bool IsSampleExpanded
+        {
+            get => _isSampleExpanded;
+            set => SetField(ref _isSampleExpanded, value);
+        }
+
+        public bool IsShieldingExpanded
+        {
+            get => _isShieldingExpanded;
+            set => SetField(ref _isShieldingExpanded, value);
+        }
+
+        public bool IsMcaExpanded
+        {
+            get => _isMcaExpanded;
+            set => SetField(ref _isMcaExpanded, value);
+        }
+
+        public string DetectorSummaryBadge
+        {
+            get
+            {
+                if (_selectedPresetIndex >= 0 && _selectedPresetIndex < Presets.Count)
+                {
+                    var p = Presets[_selectedPresetIndex];
+                    if (p.Name.Contains("3\"x3\" NaI")) return "3\"×3\" NaI(Tl)";
+                    if (p.Name.Contains("2\"x2\" NaI")) return "2\"×2\" NaI(Tl)";
+                    if (p.Name.Contains("Well-Type NaI") || p.Name.Contains("Well")) return "3\"×3\" Well NaI";
+                    if (p.Name.Contains("Coaxial HPGe") || p.Name.Contains("HPGe")) return "Coaxial HPGe";
+                    if (p.Name.Contains("LaBr3") || p.Name.Contains("LaBr")) return "LaBr₃(Ce)";
+                    if (p.Name.Contains("BGO")) return "BGO Scintillator";
+                    if (p.IsCustom) return $"Custom ({_detectorMaterial})";
+                    return p.Name.Split('(')[0].Trim();
+                }
+                return "Unknown Detector";
+            }
+        }
+
+        public string SourceSummaryBadge
+        {
+            get
+            {
+                if (SelectedEmissionMode == SourceEmissionMode.RadioactiveDecay)
+                {
+                    var enabled = ActiveNuclides.Where(n => n.IsEnabled).ToList();
+                    if (enabled.Count == 1)
+                    {
+                        var n = enabled[0];
+                        return $"{n.Nuclide.Name} ({n.CurrentActivityKBq:N0} kBq)";
+                    }
+                    if (enabled.Count > 1)
+                    {
+                        double total = enabled.Sum(n => n.CurrentActivityKBq);
+                        return $"{enabled.Count} Nuclides ({total:N0} kBq)";
+                    }
+                    return $"{SelectedNuclide.Name} ({ActivityKBq:N0} kBq)";
+                }
+                else if (SelectedEmissionMode == SourceEmissionMode.DiscreteLines)
+                {
+                    return $"Discrete {DiscreteLines.Count} Line{(DiscreteLines.Count == 1 ? "" : "s")}";
+                }
+                else // HistogramSpectrum
+                {
+                    return $"Continuous ({SpectrumBins.Count} Bins)";
+                }
+            }
+        }
+
+        public string ContainerSummaryBadge
+        {
+            get
+            {
+                if (_selectedContainerPresetIndex >= 0 && _selectedContainerPresetIndex < ContainerPresets.Count)
+                {
+                    var p = ContainerPresets[_selectedContainerPresetIndex];
+                    if (p.Id == "point_disk" || p.Name.StartsWith("Point")) return "Point/Disk";
+                    if (p.Id.Contains("marinelli") || p.Name.Contains("Marinelli"))
+                    {
+                        if (p.Id.Contains("soil")) return "500 mL Marinelli (Soil)";
+                        if (p.IsCustom) return "Custom Marinelli";
+                        return "500 mL Marinelli";
+                    }
+                    if (p.Id.Contains("vial_20ml") || p.Name.Contains("20 mL")) return "20 mL Vial";
+                    if (p.Id.Contains("tube_50ml") || p.Name.Contains("50 mL")) return "50 mL Tube";
+                    if (p.Id.Contains("filter") || p.Name.Contains("Filter")) return "Filter Disk";
+                    if (p.IsCustom) return "Custom Container";
+                    return p.Name.Split('(')[0].Trim();
+                }
+                return IsPointDisk ? "Point/Disk" : (IsMarinelli ? "Marinelli" : "Cylinder Vial");
+            }
+        }
+
+        public string ShieldingSummaryBadge
+        {
+            get
+            {
+                if (_selectedEnvironmentPresetIndex >= 0 && _selectedEnvironmentPresetIndex < EnvironmentPresets.Count)
+                {
+                    var p = EnvironmentPresets[_selectedEnvironmentPresetIndex];
+                    if (p.Id == "bare")
+                    {
+                        return _environmentAtmosphere == "vacuum" ? "Bare (Vacuum)" : "Bare Air";
+                    }
+                    if (p.Id == "lead_shield")
+                    {
+                        return $"Lead Castle ({_environmentLeadThicknessMm:F0} mm)";
+                    }
+                    if (p.Id == "graded_shield")
+                    {
+                        return "Graded Cave (Pb/Sn/Cu)";
+                    }
+                    if (p.Id == "counting_room")
+                    {
+                        return "Counting Room (Bench)";
+                    }
+                    if (p.Id == "custom" || p.IsCustom)
+                    {
+                        return $"Custom Shield ({_environmentLeadThicknessMm:F0} mm Pb)";
+                    }
+                    return p.Name.Split('(')[0].Trim();
+                }
+                return "Standard Environment";
+            }
+        }
+
+        public string McaSummaryBadge => $"FWHM {ResolutionPct662:F1}% @ 662 keV";
 
         public string Topology
         {
@@ -663,6 +814,7 @@ namespace GammaSandbox.ViewModels
             OnPropertyChanged(nameof(ResolutionPct662));
             OnPropertyChanged(nameof(ResolutionReadoutText));
             OnPropertyChanged(nameof(ResolutionFormulaText));
+            OnPropertyChanged(nameof(McaSummaryBadge));
 
             // Real-time re-convolution on existing spectrum without Geant4
             if (_currentSpectrum != null)
@@ -727,6 +879,11 @@ namespace GammaSandbox.ViewModels
                 OnPropertyChanged(nameof(CoeffC));
                 OnResolutionCoefficientsChanged();
                 GeometryChanged?.Invoke();
+                OnPropertyChanged(nameof(DetectorSummaryBadge));
+                if (p.IsCustom)
+                {
+                    IsDetectorExpanded = true;
+                }
             }
             finally
             {
@@ -749,6 +906,7 @@ namespace GammaSandbox.ViewModels
                     ApplyContainerPreset(value);
                     OnPropertyChanged(nameof(IsCustomContainerPreset));
                     OnPropertyChanged(nameof(IsCustomContainer));
+                    OnPropertyChanged(nameof(ContainerSummaryBadge));
                 }
             }
         }
@@ -1046,6 +1204,7 @@ namespace GammaSandbox.ViewModels
             OnPropertyChanged(nameof(SampleVolumeMl));
             OnPropertyChanged(nameof(SampleMassGrams));
             OnPropertyChanged(nameof(ContainerInfoText));
+            OnPropertyChanged(nameof(ContainerSummaryBadge));
             InvalidateDetectorSpectrum();
             GeometryChanged?.Invoke();
         }
@@ -1061,6 +1220,7 @@ namespace GammaSandbox.ViewModels
                 if (value >= 0 && value < EnvironmentPresets.Count && SetField(ref _selectedEnvironmentPresetIndex, value))
                 {
                     ApplyEnvironmentPreset(EnvironmentPresets[value]);
+                    OnPropertyChanged(nameof(ShieldingSummaryBadge));
                 }
             }
         }
@@ -1214,6 +1374,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(SelectedAtmosphereIndex));
                     OnPropertyChanged(nameof(AtmosphereDisplayName));
                     OnPropertyChanged(nameof(EnvironmentInfoText));
+                    OnPropertyChanged(nameof(ShieldingSummaryBadge));
                 }
             }
         }
@@ -1253,6 +1414,7 @@ namespace GammaSandbox.ViewModels
                 OnPropertyChanged(nameof(IsCountingRoom));
                 OnPropertyChanged(nameof(HasLinerLayers));
                 OnPropertyChanged(nameof(EnvironmentInfoText));
+                OnPropertyChanged(nameof(ShieldingSummaryBadge));
             }
         }
 
@@ -1281,6 +1443,7 @@ namespace GammaSandbox.ViewModels
                 OnPropertyChanged(nameof(HasLinerLayers));
                 OnPropertyChanged(nameof(EnvironmentPhysicsNote));
                 OnPropertyChanged(nameof(EnvironmentInfoText));
+                OnPropertyChanged(nameof(ShieldingSummaryBadge));
             }
             finally
             {
@@ -1378,6 +1541,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(IsRadioactiveDecayMode));
                     OnPropertyChanged(nameof(IsDiscreteLinesMode));
                     OnPropertyChanged(nameof(IsHistogramSpectrumMode));
+                    OnPropertyChanged(nameof(SourceSummaryBadge));
 
                     // Adapt MaxEnergyKeV to the active mode content
                     switch (value)
@@ -1541,6 +1705,7 @@ namespace GammaSandbox.ViewModels
             OnPropertyChanged(nameof(TotalCocktailDecaysText));
             OnPropertyChanged(nameof(CurrentActivityText));
             OnPropertyChanged(nameof(ExpectedDecaysText));
+            OnPropertyChanged(nameof(SourceSummaryBadge));
         }
 
         // Discrete Photon Lines Mode
@@ -1686,6 +1851,7 @@ namespace GammaSandbox.ViewModels
             }
             _discreteLinesTextInput = sb.ToString();
             OnPropertyChanged(nameof(DiscreteLinesTextInput));
+            OnPropertyChanged(nameof(SourceSummaryBadge));
         }
 
         // Continuous / Histogram Spectrum Mode
@@ -1779,6 +1945,7 @@ namespace GammaSandbox.ViewModels
             }
             _spectrumBinsTextInput = sb.ToString();
             OnPropertyChanged(nameof(SpectrumBinsTextInput));
+            OnPropertyChanged(nameof(SourceSummaryBadge));
         }
 
         public string SpectrumEnergyRangeText
