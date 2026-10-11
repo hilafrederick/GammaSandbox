@@ -1,4 +1,5 @@
 #include "G4RunManagerFactory.hh"
+#include "G4UImanager.hh"
 #include "Randomize.hh"
 #include "DetectorConstruction.hh"
 #include "PhysicsList.hh"
@@ -125,8 +126,15 @@ int main(int argc, char** argv)
     runManager->SetUserInitialization(new PhysicsList());
     runManager->SetUserInitialization(new ActionInitialization(detector, config));
 
-    // Initialize Geant4 kernel and execute run
     runManager->Initialize();
+
+    // Enable decays of long-lived radionuclides and atomic relaxation (ARM: X-rays, Auger)
+    auto ui = G4UImanager::GetUIpointer();
+    if (ui) {
+        ui->ApplyCommand("/process/had/rdm/thresholdForVeryLongDecayTime 1.0e+60 year");
+        ui->ApplyCommand("/process/had/rdm/arm true");
+    }
+
     runManager->BeamOn(config.nEvents);
 
     delete runManager;

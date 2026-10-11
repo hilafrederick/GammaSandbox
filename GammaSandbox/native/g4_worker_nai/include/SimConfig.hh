@@ -31,10 +31,61 @@ struct DetectorConfig {
     CoaxialConfig coaxial;
 };
 
+struct NuclideSourceConfig {
+    std::string name = "cs137";
+    int z = 0;
+    int a = 0;
+    int isomer_level = 0;
+    double isomer_energy_kev = 0.0;
+    double activity_kBq = 37.0;
+    double weight = 1.0;
+    double half_life_s = 0.0;
+};
+
 struct DiscreteLine {
     double energy_keV = 661.657;
+    double intensity = 1.0;
     double yield = 1.0;
 };
+
+struct SpectrumBin {
+    double e_min_keV = 0.0;
+    double e_max_keV = 0.0;
+    double weight = 1.0;
+};
+
+inline bool ResolveNuclideByName(const std::string& rawName, int& z, int& a, int& isomerLevel, double& isomerEnergyKeV) {
+    std::string s;
+    for (char c : rawName) {
+        if (c != '-' && c != '_' && c != ' ') s += (char)std::tolower((unsigned char)c);
+    }
+    if (s == "am241" || s == "americium241") { z = 95; a = 241; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "cd109" || s == "cadmium109") { z = 48; a = 109; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "co57" || s == "cobalt57") { z = 27; a = 57; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "ba133" || s == "barium133") { z = 56; a = 133; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "cs137" || s == "cesium137") { z = 55; a = 137; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "mn54" || s == "manganese54") { z = 25; a = 54; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "co60" || s == "cobalt60") { z = 27; a = 60; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "na22" || s == "sodium22") { z = 11; a = 22; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "eu152" || s == "europium152") { z = 63; a = 152; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "k40" || s == "potassium40") { z = 19; a = 40; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "in116m" || s == "in116m1") { z = 49; a = 116; isomerLevel = 1; isomerEnergyKeV = 127.3; return true; }
+    if (s == "in116" || s == "indium116") { z = 49; a = 116; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "tl208" || s == "thallium208") { z = 81; a = 208; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "pb212" || s == "lead212") { z = 82; a = 212; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "bi212" || s == "bismuth212") { z = 83; a = 212; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "ac228" || s == "actinium228") { z = 89; a = 228; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "ra228" || s == "radium228") { z = 88; a = 228; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "th228" || s == "thorium228") { z = 90; a = 228; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "th232" || s == "thorium232" || s == "th232series" || s == "th232progeny") { z = 90; a = 232; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "pb214" || s == "lead214") { z = 82; a = 214; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "bi214" || s == "bismuth214") { z = 83; a = 214; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "ra226" || s == "radium226") { z = 88; a = 226; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "u238" || s == "uranium238" || s == "u238series" || s == "u238progeny") { z = 92; a = 238; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "cs134" || s == "cesium134") { z = 55; a = 134; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "i131" || s == "iodine131") { z = 53; a = 131; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    return false;
+}
 
 struct SourceMatrixConfig {
     std::string material = "G4_WATER";
@@ -56,6 +107,7 @@ struct MarinelliConfig {
 };
 
 struct SourceConfig {
+    std::string source_mode = "radioactive_decay"; // "radioactive_decay", "discrete_lines", "histogram_spectrum"
     std::string type = "discrete";      // "discrete" or "ion"
     std::string geometry = "point_disk"; // "point_disk", "cylinder_vial", "marinelli"
     std::string isotope = "Co60";
@@ -66,7 +118,9 @@ struct SourceConfig {
     bool is_cascade = true;
     bool in_well = false;
     double disk_radius_mm = 2.5;
+    std::vector<NuclideSourceConfig> nuclides;
     std::vector<DiscreteLine> discrete_lines;
+    std::vector<SpectrumBin> spectrum_bins;
     double standoff_distance_mm = 1.0;
     double mono_energy_kev = 1332.5;
 
@@ -234,18 +288,59 @@ struct SimConfig {
                     if (mar.has("annular_gap_mm")) source.marinelli.annular_gap_mm = mar["annular_gap_mm"].get_double(source.marinelli.annular_gap_mm);
                 }
 
+                if (src.has("source_mode")) source.source_mode = src["source_mode"].get_string(source.source_mode);
+                if (src.has("sourceMode")) source.source_mode = src["sourceMode"].get_string(source.source_mode);
+
+                // Parse nuclides mixture array
+                if (src.has("nuclides")) {
+                    auto nuclsArr = src["nuclides"];
+                    if (nuclsArr.is_array()) {
+                        source.nuclides.clear();
+                        for (size_t k = 0; k < nuclsArr.size(); ++k) {
+                            auto item = nuclsArr[k];
+                            NuclideSourceConfig n;
+                            if (item.has("name")) n.name = item["name"].get_string();
+                            if (item.has("isotope")) n.name = item["isotope"].get_string();
+                            if (item.has("z")) n.z = item["z"].get_int();
+                            if (item.has("a")) n.a = item["a"].get_int();
+                            if (item.has("isomer_level")) n.isomer_level = item["isomer_level"].get_int();
+                            if (item.has("isomer_energy_kev")) n.isomer_energy_kev = item["isomer_energy_kev"].get_double();
+                            if (item.has("isomerEnergyKeV")) n.isomer_energy_kev = item["isomerEnergyKeV"].get_double();
+                            if (item.has("activity_kBq")) n.activity_kBq = item["activity_kBq"].get_double(37.0);
+                            if (item.has("weight")) n.weight = item["weight"].get_double(n.activity_kBq);
+                            else n.weight = n.activity_kBq;
+                            if (item.has("half_life_s")) n.half_life_s = item["half_life_s"].get_double();
+
+                            // Auto-resolve Z and A from name if omitted
+                            if (n.z <= 0 || n.a <= 0) {
+                                int rZ = 0, rA = 0, rIsoL = 0; double rIsoE = 0.0;
+                                if (ResolveNuclideByName(n.name, rZ, rA, rIsoL, rIsoE)) {
+                                    n.z = rZ;
+                                    n.a = rA;
+                                    if (n.isomer_level == 0) n.isomer_level = rIsoL;
+                                    if (n.isomer_energy_kev <= 0.0) n.isomer_energy_kev = rIsoE;
+                                }
+                            }
+                            source.nuclides.push_back(n);
+                        }
+                    }
+                }
+
                 // Legacy mode support
                 if (src.has("mode")) {
                     std::string mode = src["mode"].get_string();
                     if (mode == "cascade") {
                         source.type = "discrete";
+                        source.source_mode = "discrete_lines";
                         source.is_cascade = true;
                     } else if (mode == "cs137") {
                         source.type = "discrete";
+                        source.source_mode = "discrete_lines";
                         source.is_cascade = false;
-                        source.discrete_lines = { { 661.657, 0.851 } };
+                        source.discrete_lines = { { 661.657, 0.851, 0.851 } };
                     } else if (mode == "mono") {
                         source.type = "discrete";
+                        source.source_mode = "discrete_lines";
                         source.is_cascade = false;
                     }
                 }
@@ -258,11 +353,87 @@ struct SimConfig {
                         for (size_t k = 0; k < linesArr.size(); ++k) {
                             auto item = linesArr[k];
                             DiscreteLine line;
-                            if (item.has("energy_kev")) line.energy_keV = item["energy_kev"].get_double();
-                            if (item.has("yield")) line.yield = item["yield"].get_double(1.0);
+                            if (item.has("energy_keV")) line.energy_keV = item["energy_keV"].get_double();
+                            else if (item.has("energy_kev")) line.energy_keV = item["energy_kev"].get_double();
+                            else if (item.has("energy")) line.energy_keV = item["energy"].get_double();
+
+                            if (item.has("intensity")) {
+                                line.intensity = item["intensity"].get_double(1.0);
+                                line.yield = line.intensity;
+                            } else if (item.has("yield")) {
+                                line.yield = item["yield"].get_double(1.0);
+                                line.intensity = line.yield;
+                            }
                             source.discrete_lines.push_back(line);
                         }
                     }
+                }
+
+                // Parse spectrum_bins array
+                if (src.has("spectrum_bins")) {
+                    auto binsArr = src["spectrum_bins"];
+                    if (binsArr.is_array()) {
+                        source.spectrum_bins.clear();
+                        for (size_t k = 0; k < binsArr.size(); ++k) {
+                            auto item = binsArr[k];
+                            SpectrumBin bin;
+                            if (item.is_object()) {
+                                if (item.has("e_min_keV")) bin.e_min_keV = item["e_min_keV"].get_double();
+                                else if (item.has("e_min_kev")) bin.e_min_keV = item["e_min_kev"].get_double();
+                                else if (item.has("emin")) bin.e_min_keV = item["emin"].get_double();
+                                else if (item.has("e_min")) bin.e_min_keV = item["e_min"].get_double();
+
+                                if (item.has("e_max_keV")) bin.e_max_keV = item["e_max_keV"].get_double();
+                                else if (item.has("e_max_kev")) bin.e_max_keV = item["e_max_kev"].get_double();
+                                else if (item.has("emax")) bin.e_max_keV = item["emax"].get_double();
+                                else if (item.has("e_max")) bin.e_max_keV = item["e_max"].get_double();
+
+                                if (item.has("weight")) bin.weight = item["weight"].get_double(1.0);
+                                else if (item.has("intensity")) bin.weight = item["intensity"].get_double(1.0);
+                                else if (item.has("counts")) bin.weight = item["counts"].get_double(1.0);
+                            } else if (item.is_array() && item.size() >= 3) {
+                                bin.e_min_keV = item[0].get_double();
+                                bin.e_max_keV = item[1].get_double();
+                                bin.weight = item[2].get_double();
+                            }
+                            if (bin.e_max_keV > bin.e_min_keV && bin.weight >= 0.0) {
+                                source.spectrum_bins.push_back(bin);
+                            }
+                        }
+                    }
+                }
+
+                // Deduce / normalize source_mode if not explicit
+                if (!src.has("source_mode") && !src.has("sourceMode")) {
+                    if (source.type == "ion" || !source.nuclides.empty()) {
+                        source.source_mode = "radioactive_decay";
+                    } else if (!source.spectrum_bins.empty()) {
+                        source.source_mode = "histogram_spectrum";
+                    } else {
+                        source.source_mode = "discrete_lines";
+                    }
+                }
+
+                // If in radioactive_decay mode and nuclides list is empty, populate from single isotope
+                if (source.source_mode == "radioactive_decay" && source.nuclides.empty()) {
+                    NuclideSourceConfig n;
+                    n.name = source.isotope;
+                    n.z = source.z;
+                    n.a = source.a;
+                    n.isomer_level = source.isomer_level;
+                    n.isomer_energy_kev = source.isomer_energy_kev;
+                    n.activity_kBq = 37.0;
+                    n.weight = 1.0;
+                    if (n.z <= 0 || n.a <= 0) {
+                        int rZ = 0, rA = 0, rIsoL = 0; double rIsoE = 0.0;
+                        if (ResolveNuclideByName(n.name, rZ, rA, rIsoL, rIsoE)) {
+                            n.z = rZ;
+                            n.a = rA;
+                            if (n.isomer_level == 0) n.isomer_level = rIsoL;
+                            if (n.isomer_energy_kev <= 0.0) n.isomer_energy_kev = rIsoE;
+                        }
+                    }
+                    source.nuclides.push_back(n);
                 }
             }
 

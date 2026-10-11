@@ -24,4 +24,19 @@ private:
 
     G4double fSourceRadius;
     G4double fSourceZ;
+
+    // Mode 1: Radioactive Decay multi-nuclide definitions & CDF
+    std::vector<NuclideSourceConfig> fNuclideList;
+    std::vector<double> fNuclideCdf;
+
+    G4ParticleDefinition* GetOrInstantiateIon(const NuclideSourceConfig& n);
+
+    // Mode 2: Discrete Lines energies & CDF
+    std::vector<double> fLineEnergiesKeV;
+    std::vector<double> fLineCdf;
+
+    // Mode 3: Continuous Binned Spectrum bins & CDF
+    std::vector<double> fBinEMinKeV;
+    std::vector<double> fBinEMaxKeV;
+    std::vector<double> fBinCdf;
 };

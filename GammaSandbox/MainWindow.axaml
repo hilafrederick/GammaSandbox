@@ -223,67 +223,223 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Radionuclide Library Card -->
+                    <!-- Radiation Source & Emission Modes Card -->
                     <Border Background="{DynamicResource SystemChromeLowColor}" Padding="13" CornerRadius="8" IsEnabled="{Binding CanEditParameters}">
-                        <StackPanel Spacing="9">
-                            <TextBlock Text="Radionuclide Library" FontWeight="SemiBold" FontSize="14"/>
-
-                            <!-- Radionuclide Selector -->
-                            <StackPanel Spacing="3">
-                                <TextBlock Text="Radionuclide Source:" FontSize="11.5" Opacity="0.8"/>
-                                <ComboBox ItemsSource="{Binding Nuclides}" 
-                                          SelectedIndex="{Binding SelectedNuclideIndex}" 
-                                          HorizontalAlignment="Stretch">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate x:DataType="models:NuclideDefinition">
-                                            <TextBlock Text="{Binding DisplayName}"/>
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                            </StackPanel>
-
-                            <!-- Nuclide Details Pill -->
-                            <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="8,5" CornerRadius="4">
-                                <TextBlock Text="{Binding NuclideInfoText}" FontSize="11" TextWrapping="Wrap" Opacity="0.9"/>
-                            </Border>
-
-                            <!-- Initial Activity Dual Input (kBq / μCi) -->
-                            <Grid ColumnDefinitions="*,*">
-                                <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
-                                    <TextBlock Text="Activity A₀ (kBq):" FontSize="11" Opacity="0.8"/>
-                                    <TextBox Text="{Binding ActivityKBq, Mode=TwoWay}"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
-                                    <TextBlock Text="Activity A₀ (μCi):" FontSize="11" Opacity="0.8"/>
-                                    <TextBox Text="{Binding ActivityMicroCi, Mode=TwoWay}"/>
-                                </StackPanel>
+                        <StackPanel Spacing="10">
+                            <!-- Header with Mode Title -->
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Text="Radiation Source &amp; Emission" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
+                                <Border Grid.Column="1" Background="{DynamicResource SystemChromeMediumColor}" Padding="6,2" CornerRadius="10">
+                                    <TextBlock Text="{Binding SelectedEmissionMode}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource SystemAccentColor}"/>
+                                </Border>
                             </Grid>
 
-                            <!-- Timing (Cooling Time & Live Acquisition Time) -->
-                            <Grid ColumnDefinitions="*,*">
-                                <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
-                                    <TextBlock Text="Cooling Time (min):" FontSize="11" Opacity="0.8"/>
-                                    <TextBox Text="{Binding CoolingTimeMinutes, Mode=TwoWay}"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
-                                    <TextBlock Text="Live Time T_live (s):" FontSize="11" Opacity="0.8"/>
-                                    <TextBox Text="{Binding LiveTimeSeconds, Mode=TwoWay}"/>
-                                </StackPanel>
-                            </Grid>
+                            <!-- Mode Selector TabControl -->
+                            <TabControl SelectedIndex="{Binding SelectedEmissionModeIndex}" 
+                                       FontFamily="Segoe UI Emoji, Segoe UI, -apple-system, sans-serif"
+                                       Padding="0,6,0,0">
+                                <!-- Mode 1: Radioactive Decay & Multi-Nuclide Mixture -->
+                                <TabItem Header="☢️ Decay Mixture" FontSize="11.5">
+                                    <StackPanel Spacing="9" Margin="0,6,0,0">
+                                        <!-- Cocktail Presets Dropdown -->
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Text="Cocktail Preset:" FontSize="11" Opacity="0.8"/>
+                                            <ComboBox ItemsSource="{Binding CocktailPresets}"
+                                                      SelectedIndex="{Binding SelectedCocktailPresetIndex}"
+                                                      HorizontalAlignment="Stretch">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="models:NuclideCocktailPreset">
+                                                        <TextBlock Text="{Binding Name}" FontSize="11"/>
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
 
-                            <!-- Analytical Decay Metrics Box -->
-                            <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="8,6" CornerRadius="4">
-                                <StackPanel Spacing="4">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Grid.Column="0" Text="Activity at Measurement:" FontSize="11" Opacity="0.75"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding CurrentActivityText}" FontSize="11" FontWeight="SemiBold"/>
-                                    </Grid>
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Grid.Column="0" Text="Expected Decays:" FontSize="11" Opacity="0.75"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding ExpectedDecaysText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SystemAccentColor}"/>
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
+                                        <!-- Add Isotope Bar -->
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <ComboBox Grid.Column="0" ItemsSource="{Binding Nuclides}"
+                                                      SelectedIndex="{Binding SelectedAddNuclideIndex}"
+                                                      HorizontalAlignment="Stretch" Margin="0,0,6,0">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="models:NuclideDefinition">
+                                                        <TextBlock Text="{Binding DisplayName}" FontSize="11"/>
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                            <Button Grid.Column="1" Content="+ Add" Padding="8,4" FontSize="11"
+                                                    Click="OnAddNuclideToCocktailClicked" ToolTip.Tip="Add nuclide to cocktail mixture"/>
+                                        </Grid>
+
+                                        <!-- Active Nuclides List -->
+                                        <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="6,4" CornerRadius="4">
+                                            <StackPanel Spacing="4">
+                                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,0,0,2">
+                                                    <TextBlock Grid.Column="0" Text="Active" FontSize="9.5" Opacity="0.7" Width="36"/>
+                                                    <TextBlock Grid.Column="1" Text="Nuclide" FontSize="9.5" Opacity="0.7"/>
+                                                    <TextBlock Grid.Column="2" Text="Activity (kBq)" FontSize="9.5" Opacity="0.7" Margin="0,0,26,0"/>
+                                                </Grid>
+                                                <ItemsControl ItemsSource="{Binding ActiveNuclides}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="models:SourceNuclideItem">
+                                                            <Grid ColumnDefinitions="Auto,*,70,26" Margin="0,2">
+                                                                <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}" Margin="0,0,4,0"/>
+                                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="2,0,4,0">
+                                                                    <TextBlock Text="{Binding Nuclide.Name}" FontWeight="SemiBold" FontSize="11"/>
+                                                                    <TextBlock Text="{Binding CurrentActivityDisplay}" FontSize="9.5" Opacity="0.75"/>
+                                                                </StackPanel>
+                                                                <TextBox Grid.Column="2" Text="{Binding ActivityKBq, Mode=TwoWay}" Padding="4,2" FontSize="11" VerticalAlignment="Center"/>
+                                                                <Button Grid.Column="3" Content="✕" Padding="4,2" FontSize="9.5" Margin="4,0,0,0"
+                                                                        VerticalAlignment="Center" Tag="{Binding}"
+                                                                        Click="OnRemoveNuclideFromCocktailClicked" ToolTip.Tip="Remove nuclide"/>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Timing (Cooling Time & Live Time) -->
+                                        <Grid ColumnDefinitions="*,*">
+                                            <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
+                                                <TextBlock Text="Cooling Time (min):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Text="{Binding CoolingTimeMinutes, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
+                                                <TextBlock Text="Live Time (s):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Text="{Binding LiveTimeSeconds, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- Analytical Mixture Metrics Box -->
+                                        <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="8,6" CornerRadius="4">
+                                            <StackPanel Spacing="4">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Grid.Column="0" Text="Activity at Measurement:" FontSize="11" Opacity="0.75"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding CurrentActivityText}" FontSize="11" FontWeight="SemiBold"/>
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Grid.Column="0" Text="Expected Decays:" FontSize="11" Opacity="0.75"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding ExpectedDecaysText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SystemAccentColor}"/>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </TabItem>
+
+                                <!-- Mode 2: Discrete Photon Line Emission -->
+                                <TabItem Header="🎯 Discrete Lines" FontSize="11.5">
+                                    <StackPanel Spacing="9" Margin="0,6,0,0">
+                                        <!-- Discrete Preset Dropdown -->
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Text="Line Presets:" FontSize="11" Opacity="0.8"/>
+                                            <ComboBox ItemsSource="{Binding DiscreteLinePresets}"
+                                                      SelectedIndex="{Binding SelectedDiscretePresetIndex}"
+                                                      HorizontalAlignment="Stretch">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="models:DiscreteLinesPreset">
+                                                        <TextBlock Text="{Binding Name}" FontSize="11"/>
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
+
+                                        <!-- Add Line Input Bar -->
+                                        <Grid ColumnDefinitions="65,55,*,Auto" Margin="0,2">
+                                            <TextBox Grid.Column="0" Text="{Binding NewLineEnergyKeV, Mode=TwoWay}" Watermark="keV" FontSize="11" Margin="0,0,4,0"/>
+                                            <TextBox Grid.Column="1" Text="{Binding NewLineIntensity, Mode=TwoWay}" Watermark="Yield" FontSize="11" Margin="0,0,4,0"/>
+                                            <TextBox Grid.Column="2" Text="{Binding NewLineDescription, Mode=TwoWay}" Watermark="Label" FontSize="11" Margin="0,0,4,0"/>
+                                            <Button Grid.Column="3" Content="+ Add" Padding="6,4" FontSize="11"
+                                                    Click="OnAddDiscreteLineClicked" ToolTip.Tip="Add discrete gamma line"/>
+                                        </Grid>
+
+                                        <!-- Discrete Lines List -->
+                                        <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="6,4" CornerRadius="4" MaxHeight="140">
+                                            <ScrollViewer>
+                                                <StackPanel Spacing="3">
+                                                    <Grid ColumnDefinitions="65,50,*,24" Margin="0,0,0,2">
+                                                        <TextBlock Grid.Column="0" Text="Energy" FontSize="9.5" Opacity="0.7"/>
+                                                        <TextBlock Grid.Column="1" Text="Yield" FontSize="9.5" Opacity="0.7"/>
+                                                        <TextBlock Grid.Column="2" Text="Description" FontSize="9.5" Opacity="0.7"/>
+                                                    </Grid>
+                                                    <ItemsControl ItemsSource="{Binding DiscreteLines}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="models:DiscreteLineItem">
+                                                                <Grid ColumnDefinitions="65,50,*,24" Margin="0,2">
+                                                                    <TextBlock Grid.Column="0" Text="{Binding EnergyKeV, StringFormat='{}{0:F1} keV'}" FontSize="10.5" VerticalAlignment="Center"/>
+                                                                    <TextBlock Grid.Column="1" Text="{Binding Intensity, StringFormat='{}{0:P1}'}" FontSize="10.5" VerticalAlignment="Center"/>
+                                                                    <TextBlock Grid.Column="2" Text="{Binding Description}" FontSize="10.5" Opacity="0.8" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                                    <Button Grid.Column="3" Content="✕" Padding="3,1" FontSize="9"
+                                                                            VerticalAlignment="Center" Tag="{Binding}"
+                                                                            Click="OnRemoveDiscreteLineClicked" ToolTip.Tip="Remove line"/>
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </ScrollViewer>
+                                        </Border>
+
+                                        <!-- Batch Text Import / Paste Expander -->
+                                        <Expander Header="Batch Text Import / Paste" Padding="4" IsExpanded="False">
+                                            <StackPanel Spacing="5">
+                                                <TextBlock Text="Paste 'Energy(keV), Intensity, Label' per line:" FontSize="10" Opacity="0.75"/>
+                                                <TextBox Text="{Binding DiscreteLinesTextInput, Mode=TwoWay}"
+                                                         AcceptsReturn="True" TextWrapping="Wrap" Height="70" FontSize="10"/>
+                                                <Button Content="Apply Text Lines" Padding="8,4" FontSize="10.5" HorizontalAlignment="Right"
+                                                        Click="OnApplyDiscreteLinesFromTextClicked"/>
+                                            </StackPanel>
+                                        </Expander>
+
+                                        <!-- Physics Info Pill -->
+                                        <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="6,4" CornerRadius="4">
+                                            <TextBlock Text="💡 Single-photon emission per history without coincidence summing. Ideal for geometric efficiency and detector response calibrations."
+                                                       FontSize="10" Opacity="0.85" TextWrapping="Wrap"/>
+                                        </Border>
+                                    </StackPanel>
+                                </TabItem>
+
+                                <!-- Mode 3: Continuous / Histogram Spectrum -->
+                                <TabItem Header="📈 Continuous" FontSize="11.5">
+                                    <StackPanel Spacing="9" Margin="0,6,0,0">
+                                        <!-- Spectrum Presets Dropdown -->
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Text="Continuous Spectrum Preset:" FontSize="11" Opacity="0.8"/>
+                                            <ComboBox ItemsSource="{Binding SpectrumBinPresets}"
+                                                      SelectedIndex="{Binding SelectedSpectrumPresetIndex}"
+                                                      HorizontalAlignment="Stretch">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="models:SpectrumBinsPreset">
+                                                        <TextBlock Text="{Binding Name}" FontSize="11"/>
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
+
+                                        <!-- Range Summary Pill -->
+                                        <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="6,4" CornerRadius="4">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Grid.Column="0" Text="Defined Bins:" FontSize="10.5" Opacity="0.8"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding SpectrumEnergyRangeText}" FontWeight="SemiBold" FontSize="10.5" Foreground="{DynamicResource SystemAccentColor}"/>
+                                            </Grid>
+                                        </Border>
+
+                                        <!-- Binned Editor -->
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Text="Energy Bins (E_min, E_max, Weight):" FontSize="10.5" Opacity="0.8"/>
+                                            <TextBox Text="{Binding SpectrumBinsTextInput, Mode=TwoWay}"
+                                                     AcceptsReturn="True" TextWrapping="Wrap" Height="90" FontSize="10"/>
+                                            <Button Content="Apply Spectrum Bins" Padding="8,4" FontSize="10.5" HorizontalAlignment="Right"
+                                                    Click="OnApplySpectrumBinsFromTextClicked"/>
+                                        </StackPanel>
+
+                                        <!-- Physics Info Pill -->
+                                        <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="6,4" CornerRadius="4">
+                                            <TextBlock Text="💡 Energies sampled continuously via piecewise inverse-CDF transform over defined bins. Ideal for modeling diagnostic X-ray bremsstrahlung."
+                                                       FontSize="10" Opacity="0.85" TextWrapping="Wrap"/>
+                                        </Border>
+                                    </StackPanel>
+                                </TabItem>
+                            </TabControl>
                         </StackPanel>
                     </Border>
 
@@ -485,12 +641,6 @@
                                 </Border>
                             </Grid>
 
-                            <!-- Geometry Stale Notice -->
-                            <Border Background="#20EF4444" BorderBrush="#EF4444" BorderThickness="1" CornerRadius="4" Padding="6,4"
-                                    IsVisible="{Binding IsSpectrumStale}">
-                                <TextBlock Text="⚠️ Resolution adjustment disabled: Geometry modified. Execute a new simulation run to update."
-                                           FontSize="10" Foreground="#DC2626" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                            </Border>
 
                             <!-- Live Readout Box -->
                             <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="8,6" CornerRadius="4">
@@ -548,15 +698,6 @@
                                         IsSnapToTickEnabled="True"/>
                             </StackPanel>
 
-                            <!-- Stale Spectrum Warning Badge -->
-                            <Border Background="#20EF4444" BorderBrush="#EF4444" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,2,0,2"
-                                    IsVisible="{Binding IsSpectrumStale}">
-                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <TextBlock Text="⚠️" FontSize="13" VerticalAlignment="Center"/>
-                                    <TextBlock Text="Geometry Modified — New Run Required" 
-                                               FontWeight="SemiBold" FontSize="11" Foreground="#EF4444" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Border>
 
                             <!-- Action Buttons -->
                             <StackPanel Spacing="7" Margin="0,3,0,0">
@@ -652,43 +793,32 @@
 
             <!-- Right Panel: Tabs for Spectrum Plot & Real-time Console -->
             <Border Grid.Column="1" Background="{DynamicResource SystemChromeLowColor}" Padding="12" CornerRadius="8">
-                <TabControl>
+                <TabControl FontFamily="Segoe UI Emoji, Segoe UI, -apple-system, sans-serif">
                     <!-- Tab 1: Interactive MCA Spectrum -->
                     <TabItem Header="📊 MCA Spectrum (Interactive)">
-                        <Grid RowDefinitions="Auto,3*,6,2*" Margin="4,8,4,4">
-                            <!-- Spectrum Toolbar -->
-                            <Border Grid.Row="0" Margin="0,0,0,8" Padding="10,6" 
+                        <Grid RowDefinitions="Auto,Auto,3*,6,2*" Margin="4,8,4,4">
+                            <!-- Spectrum Toolbar: Scale & Navigation -->
+                            <Border Grid.Row="0" Margin="0,0,0,6" Padding="10,6" 
                                     Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
-                                <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
+                                <Grid ColumnDefinitions="Auto,Auto,*,Auto">
                                     <CheckBox Grid.Column="0" 
-                                              Content="Overlay Raw Deposition" 
-                                              IsChecked="{Binding ShowRawOverlay, Mode=TwoWay}"
-                                              Margin="0,0,14,0"
-                                              FontSize="12"/>
-
-                                    <CheckBox Grid.Column="1" 
                                               Content="Log₁₀ Counts Scale" 
                                               IsChecked="{Binding IsLogScale, Mode=TwoWay}"
                                               Margin="0,0,14,0"
                                               FontSize="12"/>
 
-                                    <CheckBox Grid.Column="2" 
+                                    <CheckBox Grid.Column="1" 
                                               Content="Scale to Physical Counts (A₀, T_live)" 
                                               IsChecked="{Binding ScaleToPhysicalCounts, Mode=TwoWay}"
                                               Margin="0,0,14,0"
                                               FontSize="12"
                                               FontWeight="SemiBold"/>
 
-                                    <Border Grid.Column="3" Background="#33EF4444" BorderBrush="#EF4444" BorderThickness="1" 
-                                            CornerRadius="4" Padding="8,3" HorizontalAlignment="Right" Margin="0,0,10,0" 
-                                            IsVisible="{Binding IsSpectrumStale}">
-                                        <TextBlock Text="⚠️ Geometry Modified — New Run Required" FontSize="11" Foreground="#EF4444" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                    </Border>
-
-                                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6">
-                                        <Button Content="🔍 Reset View" 
+                                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
+                                        <Button Content="⟲ Autoscale" 
                                                 Padding="8,5" 
                                                 FontSize="11.5"
+                                                ToolTip.Tip="Autoscale axes to full spectrum [0, E_max] and [0, 1.15 × PeakCounts]"
                                                 Click="OnResetViewClicked"/>
                                         <Button Content="[X+] Zoom In" 
                                                 Padding="8,5" 
@@ -704,15 +834,39 @@
                                 </Grid>
                             </Border>
 
+                            <!-- Clean Horizontal Series Visibility Strip Directly Above Canvas -->
+                            <Border Grid.Row="1" Margin="0,0,0,6" Padding="10,5"
+                                    Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
+                                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+                                    <CheckBox Grid.Column="0" 
+                                              Content="Broadened Spectrum" 
+                                              IsChecked="{Binding ShowBroadenedSpectrum, Mode=TwoWay}"
+                                              Margin="0,0,16,0" FontSize="11.5" FontWeight="SemiBold"/>
+                                    <CheckBox Grid.Column="1" 
+                                              Content="Raw Energy Deposition" 
+                                              IsChecked="{Binding ShowRawOverlay, Mode=TwoWay}"
+                                              Margin="0,0,16,0" FontSize="11.5"/>
+                                    <CheckBox Grid.Column="2" 
+                                              Content="ROI Centroids &amp; Windows" 
+                                              IsChecked="{Binding ShowRoiWindows, Mode=TwoWay}"
+                                              Margin="0,0,16,0" FontSize="11.5"/>
+                                    <CheckBox Grid.Column="3" 
+                                              Content="Gaussian Peak Fits" 
+                                              IsChecked="{Binding ShowGaussianFits, Mode=TwoWay}"
+                                              Margin="0,0,16,0" FontSize="11.5"/>
+                                    <TextBlock Grid.Column="5" Text="Series Visibility" FontSize="10.5" Opacity="0.6" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+
                             <!-- Interactive ScottPlot Canvas -->
-                            <sp:AvaPlot Grid.Row="1" x:Name="PlotControl" MinHeight="220" />
+                            <sp:AvaPlot Grid.Row="2" x:Name="PlotControl" MinHeight="220" />
 
                             <!-- GridSplitter between Plot and ROI Spectrometry Table -->
-                            <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch" 
+                            <GridSplitter Grid.Row="3" Height="6" HorizontalAlignment="Stretch" 
                                           Background="Transparent" ResizeDirection="Rows"/>
 
                             <!-- Quantitative ROI Spectrometry & Peak Fitting Panel -->
-                            <Border Grid.Row="3" Margin="0,4,0,0" Padding="10,8" 
+                            <Border Grid.Row="4" Margin="0,4,0,0" Padding="10,8" 
                                     Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
                                 <Grid RowDefinitions="Auto,Auto,*">
                                     <!-- ROI Action Bar -->

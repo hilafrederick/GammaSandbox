@@ -298,11 +298,20 @@ namespace GammaSandbox.Models
         public double CalculateResolutionPct(double energyKeV = 661.657) => McaSpectrum.CalculateResolutionPct(energyKeV, CoeffA, CoeffB, CoeffC);
     }
 
+    public enum SourceEmissionMode
+    {
+        RadioactiveDecay,
+        DiscreteLines,
+        HistogramSpectrum
+    }
+
     public class SourceNuclideItem : INotifyPropertyChanged
     {
         private NuclideDefinition _nuclide;
         private double _activityKBq;
         private bool _isEnabled = true;
+        private double _coolingTimeMinutes = 0.0;
+        private double _liveTimeSeconds = 60.0;
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -315,6 +324,7 @@ namespace GammaSandbox.Models
                 {
                     _nuclide = value;
                     OnPropertyChanged(nameof(Nuclide));
+                    NotifyCalculated();
                 }
             }
         }
@@ -329,14 +339,15 @@ namespace GammaSandbox.Models
                     _activityKBq = value;
                     OnPropertyChanged(nameof(ActivityKBq));
                     OnPropertyChanged(nameof(ActivityMicroCi));
+                    NotifyCalculated();
                 }
             }
         }
 
         public double ActivityMicroCi
         {
-            get => _activityKBq / 37.0;
-            set => ActivityKBq = value * 37.0;
+            get => Math.Round(_activityKBq / 37.0, 4);
+            set => ActivityKBq = Math.Round(value * 37.0, 3);
         }
 
         public bool IsEnabled
@@ -348,9 +359,61 @@ namespace GammaSandbox.Models
                 {
                     _isEnabled = value;
                     OnPropertyChanged(nameof(IsEnabled));
+                    NotifyCalculated();
                 }
             }
         }
+
+        public double CoolingTimeMinutes
+        {
+            get => _coolingTimeMinutes;
+            set
+            {
+                if (Math.Abs(_coolingTimeMinutes - value) > 1e-6)
+                {
+                    _coolingTimeMinutes = value;
+                    OnPropertyChanged(nameof(CoolingTimeMinutes));
+                    NotifyCalculated();
+                }
+            }
+        }
+
+        public double LiveTimeSeconds
+        {
+            get => _liveTimeSeconds;
+            set
+            {
+                if (Math.Abs(_liveTimeSeconds - value) > 1e-6)
+                {
+                    _liveTimeSeconds = value;
+                    OnPropertyChanged(nameof(LiveTimeSeconds));
+                    NotifyCalculated();
+                }
+            }
+        }
+
+        public double CurrentActivityKBq
+        {
+            get
+            {
+                if (!IsEnabled || Nuclide == null) return 0.0;
+                double halfLife = Nuclide.HalfLifeSeconds;
+                return NuclideDefinition.CalculateActivityAtTime(_activityKBq * 1000.0, halfLife, CoolingTimeMinutes * 60.0) / 1000.0;
+            }
+        }
+
+        public double ExpectedDecays
+        {
+            get
+            {
+                if (!IsEnabled || Nuclide == null) return 0.0;
+                double halfLife = Nuclide.HalfLifeSeconds;
+                return NuclideDefinition.CalculateExpectedDecays(_activityKBq * 1000.0, halfLife, CoolingTimeMinutes * 60.0, LiveTimeSeconds);
+            }
+        }
+
+        public string CurrentActivityDisplay => $"{CurrentActivityKBq:N2} kBq ({CurrentActivityKBq / 37.0:N3} μCi)";
+        public string ExpectedDecaysDisplay => $"{ExpectedDecays:N0} decays";
 
         public SourceNuclideItem(NuclideDefinition nuclide, double activityKBq = 37.0)
         {
@@ -358,8 +421,348 @@ namespace GammaSandbox.Models
             _activityKBq = activityKBq;
         }
 
+        public void UpdateTiming(double coolingMinutes, double liveSeconds)
+        {
+            _coolingTimeMinutes = coolingMinutes;
+            _liveTimeSeconds = liveSeconds;
+            NotifyCalculated();
+        }
+
+        public void NotifyCalculated()
+        {
+            OnPropertyChanged(nameof(CurrentActivityKBq));
+            OnPropertyChanged(nameof(ExpectedDecays));
+            OnPropertyChanged(nameof(CurrentActivityDisplay));
+            OnPropertyChanged(nameof(ExpectedDecaysDisplay));
+        }
+
         protected virtual void OnPropertyChanged(string propertyName)
             => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
+
+    public class DiscreteLineItem : INotifyPropertyChanged
+    {
+        private double _energyKeV = 661.657;
+        private double _intensity = 1.0;
+        private string _description = string.Empty;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public double EnergyKeV
+        {
+            get => _energyKeV;
+            set
+            {
+                if (Math.Abs(_energyKeV - value) > 1e-6)
+                {
+                    _energyKeV = value;
+                    OnPropertyChanged(nameof(EnergyKeV));
+                }
+            }
+        }
+
+        public double Intensity
+        {
+            get => _intensity;
+            set
+            {
+                if (Math.Abs(_intensity - value) > 1e-6)
+                {
+                    _intensity = value;
+                    OnPropertyChanged(nameof(Intensity));
+                }
+            }
+        }
+
+        public string Description
+        {
+            get => _description;
+            set
+            {
+                if (_description != value)
+                {
+                    _description = value;
+                    OnPropertyChanged(nameof(Description));
+                }
+            }
+        }
+
+        public DiscreteLineItem() { }
+
+        public DiscreteLineItem(double energyKeV, double intensity, string description = "")
+        {
+            _energyKeV = energyKeV;
+            _intensity = intensity;
+            _description = description;
+        }
+
+        protected virtual void OnPropertyChanged(string propertyName)
+            => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
+
+    public class SpectrumBinItem : INotifyPropertyChanged
+    {
+        private double _eMinKeV = 10.0;
+        private double _eMaxKeV = 50.0;
+        private double _weight = 1.0;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public double EMinKeV
+        {
+            get => _eMinKeV;
+            set
+            {
+                if (Math.Abs(_eMinKeV - value) > 1e-6)
+                {
+                    _eMinKeV = value;
+                    OnPropertyChanged(nameof(EMinKeV));
+                    OnPropertyChanged(nameof(RangeDisplay));
+                }
+            }
+        }
+
+        public double EMaxKeV
+        {
+            get => _eMaxKeV;
+            set
+            {
+                if (Math.Abs(_eMaxKeV - value) > 1e-6)
+                {
+                    _eMaxKeV = value;
+                    OnPropertyChanged(nameof(EMaxKeV));
+                    OnPropertyChanged(nameof(RangeDisplay));
+                }
+            }
+        }
+
+        public double Weight
+        {
+            get => _weight;
+            set
+            {
+                if (Math.Abs(_weight - value) > 1e-6)
+                {
+                    _weight = value;
+                    OnPropertyChanged(nameof(Weight));
+                }
+            }
+        }
+
+        public string RangeDisplay => $"{EMinKeV:F1} – {EMaxKeV:F1} keV";
+
+        public SpectrumBinItem() { }
+
+        public SpectrumBinItem(double emin, double emax, double weight)
+        {
+            _eMinKeV = emin;
+            _eMaxKeV = emax;
+            _weight = weight;
+        }
+
+        protected virtual void OnPropertyChanged(string propertyName)
+            => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
+
+    public class DiscreteLinesPreset
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public List<DiscreteLineItem> Lines { get; set; } = new();
+    }
+
+    public static class DiscreteLinesPresetLibrary
+    {
+        public static readonly IReadOnlyList<DiscreteLinesPreset> Presets = new List<DiscreteLinesPreset>
+        {
+            new DiscreteLinesPreset
+            {
+                Id = "cs137_mono",
+                Name = "Cs-137 Photopeak (661.66 keV)",
+                Description = "Pure single photon emission at 661.66 keV for standard peak efficiency calibration.",
+                Lines = new()
+                {
+                    new DiscreteLineItem(661.657, 1.0, "Cs-137 661.7 keV")
+                }
+            },
+            new DiscreteLinesPreset
+            {
+                Id = "co60_uncoded",
+                Name = "Co-60 Discrete Lines (1173.2 + 1332.5 keV, No Summing)",
+                Description = "Independent, uncorrelated single photons sampled from Co-60 lines. Prevents true coincidence summing.",
+                Lines = new()
+                {
+                    new DiscreteLineItem(1173.228, 0.9985, "Co-60 γ₁ (1173.2 keV)"),
+                    new DiscreteLineItem(1332.492, 0.9998, "Co-60 γ₂ (1332.5 keV)")
+                }
+            },
+            new DiscreteLinesPreset
+            {
+                Id = "multi_calib",
+                Name = "Standard Broad-Range Efficiency Set (60 – 1836 keV)",
+                Description = "Widely used 7-line calibration set: Am-241, Co-57, Ba-133, Cs-137, Co-60, and Y-88.",
+                Lines = new()
+                {
+                    new DiscreteLineItem(59.54, 1.0, "Am-241 (59.5 keV)"),
+                    new DiscreteLineItem(122.06, 1.0, "Co-57 (122.1 keV)"),
+                    new DiscreteLineItem(356.01, 1.0, "Ba-133 (356.0 keV)"),
+                    new DiscreteLineItem(661.66, 1.0, "Cs-137 (661.7 keV)"),
+                    new DiscreteLineItem(1173.23, 1.0, "Co-60 γ₁ (1173.2 keV)"),
+                    new DiscreteLineItem(1332.49, 1.0, "Co-60 γ₂ (1332.5 keV)"),
+                    new DiscreteLineItem(1836.06, 1.0, "Y-88 (1836.1 keV)")
+                }
+            },
+            new DiscreteLinesPreset
+            {
+                Id = "eu152_lines",
+                Name = "Eu-152 Line Calibration (121.8 – 1408.0 keV)",
+                Description = "Europium-152 multi-line standard without coincidence summing cascades.",
+                Lines = new()
+                {
+                    new DiscreteLineItem(121.78, 0.286, "121.8 keV (28.6%)"),
+                    new DiscreteLineItem(244.70, 0.076, "244.7 keV (7.6%)"),
+                    new DiscreteLineItem(344.28, 0.265, "344.3 keV (26.5%)"),
+                    new DiscreteLineItem(778.90, 0.129, "778.9 keV (12.9%)"),
+                    new DiscreteLineItem(964.08, 0.146, "964.1 keV (14.6%)"),
+                    new DiscreteLineItem(1112.07, 0.136, "1112.1 keV (13.6%)"),
+                    new DiscreteLineItem(1408.01, 0.210, "1408.0 keV (21.0%)")
+                }
+            },
+            new DiscreteLinesPreset
+            {
+                Id = "xray_fluorescence",
+                Name = "Characteristic X-Ray Fluorescence Series (6 – 75 keV)",
+                Description = "Low-energy calibration lines from characteristic K-shell fluorescence: Fe, Cu, Ag, Cs, and Pb.",
+                Lines = new()
+                {
+                    new DiscreteLineItem(6.40, 1.0, "Fe Kα (6.4 keV)"),
+                    new DiscreteLineItem(8.04, 1.0, "Cu Kα (8.0 keV)"),
+                    new DiscreteLineItem(22.16, 1.0, "Ag Kα (22.2 keV)"),
+                    new DiscreteLineItem(30.85, 1.0, "Cs Kα (30.9 keV)"),
+                    new DiscreteLineItem(74.97, 1.0, "Pb Kα₁ (75.0 keV)")
+                }
+            }
+        };
+    }
+
+    public class SpectrumBinsPreset
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public List<SpectrumBinItem> Bins { get; set; } = new();
+    }
+
+    public static class SpectrumBinsPresetLibrary
+    {
+        public static readonly IReadOnlyList<SpectrumBinsPreset> Presets = new List<SpectrumBinsPreset>
+        {
+            new SpectrumBinsPreset
+            {
+                Id = "xray_100kvp",
+                Name = "100 kVp X-Ray Tube Bremsstrahlung (W target, 2.5 mm Al filter)",
+                Description = "Realistic diagnostic X-ray tube spectrum: Kramers bremsstrahlung continuum attenuated by 2.5 mm Al inherent filtration.",
+                Bins = new()
+                {
+                    new SpectrumBinItem(20.0, 30.0, 3.2),
+                    new SpectrumBinItem(30.0, 40.0, 9.8),
+                    new SpectrumBinItem(40.0, 50.0, 15.4),
+                    new SpectrumBinItem(50.0, 60.0, 18.6),
+                    new SpectrumBinItem(60.0, 70.0, 24.1),
+                    new SpectrumBinItem(70.0, 80.0, 16.5),
+                    new SpectrumBinItem(80.0, 90.0, 9.2),
+                    new SpectrumBinItem(90.0, 100.0, 3.2)
+                }
+            },
+            new SpectrumBinsPreset
+            {
+                Id = "xray_50kvp",
+                Name = "50 kVp Soft X-Ray Tube (Be window)",
+                Description = "Low-energy X-ray source with minimal filtration, peak emission around 25–35 keV.",
+                Bins = new()
+                {
+                    new SpectrumBinItem(5.0, 15.0, 5.0),
+                    new SpectrumBinItem(15.0, 25.0, 18.0),
+                    new SpectrumBinItem(25.0, 35.0, 28.0),
+                    new SpectrumBinItem(35.0, 45.0, 16.0),
+                    new SpectrumBinItem(45.0, 50.0, 4.0)
+                }
+            },
+            new SpectrumBinsPreset
+            {
+                Id = "white_continuum",
+                Name = "Uniform Flat Continuum (50 – 1500 keV)",
+                Description = "Constant spectral density flat white photon background across entire gamma detector range.",
+                Bins = new()
+                {
+                    new SpectrumBinItem(50.0, 300.0, 10.0),
+                    new SpectrumBinItem(300.0, 600.0, 10.0),
+                    new SpectrumBinItem(600.0, 900.0, 10.0),
+                    new SpectrumBinItem(900.0, 1200.0, 10.0),
+                    new SpectrumBinItem(1200.0, 1500.0, 10.0)
+                }
+            },
+            new SpectrumBinsPreset
+            {
+                Id = "beta_brems_sr90",
+                Name = "Sr-90 / Y-90 Beta Bremsstrahlung Continuum (0 – 2280 keV)",
+                Description = "Exponentially decreasing bremsstrahlung continuum generated by high-energy beta stopping in shielding.",
+                Bins = new()
+                {
+                    new SpectrumBinItem(20.0, 100.0, 45.0),
+                    new SpectrumBinItem(100.0, 300.0, 30.0),
+                    new SpectrumBinItem(300.0, 600.0, 16.0),
+                    new SpectrumBinItem(600.0, 1000.0, 8.0),
+                    new SpectrumBinItem(1000.0, 1600.0, 3.5),
+                    new SpectrumBinItem(1600.0, 2280.0, 1.0)
+                }
+            }
+        };
+    }
+
+    public class NuclideCocktailPreset
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public List<(string NuclideId, double ActivityKBq)> Components { get; set; } = new();
+    }
+
+    public static class NuclideCocktailPresetLibrary
+    {
+        public static readonly IReadOnlyList<NuclideCocktailPreset> Presets = new List<NuclideCocktailPreset>
+        {
+            new NuclideCocktailPreset
+            {
+                Name = "Cs-137 + Co-60 Standard Benchmark",
+                Description = "Cs-137 (37 kBq) + Co-60 (18.5 kBq) standard calibration mixture.",
+                Components = new() { ("Cs137", 37.0), ("Co60", 18.5) }
+            },
+            new NuclideCocktailPreset
+            {
+                Name = "Triple Calibration Standard (Am-241 + Cs-137 + Co-60)",
+                Description = "Full-range 59.5, 661.7, 1173.2, 1332.5 keV laboratory calibration standard.",
+                Components = new() { ("Am241", 37.0), ("Cs137", 37.0), ("Co60", 18.5) }
+            },
+            new NuclideCocktailPreset
+            {
+                Name = "Thorium Progeny Cocktail (Ac-228 + Pb-212 + Tl-208)",
+                Description = "Prominent gamma emitters from the Thorium natural series.",
+                Components = new() { ("Ac228", 20.0), ("Pb212", 30.0), ("Tl208", 15.0) }
+            },
+            new NuclideCocktailPreset
+            {
+                Name = "Uranium / Radium Progeny Cocktail (Pb-214 + Bi-214)",
+                Description = "Key gamma emitters from the Uranium-238 / Radium-226 decay chain.",
+                Components = new() { ("Pb214", 25.0), ("Bi214", 25.0) }
+            },
+            new NuclideCocktailPreset
+            {
+                Name = "Environmental Mix (K-40 + Cs-137 + Tl-208)",
+                Description = "Common natural and anthropogenic isotopes in soil and environmental samples.",
+                Components = new() { ("K40", 50.0), ("Cs137", 20.0), ("Tl208", 10.0) }
+            }
+        };
     }
 
     public class GammaLine
@@ -836,6 +1239,12 @@ namespace GammaSandbox.Models
         public double StandoffDistanceMm { get; set; } = 10.0;
         public double SourceDiskRadiusMm { get; set; } = 2.5;
 
+        // Source Emission Mode & Multi-Nuclide / Continuous Configurations
+        public SourceEmissionMode EmissionMode { get; set; } = SourceEmissionMode.RadioactiveDecay;
+        public List<SourceNuclideItem> NuclideMixture { get; set; } = new();
+        public List<DiscreteLineItem> DiscreteLines { get; set; } = new();
+        public List<SpectrumBinItem> SpectrumBins { get; set; } = new();
+
         // Volumetric Container & Matrix Modeling
         public string SourceGeometry { get; set; } = "point_disk"; // "point_disk", "cylinder_vial", "marinelli"
         public SourceMatrixConfig Matrix { get; set; } = new();
@@ -966,6 +1375,10 @@ namespace GammaSandbox.Models
         public double[]? FractionalSmearedCounts { get; set; }
         public NuclideDefinition? Nuclide { get; }
         public List<EventTrajectory>? Trajectories { get; private set; }
+        public SourceEmissionMode EmissionMode { get; set; } = SourceEmissionMode.RadioactiveDecay;
+        public List<SourceNuclideItem>? NuclideMixture { get; set; }
+        public List<DiscreteLineItem>? DiscreteLines { get; set; }
+        public List<SpectrumBinItem>? SpectrumBins { get; set; }
 
         // Resolution Broadening Empirical Coefficients: FWHM(E_MeV) = a + b * sqrt(max(0, E + c * E^2))
         public double CoeffA { get; private set; }
@@ -982,7 +1395,7 @@ namespace GammaSandbox.Models
         public double StandoffDistanceMm { get; }
 
         public double ExpectedDecays { get; private set; }
-        public double CurrentActivityKBq { get; }
+        public double CurrentActivityKBq { get; private set; }
         public double ScaleFactor { get; private set; }
 
         public int Channels => Metadata.Channels;
@@ -1003,7 +1416,11 @@ namespace GammaSandbox.Models
             double activityKBq = 37.0,
             double coolingTimeSeconds = 0.0,
             double liveTimeSeconds = 60.0,
-            double standoffDistanceMm = 10.0)
+            double standoffDistanceMm = 10.0,
+            SourceEmissionMode emissionMode = SourceEmissionMode.RadioactiveDecay,
+            List<SourceNuclideItem>? nuclideMixture = null,
+            List<DiscreteLineItem>? discreteLines = null,
+            List<SpectrumBinItem>? spectrumBins = null)
         {
             Metadata = result.Metadata;
             RawCounts = result.EdepRaw ?? Array.Empty<long>();
@@ -1018,15 +1435,46 @@ namespace GammaSandbox.Models
             CoolingTimeSeconds = coolingTimeSeconds;
             LiveTimeSeconds = liveTimeSeconds;
             StandoffDistanceMm = standoffDistanceMm;
-
-            double halfLife = Nuclide?.HalfLifeSeconds ?? double.PositiveInfinity;
-            double activityBq = activityKBq * 1000.0;
-
-            ExpectedDecays = NuclideDefinition.CalculateExpectedDecays(activityBq, halfLife, coolingTimeSeconds, liveTimeSeconds);
-            CurrentActivityKBq = NuclideDefinition.CalculateActivityAtTime(activityBq, halfLife, coolingTimeSeconds) / 1000.0;
+            EmissionMode = emissionMode;
+            NuclideMixture = nuclideMixture;
+            DiscreteLines = discreteLines;
+            SpectrumBins = spectrumBins;
 
             long simEvents = Metadata.TotalEvents > 0 ? Metadata.TotalEvents : 1;
-            ScaleFactor = ExpectedDecays > 0 ? ExpectedDecays / simEvents : 1.0;
+
+            if (emissionMode == SourceEmissionMode.RadioactiveDecay)
+            {
+                if (nuclideMixture != null && nuclideMixture.Count > 0)
+                {
+                    var enabledNuclides = nuclideMixture.Where(n => n.IsEnabled).ToList();
+                    if (enabledNuclides.Count > 0)
+                    {
+                        ExpectedDecays = enabledNuclides.Sum(n => n.ExpectedDecays);
+                        CurrentActivityKBq = enabledNuclides.Sum(n => n.CurrentActivityKBq);
+                        ScaleFactor = ExpectedDecays > 0 ? ExpectedDecays / simEvents : 1.0;
+                    }
+                    else
+                    {
+                        ExpectedDecays = 0.0;
+                        CurrentActivityKBq = 0.0;
+                        ScaleFactor = 1.0;
+                    }
+                }
+                else
+                {
+                    double halfLife = Nuclide?.HalfLifeSeconds ?? double.PositiveInfinity;
+                    double activityBq = activityKBq * 1000.0;
+                    ExpectedDecays = NuclideDefinition.CalculateExpectedDecays(activityBq, halfLife, coolingTimeSeconds, liveTimeSeconds);
+                    CurrentActivityKBq = NuclideDefinition.CalculateActivityAtTime(activityBq, halfLife, coolingTimeSeconds) / 1000.0;
+                    ScaleFactor = ExpectedDecays > 0 ? ExpectedDecays / simEvents : 1.0;
+                }
+            }
+            else
+            {
+                CurrentActivityKBq = activityKBq;
+                ExpectedDecays = simEvents;
+                ScaleFactor = 1.0;
+            }
         }
 
         public McaSpectrum(

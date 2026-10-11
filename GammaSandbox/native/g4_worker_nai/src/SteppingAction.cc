@@ -33,6 +33,17 @@ void SteppingAction::UserSteppingAction(const G4Step* step)
     // Trajectory tracking
     if (fEventAction && fEventAction->IsRecordingTrajectories()) {
         auto track = step->GetTrack();
+        const G4String& pName = track->GetDefinition()->GetParticleName();
+
+        // Discard non-interacting neutrinos from trajectory recording (cannot interact or be detected)
+        if (pName == "anti_nu_e" || pName == "nu_e" ||
+            pName == "anti_nu_mu" || pName == "nu_mu" ||
+            pName == "anti_nu_tau" || pName == "nu_tau" ||
+            pName.find("nu_") != std::string::npos ||
+            pName.find("neutrino") != std::string::npos) {
+            return;
+        }
+
         int trackId = track->GetTrackID();
         int parentId = track->GetParentID();
 

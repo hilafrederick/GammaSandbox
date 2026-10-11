@@ -27,11 +27,134 @@ PrimaryGeneratorAction::PrimaryGeneratorAction(const DetectorConstruction* detec
     if (fDetector) {
         fSourceRadius = fDetector->GetSourceRadius();
     }
+
+    // 1. Setup Mode 1 (Radioactive Decay Mixture)
+    if (fConfig.source.source_mode == "radioactive_decay") {
+        double totalWeight = 0.0;
+        for (auto n : fConfig.source.nuclides) {
+            if (n.z <= 0 || n.a <= 0) {
+                int rZ = 0, rA = 0, rIsoL = 0; double rIsoE = 0.0;
+                if (ResolveNuclideByName(n.name, rZ, rA, rIsoL, rIsoE)) {
+                    n.z = rZ;
+                    n.a = rA;
+                    if (n.isomer_level == 0) n.isomer_level = rIsoL;
+                    if (n.isomer_energy_kev <= 0.0) n.isomer_energy_kev = rIsoE;
+                }
+            }
+            if (n.z > 0 && n.a > 0) {
+                double w = (n.weight > 0.0) ? n.weight : ((n.activity_kBq > 0.0) ? n.activity_kBq : 1.0);
+                totalWeight += w;
+                fNuclideList.push_back(n);
+                fNuclideCdf.push_back(totalWeight);
+            }
+        }
+
+        // If no nuclides from list, fallback to source.z / source.a
+        if (fNuclideList.empty()) {
+            NuclideSourceConfig n;
+            n.name = fConfig.source.isotope;
+            n.z = fConfig.source.z;
+            n.a = fConfig.source.a;
+            n.isomer_level = fConfig.source.isomer_level;
+            n.isomer_energy_kev = fConfig.source.isomer_energy_kev;
+            n.activity_kBq = 37.0;
+            n.weight = 1.0;
+            if (n.z <= 0 || n.a <= 0) {
+                int rZ = 0, rA = 0, rIsoL = 0; double rIsoE = 0.0;
+                if (ResolveNuclideByName(n.name, rZ, rA, rIsoL, rIsoE)) {
+                    n.z = rZ;
+                    n.a = rA;
+                    if (n.isomer_level == 0) n.isomer_level = rIsoL;
+                    if (n.isomer_energy_kev <= 0.0) n.isomer_energy_kev = rIsoE;
+                }
+            }
+            if (n.z > 0 && n.a > 0) {
+                fNuclideList.push_back(n);
+                fNuclideCdf.push_back(1.0);
+                totalWeight = 1.0;
+            }
+        }
+
+        // Normalize CDF to 1.0
+        if (totalWeight > 0.0) {
+            for (auto& val : fNuclideCdf) {
+                val /= totalWeight;
+            }
+        }
+    }
+
+    // 2. Setup Mode 2 (Discrete Lines)
+    if (fConfig.source.source_mode == "discrete_lines" || fConfig.source.source_mode == "discrete") {
+        double totalYield = 0.0;
+        if (!fConfig.source.discrete_lines.empty()) {
+            for (const auto& line : fConfig.source.discrete_lines) {
+                double w = (line.intensity > 0.0) ? line.intensity : line.yield;
+                if (w > 0.0) {
+                    totalYield += w;
+                    fLineEnergiesKeV.push_back(line.energy_keV);
+                    fLineCdf.push_back(totalYield);
+                }
+            }
+        }
+        if (fLineEnergiesKeV.empty()) {
+            fLineEnergiesKeV.push_back(fConfig.source.mono_energy_kev);
+            fLineCdf.push_back(1.0);
+            totalYield = 1.0;
+        }
+        if (totalYield > 0.0) {
+            for (auto& val : fLineCdf) {
+                val /= totalYield;
+            }
+        }
+    }
+
+    // 3. Setup Mode 3 (Histogram Spectrum)
+    if (fConfig.source.source_mode == "histogram_spectrum" || fConfig.source.source_mode == "spectrum" || fConfig.source.source_mode == "continuous") {
+        double totalWeight = 0.0;
+        for (const auto& bin : fConfig.source.spectrum_bins) {
+            if (bin.e_max_keV > bin.e_min_keV && bin.weight > 0.0) {
+                totalWeight += bin.weight;
+                fBinEMinKeV.push_back(bin.e_min_keV);
+                fBinEMaxKeV.push_back(bin.e_max_keV);
+                fBinCdf.push_back(totalWeight);
+            }
+        }
+        if (fBinEMinKeV.empty()) {
+            // Default 10 - 3000 keV white spectrum fallback
+            fBinEMinKeV.push_back(10.0);
+            fBinEMaxKeV.push_back(3000.0);
+            fBinCdf.push_back(1.0);
+            totalWeight = 1.0;
+        }
+        if (totalWeight > 0.0) {
+            for (auto& val : fBinCdf) {
+                val /= totalWeight;
+            }
+        }
+    }
 }
 
 PrimaryGeneratorAction::~PrimaryGeneratorAction()
 {
     delete fParticleGun;
+}
+
+G4ParticleDefinition* PrimaryGeneratorAction::GetOrInstantiateIon(const NuclideSourceConfig& n)
+{
+    auto ionTable = G4IonTable::GetIonTable();
+    if (n.z == 49 && n.a == 116 && n.isomer_level > 0) {
+        return ionTable->GetIon(49, 116, 127.3 * keV);
+    }
+    if (n.isomer_energy_kev > 0.0) {
+        return ionTable->GetIon(n.z, n.a, n.isomer_energy_kev * keV);
+    }
+    if (n.isomer_level > 0) {
+        return ionTable->GetIon(n.z, n.a, n.isomer_level);
+    }
+    if (n.z > 0 && n.a > 0) {
+        return ionTable->GetIon(n.z, n.a, 0.0);
+    }
+    return nullptr;
 }
 
 void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
@@ -86,41 +209,62 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
         pos.set(r * std::cos(phi), r * std::sin(phi), sourceZ);
     }
 
-    if (fConfig.source.type == "ion") {
-        // Mode B: Geant4 Radioactive Ion Decay
-        auto ionTable = G4IonTable::GetIonTable();
-        G4ParticleDefinition* ion = nullptr;
+    if (fConfig.source.source_mode == "radioactive_decay") {
+        // Mode 1: Radioactive Decay Multi-Nuclide Mixture & Cascade Emissions
+        if (!fNuclideList.empty()) {
+            double roll = G4UniformRand();
+            auto it = std::upper_bound(fNuclideCdf.begin(), fNuclideCdf.end(), roll);
+            size_t idx = std::distance(fNuclideCdf.begin(), it);
+            if (idx >= fNuclideList.size()) idx = fNuclideList.size() - 1;
 
-        if (fConfig.source.z == 49 && fConfig.source.a == 116) {
-            // Instantiate excited metastable nuclear state of In-116m (127.3 keV)
-            // (Avoid ground-state In-116 which decays almost purely via beta-minus with negligible gamma emissions)
-            ion = ionTable->GetIon(49, 116, 127.3 * keV);
-        } else if (fConfig.source.isomer_energy_kev > 0.0) {
-            ion = ionTable->GetIon(fConfig.source.z, fConfig.source.a, fConfig.source.isomer_energy_kev * keV);
-        } else if (fConfig.source.isomer_level > 0) {
-            ion = ionTable->GetIon(fConfig.source.z, fConfig.source.a, fConfig.source.isomer_level);
-        } else {
-            ion = ionTable->GetIon(fConfig.source.z, fConfig.source.a, 0.0);
+            G4ParticleDefinition* ion = GetOrInstantiateIon(fNuclideList[idx]);
+            if (ion) {
+                fParticleGun->SetParticleDefinition(ion);
+                fParticleGun->SetParticleCharge(0.0);
+                fParticleGun->SetParticlePosition(pos);
+                fParticleGun->SetParticleEnergy(0.0 * keV);
+                fParticleGun->SetParticleMomentumDirection(G4ThreeVector(0, 0, 1));
+                fParticleGun->GeneratePrimaryVertex(anEvent);
+            }
         }
+    }
+    else if (fConfig.source.source_mode == "histogram_spectrum" || fConfig.source.source_mode == "spectrum" || fConfig.source.source_mode == "continuous") {
+        // Mode 3: Continuous / Histogram Spectrum (Inverse-CDF sampling)
+        if (!fBinCdf.empty()) {
+            double roll = G4UniformRand();
+            auto it = std::upper_bound(fBinCdf.begin(), fBinCdf.end(), roll);
+            size_t idx = std::distance(fBinCdf.begin(), it);
+            if (idx >= fBinCdf.size()) idx = fBinCdf.size() - 1;
 
-        if (ion) {
-            fParticleGun->SetParticleDefinition(ion);
-            fParticleGun->SetParticleCharge(0.0);
+            double cPrev = (idx == 0) ? 0.0 : fBinCdf[idx - 1];
+            double cCurr = fBinCdf[idx];
+            double fraction = (cCurr > cPrev) ? ((roll - cPrev) / (cCurr - cPrev)) : G4UniformRand();
+            fraction = std::clamp(fraction, 0.0, 1.0);
+
+            double energyKeV = fBinEMinKeV[idx] + fraction * (fBinEMaxKeV[idx] - fBinEMinKeV[idx]);
+
+            G4double cosTheta = 2.0 * G4UniformRand() - 1.0;
+            G4double sinTheta = std::sqrt(std::max(0.0, 1.0 - cosTheta * cosTheta));
+            G4double phi      = twopi * G4UniformRand();
+            G4ThreeVector dir(sinTheta * std::cos(phi), sinTheta * std::sin(phi), cosTheta);
+
+            fParticleGun->SetParticleDefinition(fGammaDef);
             fParticleGun->SetParticlePosition(pos);
-            fParticleGun->SetParticleEnergy(0.0 * keV);
-            fParticleGun->SetParticleMomentumDirection(G4ThreeVector(0, 0, 1));
+            fParticleGun->SetParticleEnergy(energyKeV * keV);
+            fParticleGun->SetParticleMomentumDirection(dir);
             fParticleGun->GeneratePrimaryVertex(anEvent);
         }
     }
-    else if (!fConfig.source.discrete_lines.empty()) {
-        // Mode A: Discrete Line Emitters (cascade or independent branch emission)
-        fParticleGun->SetParticleDefinition(fGammaDef);
-        fParticleGun->SetParticlePosition(pos);
+    else {
+        // Mode 2: Discrete Photon Line Emission (Single photon per history, no coincidence cascades)
+        if (fConfig.source.is_cascade && fConfig.source.discrete_lines.size() > 1) {
+            // Optional cascade mode for backward compatibility
+            fParticleGun->SetParticleDefinition(fGammaDef);
+            fParticleGun->SetParticlePosition(pos);
 
-        if (fConfig.source.is_cascade) {
-            // Cascade: Coincident emission of all transitions in a single history
             for (const auto& line : fConfig.source.discrete_lines) {
-                if (G4UniformRand() <= line.yield) {
+                double w = (line.intensity > 0.0) ? line.intensity : line.yield;
+                if (G4UniformRand() <= w) {
                     G4double cosTheta = 2.0 * G4UniformRand() - 1.0;
                     G4double sinTheta = std::sqrt(std::max(0.0, 1.0 - cosTheta * cosTheta));
                     G4double phiLine  = twopi * G4UniformRand();
@@ -131,44 +275,25 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
                     fParticleGun->GeneratePrimaryVertex(anEvent);
                 }
             }
-        } else {
-            // Branch emission: select single branch proportional to emission yields
-            double totalYield = 0.0;
-            for (const auto& line : fConfig.source.discrete_lines) {
-                totalYield += line.yield;
-            }
+        } else if (!fLineEnergiesKeV.empty()) {
+            // Clean single-photon line emission according to relative intensity
             double roll = G4UniformRand();
-            if (roll < totalYield) {
-                double target = (totalYield <= 1.0) ? roll : (G4UniformRand() * totalYield);
-                double cum = 0.0;
-                for (const auto& line : fConfig.source.discrete_lines) {
-                    cum += line.yield;
-                    if (cum >= target) {
-                        G4double cosTheta = 2.0 * G4UniformRand() - 1.0;
-                        G4double sinTheta = std::sqrt(std::max(0.0, 1.0 - cosTheta * cosTheta));
-                        G4double phiLine  = twopi * G4UniformRand();
-                        G4ThreeVector dir(sinTheta * std::cos(phiLine), sinTheta * std::sin(phiLine), cosTheta);
+            auto it = std::upper_bound(fLineCdf.begin(), fLineCdf.end(), roll);
+            size_t idx = std::distance(fLineCdf.begin(), it);
+            if (idx >= fLineEnergiesKeV.size()) idx = fLineEnergiesKeV.size() - 1;
 
-                        fParticleGun->SetParticleEnergy(line.energy_keV * keV);
-                        fParticleGun->SetParticleMomentumDirection(dir);
-                        fParticleGun->GeneratePrimaryVertex(anEvent);
-                        break;
-                    }
-                }
-            }
+            double energyKeV = fLineEnergiesKeV[idx];
+
+            G4double cosTheta = 2.0 * G4UniformRand() - 1.0;
+            G4double sinTheta = std::sqrt(std::max(0.0, 1.0 - cosTheta * cosTheta));
+            G4double phiLine  = twopi * G4UniformRand();
+            G4ThreeVector dir(sinTheta * std::cos(phiLine), sinTheta * std::sin(phiLine), cosTheta);
+
+            fParticleGun->SetParticleDefinition(fGammaDef);
+            fParticleGun->SetParticlePosition(pos);
+            fParticleGun->SetParticleEnergy(energyKeV * keV);
+            fParticleGun->SetParticleMomentumDirection(dir);
+            fParticleGun->GeneratePrimaryVertex(anEvent);
         }
-    }
-    else {
-        // Fallback: Monoenergetic beam mode
-        G4double cosTheta = 2.0 * G4UniformRand() - 1.0;
-        G4double sinTheta = std::sqrt(std::max(0.0, 1.0 - cosTheta * cosTheta));
-        G4double phiM     = twopi * G4UniformRand();
-        G4ThreeVector dir(sinTheta * std::cos(phiM), sinTheta * std::sin(phiM), cosTheta);
-
-        fParticleGun->SetParticleDefinition(fGammaDef);
-        fParticleGun->SetParticlePosition(pos);
-        fParticleGun->SetParticleEnergy(fConfig.source.mono_energy_kev * keV);
-        fParticleGun->SetParticleMomentumDirection(dir);
-        fParticleGun->GeneratePrimaryVertex(anEvent);
     }
 }

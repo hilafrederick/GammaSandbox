@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using GammaSandbox.Models;
 using GammaSandbox.ViewModels;
 using ScottPlot;
@@ -17,9 +20,58 @@ namespace GammaSandbox
         private bool _continuousYLimitsLocked = false;
         private bool _wasContinuousAcquiring = false;
 
+        static MainWindow()
+        {
+            // Prevent closed ComboBox controls from cycling selections on pointer wheel;
+            // cleanly scroll parent ScrollViewer instead.
+            ComboBox.PointerWheelChangedEvent.AddClassHandler<ComboBox>((cb, e) =>
+            {
+                if (!cb.IsDropDownOpen)
+                {
+                    e.Handled = true;
+                    var sv = cb.FindAncestorOfType<ScrollViewer>();
+                    if (sv != null)
+                    {
+                        double dy = -e.Delta.Y * 48.0;
+                        double newY = Math.Clamp(sv.Offset.Y + dy, 0, Math.Max(0, sv.Extent.Height - sv.Viewport.Height));
+                        sv.Offset = new Vector(sv.Offset.X, newY);
+                    }
+                }
+            }, RoutingStrategies.Tunnel);
+        }
+
+        public class OriginClampAxisRule : ScottPlot.IAxisRule
+        {
+            private readonly ScottPlot.IXAxis _xAxis;
+            private readonly ScottPlot.IYAxis _yAxis;
+
+            public OriginClampAxisRule(ScottPlot.IXAxis xAxis, ScottPlot.IYAxis yAxis)
+            {
+                _xAxis = xAxis;
+                _yAxis = yAxis;
+            }
+
+            public void Apply(ScottPlot.RenderPack rp, bool beforeLayout)
+            {
+                // Enforce origin minimum constraints: XMin >= 0 and YMin >= 0 at all times
+                if (_xAxis.Range.Min < 0)
+                {
+                    double max = Math.Max(10.0, _xAxis.Range.Max);
+                    _xAxis.Range.Set(0, max);
+                }
+                if (_yAxis.Range.Min < 0)
+                {
+                    double max = Math.Max(1.0, _yAxis.Range.Max);
+                    _yAxis.Range.Set(0, max);
+                }
+            }
+        }
+
         // In-place plotting cache & plottables
         private ScottPlot.Plottables.Scatter? _rawPlottable = null;
         private ScottPlot.Plottables.Scatter? _broadenedPlottable = null;
+        private readonly List<IPlottable> _roiPlottables = new();
+        private readonly List<IPlottable> _gaussianFitPlottables = new();
         private double[] _plotXs = Array.Empty<double>();
         private double[] _plotYsSmeared = Array.Empty<double>();
         private double[] _plotYsRaw = Array.Empty<double>();
@@ -29,6 +81,13 @@ namespace GammaSandbox
         private bool _lastScalePhysical = false;
         private bool _lastLogScale = false;
         private bool _lastRawOverlay = false;
+
+        // Axis Dragging
+        private bool _isDraggingXAxis = false;
+        private bool _isDraggingYAxis = false;
+        private Point _axisDragStartPos;
+        private double _axisDragStartXMax;
+        private double _axisDragStartYMax;
 
         // Refresh rate throttling
         private long _lastRefreshTicks = 0;
@@ -45,6 +104,9 @@ namespace GammaSandbox
             _viewModel.RoiSelected += OnRoiSelected;
 
             PlotControl.AddHandler(InputElement.PointerWheelChangedEvent, OnPlotPointerWheelChanged, RoutingStrategies.Tunnel);
+            PlotControl.AddHandler(InputElement.PointerPressedEvent, OnPlotPointerPressed, RoutingStrategies.Tunnel);
+            PlotControl.AddHandler(InputElement.PointerMovedEvent, OnPlotPointerMoved, RoutingStrategies.Tunnel);
+            PlotControl.AddHandler(InputElement.PointerReleasedEvent, OnPlotPointerReleased, RoutingStrategies.Tunnel);
 
             ConfigureInitialPlot();
         }
@@ -111,11 +173,16 @@ namespace GammaSandbox
                 _plotStructureValid = false;
                 _rawPlottable = null;
                 _broadenedPlottable = null;
+                _roiPlottables.Clear();
+                _gaussianFitPlottables.Clear();
+
+                PlotControl.Plot.Axes.Rules.Clear();
+                PlotControl.Plot.Axes.Rules.Add(new OriginClampAxisRule(PlotControl.Plot.Axes.Bottom, PlotControl.Plot.Axes.Left));
 
                 PlotControl.Plot.Title("3\"×3\" NaI(Tl) Scintillation Detector — Ready");
                 PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
                 PlotControl.Plot.Axes.Left.Label.Text = "Counts / channel";
-                PlotControl.Plot.Axes.SetLimits(0, 3000, 0, 100);
+                PlotControl.Plot.Axes.SetLimits(0, _viewModel.MaxEnergyKeV, 0, 100);
                 PlotControl.Plot.Legend.Alignment = Alignment.UpperRight;
 
                 GuardAllPlottables();
@@ -131,8 +198,40 @@ namespace GammaSandbox
         private void OnSpectrumDisplayOptionsChanged()
         {
             _continuousYLimitsLocked = false;
-            _plotStructureValid = false;
-            RenderSpectrum();
+            bool isLog = _viewModel.IsLogScale;
+            bool scalePhysical = _viewModel.ScaleToPhysicalCounts;
+
+            // If log scale or physical count scaling changed, recalculate data values and axis scales
+            if (_lastLogScale != isLog || _lastScalePhysical != scalePhysical)
+            {
+                RenderSpectrum();
+                return;
+            }
+
+            if (_plotStructureValid && _broadenedPlottable != null)
+            {
+                UpdateSeriesVisibility();
+            }
+            else
+            {
+                RenderSpectrum();
+            }
+        }
+
+        private void UpdateSeriesVisibility()
+        {
+            lock (PlotControl.Plot.Sync)
+            {
+                if (_broadenedPlottable != null)
+                    _broadenedPlottable.IsVisible = _viewModel.ShowBroadenedSpectrum;
+                if (_rawPlottable != null)
+                    _rawPlottable.IsVisible = _viewModel.ShowRawOverlay;
+                foreach (var p in _roiPlottables)
+                    p.IsVisible = _viewModel.ShowRoiWindows;
+                foreach (var p in _gaussianFitPlottables)
+                    p.IsVisible = _viewModel.ShowGaussianFits;
+            }
+            SafeRefreshPlot(force: true);
         }
 
         private void RenderSpectrum()
@@ -143,11 +242,15 @@ namespace GammaSandbox
                 lock (PlotControl.Plot.Sync)
                 {
                     PlotControl.Plot.Clear();
+                    PlotControl.Plot.Axes.Rules.Clear();
+                    PlotControl.Plot.Axes.Rules.Add(new OriginClampAxisRule(PlotControl.Plot.Axes.Bottom, PlotControl.Plot.Axes.Left));
                     PlotControl.Plot.Title("No Spectrum Data");
-                    PlotControl.Plot.Axes.SetLimits(0, 3000, 0, 100);
+                    PlotControl.Plot.Axes.SetLimits(0, _viewModel.MaxEnergyKeV, 0, 100);
                     _plotStructureValid = false;
                     _rawPlottable = null;
                     _broadenedPlottable = null;
+                    _roiPlottables.Clear();
+                    _gaussianFitPlottables.Clear();
                 }
                 SafeRefreshPlot(force: true);
                 return;
@@ -324,7 +427,7 @@ namespace GammaSandbox
             _rawPlottable.Color = new Color(59, 130, 246, 140); // Subtle blue stepped border
             _rawPlottable.LineWidth = 1.0f;
             _rawPlottable.LegendText = "Raw Energy Deposition";
-            _rawPlottable.IsVisible = showRaw;
+            _rawPlottable.IsVisible = _viewModel.ShowRawOverlay;
             EnsurePlottableAxes(_rawPlottable);
 
             // 2. Convolved pulse height stepped MCA histogram with translucent fill
@@ -336,9 +439,13 @@ namespace GammaSandbox
             _broadenedPlottable.Color = new Color(2, 132, 199, 255);       // Crisp darker border stroke (#0284C7)
             _broadenedPlottable.LineWidth = 1.4f;
             _broadenedPlottable.LegendText = $"Pulse Height ({_viewModel.ResolutionReadoutText})";
+            _broadenedPlottable.IsVisible = _viewModel.ShowBroadenedSpectrum;
             EnsurePlottableAxes(_broadenedPlottable);
 
             // 3. Shaded Quantitative ROI Spans, Background Trapezoids, and Gaussian Fit Overlays
+            _roiPlottables.Clear();
+            _gaussianFitPlottables.Clear();
+
             foreach (var roi in _viewModel.Rois)
             {
                 var roiColor = ScottPlot.Color.FromHex(roi.ColorHex);
@@ -348,7 +455,9 @@ namespace GammaSandbox
                 span.FillStyle.Color = roiColor.WithAlpha(0.12f);
                 span.LineStyle.Color = roiColor.WithAlpha(0.50f);
                 span.LineStyle.Width = 1.0f;
+                span.IsVisible = _viewModel.ShowRoiWindows;
                 EnsurePlottableAxes(span);
+                _roiPlottables.Add(span);
 
                 // B. ANSI N42.14 Trapezoidal Linear Baseline
                 double yL = (roi.LeftBaselineCounts > 0 
@@ -376,8 +485,10 @@ namespace GammaSandbox
                 trapPoly.LineColor = roiColor.WithAlpha(0.70f);
                 trapPoly.LinePattern = LinePattern.Dashed;
                 trapPoly.LineWidth = 1.2f;
+                trapPoly.IsVisible = _viewModel.ShowRoiWindows;
                 PlotControl.Plot.Add.Plottable(trapPoly);
                 EnsurePlottableAxes(trapPoly);
+                _roiPlottables.Add(trapPoly);
 
                 // C. Photopeak Gaussian Fit Curve
                 double netArea = scalePhysical ? roi.PhysicalNetCounts : roi.NetCounts;
@@ -404,7 +515,9 @@ namespace GammaSandbox
                     fitLine.Color = roiColor;
                     fitLine.LineWidth = 2.0f;
                     fitLine.LegendText = $"{roi.Label} Gaussian Fit";
+                    fitLine.IsVisible = _viewModel.ShowGaussianFits;
                     EnsurePlottableAxes(fitLine);
+                    _gaussianFitPlottables.Add(fitLine);
                 }
 
                 // D. Centroid marker vertical line
@@ -412,7 +525,9 @@ namespace GammaSandbox
                 centroidLine.Color = roiColor.WithAlpha(0.85f);
                 centroidLine.LinePattern = LinePattern.Dotted;
                 centroidLine.LineWidth = 1.2f;
+                centroidLine.IsVisible = _viewModel.ShowRoiWindows;
                 EnsurePlottableAxes(centroidLine);
+                _roiPlottables.Add(centroidLine);
 
                 // E. ROI count label annotation
                 double yRoiText = isLog ? (maxBroadened > 0 ? maxBroadened * 0.90 : 0.9) : maxBroadened * 0.90;
@@ -422,20 +537,11 @@ namespace GammaSandbox
                 roiTxt.LabelFontColor = roiColor;
                 roiTxt.LabelBold = true;
                 roiTxt.LabelAlignment = Alignment.LowerCenter;
+                roiTxt.IsVisible = _viewModel.ShowRoiWindows;
                 EnsurePlottableAxes(roiTxt);
+                _roiPlottables.Add(roiTxt);
             }
 
-            // 4. Peak markers & annotations
-            if (nuclide?.CharacteristicPeaks != null)
-            {
-                foreach (var peak in nuclide.CharacteristicPeaks)
-                {
-                    if (peak.EnergyKeV <= spectrum.MaxEnergyKeV)
-                    {
-                        AddPeakMarker(peak.EnergyKeV, peak.Label, maxBroadened, isLog, spectrum, scale);
-                    }
-                }
-            }
 
             string sourceName = nuclide?.DisplayName ?? spectrum.Metadata.Source;
             string countMode = scalePhysical 
@@ -488,39 +594,6 @@ namespace GammaSandbox
             }
         }
 
-        private void AddPeakMarker(double energyKeV, string label, double maxY, bool isLog, McaSpectrum spectrum, double scale)
-        {
-            var vline = PlotControl.Plot.Add.VerticalLine(energyKeV);
-            vline.Color = new Color(100, 116, 139, 160);
-            vline.LinePattern = LinePattern.Dotted;
-            vline.LineWidth = 1.2f;
-            EnsurePlottableAxes(vline);
-
-            int ch = (int)Math.Round(energyKeV / spectrum.KeVPerChannel);
-            double y = 0.0;
-            if (ch >= 0 && ch < spectrum.SmearedCounts.Length)
-            {
-                double maxLoc = 0;
-                int minW = Math.Max(0, ch - 3);
-                int maxW = Math.Min(spectrum.SmearedCounts.Length - 1, ch + 3);
-                for (int k = minW; k <= maxW; k++)
-                {
-                    double val = (spectrum.FractionalSmearedCounts != null 
-                        ? spectrum.FractionalSmearedCounts[k] 
-                        : spectrum.SmearedCounts[k]) * scale;
-                    if (val > maxLoc) maxLoc = val;
-                }
-                y = isLog ? (maxLoc > 0 ? Math.Log10(maxLoc) : 0.0) : maxLoc;
-            }
-            if (y <= 0) y = maxY * 0.75;
-
-            var txt = PlotControl.Plot.Add.Text(label, energyKeV, y);
-            txt.LabelFontSize = 10.5f;
-            txt.LabelFontColor = new Color(30, 41, 59);
-            txt.LabelBold = true;
-            txt.LabelAlignment = Alignment.LowerCenter;
-            EnsurePlottableAxes(txt);
-        }
 
         private void OnResetViewClicked(object? sender, RoutedEventArgs e)
         {
@@ -529,7 +602,7 @@ namespace GammaSandbox
                 var spectrum = _viewModel.CurrentSpectrum;
                 if (spectrum == null)
                 {
-                    PlotControl.Plot.Axes.SetLimits(0, 3000, 0, 100);
+                    PlotControl.Plot.Axes.SetLimits(0, _viewModel.MaxEnergyKeV, 0, 100);
                 }
                 else
                 {
@@ -564,18 +637,116 @@ namespace GammaSandbox
             {
                 double factor = e.Delta.Y > 0 ? 1.25 : (1.0 / 1.25);
                 var limits = PlotControl.Plot.Axes.GetLimits();
-                double currentMin = limits.Bottom;
                 double currentMax = limits.Top;
-                double span = currentMax - currentMin;
-                if (span <= 0) span = 100.0;
-                double newSpan = span / factor;
-                double newMax = currentMin + newSpan;
-                if (newMax <= currentMin + 1e-4) newMax = currentMin + 1.0;
-                PlotControl.Plot.Axes.SetLimitsY(currentMin, newMax);
+                if (currentMax <= 0) currentMax = 100.0;
+                double newMax = Math.Max(1.0, currentMax / factor);
+                PlotControl.Plot.Axes.SetLimitsY(0.0, newMax);
                 _continuousYLimitsLocked = true;
                 GuardAllPlottables();
             }
             SafeRefreshPlot(force: true);
+        }
+
+        private void OnPlotPointerPressed(object? sender, PointerPressedEventArgs e)
+        {
+            var props = e.GetCurrentPoint(PlotControl).Properties;
+            if (!props.IsLeftButtonPressed) return;
+
+            var pos = e.GetPosition(PlotControl);
+            var dataRect = PlotControl.Plot.RenderManager.LastRender.DataRect;
+            if (dataRect.Width <= 0 || dataRect.Height <= 0) return;
+
+            // Near bottom X-axis: below dataRect.Bottom or within bottom 12px margin
+            bool nearXAxis = pos.Y >= (dataRect.Bottom - 8) && pos.X >= dataRect.Left && pos.X <= dataRect.Right;
+
+            // Near left Y-axis: left of dataRect.Left or within left 16px margin
+            bool nearYAxis = pos.X <= (dataRect.Left + 16) && pos.Y >= dataRect.Top && pos.Y <= dataRect.Bottom;
+
+            if (nearXAxis)
+            {
+                _isDraggingXAxis = true;
+                _axisDragStartPos = pos;
+                _axisDragStartXMax = Math.Max(20.0, PlotControl.Plot.Axes.GetLimits().Right);
+                e.Pointer.Capture(PlotControl);
+                e.Handled = true;
+            }
+            else if (nearYAxis)
+            {
+                _isDraggingYAxis = true;
+                _axisDragStartPos = pos;
+                _axisDragStartYMax = Math.Max(1.0, PlotControl.Plot.Axes.GetLimits().Top);
+                e.Pointer.Capture(PlotControl);
+                e.Handled = true;
+            }
+        }
+
+        private void OnPlotPointerMoved(object? sender, PointerEventArgs e)
+        {
+            var pos = e.GetPosition(PlotControl);
+            var dataRect = PlotControl.Plot.RenderManager.LastRender.DataRect;
+
+            if (!_isDraggingXAxis && !_isDraggingYAxis)
+            {
+                if (dataRect.Width > 0 && dataRect.Height > 0)
+                {
+                    if (pos.Y >= (dataRect.Bottom - 8) && pos.X >= dataRect.Left && pos.X <= dataRect.Right)
+                    {
+                        PlotControl.Cursor = new Cursor(StandardCursorType.SizeWestEast);
+                        return;
+                    }
+                    if (pos.X <= (dataRect.Left + 16) && pos.Y >= dataRect.Top && pos.Y <= dataRect.Bottom)
+                    {
+                        PlotControl.Cursor = new Cursor(StandardCursorType.SizeNorthSouth);
+                        return;
+                    }
+                }
+                PlotControl.Cursor = Cursor.Default;
+                return;
+            }
+
+            if (_isDraggingXAxis)
+            {
+                e.Handled = true;
+                double deltaX = pos.X - _axisDragStartPos.X;
+                // Dragging right zooms out (expands XMax), dragging left zooms in (contracts XMax)
+                double scaleFactor = Math.Pow(2.0, -deltaX / 160.0);
+                double newXMax = Math.Max(20.0, _axisDragStartXMax * scaleFactor);
+
+                lock (PlotControl.Plot.Sync)
+                {
+                    PlotControl.Plot.Axes.SetLimitsX(0.0, newXMax);
+                    GuardAllPlottables();
+                }
+                SafeRefreshPlot(force: true);
+            }
+            else if (_isDraggingYAxis)
+            {
+                e.Handled = true;
+                double deltaY = pos.Y - _axisDragStartPos.Y;
+                // Dragging down zooms out (expands YMax), dragging up zooms in (contracts YMax)
+                double scaleFactor = Math.Pow(2.0, deltaY / 130.0);
+                double newYMax = Math.Max(1.0, _axisDragStartYMax * scaleFactor);
+
+                lock (PlotControl.Plot.Sync)
+                {
+                    PlotControl.Plot.Axes.SetLimitsY(0.0, newYMax);
+                    _continuousYLimitsLocked = true;
+                    GuardAllPlottables();
+                }
+                SafeRefreshPlot(force: true);
+            }
+        }
+
+        private void OnPlotPointerReleased(object? sender, PointerReleasedEventArgs e)
+        {
+            if (_isDraggingXAxis || _isDraggingYAxis)
+            {
+                _isDraggingXAxis = false;
+                _isDraggingYAxis = false;
+                e.Pointer.Capture(null);
+                e.Handled = true;
+                PlotControl.Cursor = Cursor.Default;
+            }
         }
 
         private void ZoomX(double factor)
@@ -584,10 +755,10 @@ namespace GammaSandbox
             {
                 var limits = PlotControl.Plot.Axes.GetLimits();
                 double currentSpan = limits.Right - limits.Left;
-                if (currentSpan <= 0) currentSpan = 1000.0;
-                double newSpan = currentSpan / factor;
-                double centerX = (limits.Left + limits.Right) / 2.0;
-                PlotControl.Plot.Axes.SetLimitsX(centerX - newSpan / 2.0, centerX + newSpan / 2.0);
+                if (currentSpan <= 0) currentSpan = _viewModel.MaxEnergyKeV;
+                double newSpan = Math.Max(20.0, currentSpan / factor);
+                // Keep origin anchored at 0 keV
+                PlotControl.Plot.Axes.SetLimitsX(0.0, newSpan);
                 GuardAllPlottables();
             }
             SafeRefreshPlot(force: true);
@@ -707,6 +878,42 @@ namespace GammaSandbox
             {
                 _viewModel.RemoveRoi(roi);
             }
+        }
+
+        private void OnAddNuclideToCocktailClicked(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.AddSelectedNuclideToCocktail();
+        }
+
+        private void OnRemoveNuclideFromCocktailClicked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is SourceNuclideItem item)
+            {
+                _viewModel.RemoveNuclideFromCocktail(item);
+            }
+        }
+
+        private void OnAddDiscreteLineClicked(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.AddDiscreteLine();
+        }
+
+        private void OnRemoveDiscreteLineClicked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is DiscreteLineItem line)
+            {
+                _viewModel.RemoveDiscreteLine(line);
+            }
+        }
+
+        private void OnApplyDiscreteLinesFromTextClicked(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.ApplyDiscreteLinesFromText();
+        }
+
+        private void OnApplySpectrumBinsFromTextClicked(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.ApplySpectrumBinsFromText();
         }
 
         private async void OnExportRoiReportClicked(object? sender, RoutedEventArgs e)

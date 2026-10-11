@@ -1,77 +1,9 @@
 [
   {
-    "id": "In116m",
-    "name": "In-116m",
-    "displayName": "In-116m (Neutron-Activated Foil)",
-    "sourceType": "RadioactiveIon",
-    "halfLifeSeconds": 3257.4,
-    "halfLifeDisplay": "54.29 min",
-    "z": 49,
-    "a": 116,
-    "isomerEnergyKeV": 127.3,
-    "isomerLevel": 1,
-    "isCascade": false,
-    "defaultMaxEnergyKeV": 2500.0,
-    "targetLines": [
-      {
-        "energyKeV": 416.9,
-        "intensity": 27.7,
-        "isSumPeak": false,
-        "label": "416.9 keV (27.7%)"
-      },
-      {
-        "energyKeV": 1097.3,
-        "intensity": 56.2,
-        "isSumPeak": false,
-        "label": "1097.3 keV (56.2%)"
-      },
-      {
-        "energyKeV": 1293.6,
-        "intensity": 84.8,
-        "isSumPeak": false,
-        "label": "1293.6 keV (84.8%)"
-      }
-    ]
-  },
-  {
-    "id": "Co60",
-    "name": "Co-60",
-    "displayName": "Co-60 Cascade (1173.2 + 1332.5 keV)",
-    "sourceType": "DiscreteLines",
-    "halfLifeSeconds": 166348349.0,
-    "halfLifeDisplay": "5.27 years",
-    "z": 27,
-    "a": 60,
-    "isomerEnergyKeV": 0.0,
-    "isomerLevel": 0,
-    "isCascade": true,
-    "defaultMaxEnergyKeV": 3000.0,
-    "targetLines": [
-      {
-        "energyKeV": 1173.2,
-        "intensity": 99.85,
-        "isSumPeak": false,
-        "label": "1173.2 keV (γ₁)"
-      },
-      {
-        "energyKeV": 1332.5,
-        "intensity": 99.98,
-        "isSumPeak": false,
-        "label": "1332.5 keV (γ₂)"
-      },
-      {
-        "energyKeV": 2505.7,
-        "intensity": 0.0,
-        "isSumPeak": true,
-        "label": "2505.7 keV (Sum Peak)"
-      }
-    ]
-  },
-  {
     "id": "Cs137",
     "name": "Cs-137",
-    "displayName": "Cs-137 (661.7 keV Photopeak)",
-    "sourceType": "DiscreteLines",
+    "displayName": "Cs-137 (661.7 keV Standard)",
+    "sourceType": "RadioactiveIon",
     "halfLifeSeconds": 949242912.0,
     "halfLifeDisplay": "30.08 years",
     "z": 55,
@@ -82,130 +14,152 @@
     "defaultMaxEnergyKeV": 1000.0,
     "targetLines": [
       {
-        "energyKeV": 661.7,
+        "energyKeV": 661.66,
         "intensity": 85.1,
         "isSumPeak": false,
         "label": "661.7 keV (Photopeak)"
+      },
+      {
+        "energyKeV": 32.19,
+        "intensity": 5.8,
+        "isSumPeak": false,
+        "label": "32.2 keV (Ba Kα)"
       }
     ]
   },
   {
-    "id": "Cs134",
-    "name": "Cs-134",
-    "displayName": "Cs-134 (604.7 + 795.9 keV)",
-    "sourceType": "DiscreteLines",
-    "halfLifeSeconds": 65171731.0,
-    "halfLifeDisplay": "2.07 years",
-    "z": 55,
-    "a": 134,
+    "id": "Co60",
+    "name": "Co-60",
+    "displayName": "Co-60 (1173.2 + 1332.5 keV Cascade)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 166348349.0,
+    "halfLifeDisplay": "5.27 years",
+    "z": 27,
+    "a": 60,
     "isomerEnergyKeV": 0.0,
     "isomerLevel": 0,
     "isCascade": true,
-    "defaultMaxEnergyKeV": 1800.0,
+    "defaultMaxEnergyKeV": 3000.0,
     "targetLines": [
       {
-        "energyKeV": 604.7,
-        "intensity": 97.6,
+        "energyKeV": 1173.23,
+        "intensity": 99.85,
         "isSumPeak": false,
-        "label": "604.7 keV (97.6%)"
+        "label": "1173.2 keV (γ₁)"
       },
       {
-        "energyKeV": 795.9,
-        "intensity": 85.5,
+        "energyKeV": 1332.49,
+        "intensity": 99.98,
         "isSumPeak": false,
-        "label": "795.9 keV (85.5%)"
+        "label": "1332.5 keV (γ₂)"
       },
       {
-        "energyKeV": 1400.6,
+        "energyKeV": 2505.72,
         "intensity": 0.0,
         "isSumPeak": true,
-        "label": "1400.6 keV (Sum Peak)"
+        "label": "2505.7 keV (Sum Peak)"
       }
     ]
   },
   {
-    "id": "Na22",
-    "name": "Na-22",
-    "displayName": "Na-22 Positron Emitter (511 + 1274.5 keV)",
+    "id": "Am241",
+    "name": "Am-241",
+    "displayName": "Am-241 (59.54 keV Low-Energy)",
     "sourceType": "RadioactiveIon",
-    "halfLifeSeconds": 82103554.0,
-    "halfLifeDisplay": "2.60 years",
-    "z": 11,
-    "a": 22,
+    "halfLifeSeconds": 13639891200.0,
+    "halfLifeDisplay": "432.2 years",
+    "z": 95,
+    "a": 241,
     "isomerEnergyKeV": 0.0,
     "isomerLevel": 0,
     "isCascade": false,
-    "defaultMaxEnergyKeV": 2200.0,
+    "defaultMaxEnergyKeV": 200.0,
     "targetLines": [
       {
-        "energyKeV": 511.0,
-        "intensity": 180.7,
+        "energyKeV": 59.54,
+        "intensity": 35.9,
         "isSumPeak": false,
-        "label": "511.0 keV (Annihilation)"
+        "label": "59.5 keV (Photopeak)"
       },
       {
-        "energyKeV": 1274.5,
-        "intensity": 99.9,
+        "energyKeV": 26.34,
+        "intensity": 2.4,
         "isSumPeak": false,
-        "label": "1274.5 keV (Prompt γ)"
+        "label": "26.3 keV"
       },
       {
-        "energyKeV": 1785.5,
-        "intensity": 0.0,
-        "isSumPeak": true,
-        "label": "1785.5 keV (Sum Peak)"
+        "energyKeV": 13.9,
+        "intensity": 9.6,
+        "isSumPeak": false,
+        "label": "13.9 keV (Np Lα)"
       }
     ]
   },
   {
-    "id": "Eu152",
-    "name": "Eu-152",
-    "displayName": "Eu-152 Wide-Band (121.8 - 1408.0 keV)",
-    "sourceType": "DiscreteLines",
-    "halfLifeSeconds": 426569117.0,
-    "halfLifeDisplay": "13.52 years",
-    "z": 63,
-    "a": 152,
+    "id": "Cd109",
+    "name": "Cd-109",
+    "displayName": "Cd-109 (88.0 keV + Ag K X-rays)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 39864960.0,
+    "halfLifeDisplay": "461.4 days",
+    "z": 48,
+    "a": 109,
     "isomerEnergyKeV": 0.0,
     "isomerLevel": 0,
     "isCascade": false,
-    "defaultMaxEnergyKeV": 1600.0,
+    "defaultMaxEnergyKeV": 200.0,
     "targetLines": [
       {
-        "energyKeV": 121.8,
-        "intensity": 28.6,
+        "energyKeV": 88.03,
+        "intensity": 3.63,
         "isSumPeak": false,
-        "label": "121.8 keV"
+        "label": "88.0 keV (Photopeak)"
       },
       {
-        "energyKeV": 344.3,
-        "intensity": 26.5,
+        "energyKeV": 22.16,
+        "intensity": 82.6,
         "isSumPeak": false,
-        "label": "344.3 keV"
+        "label": "22.2 keV (Ag Kα)"
       },
       {
-        "energyKeV": 778.9,
-        "intensity": 12.9,
+        "energyKeV": 24.94,
+        "intensity": 17.3,
         "isSumPeak": false,
-        "label": "778.9 keV"
+        "label": "24.9 keV (Ag Kβ)"
+      }
+    ]
+  },
+  {
+    "id": "Co57",
+    "name": "Co-57",
+    "displayName": "Co-57 (122.1 + 136.5 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 23478336.0,
+    "halfLifeDisplay": "271.7 days",
+    "z": 27,
+    "a": 57,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 300.0,
+    "targetLines": [
+      {
+        "energyKeV": 122.06,
+        "intensity": 85.6,
+        "isSumPeak": false,
+        "label": "122.1 keV (Main)"
       },
       {
-        "energyKeV": 964.1,
-        "intensity": 14.6,
+        "energyKeV": 136.47,
+        "intensity": 10.68,
         "isSumPeak": false,
-        "label": "964.1 keV"
+        "label": "136.5 keV"
       },
       {
-        "energyKeV": 1112.1,
-        "intensity": 13.6,
+        "energyKeV": 14.41,
+        "intensity": 9.16,
         "isSumPeak": false,
-        "label": "1112.1 keV"
-      },
-      {
-        "energyKeV": 1408.0,
-        "intensity": 21.0,
-        "isSumPeak": false,
-        "label": "1408.0 keV"
+        "label": "14.4 keV"
       }
     ]
   },
@@ -213,7 +167,7 @@
     "id": "Ba133",
     "name": "Ba-133",
     "displayName": "Ba-133 Multi-line (81.0 - 383.8 keV)",
-    "sourceType": "DiscreteLines",
+    "sourceType": "RadioactiveIon",
     "halfLifeSeconds": 332971279.0,
     "halfLifeDisplay": "10.55 years",
     "z": 56,
@@ -252,28 +206,518 @@
         "intensity": 8.9,
         "isSumPeak": false,
         "label": "383.8 keV"
+      },
+      {
+        "energyKeV": 31.0,
+        "intensity": 64.0,
+        "isSumPeak": false,
+        "label": "31.0 keV (Cs Kα)"
       }
     ]
   },
   {
-    "id": "Am241",
-    "name": "Am-241",
-    "displayName": "Am-241 Low-Energy (59.54 keV)",
-    "sourceType": "DiscreteLines",
-    "halfLifeSeconds": 13639891200.0,
-    "halfLifeDisplay": "432.2 years",
-    "z": 95,
-    "a": 241,
+    "id": "Mn54",
+    "name": "Mn-54",
+    "displayName": "Mn-54 (834.8 keV Photopeak)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 26974080.0,
+    "halfLifeDisplay": "312.2 days",
+    "z": 25,
+    "a": 54,
     "isomerEnergyKeV": 0.0,
     "isomerLevel": 0,
     "isCascade": false,
-    "defaultMaxEnergyKeV": 200.0,
+    "defaultMaxEnergyKeV": 1200.0,
     "targetLines": [
       {
-        "energyKeV": 59.54,
-        "intensity": 35.9,
+        "energyKeV": 834.85,
+        "intensity": 99.98,
         "isSumPeak": false,
-        "label": "59.5 keV (Photopeak)"
+        "label": "834.8 keV (Photopeak)"
+      }
+    ]
+  },
+  {
+    "id": "Na22",
+    "name": "Na-22",
+    "displayName": "Na-22 (511 + 1274.5 keV Positron)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 82103554.0,
+    "halfLifeDisplay": "2.60 years",
+    "z": 11,
+    "a": 22,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 2200.0,
+    "targetLines": [
+      {
+        "energyKeV": 511.0,
+        "intensity": 180.7,
+        "isSumPeak": false,
+        "label": "511.0 keV (Annihilation)"
+      },
+      {
+        "energyKeV": 1274.53,
+        "intensity": 99.94,
+        "isSumPeak": false,
+        "label": "1274.5 keV (Prompt γ)"
+      },
+      {
+        "energyKeV": 1785.53,
+        "intensity": 0.0,
+        "isSumPeak": true,
+        "label": "1785.5 keV (Sum Peak)"
+      }
+    ]
+  },
+  {
+    "id": "Eu152",
+    "name": "Eu-152",
+    "displayName": "Eu-152 Wide-Band (121.8 - 1408.0 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 426569117.0,
+    "halfLifeDisplay": "13.52 years",
+    "z": 63,
+    "a": 152,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1800.0,
+    "targetLines": [
+      {
+        "energyKeV": 121.78,
+        "intensity": 28.6,
+        "isSumPeak": false,
+        "label": "121.8 keV"
+      },
+      {
+        "energyKeV": 244.70,
+        "intensity": 7.6,
+        "isSumPeak": false,
+        "label": "244.7 keV"
+      },
+      {
+        "energyKeV": 344.28,
+        "intensity": 26.5,
+        "isSumPeak": false,
+        "label": "344.3 keV"
+      },
+      {
+        "energyKeV": 778.90,
+        "intensity": 12.9,
+        "isSumPeak": false,
+        "label": "778.9 keV"
+      },
+      {
+        "energyKeV": 964.08,
+        "intensity": 14.6,
+        "isSumPeak": false,
+        "label": "964.1 keV"
+      },
+      {
+        "energyKeV": 1112.07,
+        "intensity": 13.6,
+        "isSumPeak": false,
+        "label": "1112.1 keV"
+      },
+      {
+        "energyKeV": 1408.01,
+        "intensity": 21.0,
+        "isSumPeak": false,
+        "label": "1408.0 keV"
+      },
+      {
+        "energyKeV": 40.1,
+        "intensity": 58.6,
+        "isSumPeak": false,
+        "label": "40.1 keV (Sm Kα)"
+      }
+    ]
+  },
+  {
+    "id": "K40",
+    "name": "K-40",
+    "displayName": "K-40 Environmental (1460.8 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 3.938e16,
+    "halfLifeDisplay": "1.25 billion years",
+    "z": 19,
+    "a": 40,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 2000.0,
+    "targetLines": [
+      {
+        "energyKeV": 1460.82,
+        "intensity": 10.66,
+        "isSumPeak": false,
+        "label": "1460.8 keV (Photopeak)"
+      }
+    ]
+  },
+  {
+    "id": "Tl208",
+    "name": "Tl-208",
+    "displayName": "Tl-208 (Th Progeny 2614.5 + 583.2 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 183.18,
+    "halfLifeDisplay": "3.05 min",
+    "z": 81,
+    "a": 208,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 3200.0,
+    "targetLines": [
+      {
+        "energyKeV": 583.19,
+        "intensity": 85.0,
+        "isSumPeak": false,
+        "label": "583.2 keV"
+      },
+      {
+        "energyKeV": 2614.51,
+        "intensity": 99.8,
+        "isSumPeak": false,
+        "label": "2614.5 keV (High-Energy)"
+      },
+      {
+        "energyKeV": 860.56,
+        "intensity": 12.5,
+        "isSumPeak": false,
+        "label": "860.6 keV"
+      },
+      {
+        "energyKeV": 510.77,
+        "intensity": 22.6,
+        "isSumPeak": false,
+        "label": "510.8 keV (Ann. / γ)"
+      }
+    ]
+  },
+  {
+    "id": "Pb212",
+    "name": "Pb-212",
+    "displayName": "Pb-212 (Th Progeny 238.6 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 38304.0,
+    "halfLifeDisplay": "10.64 hours",
+    "z": 82,
+    "a": 212,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 500.0,
+    "targetLines": [
+      {
+        "energyKeV": 238.63,
+        "intensity": 43.6,
+        "isSumPeak": false,
+        "label": "238.6 keV (Photopeak)"
+      }
+    ]
+  },
+  {
+    "id": "Ac228",
+    "name": "Ac-228",
+    "displayName": "Ac-228 (Th Progeny 911.2 + 968.9 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 22140.0,
+    "halfLifeDisplay": "6.15 hours",
+    "z": 89,
+    "a": 228,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 911.20,
+        "intensity": 25.8,
+        "isSumPeak": false,
+        "label": "911.2 keV (Main)"
+      },
+      {
+        "energyKeV": 968.97,
+        "intensity": 15.8,
+        "isSumPeak": false,
+        "label": "968.9 keV"
+      },
+      {
+        "energyKeV": 338.32,
+        "intensity": 11.3,
+        "isSumPeak": false,
+        "label": "338.3 keV"
+      }
+    ]
+  },
+  {
+    "id": "Th232_series",
+    "name": "Th-232 Series",
+    "displayName": "Th-232 Series (Secular Equilibrium)",
+    "sourceType": "DiscreteLines",
+    "halfLifeSeconds": 4.43e17,
+    "halfLifeDisplay": "14.05 billion years",
+    "z": 90,
+    "a": 232,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 3200.0,
+    "targetLines": [
+      {
+        "energyKeV": 238.63,
+        "intensity": 43.6,
+        "isSumPeak": false,
+        "label": "238.6 keV (Pb-212)"
+      },
+      {
+        "energyKeV": 583.19,
+        "intensity": 30.6,
+        "isSumPeak": false,
+        "label": "583.2 keV (Tl-208)"
+      },
+      {
+        "energyKeV": 911.20,
+        "intensity": 25.8,
+        "isSumPeak": false,
+        "label": "911.2 keV (Ac-228)"
+      },
+      {
+        "energyKeV": 968.97,
+        "intensity": 15.8,
+        "isSumPeak": false,
+        "label": "968.9 keV (Ac-228)"
+      },
+      {
+        "energyKeV": 2614.51,
+        "intensity": 35.8,
+        "isSumPeak": false,
+        "label": "2614.5 keV (Tl-208 High-E)"
+      }
+    ]
+  },
+  {
+    "id": "Bi214",
+    "name": "Bi-214",
+    "displayName": "Bi-214 (U Progeny 609.3 + 1120.3 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 1194.0,
+    "halfLifeDisplay": "19.9 min",
+    "z": 83,
+    "a": 214,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 2500.0,
+    "targetLines": [
+      {
+        "energyKeV": 609.32,
+        "intensity": 45.5,
+        "isSumPeak": false,
+        "label": "609.3 keV (Main)"
+      },
+      {
+        "energyKeV": 1120.29,
+        "intensity": 14.9,
+        "isSumPeak": false,
+        "label": "1120.3 keV"
+      },
+      {
+        "energyKeV": 1764.49,
+        "intensity": 15.3,
+        "isSumPeak": false,
+        "label": "1764.5 keV"
+      },
+      {
+        "energyKeV": 2204.07,
+        "intensity": 4.9,
+        "isSumPeak": false,
+        "label": "2204.1 keV"
+      }
+    ]
+  },
+  {
+    "id": "Pb214",
+    "name": "Pb-214",
+    "displayName": "Pb-214 (U Progeny 295.2 + 351.9 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 1608.0,
+    "halfLifeDisplay": "26.8 min",
+    "z": 82,
+    "a": 214,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 295.22,
+        "intensity": 18.4,
+        "isSumPeak": false,
+        "label": "295.2 keV"
+      },
+      {
+        "energyKeV": 351.93,
+        "intensity": 35.6,
+        "isSumPeak": false,
+        "label": "351.9 keV (Main)"
+      },
+      {
+        "energyKeV": 241.99,
+        "intensity": 7.3,
+        "isSumPeak": false,
+        "label": "242.0 keV"
+      }
+    ]
+  },
+  {
+    "id": "Ra226",
+    "name": "Ra-226",
+    "displayName": "Ra-226 (Radium 186.2 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 5.049e10,
+    "halfLifeDisplay": "1600 years",
+    "z": 88,
+    "a": 226,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 500.0,
+    "targetLines": [
+      {
+        "energyKeV": 186.21,
+        "intensity": 3.64,
+        "isSumPeak": false,
+        "label": "186.2 keV (Photopeak)"
+      }
+    ]
+  },
+  {
+    "id": "U238_series",
+    "name": "U-238 Series",
+    "displayName": "U-238 / Ra-226 Series (Secular Equilibrium)",
+    "sourceType": "DiscreteLines",
+    "halfLifeSeconds": 1.41e17,
+    "halfLifeDisplay": "4.468 billion years",
+    "z": 92,
+    "a": 238,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 2500.0,
+    "targetLines": [
+      {
+        "energyKeV": 186.21,
+        "intensity": 3.64,
+        "isSumPeak": false,
+        "label": "186.2 keV (Ra-226)"
+      },
+      {
+        "energyKeV": 295.22,
+        "intensity": 18.4,
+        "isSumPeak": false,
+        "label": "295.2 keV (Pb-214)"
+      },
+      {
+        "energyKeV": 351.93,
+        "intensity": 35.6,
+        "isSumPeak": false,
+        "label": "351.9 keV (Pb-214)"
+      },
+      {
+        "energyKeV": 609.32,
+        "intensity": 45.5,
+        "isSumPeak": false,
+        "label": "609.3 keV (Bi-214)"
+      },
+      {
+        "energyKeV": 1120.29,
+        "intensity": 14.9,
+        "isSumPeak": false,
+        "label": "1120.3 keV (Bi-214)"
+      },
+      {
+        "energyKeV": 1764.49,
+        "intensity": 15.3,
+        "isSumPeak": false,
+        "label": "1764.5 keV (Bi-214)"
+      }
+    ]
+  },
+  {
+    "id": "In116m",
+    "name": "In-116m",
+    "displayName": "In-116m (Neutron-Activated Foil)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 3257.4,
+    "halfLifeDisplay": "54.29 min",
+    "z": 49,
+    "a": 116,
+    "isomerEnergyKeV": 127.3,
+    "isomerLevel": 1,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 2500.0,
+    "targetLines": [
+      {
+        "energyKeV": 416.9,
+        "intensity": 27.7,
+        "isSumPeak": false,
+        "label": "416.9 keV (27.7%)"
+      },
+      {
+        "energyKeV": 1097.3,
+        "intensity": 56.2,
+        "isSumPeak": false,
+        "label": "1097.3 keV (56.2%)"
+      },
+      {
+        "energyKeV": 1293.6,
+        "intensity": 84.8,
+        "isSumPeak": false,
+        "label": "1293.6 keV (84.8%)"
+      },
+      {
+        "energyKeV": 2112.3,
+        "intensity": 15.5,
+        "isSumPeak": false,
+        "label": "2112.3 keV (15.5%)"
+      }
+    ]
+  },
+  {
+    "id": "Cs134",
+    "name": "Cs-134",
+    "displayName": "Cs-134 (604.7 + 795.9 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 65171731.0,
+    "halfLifeDisplay": "2.07 years",
+    "z": 55,
+    "a": 134,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 1800.0,
+    "targetLines": [
+      {
+        "energyKeV": 604.72,
+        "intensity": 97.6,
+        "isSumPeak": false,
+        "label": "604.7 keV (97.6%)"
+      },
+      {
+        "energyKeV": 795.86,
+        "intensity": 85.5,
+        "isSumPeak": false,
+        "label": "795.9 keV (85.5%)"
+      },
+      {
+        "energyKeV": 1400.58,
+        "intensity": 0.0,
+        "isSumPeak": true,
+        "label": "1400.6 keV (Sum Peak)"
       }
     ]
   }

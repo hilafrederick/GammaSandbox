@@ -1339,13 +1339,27 @@ namespace GammaSandbox.Views
                 {
                     if (trk.Steps == null || trk.Steps.Count < 2) continue;
 
+                    // Strictly filter out non-interacting neutrinos (cannot interact or be detected in gamma spectroscopy)
+                    if (trk.Particle == "anti_nu_e" || trk.Particle == "nu_e" ||
+                        trk.Particle == "anti_nu_mu" || trk.Particle == "nu_mu" ||
+                        trk.Particle == "anti_nu_tau" || trk.Particle == "nu_tau" ||
+                        trk.Particle.StartsWith("nu_") || trk.Particle.StartsWith("anti_nu_") ||
+                        trk.Particle.EndsWith("_nu") || trk.Particle.Contains("neutrino"))
+                    {
+                        continue;
+                    }
+
+                    bool isIon = trk.Particle == "alpha" || trk.Particle == "GenericIon" ||
+                                 trk.Particle.StartsWith("GenericIon") ||
+                                 (trk.Particle.Length >= 2 && char.IsUpper(trk.Particle[0]) && trk.Particle.Any(char.IsDigit));
+
                     bool shouldDrawTrack = trk.Particle switch
                     {
                         "gamma" => showGammas,
                         "e-" => showElectrons,
                         "e+" => showPositrons,
-                        "alpha" or "GenericIon" => showAlphas,
-                        _ => true
+                        _ when isIon => showAlphas,
+                        _ => false
                     };
                     if (!shouldDrawTrack) continue;
 
@@ -1354,7 +1368,7 @@ namespace GammaSandbox.Views
                         "gamma" => gammaPen,
                         "e-" => electronPen,
                         "e+" => positronPen,
-                        "alpha" or "GenericIon" => alphaPen,
+                        _ when isIon => alphaPen,
                         _ => defaultPen
                     };
 
@@ -1427,8 +1441,11 @@ namespace GammaSandbox.Views
                 {
                     foreach (var trk in evt.Tracks)
                     {
-                        // Primary particle vertex (ParentId == 0 or initial track)
+                        // Primary particle vertex (ParentId == 0 or initial track, excluding neutrinos)
                         if (trk.ParentId != 0 || trk.Steps == null || trk.Steps.Count == 0) continue;
+                        if (trk.Particle == "anti_nu_e" || trk.Particle == "nu_e" ||
+                            trk.Particle.StartsWith("nu_") || trk.Particle.StartsWith("anti_nu_") ||
+                            trk.Particle.EndsWith("_nu") || trk.Particle.Contains("neutrino")) continue;
                         var stp0 = trk.Steps[0];
                         var pt3D = new Vector3((float)stp0.X, (float)stp0.Y, (float)stp0.Z);
                         if (cam.Project(pt3D, out Point srcPt, out _))

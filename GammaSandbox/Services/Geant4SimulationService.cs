@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -94,23 +95,28 @@ namespace GammaSandbox.Services
             string outputJson = config.OutputPath ?? Path.Combine(Path.GetTempPath(), $"g4_spec_{Guid.NewGuid():N}.json");
             string configJson = Path.Combine(Path.GetTempPath(), $"g4_config_{Guid.NewGuid():N}.json");
 
-            var nuclide = config.Nuclide ?? RadionuclideLibrary.GetById(config.Source);
+            var nuclide = config.Nuclide ?? RadionuclideLibrary.GetById(config.Source ?? "Cs137");
 
             object sourceObj;
-            if (nuclide.SourceType == NuclideSourceType.RadioactiveIon)
+            if (config.EmissionMode == SourceEmissionMode.DiscreteLines)
             {
+                var lines = (config.DiscreteLines != null && config.DiscreteLines.Count > 0)
+                    ? config.DiscreteLines.Select(l => new { energy_keV = l.EnergyKeV, intensity = l.Intensity, yield = l.Intensity, description = l.Description }).ToArray()
+                    : (nuclide.DiscreteLines.Count > 0
+                        ? nuclide.DiscreteLines.Select(l => new { energy_keV = l.EnergyKeV, intensity = l.Yield, yield = l.Yield, description = l.Description }).ToArray()
+                        : new[] { new { energy_keV = config.MonoEnergyKeV > 0 ? config.MonoEnergyKeV : 661.657, intensity = 1.0, yield = 1.0, description = "Mono" } });
+
                 sourceObj = new
                 {
+                    source_mode = "discrete_lines",
                     geometry = config.SourceGeometry,
-                    type = "ion",
+                    type = "discrete",
                     isotope = nuclide.Name,
-                    z = nuclide.Z,
-                    a = nuclide.A,
-                    isomer_level = nuclide.IsomerLevel,
-                    isomer_energy_kev = nuclide.IsomerEnergyKeV,
+                    is_cascade = false,
                     in_well = config.SourceInWell,
                     disk_radius_mm = config.SourceDiskRadiusMm,
                     standoff_distance_mm = config.StandoffDistanceMm,
+                    discrete_lines = lines,
                     matrix = new
                     {
                         material = config.Matrix.Material,
@@ -132,19 +138,97 @@ namespace GammaSandbox.Services
                     }
                 };
             }
-            else
+            else if (config.EmissionMode == SourceEmissionMode.HistogramSpectrum)
             {
-                var lines = nuclide.DiscreteLines.Select(l => new { energy_kev = l.EnergyKeV, yield = l.Yield }).ToList();
+                var bins = (config.SpectrumBins != null && config.SpectrumBins.Count > 0)
+                    ? config.SpectrumBins.Select(b => new { e_min_keV = b.EMinKeV, e_max_keV = b.EMaxKeV, weight = b.Weight }).ToArray()
+                    : new[] { new { e_min_keV = 20.0, e_max_keV = 100.0, weight = 1.0 } };
+
                 sourceObj = new
                 {
+                    source_mode = "histogram_spectrum",
                     geometry = config.SourceGeometry,
                     type = "discrete",
-                    isotope = nuclide.Name,
-                    is_cascade = nuclide.IsCascade,
+                    isotope = "Continuum",
+                    is_cascade = false,
                     in_well = config.SourceInWell,
                     disk_radius_mm = config.SourceDiskRadiusMm,
                     standoff_distance_mm = config.StandoffDistanceMm,
-                    discrete_lines = lines,
+                    spectrum_bins = bins,
+                    matrix = new
+                    {
+                        material = config.Matrix.Material,
+                        density_g_cm3 = config.Matrix.DensityGcm3,
+                        fill_height_mm = config.Matrix.FillHeightMm,
+                        container_wall_mm = config.Matrix.ContainerWallMm
+                    },
+                    vial = new
+                    {
+                        outer_radius_mm = config.Vial.OuterRadiusMm,
+                        height_mm = config.Vial.HeightMm
+                    },
+                    marinelli = new
+                    {
+                        outer_radius_mm = config.Marinelli.OuterRadiusMm,
+                        total_height_mm = config.Marinelli.TotalHeightMm,
+                        well_depth_mm = config.Marinelli.WellDepthMm,
+                        annular_gap_mm = config.Marinelli.AnnularGapMm
+                    }
+                };
+            }
+            else // SourceEmissionMode.RadioactiveDecay
+            {
+                var activeNuclides = config.NuclideMixture?.Where(n => n.IsEnabled).ToList() ?? new List<SourceNuclideItem>();
+                object nuclidesArray;
+                if (activeNuclides.Count > 0)
+                {
+                    nuclidesArray = activeNuclides.Select(n => new
+                    {
+                        name = n.Nuclide.Name,
+                        isotope = n.Nuclide.Name,
+                        z = n.Nuclide.Z,
+                        a = n.Nuclide.A,
+                        isomer_level = n.Nuclide.IsomerLevel,
+                        isomer_energy_kev = n.Nuclide.IsomerEnergyKeV,
+                        activity_kBq = n.CurrentActivityKBq > 0 ? n.CurrentActivityKBq : n.ActivityKBq,
+                        weight = n.ExpectedDecays > 0 ? n.ExpectedDecays : (n.CurrentActivityKBq > 0 ? n.CurrentActivityKBq : n.ActivityKBq),
+                        half_life_s = n.Nuclide.HalfLifeSeconds
+                    }).ToArray();
+                }
+                else
+                {
+                    nuclidesArray = new[]
+                    {
+                        new
+                        {
+                            name = nuclide.Name,
+                            isotope = nuclide.Name,
+                            z = nuclide.Z,
+                            a = nuclide.A,
+                            isomer_level = nuclide.IsomerLevel,
+                            isomer_energy_kev = nuclide.IsomerEnergyKeV,
+                            activity_kBq = config.ActivityKBq,
+                            weight = config.ActivityKBq,
+                            half_life_s = nuclide.HalfLifeSeconds
+                        }
+                    };
+                }
+
+                sourceObj = new
+                {
+                    source_mode = "radioactive_decay",
+                    geometry = config.SourceGeometry,
+                    type = "ion",
+                    isotope = nuclide.Name,
+                    z = nuclide.Z,
+                    a = nuclide.A,
+                    isomer_level = nuclide.IsomerLevel,
+                    isomer_energy_kev = nuclide.IsomerEnergyKeV,
+                    is_cascade = true,
+                    in_well = config.SourceInWell,
+                    disk_radius_mm = config.SourceDiskRadiusMm,
+                    standoff_distance_mm = config.StandoffDistanceMm,
+                    nuclides = nuclidesArray,
                     matrix = new
                     {
                         material = config.Matrix.Material,
@@ -355,7 +439,11 @@ namespace GammaSandbox.Services
                 config.ActivityKBq, 
                 config.CoolingTimeSeconds, 
                 config.LiveTimeSeconds, 
-                config.StandoffDistanceMm);
+                config.StandoffDistanceMm,
+                config.EmissionMode,
+                config.NuclideMixture,
+                config.DiscreteLines,
+                config.SpectrumBins);
         }
 
         private static void ConfigureGeant4Environment(System.Collections.Generic.IDictionary<string, string?> env, EngineEnvironment engine)

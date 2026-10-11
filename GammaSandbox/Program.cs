@@ -410,7 +410,7 @@ namespace GammaSandbox
                     throw new Exception("Initial run did not yield expected 10,000 events spectrum!");
                 }
                 Console.WriteLine($"   * Initial Run Completed: {controlVm.CurrentSpectrum.Metadata.TotalEvents:N0} events, {controlVm.CurrentSpectrum.TotalScoredEvents:N0} hits.");
-                Console.WriteLine($"   * CanContinue = {controlVm.CanContinue}, CanAdjustResolution = {controlVm.CanAdjustResolution}, IsStale = {controlVm.IsSpectrumStale}");
+                Console.WriteLine($"   * CanContinue = {controlVm.CanContinue}, CanAdjustResolution = {controlVm.CanAdjustResolution}, HasSpectrum = {controlVm.HasSpectrum}");
 
                 Console.WriteLine(" - Executing Continue (+Events) run with 10,000 additional events...");
                 controlVm.RunSimulationAsync(isContinue: true).GetAwaiter().GetResult();
@@ -420,30 +420,30 @@ namespace GammaSandbox
                 }
                 Console.WriteLine($"   * Continue Run Succeeded: Accumulated to {controlVm.CurrentSpectrum.Metadata.TotalEvents:N0} events, {controlVm.CurrentSpectrum.TotalScoredEvents:N0} hits.");
 
-                Console.WriteLine(" - Testing Detector Geometry Invalidation on preset change (Switching to HPGe Preset 3)...");
+                Console.WriteLine(" - Testing Silent Auto-Clear on detector preset change (Switching to HPGe Preset 3)...");
                 controlVm.SelectedPresetIndex = 3;
-                if (!controlVm.IsSpectrumStale)
+                if (controlVm.HasSpectrum)
                 {
-                    throw new Exception("Expected IsSpectrumStale == true after changing detector preset!");
+                    throw new Exception("Expected HasSpectrum == false (silently auto-cleared) after changing detector preset!");
                 }
-                if (controlVm.CanAdjustResolution)
+                if (!controlVm.CanAdjustResolution)
                 {
-                    throw new Exception("Expected CanAdjustResolution == false for stale spectrum!");
+                    throw new Exception("Expected CanAdjustResolution == true (remains interactive) after silent auto-clear!");
                 }
                 if (controlVm.CanContinue)
                 {
-                    throw new Exception("Expected CanContinue == false for stale spectrum!");
+                    throw new Exception("Expected CanContinue == false for cleared spectrum!");
                 }
-                Console.WriteLine($"   ✓ Invalidation Confirmed: IsSpectrumStale = {controlVm.IsSpectrumStale}, CanAdjustResolution = {controlVm.CanAdjustResolution}, CanContinue = {controlVm.CanContinue}");
+                Console.WriteLine($"   ✓ Silent Auto-Clear Confirmed: HasSpectrum = {controlVm.HasSpectrum}, CanAdjustResolution = {controlVm.CanAdjustResolution}, CanContinue = {controlVm.CanContinue}");
 
-                Console.WriteLine(" - Testing Fresh Run clearing stale state...");
+                Console.WriteLine(" - Testing Fresh Run on new preset...");
                 controlVm.TotalEvents = 10_000;
                 controlVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
-                if (controlVm.IsSpectrumStale || !controlVm.CanAdjustResolution)
+                if (!controlVm.HasSpectrum || !controlVm.CanAdjustResolution)
                 {
-                    throw new Exception("Expected fresh run to clear stale state and re-enable resolution adjustment!");
+                    throw new Exception("Expected fresh run to populate spectrum and re-enable resolution adjustment!");
                 }
-                Console.WriteLine($"   ✓ Stale State Cleared: IsSpectrumStale = {controlVm.IsSpectrumStale}, CanAdjustResolution = {controlVm.CanAdjustResolution}, Detector = {controlVm.CurrentSpectrum.Metadata.Detector}");
+                Console.WriteLine($"   ✓ Run Completed: HasSpectrum = {controlVm.HasSpectrum}, CanAdjustResolution = {controlVm.CanAdjustResolution}, Detector = {controlVm.CurrentSpectrum.Metadata.Detector}");
 
                 // Test 3D Particle Trajectory Recording & Deserialization
                 Console.WriteLine("\n[IPC Test: 3D Particle Trajectories] Executing trajectory verification...");
@@ -719,8 +719,25 @@ namespace GammaSandbox
                 bool origSourcePoints = decoupledVm.ShowSourcePoints;
                 decoupledVm.ShowSourcePoints = false;
                 if (decoupledVm.ShowSourcePoints) throw new Exception("ShowSourcePoints should be false!");
-                decoupledVm.ShowSourcePoints = origSourcePoints;
                 Console.WriteLine("   ✓ Particle Legend filter flags (ShowGammas, ShowElectrons, ShowHits, ShowSourcePoints) verified.");
+
+                Console.WriteLine(" - 3c. Testing Log-Axis & Series Display Options event notifications...");
+                bool displayOptionsFired = false;
+                decoupledVm.SpectrumDisplayOptionsChanged += () => displayOptionsFired = true;
+                
+                decoupledVm.IsLogScale = true;
+                if (!decoupledVm.IsLogScale || !displayOptionsFired) throw new Exception("IsLogScale failed to update or fire SpectrumDisplayOptionsChanged!");
+                displayOptionsFired = false;
+
+                decoupledVm.IsLogScale = false;
+                if (decoupledVm.IsLogScale || !displayOptionsFired) throw new Exception("IsLogScale failed to reset or fire SpectrumDisplayOptionsChanged!");
+                displayOptionsFired = false;
+
+                decoupledVm.ScaleToPhysicalCounts = true;
+                if (!decoupledVm.ScaleToPhysicalCounts || !displayOptionsFired) throw new Exception("ScaleToPhysicalCounts failed to fire SpectrumDisplayOptionsChanged!");
+                decoupledVm.ScaleToPhysicalCounts = false;
+
+                Console.WriteLine("   ✓ Log-Axis & Display Option notifications verified.");
 
                 Console.WriteLine(" - 4. Executing ClearSpectrum(): verifying 3D trajectories persist on screen...");
                 decoupledVm.ClearSpectrum();
@@ -892,20 +909,20 @@ namespace GammaSandbox
                     throw new Exception($"Expected metadata atmosphere 'vacuum', got '{vacSpectrum.Metadata.Atmosphere}'!");
                 }
 
-                // 3. ViewModel Environment Presets & Spectrum Invalidation
-                Console.WriteLine(" - 3. Testing ViewModel Environment Presets & Real-Time Spectrum Invalidation...");
+                // 3. ViewModel Environment Presets & Silent Auto-Clear
+                Console.WriteLine(" - 3. Testing ViewModel Environment Presets & Real-Time Silent Auto-Clear...");
                 var envVm = new ViewModels.MainViewModel();
                 envVm.TotalEvents = 10_000;
                 envVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
-                if (envVm.IsSpectrumStale) throw new Exception("Expected fresh spectrum to not be stale!");
+                if (!envVm.HasSpectrum) throw new Exception("Expected fresh spectrum to be generated!");
 
                 // Switch preset to Standard Lead Castle (index 1)
-                Console.WriteLine($"   * Initial Environment: {envVm.SelectedEnvironmentPreset.Name} (IsShield={envVm.IsShieldEnclosure}, IsStale={envVm.IsSpectrumStale})");
+                Console.WriteLine($"   * Initial Environment: {envVm.SelectedEnvironmentPreset.Name} (IsShield={envVm.IsShieldEnclosure}, HasSpectrum={envVm.HasSpectrum})");
                 envVm.SelectedEnvironmentPresetIndex = 1; // Standard Lead Castle
-                if (!envVm.IsSpectrumStale) throw new Exception("Changing environment preset must invalidate current spectrum (IsSpectrumStale == true)!");
+                if (envVm.HasSpectrum) throw new Exception("Changing environment preset must auto-clear current spectrum (HasSpectrum == false)!");
                 if (!envVm.IsShieldEnclosure) throw new Exception("Lead Castle should have IsShieldEnclosure == true!");
                 if (envVm.HasLinerLayers) throw new Exception("Standard Lead Castle should have HasLinerLayers == false!");
-                Console.WriteLine($"   * Switched to Preset 1 (Lead Castle): IsShield={envVm.IsShieldEnclosure}, HasLiners={envVm.HasLinerLayers}, IsStale={envVm.IsSpectrumStale}");
+                Console.WriteLine($"   * Switched to Preset 1 (Lead Castle): IsShield={envVm.IsShieldEnclosure}, HasLiners={envVm.HasLinerLayers}, HasSpectrum={envVm.HasSpectrum}");
 
                 // Switch preset to Graded Shielding (index 2)
                 envVm.SelectedEnvironmentPresetIndex = 2; // Graded Shielding
@@ -932,26 +949,108 @@ namespace GammaSandbox
                 envVm.ShowShieldEnclosure = true;
                 Console.WriteLine($"   ✓ ShowShieldEnclosure toggle verified.");
 
-                // 4. Test Atmosphere Selection in ViewModel & Spectrum Invalidation
+                // 4. Test Atmosphere Selection in ViewModel & Silent Auto-Clear
                 Console.WriteLine(" - 4. Testing Atmosphere Selection (Air vs Vacuum) in ViewModel...");
                 envVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
-                if (envVm.IsSpectrumStale) throw new Exception("Fresh spectrum should not be stale!");
+                if (!envVm.HasSpectrum) throw new Exception("Fresh spectrum should exist!");
                 if (envVm.IsVacuumAtmosphere) throw new Exception("Default atmosphere should be Air!");
 
                 envVm.SelectedAtmosphereIndex = 1; // Vacuum
                 if (!envVm.IsVacuumAtmosphere) throw new Exception("Expected IsVacuumAtmosphere == true when SelectedAtmosphereIndex == 1!");
                 if (envVm.EnvironmentAtmosphere != "vacuum") throw new Exception($"Expected EnvironmentAtmosphere == 'vacuum', got '{envVm.EnvironmentAtmosphere}'!");
-                if (!envVm.IsSpectrumStale) throw new Exception("Changing atmosphere medium to Vacuum must invalidate spectrum!");
-                Console.WriteLine($"   ✓ Vacuum medium selected: {envVm.AtmosphereDisplayName}, Stale={envVm.IsSpectrumStale}");
+                if (envVm.HasSpectrum) throw new Exception("Changing atmosphere medium to Vacuum must auto-clear spectrum (HasSpectrum == false)!");
+                Console.WriteLine($"   ✓ Vacuum medium selected: {envVm.AtmosphereDisplayName}, HasSpectrum={envVm.HasSpectrum}");
 
                 envVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
-                if (envVm.IsSpectrumStale) throw new Exception("Fresh spectrum in vacuum should not be stale!");
+                if (!envVm.HasSpectrum) throw new Exception("Fresh spectrum in vacuum should exist!");
 
                 envVm.SelectedAtmosphereIndex = 0; // Air
                 if (envVm.IsVacuumAtmosphere) throw new Exception("Expected IsVacuumAtmosphere == false when SelectedAtmosphereIndex == 0!");
                 if (envVm.EnvironmentAtmosphere != "air") throw new Exception($"Expected EnvironmentAtmosphere == 'air', got '{envVm.EnvironmentAtmosphere}'!");
-                if (!envVm.IsSpectrumStale) throw new Exception("Changing atmosphere medium back to Air must invalidate spectrum!");
-                Console.WriteLine($"   ✓ Air medium selected: {envVm.AtmosphereDisplayName}, Stale={envVm.IsSpectrumStale}");
+                if (envVm.HasSpectrum) throw new Exception("Changing atmosphere medium back to Air must auto-clear spectrum (HasSpectrum == false)!");
+                Console.WriteLine($"   ✓ Air medium selected: {envVm.AtmosphereDisplayName}, HasSpectrum={envVm.HasSpectrum}");
+
+                // 5. Test Multi-Nuclide Cocktail Mixture
+                Console.WriteLine("\n[IPC Test 6: Multi-Nuclide Mixture] Executing Cs-137 + Co-60 Cocktail...");
+                var cs137 = Models.RadionuclideLibrary.GetById("Cs-137");
+                var co60 = Models.RadionuclideLibrary.GetById("Co-60");
+                var cocktailConfig = new Models.SimulationConfig
+                {
+                    TotalEvents = 20_000,
+                    Threads = Math.Max(1, Environment.ProcessorCount),
+                    EmissionMode = Models.SourceEmissionMode.RadioactiveDecay,
+                    NuclideMixture = new System.Collections.Generic.List<Models.SourceNuclideItem>
+                    {
+                        new Models.SourceNuclideItem(cs137, 37.0),
+                        new Models.SourceNuclideItem(co60, 18.5)
+                    }
+                };
+                var cocktailSpectrum = service.RunSimulationAsync(cocktailConfig).GetAwaiter().GetResult();
+                Console.WriteLine($" - Cocktail Succeeded! Scored: {cocktailSpectrum.TotalScoredEvents:N0} events");
+                Console.WriteLine($" - Total Expected Decays: {cocktailSpectrum.ExpectedDecays:N0}");
+                Console.WriteLine($" - Total Measured Activity: {cocktailSpectrum.CurrentActivityKBq:N2} kBq");
+                if (cocktailSpectrum.TotalScoredEvents <= 0) throw new Exception("Expected cocktail simulation to score detector hits!");
+
+                // 6. Test Discrete Photon Line Emission Mode
+                Console.WriteLine("\n[IPC Test 7: Discrete Photon Lines] Executing Discrete Photon Lines (661.7, 1173.2, 1332.5 keV)...");
+                var discreteConfig = new Models.SimulationConfig
+                {
+                    TotalEvents = 20_000,
+                    Threads = Math.Max(1, Environment.ProcessorCount),
+                    EmissionMode = Models.SourceEmissionMode.DiscreteLines,
+                    DiscreteLines = new System.Collections.Generic.List<Models.DiscreteLineItem>
+                    {
+                        new Models.DiscreteLineItem(661.657, 0.851, "Cs-137 Line"),
+                        new Models.DiscreteLineItem(1173.228, 0.998, "Co-60 Line 1"),
+                        new Models.DiscreteLineItem(1332.492, 0.999, "Co-60 Line 2")
+                    }
+                };
+                var discreteSpectrum = service.RunSimulationAsync(discreteConfig).GetAwaiter().GetResult();
+                Console.WriteLine($" - Discrete Lines Succeeded! Scored: {discreteSpectrum.TotalScoredEvents:N0} events");
+                if (discreteSpectrum.TotalScoredEvents <= 0) throw new Exception("Expected discrete lines simulation to score detector hits!");
+
+                // 7. Test Continuous Histogram Spectrum Mode (100 kVp X-Ray Bremsstrahlung)
+                Console.WriteLine("\n[IPC Test 8: Continuous Spectrum] Executing 100 kVp X-Ray Bremsstrahlung...");
+                var spectrumConfig = new Models.SimulationConfig
+                {
+                    TotalEvents = 20_000,
+                    Threads = Math.Max(1, Environment.ProcessorCount),
+                    EmissionMode = Models.SourceEmissionMode.HistogramSpectrum,
+                    SpectrumBins = new System.Collections.Generic.List<Models.SpectrumBinItem>
+                    {
+                        new Models.SpectrumBinItem(20.0, 40.0, 10.0),
+                        new Models.SpectrumBinItem(40.0, 60.0, 25.0),
+                        new Models.SpectrumBinItem(60.0, 80.0, 20.0),
+                        new Models.SpectrumBinItem(80.0, 100.0, 5.0)
+                    }
+                };
+                var contSpectrum = service.RunSimulationAsync(spectrumConfig).GetAwaiter().GetResult();
+                Console.WriteLine($" - Continuous Spectrum Succeeded! Scored: {contSpectrum.TotalScoredEvents:N0} events");
+                if (contSpectrum.TotalScoredEvents <= 0) throw new Exception("Expected continuous spectrum simulation to score detector hits!");
+
+                // 8. Test MainViewModel Mode Switching & Automatic ROI Seeding
+                Console.WriteLine("\n[IPC Test 9: ViewModel Mode Switching & ROI Seeding]");
+                var modeVm = new ViewModels.MainViewModel();
+                
+                // Test Cocktail Preset in ViewModel
+                modeVm.SelectedEmissionMode = Models.SourceEmissionMode.RadioactiveDecay;
+                modeVm.SelectedCocktailPresetIndex = 0; // Cs-137 + Co-60 Standard Benchmark
+                Console.WriteLine($" - ViewModel Decay Mode: ActiveNuclides = {modeVm.ActiveNuclides.Count}, TotalActivity = {modeVm.TotalCocktailActivityText}, Rois = {modeVm.Rois.Count}");
+                if (modeVm.ActiveNuclides.Count < 2) throw new Exception("Expected at least 2 active nuclides in cocktail preset!");
+                if (modeVm.Rois.Count < 2) throw new Exception("Expected ROIs seeded for cocktail lines!");
+
+                // Test Discrete Lines in ViewModel
+                modeVm.SelectedEmissionMode = Models.SourceEmissionMode.DiscreteLines;
+                modeVm.SelectedDiscretePresetIndex = 0;
+                Console.WriteLine($" - ViewModel Discrete Mode: Lines = {modeVm.DiscreteLines.Count}, Rois = {modeVm.Rois.Count}");
+                if (modeVm.DiscreteLines.Count == 0) throw new Exception("Expected discrete lines in preset!");
+                if (modeVm.Rois.Count != modeVm.DiscreteLines.Count) throw new Exception("Expected 1 ROI per discrete line!");
+
+                // Test Continuous Spectrum in ViewModel
+                modeVm.SelectedEmissionMode = Models.SourceEmissionMode.HistogramSpectrum;
+                modeVm.SelectedSpectrumPresetIndex = 0;
+                Console.WriteLine($" - ViewModel Continuous Mode: Bins = {modeVm.SpectrumBins.Count}, Range = {modeVm.SpectrumEnergyRangeText}");
+                if (modeVm.SpectrumBins.Count == 0) throw new Exception("Expected spectrum bins in preset!");
 
                 Console.WriteLine("\n[ALL TESTS PASSED SUCCESSFULLY]");
                 return;
