@@ -16,28 +16,40 @@
         WindowStartupLocation="CenterScreen">
 
     <Window.Styles>
-        <!-- Read-Only Input Styling (Muted, Desaturated, Dimmed Border, Arrow Cursor) -->
+        <!-- Read-Only Input Styling (Clean Legibility, Sunken Tone, Subtle Border, Arrow Cursor) -->
         <Style Selector="TextBox[IsReadOnly=True], TextBox:read-only">
-            <Setter Property="Opacity" Value="0.55"/>
-            <Setter Property="Background" Value="#1E2430"/>
-            <Setter Property="Foreground" Value="#64748B"/>
-            <Setter Property="BorderBrush" Value="#334155"/>
+            <Setter Property="Opacity" Value="1.0"/>
+            <Setter Property="Background" Value="#141A24"/>
+            <Setter Property="Foreground" Value="#CBD5E1"/>
+            <Setter Property="BorderBrush" Value="#2D3748"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Cursor" Value="Arrow"/>
         </Style>
         <Style Selector="TextBox[IsReadOnly=True]:pointerover /template/ Border#PART_BorderElement, TextBox:read-only:pointerover /template/ Border#PART_BorderElement">
-            <Setter Property="Background" Value="#1E2430"/>
-            <Setter Property="BorderBrush" Value="#334155"/>
+            <Setter Property="Background" Value="#141A24"/>
+            <Setter Property="BorderBrush" Value="#2D3748"/>
         </Style>
         <Style Selector="TextBox[IsReadOnly=True]:focus /template/ Border#PART_BorderElement, TextBox:read-only:focus /template/ Border#PART_BorderElement">
-            <Setter Property="Background" Value="#1E2430"/>
-            <Setter Property="BorderBrush" Value="#334155"/>
+            <Setter Property="Background" Value="#141A24"/>
+            <Setter Property="BorderBrush" Value="#2D3748"/>
         </Style>
 
-        <!-- Editable Input Styling (Full Contrast & Active Caret) -->
+        <!-- Editable Input Styling (Full Active Contrast, Active Border & Focus Ring) -->
         <Style Selector="TextBox[IsReadOnly=False]">
             <Setter Property="Opacity" Value="1.0"/>
+            <Setter Property="Background" Value="#1E293B"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="BorderBrush" Value="#475569"/>
+            <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Cursor" Value="IBeam"/>
+        </Style>
+        <Style Selector="TextBox[IsReadOnly=False]:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#243247"/>
+            <Setter Property="BorderBrush" Value="#64748B"/>
+        </Style>
+        <Style Selector="TextBox[IsReadOnly=False]:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#1E293B"/>
+            <Setter Property="BorderBrush" Value="#38BDF8"/>
         </Style>
 
         <!-- Terminal Console Log Viewer Override (Full Opacity & Slate Contrast) -->
