@@ -122,7 +122,7 @@ namespace GammaSandbox
             SafeRefreshPlot(force: true);
         }
 
-        private void OnSpectrumUpdated(McaSpectrum spectrum)
+        private void OnSpectrumUpdated(McaSpectrum? spectrum)
         {
             RenderSpectrum();
         }
@@ -137,7 +137,20 @@ namespace GammaSandbox
         private void RenderSpectrum()
         {
             var spectrum = _viewModel.CurrentSpectrum;
-            if (spectrum == null) return;
+            if (spectrum == null)
+            {
+                lock (PlotControl.Plot.Sync)
+                {
+                    PlotControl.Plot.Clear();
+                    PlotControl.Plot.Title("No Spectrum Data");
+                    PlotControl.Plot.Axes.SetLimits(0, 3000, 0, 100);
+                    _plotStructureValid = false;
+                    _rawPlottable = null;
+                    _broadenedPlottable = null;
+                }
+                SafeRefreshPlot(force: true);
+                return;
+            }
 
             int n = spectrum.Channels;
             if (n <= 0) return;
@@ -553,12 +566,12 @@ namespace GammaSandbox
 
         private async void OnRunButtonClicked(object? sender, RoutedEventArgs e)
         {
-            await _viewModel.RunSimulationAsync(isContinue: false);
+            await _viewModel.RunSimulationAsync();
         }
 
-        private async void OnContinueButtonClicked(object? sender, RoutedEventArgs e)
+        private void OnClearButtonClicked(object? sender, RoutedEventArgs e)
         {
-            await _viewModel.RunSimulationAsync(isContinue: true);
+            _viewModel.ClearSpectrum();
         }
 
         private void OnStopButtonClicked(object? sender, RoutedEventArgs e)

@@ -440,8 +440,8 @@
                                         IsVisible="{Binding IsRunning}"
                                         Click="OnStopButtonClicked"/>
 
-                                <!-- Run & Continue Buttons (Visible when not running) -->
-                                <Grid ColumnDefinitions="*,*" IsVisible="{Binding !IsRunning}">
+                                <!-- Run & Clear Buttons (Visible when not running) -->
+                                <Grid ColumnDefinitions="2*,*" IsVisible="{Binding !IsRunning}">
                                     <Button x:Name="RunButton"
                                             Grid.Column="0"
                                             Margin="0,0,3,0"
@@ -451,19 +451,20 @@
                                             Padding="0,9"
                                             FontWeight="SemiBold"
                                             IsEnabled="{Binding CanRun}"
+                                            ToolTip.Tip="Execute Monte Carlo simulation (accumulates onto existing spectrum if present)"
                                             Click="OnRunButtonClicked"/>
 
-                                    <Button x:Name="ContinueButton"
+                                    <Button x:Name="ClearButton"
                                             Grid.Column="1"
                                             Margin="3,0,0,0"
-                                            Content="⏯  Continue (+Events)" 
+                                            Content="🗑  Clear" 
                                             HorizontalAlignment="Stretch" 
                                             HorizontalContentAlignment="Center"
                                             Padding="0,9"
                                             FontWeight="SemiBold"
-                                            IsEnabled="{Binding CanContinue}"
-                                            ToolTip.Tip="Accumulate additional histories onto current spectrum"
-                                            Click="OnContinueButtonClicked"/>
+                                            IsEnabled="{Binding CanClear}"
+                                            ToolTip.Tip="Reset spectrum channels, live time, events, and ROIs back to zero"
+                                            Click="OnClearButtonClicked"/>
                                 </Grid>
 
                                 <!-- Continuous Live Acquisition Mode -->

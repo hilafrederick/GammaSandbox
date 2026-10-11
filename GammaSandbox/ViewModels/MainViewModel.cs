@@ -55,6 +55,7 @@ namespace GammaSandbox.ViewModels
 
         // Run Control (Continue & Invalidation)
         private long _continueRunCount = 0;
+        private long _currentRunSeed = 0;
         private bool _isSpectrumStale = false;
         private bool _isApplyingPreset = false;
 
@@ -129,7 +130,7 @@ namespace GammaSandbox.ViewModels
         private List<EventTrajectory> _rawTrajectories = new();
 
         public event PropertyChangedEventHandler? PropertyChanged;
-        public event Action<McaSpectrum>? SpectrumUpdated;
+        public event Action<McaSpectrum?>? SpectrumUpdated;
         public event Action? SpectrumDisplayOptionsChanged;
         public event Action? GeometryChanged;
         public event Action? TrajectoriesChanged;
@@ -1169,6 +1170,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(CanRun));
                     OnPropertyChanged(nameof(CanEditParameters));
                     OnPropertyChanged(nameof(CanContinue));
+                    OnPropertyChanged(nameof(CanClear));
                     OnPropertyChanged(nameof(CanAdjustResolution));
                 }
             }
@@ -1184,6 +1186,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(CanRun));
                     OnPropertyChanged(nameof(CanEditParameters));
                     OnPropertyChanged(nameof(CanContinue));
+                    OnPropertyChanged(nameof(CanClear));
                     OnPropertyChanged(nameof(CanAdjustResolution));
                     OnPropertyChanged(nameof(ContinuousButtonText));
                 }
@@ -1235,6 +1238,7 @@ namespace GammaSandbox.ViewModels
 
         public bool CanAdjustResolution => !IsRunning && !IsContinuousAcquiring && (!HasSpectrum || !IsSpectrumStale);
         public bool CanContinue => !IsRunning && !IsContinuousAcquiring && HasSpectrum && !IsSpectrumStale;
+        public bool CanClear => !IsRunning && !IsContinuousAcquiring && HasSpectrum;
 
         public double ProgressValue
         {
@@ -1269,6 +1273,7 @@ namespace GammaSandbox.ViewModels
                 {
                     OnPropertyChanged(nameof(HasSpectrum));
                     OnPropertyChanged(nameof(CanContinue));
+                    OnPropertyChanged(nameof(CanClear));
                     OnPropertyChanged(nameof(CanAdjustResolution));
                     NotifyCalculatedActivityProperties();
                 }
@@ -1478,11 +1483,13 @@ namespace GammaSandbox.ViewModels
             }
         }
 
-        public async Task RunSimulationAsync(bool isContinue = false)
+        public async Task RunSimulationAsync(bool? isContinue = null)
         {
             if (IsRunning || IsContinuousAcquiring) return;
 
-            if (isContinue && (CurrentSpectrum == null || IsSpectrumStale))
+            bool accumulate = isContinue ?? (CurrentSpectrum != null && !IsSpectrumStale);
+
+            if (isContinue == true && (CurrentSpectrum == null || IsSpectrumStale))
             {
                 StatusText = "Cannot continue: Geometry modified or no spectrum exists.";
                 return;
@@ -1490,20 +1497,22 @@ namespace GammaSandbox.ViewModels
 
             IsRunning = true;
             ProgressValue = 0.0;
-            StatusText = isContinue ? "Continuing simulation..." : "Initializing Geant4 worker...";
+            StatusText = accumulate ? "Continuing simulation..." : "Initializing Geant4 worker...";
             LogOutput = string.Empty;
             _cts = new CancellationTokenSource();
 
             var nuclide = SelectedNuclide;
             long runSeed;
-            if (isContinue)
+            if (accumulate)
             {
                 _continueRunCount++;
-                runSeed = Math.Abs((DateTime.UtcNow.Ticks ^ (_continueRunCount * 7919L) ^ Seed) % 2_000_000_000L + 1L);
+                _currentRunSeed += 1000L;
+                runSeed = Math.Abs((Seed + _currentRunSeed + DateTime.UtcNow.Ticks) % 2_000_000_000L + 1L);
             }
             else
             {
                 _continueRunCount = 0;
+                _currentRunSeed = 0;
                 IsSpectrumStale = false;
                 runSeed = Seed;
             }
@@ -1574,7 +1583,7 @@ namespace GammaSandbox.ViewModels
             {
                 var spectrum = await _simulationService.RunSimulationAsync(config, _cts.Token);
                 
-                if (isContinue && CurrentSpectrum != null)
+                if (accumulate && CurrentSpectrum != null)
                 {
                     CurrentSpectrum.Accumulate(spectrum);
                     PopulateTrajectories(CurrentSpectrum.Trajectories);
@@ -1610,7 +1619,7 @@ namespace GammaSandbox.ViewModels
                         ? $"Vial ({SampleVolumeMl:F1} mL {MatrixMaterial}, ρ={MatrixDensityGcm3:F2} g/cm³)" 
                         : $"Marinelli Beaker ({SampleVolumeMl:F1} mL {MatrixMaterial}, ρ={MatrixDensityGcm3:F2} g/cm³)");
 
-                string prefix = isContinue ? "✓ Continued & Accumulated" : "✓ Completed";
+                string prefix = accumulate ? "✓ Continued & Accumulated" : "✓ Completed";
                 SummaryText = $"{prefix} {spectrum.Metadata.TotalEvents:N0} total events in {spectrum.Metadata.ElapsedSeconds:F2}s " +
                               $"({spectrum.Metadata.Threads} threads)\n" +
                               $"• Source: {nuclide.DisplayName} (d={StandoffDistanceMm:F1} mm)\n" +
@@ -1622,7 +1631,7 @@ namespace GammaSandbox.ViewModels
                               $"• Physical Yield: {spectrum.TotalPhysicalCounts:N0} counts ({spectrum.TotalCPS:N1} CPS in {spectrum.LiveTimeSeconds:F0}s)\n" +
                               $"• Scale Factor: {spectrum.ScaleFactor:E3} (Expected Decays: {spectrum.ExpectedDecays:N0})";
 
-                StatusText = isContinue 
+                StatusText = accumulate 
                     ? $"Continued & accumulated to {spectrum.Metadata.TotalEvents:N0} events ({spectrum.TotalScoredEvents:N0} hits). Ready."
                     : $"Completed in {spectrum.Metadata.ElapsedSeconds:F2} seconds!";
                 ProgressValue = 100.0;
@@ -1645,7 +1654,42 @@ namespace GammaSandbox.ViewModels
                 _cts?.Dispose();
                 _cts = null;
                 OnPropertyChanged(nameof(CanContinue));
+                OnPropertyChanged(nameof(CanClear));
             }
+        }
+
+        public void ClearSpectrum()
+        {
+            if (IsRunning || IsContinuousAcquiring) return;
+
+            CurrentSpectrum = null;
+            while (_pendingHitQueue.TryDequeue(out _)) { }
+            _streamedRawCounts = null;
+            _streamedSmearedCounts = null;
+            _streamedEvents = 0;
+            _streamedScoredEvents = 0;
+            _streamedLiveTimeSeconds = 0;
+            _continuousTotalEvents = 0;
+            _continuousScoredEvents = 0;
+            _continuousSimWallSeconds = 0.0;
+            _fractionalHitAccumulator = 0.0;
+
+            _continueRunCount = 0;
+            _currentRunSeed = 0;
+            IsSpectrumStale = false;
+
+            ClearRois();
+            _trajectories.Clear();
+            SelectedTrajectoryEvent = null;
+            OnPropertyChanged(nameof(HasTrajectories));
+            OnPropertyChanged(nameof(TrajectorySummaryText));
+
+            ProgressValue = 0.0;
+            StatusText = "Spectrum cleared. Ready.";
+            SummaryText = "Spectrum and ROI statistics cleared.";
+            LogOutput = string.Empty;
+
+            Dispatcher.UIThread.Post(() => SpectrumUpdated?.Invoke(null));
         }
 
         public void StopSimulation()
@@ -1821,6 +1865,60 @@ namespace GammaSandbox.ViewModels
             }
         }
 
+        private static double[] BuildCdf(long[] rawCounts)
+        {
+            int n = rawCounts.Length;
+            double[] cdf = new double[n];
+            double total = 0.0;
+            for (int i = 0; i < n; i++) total += Math.Max(0, rawCounts[i]);
+
+            if (total <= 0.0)
+            {
+                for (int i = 0; i < n; i++) cdf[i] = (double)(i + 1) / n;
+                return cdf;
+            }
+
+            double running = 0.0;
+            for (int i = 0; i < n; i++)
+            {
+                running += Math.Max(0, rawCounts[i]);
+                cdf[i] = running / total;
+            }
+            cdf[n - 1] = 1.0;
+            return cdf;
+        }
+
+        private static void GenerateSampledHits(
+            double[] cdf,
+            double[] sigmas,
+            int chCount,
+            int count,
+            System.Collections.Concurrent.ConcurrentQueue<ChannelHit> queue)
+        {
+            var rng = Random.Shared;
+            for (int k = 0; k < count; k++)
+            {
+                double u = rng.NextDouble();
+                int idx = Array.BinarySearch(cdf, u);
+                if (idx < 0) idx = ~idx;
+                if (idx >= chCount) idx = chCount - 1;
+
+                double sigmaCh = sigmas[idx];
+                int smearedCh = idx;
+                if (sigmaCh >= 0.25)
+                {
+                    double u1 = Math.Max(1e-12, rng.NextDouble());
+                    double u2 = rng.NextDouble();
+                    double z = Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
+                    smearedCh = (int)Math.Round(idx + sigmaCh * z);
+                    if (smearedCh < 0) smearedCh = 0;
+                    if (smearedCh >= chCount) smearedCh = chCount - 1;
+                }
+
+                queue.Enqueue(new ChannelHit(idx, smearedCh));
+            }
+        }
+
         public async Task ToggleContinuousAcquisitionAsync()
         {
             if (IsContinuousAcquiring)
@@ -1833,26 +1931,183 @@ namespace GammaSandbox.ViewModels
             if (IsRunning) return;
 
             IsContinuousAcquiring = true;
-            IsSpectrumStale = false;
             _continuousCts = new CancellationTokenSource();
             var cancelToken = _continuousCts.Token;
 
             while (_pendingHitQueue.TryDequeue(out _)) { }
-            _streamedRawCounts = new long[Channels];
-            _streamedSmearedCounts = new long[Channels];
-            _streamedEvents = 0;
-            _streamedScoredEvents = 0;
-            _streamedLiveTimeSeconds = 0;
-            _continuousTotalEvents = 0;
-            _continuousScoredEvents = 0;
-            _continuousSimWallSeconds = 0.0;
+
+            bool canReuseExisting = (CurrentSpectrum != null && !IsSpectrumStale && CurrentSpectrum.TotalScoredEvents > 0);
+            long[] baselineRaw;
+            long baselineTotalEvents;
+            long baselineScoredEvents;
+
+            if (canReuseExisting)
+            {
+                _streamedRawCounts = (long[])CurrentSpectrum!.RawCounts.Clone();
+                _streamedSmearedCounts = (long[])CurrentSpectrum!.SmearedCounts.Clone();
+                _streamedEvents = CurrentSpectrum.Metadata.TotalEvents;
+                _streamedScoredEvents = CurrentSpectrum.TotalScoredEvents;
+                _streamedLiveTimeSeconds = CurrentSpectrum.LiveTimeSeconds;
+                _continuousTotalEvents = CurrentSpectrum.Metadata.TotalEvents;
+                _continuousScoredEvents = CurrentSpectrum.TotalScoredEvents;
+                _continuousSimWallSeconds = CurrentSpectrum.Metadata.ElapsedSeconds;
+
+                baselineRaw = (long[])CurrentSpectrum.RawCounts.Clone();
+                baselineTotalEvents = CurrentSpectrum.Metadata.TotalEvents;
+                baselineScoredEvents = CurrentSpectrum.TotalScoredEvents;
+            }
+            else
+            {
+                IsSpectrumStale = false;
+                _streamedRawCounts = new long[Channels];
+                _streamedSmearedCounts = new long[Channels];
+                _streamedEvents = 0;
+                _streamedScoredEvents = 0;
+                _streamedLiveTimeSeconds = 0;
+                _continuousTotalEvents = 0;
+                _continuousScoredEvents = 0;
+                _continuousSimWallSeconds = 0.0;
+                _rois.Clear();
+
+                baselineRaw = new long[Channels];
+                baselineTotalEvents = 0;
+                baselineScoredEvents = 0;
+            }
+
             _fractionalHitAccumulator = 0.0;
             _lastTickTimestamp = Environment.TickCount64;
 
             ProgressValue = 0.0;
-            StatusText = "Starting Continuous Real-Time Acquisition Mode...";
+            StatusText = canReuseExisting 
+                ? "Resuming Continuous Real-Time Acquisition..." 
+                : "Establishing Geant4 Physical Response Baseline...";
             LogOutput = string.Empty;
-            _rois.Clear();
+
+            var nuclide = SelectedNuclide;
+            double activityBq = ActivityKBq * 1000.0;
+            double coolingSeconds = CoolingTimeMinutes * 60.0;
+            double curActivityBq = NuclideDefinition.CalculateActivityAtTime(activityBq, nuclide.HalfLifeSeconds, coolingSeconds);
+
+            // If no existing baseline, execute initial Geant4 transport baseline batch
+            if (!canReuseExisting)
+            {
+                const long BaselineChunkEvents = 50_000;
+                _currentRunSeed += 1000L;
+                long baselineSeed = Math.Abs((Seed + _currentRunSeed + DateTime.UtcNow.Ticks) % 2_000_000_000L + 1L);
+
+                var baselineConfig = new SimulationConfig
+                {
+                    TotalEvents = BaselineChunkEvents,
+                    Threads = Threads,
+                    Channels = Channels,
+                    MaxEnergyKeV = MaxEnergyKeV,
+                    Source = nuclide.Id,
+                    Nuclide = nuclide,
+                    ActivityKBq = ActivityKBq,
+                    CoolingTimeSeconds = coolingSeconds,
+                    LiveTimeSeconds = LiveTimeSeconds,
+                    StandoffDistanceMm = StandoffDistanceMm,
+                    SourceDiskRadiusMm = SourceDiskRadiusMm,
+                    Seed = baselineSeed,
+                    SourceGeometry = SourceGeometry,
+                    Matrix = new SourceMatrixConfig
+                    {
+                        Material = MatrixMaterial,
+                        DensityGcm3 = MatrixDensityGcm3,
+                        FillHeightMm = MatrixFillHeightMm,
+                        ContainerWallMm = ContainerWallMm
+                    },
+                    Vial = new VialConfig
+                    {
+                        OuterRadiusMm = VialOuterRadiusMm,
+                        HeightMm = VialHeightMm
+                    },
+                    Marinelli = new MarinelliConfig
+                    {
+                        OuterRadiusMm = MarinelliOuterRadiusMm,
+                        TotalHeightMm = MarinelliTotalHeightMm,
+                        WellDepthMm = MarinelliWellDepthMm,
+                        AnnularGapMm = MarinelliAnnularGapMm
+                    },
+                    Topology = Topology,
+                    DetectorMaterial = DetectorMaterial,
+                    DetectorDensityGcm3 = DetectorDensityGcm3,
+                    DetectorRadiusMm = DetectorRadiusMm,
+                    DetectorLengthMm = DetectorLengthMm,
+                    ReflectorThicknessMm = ReflectorThicknessMm,
+                    CasingThicknessMm = CasingThicknessMm,
+                    Well = new WellConfig
+                    {
+                        RadiusMm = WellRadiusMm,
+                        DepthMm = WellDepthMm,
+                        LinerThicknessMm = WellLinerThicknessMm
+                    },
+                    Coaxial = new CoaxialConfig
+                    {
+                        CoreRadiusMm = CoaxialCoreRadiusMm,
+                        CoreDepthMm = CoaxialCoreDepthMm,
+                        OuterDeadLayerMm = CoaxialOuterDeadLayerMm,
+                        InnerDeadLayerMm = CoaxialInnerDeadLayerMm
+                    },
+                    SourceInWell = SourceInWell && IsWellType,
+                    ResolutionCoeffA = CoeffA,
+                    ResolutionCoeffB = CoeffB,
+                    ResolutionCoeffC = CoeffC
+                };
+
+                try
+                {
+                    var initSpectrum = await _simulationService.RunSimulationAsync(baselineConfig, cancelToken);
+                    baselineRaw = (long[])initSpectrum.RawCounts.Clone();
+                    baselineTotalEvents = initSpectrum.Metadata.TotalEvents;
+                    baselineScoredEvents = initSpectrum.TotalScoredEvents;
+                    _continuousTotalEvents = baselineTotalEvents;
+                    _continuousScoredEvents = baselineScoredEvents;
+                    _continuousSimWallSeconds = initSpectrum.Metadata.ElapsedSeconds;
+                }
+                catch (OperationCanceledException)
+                {
+                    IsContinuousAcquiring = false;
+                    return;
+                }
+            }
+
+            if (cancelToken.IsCancellationRequested)
+            {
+                IsContinuousAcquiring = false;
+                return;
+            }
+
+            if (baselineScoredEvents > 0)
+            {
+                _eventsPerHit = (double)baselineTotalEvents / baselineScoredEvents;
+                _liveTimePerHit = (curActivityBq > 0.0) 
+                    ? (_eventsPerHit / curActivityBq) 
+                    : (_eventsPerHit / TotalEvents * LiveTimeSeconds);
+            }
+            else
+            {
+                _eventsPerHit = 1.0;
+                _liveTimePerHit = 0.001;
+            }
+
+            int chCount = Channels;
+            double kevPerCh = MaxEnergyKeV / chCount;
+            double[] sigmas = new double[chCount];
+            for (int i = 0; i < chCount; i++)
+            {
+                double eKeV = (i + 0.5) * kevPerCh;
+                double fwhmKeV = McaSpectrum.CalculateFwhmKeV(eKeV, CoeffA, CoeffB, CoeffC);
+                sigmas[i] = (fwhmKeV / kevPerCh) / 2.354820045;
+            }
+
+            double[] cdf = BuildCdf(baselineRaw);
+
+            // Pre-seed buffer with 10k hits
+            GenerateSampledHits(cdf, sigmas, chCount, 10_000, _pendingHitQueue);
+
+            // Populates CurrentSpectrum immediately for both UI and headless runners
+            OnContinuousPlaybackTick(null, EventArgs.Empty);
 
             Action startTimerAction = () =>
             {
@@ -1873,163 +2128,128 @@ namespace GammaSandbox.ViewModels
                 Dispatcher.UIThread.Post(startTimerAction);
             }
 
-            var nuclide = SelectedNuclide;
-            const long ChunkEvents = 25_000;
-            double activityBq = ActivityKBq * 1000.0;
-            double coolingSeconds = CoolingTimeMinutes * 60.0;
-            double curActivityBq = NuclideDefinition.CalculateActivityAtTime(activityBq, nuclide.HalfLifeSeconds, coolingSeconds);
+            Task? backgroundEnrichmentTask = null;
+            long lastEnrichmentTimestamp = Environment.TickCount64;
 
             try
             {
                 while (!cancelToken.IsCancellationRequested)
                 {
-                    while (_pendingHitQueue.Count >= 30_000 && !cancelToken.IsCancellationRequested)
+                    // 1. Maintain pending hit queue buffer
+                    if (_pendingHitQueue.Count < 5_000)
                     {
-                        await Task.Delay(50, cancelToken);
-                    }
-                    if (cancelToken.IsCancellationRequested) break;
-
-                    long chunkSeed = Math.Abs((DateTime.UtcNow.Ticks ^ (_continuousTotalEvents + 1) * 397) % 2_000_000_000L + 1L);
-
-                    var chunkConfig = new SimulationConfig
-                    {
-                        TotalEvents = ChunkEvents,
-                        Threads = Threads,
-                        Channels = Channels,
-                        MaxEnergyKeV = MaxEnergyKeV,
-                        Source = nuclide.Id,
-                        Nuclide = nuclide,
-                        ActivityKBq = ActivityKBq,
-                        CoolingTimeSeconds = coolingSeconds,
-                        LiveTimeSeconds = LiveTimeSeconds,
-                        StandoffDistanceMm = StandoffDistanceMm,
-                        SourceDiskRadiusMm = SourceDiskRadiusMm,
-                        Seed = chunkSeed,
-                        SourceGeometry = SourceGeometry,
-                        Matrix = new SourceMatrixConfig
-                        {
-                            Material = MatrixMaterial,
-                            DensityGcm3 = MatrixDensityGcm3,
-                            FillHeightMm = MatrixFillHeightMm,
-                            ContainerWallMm = ContainerWallMm
-                        },
-                        Vial = new VialConfig
-                        {
-                            OuterRadiusMm = VialOuterRadiusMm,
-                            HeightMm = VialHeightMm
-                        },
-                        Marinelli = new MarinelliConfig
-                        {
-                            OuterRadiusMm = MarinelliOuterRadiusMm,
-                            TotalHeightMm = MarinelliTotalHeightMm,
-                            WellDepthMm = MarinelliWellDepthMm,
-                            AnnularGapMm = MarinelliAnnularGapMm
-                        },
-                        Topology = Topology,
-                        DetectorMaterial = DetectorMaterial,
-                        DetectorDensityGcm3 = DetectorDensityGcm3,
-                        DetectorRadiusMm = DetectorRadiusMm,
-                        DetectorLengthMm = DetectorLengthMm,
-                        ReflectorThicknessMm = ReflectorThicknessMm,
-                        CasingThicknessMm = CasingThicknessMm,
-                        Well = new WellConfig
-                        {
-                            RadiusMm = WellRadiusMm,
-                            DepthMm = WellDepthMm,
-                            LinerThicknessMm = WellLinerThicknessMm
-                        },
-                        Coaxial = new CoaxialConfig
-                        {
-                            CoreRadiusMm = CoaxialCoreRadiusMm,
-                            CoreDepthMm = CoaxialCoreDepthMm,
-                            OuterDeadLayerMm = CoaxialOuterDeadLayerMm,
-                            InnerDeadLayerMm = CoaxialInnerDeadLayerMm
-                        },
-                        SourceInWell = SourceInWell && IsWellType,
-                        ResolutionCoeffA = CoeffA,
-                        ResolutionCoeffB = CoeffB,
-                        ResolutionCoeffC = CoeffC
-                    };
-
-                    SimulationResult chunkResult;
-                    try
-                    {
-                        var chunkSpectrum = await _simulationService.RunSimulationAsync(chunkConfig, cancelToken);
-                        chunkResult = new SimulationResult
-                        {
-                            Metadata = chunkSpectrum.Metadata,
-                            EdepRaw = chunkSpectrum.RawCounts
-                        };
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        break;
+                        GenerateSampledHits(cdf, sigmas, chCount, 10_000, _pendingHitQueue);
                     }
 
-                    if (cancelToken.IsCancellationRequested) break;
-
-                    long chunkEvents = chunkResult.Metadata.TotalEvents;
-                    long chunkScored = chunkResult.Metadata.ScoredEvents;
-
-                    if (chunkScored > 0)
-                    {
-                        _eventsPerHit = (double)chunkEvents / chunkScored;
-                        _liveTimePerHit = (curActivityBq > 0.0) 
-                            ? (_eventsPerHit / curActivityBq) 
-                            : (_eventsPerHit / TotalEvents * LiveTimeSeconds);
-                    }
-
-                    var hitsList = new List<ChannelHit>((int)Math.Min(chunkScored, 50_000));
-                    double kevPerCh = chunkResult.Metadata.KeVPerChannel;
-
-                    for (int ch = 0; ch < chunkResult.EdepRaw.Length; ch++)
-                    {
-                        long count = chunkResult.EdepRaw[ch];
-                        if (count <= 0) continue;
-
-                        double eKeV = (ch + 0.5) * kevPerCh;
-                        double fwhmKeV = McaSpectrum.CalculateFwhmKeV(eKeV, CoeffA, CoeffB, CoeffC);
-                        double sigmaCh = (fwhmKeV / kevPerCh) / 2.354820045;
-
-                        for (long c = 0; c < count; c++)
-                        {
-                            int smearedCh = ch;
-                            if (sigmaCh >= 0.25)
-                            {
-                                double u1 = Math.Max(1e-12, Random.Shared.NextDouble());
-                                double u2 = Random.Shared.NextDouble();
-                                double z = Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
-                                smearedCh = (int)Math.Round(ch + sigmaCh * z);
-                                if (smearedCh < 0) smearedCh = 0;
-                                if (smearedCh >= Channels) smearedCh = Channels - 1;
-                            }
-                            hitsList.Add(new ChannelHit(ch, smearedCh));
-                        }
-                    }
-
-                    // Fisher-Yates shuffle for true Poisson-like temporal arrival
-                    var rng = Random.Shared;
-                    for (int k = hitsList.Count - 1; k > 0; k--)
-                    {
-                        int r = rng.Next(k + 1);
-                        (hitsList[k], hitsList[r]) = (hitsList[r], hitsList[k]);
-                    }
-
-                    foreach (var hit in hitsList)
-                    {
-                        _pendingHitQueue.Enqueue(hit);
-                    }
-
-                    _continuousTotalEvents += chunkEvents;
-                    _continuousScoredEvents += chunkScored;
-                    _continuousSimWallSeconds += chunkResult.Metadata.ElapsedSeconds;
-
-                    // For headless / IPC test mode or before timer starts ticking,
-                    // immediately tick so CurrentSpectrum is available
-                    if (CurrentSpectrum == null || _continuousPlaybackTimer == null || !_continuousPlaybackTimer.IsEnabled)
+                    // 2. Headless tick fallback
+                    if (_continuousPlaybackTimer == null || !_continuousPlaybackTimer.IsEnabled)
                     {
                         OnContinuousPlaybackTick(null, EventArgs.Empty);
                     }
+
+                    // 3. Asynchronous Geant4 Baseline Enrichment
+                    if (backgroundEnrichmentTask == null && (Environment.TickCount64 - lastEnrichmentTimestamp > 15_000))
+                    {
+                        lastEnrichmentTimestamp = Environment.TickCount64;
+                        _currentRunSeed += 1000L;
+                        long enrichSeed = Math.Abs((Seed + _currentRunSeed + DateTime.UtcNow.Ticks) % 2_000_000_000L + 1L);
+
+                        var enrichConfig = new SimulationConfig
+                        {
+                            TotalEvents = 50_000,
+                            Threads = Threads,
+                            Channels = Channels,
+                            MaxEnergyKeV = MaxEnergyKeV,
+                            Source = nuclide.Id,
+                            Nuclide = nuclide,
+                            ActivityKBq = ActivityKBq,
+                            CoolingTimeSeconds = coolingSeconds,
+                            LiveTimeSeconds = LiveTimeSeconds,
+                            StandoffDistanceMm = StandoffDistanceMm,
+                            SourceDiskRadiusMm = SourceDiskRadiusMm,
+                            Seed = enrichSeed,
+                            SourceGeometry = SourceGeometry,
+                            Matrix = new SourceMatrixConfig
+                            {
+                                Material = MatrixMaterial,
+                                DensityGcm3 = MatrixDensityGcm3,
+                                FillHeightMm = MatrixFillHeightMm,
+                                ContainerWallMm = ContainerWallMm
+                            },
+                            Vial = new VialConfig
+                            {
+                                OuterRadiusMm = VialOuterRadiusMm,
+                                HeightMm = VialHeightMm
+                            },
+                            Marinelli = new MarinelliConfig
+                            {
+                                OuterRadiusMm = MarinelliOuterRadiusMm,
+                                TotalHeightMm = MarinelliTotalHeightMm,
+                                WellDepthMm = MarinelliWellDepthMm,
+                                AnnularGapMm = MarinelliAnnularGapMm
+                            },
+                            Topology = Topology,
+                            DetectorMaterial = DetectorMaterial,
+                            DetectorDensityGcm3 = DetectorDensityGcm3,
+                            DetectorRadiusMm = DetectorRadiusMm,
+                            DetectorLengthMm = DetectorLengthMm,
+                            ReflectorThicknessMm = ReflectorThicknessMm,
+                            CasingThicknessMm = CasingThicknessMm,
+                            Well = new WellConfig
+                            {
+                                RadiusMm = WellRadiusMm,
+                                DepthMm = WellDepthMm,
+                                LinerThicknessMm = WellLinerThicknessMm
+                            },
+                            Coaxial = new CoaxialConfig
+                            {
+                                CoreRadiusMm = CoaxialCoreRadiusMm,
+                                CoreDepthMm = CoaxialCoreDepthMm,
+                                OuterDeadLayerMm = CoaxialOuterDeadLayerMm,
+                                InnerDeadLayerMm = CoaxialInnerDeadLayerMm
+                            },
+                            SourceInWell = SourceInWell && IsWellType,
+                            ResolutionCoeffA = CoeffA,
+                            ResolutionCoeffB = CoeffB,
+                            ResolutionCoeffC = CoeffC
+                        };
+
+                        backgroundEnrichmentTask = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                var enrichResult = await _simulationService.RunSimulationAsync(enrichConfig, cancelToken);
+                                if (enrichResult != null && !cancelToken.IsCancellationRequested)
+                                {
+                                    long[] freshRaw = enrichResult.RawCounts;
+                                    for (int c = 0; c < Math.Min(baselineRaw.Length, freshRaw.Length); c++)
+                                    {
+                                        baselineRaw[c] += freshRaw[c];
+                                    }
+                                    baselineTotalEvents += enrichResult.Metadata.TotalEvents;
+                                    baselineScoredEvents += enrichResult.TotalScoredEvents;
+                                    _continuousSimWallSeconds += enrichResult.Metadata.ElapsedSeconds;
+
+                                    cdf = BuildCdf(baselineRaw);
+                                    if (baselineScoredEvents > 0)
+                                    {
+                                        _eventsPerHit = (double)baselineTotalEvents / baselineScoredEvents;
+                                        _liveTimePerHit = (curActivityBq > 0.0) 
+                                            ? (_eventsPerHit / curActivityBq) 
+                                            : (_eventsPerHit / TotalEvents * LiveTimeSeconds);
+                                    }
+                                }
+                            }
+                            catch (OperationCanceledException) { }
+                            catch { /* Enrichment error non-fatal */ }
+                        });
+                    }
+                    else if (backgroundEnrichmentTask != null && backgroundEnrichmentTask.IsCompleted)
+                    {
+                        backgroundEnrichmentTask = null;
+                    }
+
+                    await Task.Delay(50, cancelToken);
                 }
             }
             catch (OperationCanceledException)
@@ -2060,20 +2280,7 @@ namespace GammaSandbox.ViewModels
                     Dispatcher.UIThread.Post(stopTimerAction);
                 }
 
-                // Drain all remaining hits from the queue to preserve all generated counts
-                int chCount = _streamedRawCounts != null ? _streamedRawCounts.Length : Channels;
-                int remainingHits = 0;
-                while (_pendingHitQueue.TryDequeue(out var hit))
-                {
-                    if (_streamedRawCounts != null && hit.RawChannel >= 0 && hit.RawChannel < chCount)
-                        _streamedRawCounts[hit.RawChannel]++;
-                    if (_streamedSmearedCounts != null && hit.SmearedChannel >= 0 && hit.SmearedChannel < chCount)
-                        _streamedSmearedCounts[hit.SmearedChannel]++;
-                    remainingHits++;
-                }
-                _streamedScoredEvents += remainingHits;
-                _streamedEvents += remainingHits * _eventsPerHit;
-                _streamedLiveTimeSeconds += remainingHits * _liveTimePerHit;
+                while (_pendingHitQueue.TryDequeue(out _)) { }
 
                 if (_continuousTotalEvents > 0)
                 {
@@ -2102,6 +2309,9 @@ namespace GammaSandbox.ViewModels
                         Dispatcher.UIThread.Post(() => SpectrumUpdated?.Invoke(CurrentSpectrum));
                     }
                 }
+
+                OnPropertyChanged(nameof(CanContinue));
+                OnPropertyChanged(nameof(CanClear));
             }
         }
 
