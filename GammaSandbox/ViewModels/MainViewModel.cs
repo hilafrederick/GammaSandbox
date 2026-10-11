@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -120,13 +121,21 @@ namespace GammaSandbox.ViewModels
         private int _roiBackgroundWidthChannels = 3;
 
         // 3D Particle Trajectory Visualization
-        private bool _recordTrajectories = true;
+        private bool _recordTrajectories = false;
         private int _maxRecordedTrajectories = 25;
+        private int _historiesToTrace = 25;
+        private string _historiesToTraceInput = "25";
+        private bool _isTracingTrajectories = false;
+        private CancellationTokenSource? _trajectoryCts;
         private readonly ObservableCollection<EventTrajectory> _trajectories = new();
         private EventTrajectory? _selectedTrajectoryEvent;
-        private bool _showAllTrajectories = true;
         private bool _filterInteractingOnly = false;
-        private string _trajectorySummaryText = "Run a simulation to generate and display 3D particle trajectories.";
+        private bool _showGammas = true;
+        private bool _showElectrons = true;
+        private bool _showPositrons = true;
+        private bool _showAlphas = true;
+        private bool _showHits = true;
+        private string _trajectorySummaryText = "No 3D trajectories recorded.";
         private List<EventTrajectory> _rawTrajectories = new();
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -1221,6 +1230,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(CanContinue));
                     OnPropertyChanged(nameof(CanClear));
                     OnPropertyChanged(nameof(CanAdjustResolution));
+                    OnPropertyChanged(nameof(CanTraceTrajectories));
                 }
             }
         }
@@ -1238,13 +1248,79 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(CanClear));
                     OnPropertyChanged(nameof(CanAdjustResolution));
                     OnPropertyChanged(nameof(ContinuousButtonText));
+                    OnPropertyChanged(nameof(CanTraceTrajectories));
                 }
             }
         }
 
-        public bool CanRun => !IsRunning && !IsContinuousAcquiring;
-        public bool CanEditParameters => !IsRunning && !IsContinuousAcquiring;
-        public string ContinuousButtonText => IsContinuousAcquiring ? "⏹  Stop Continuous Acquisition" : "▶▶  Continuous Acquisition Mode";
+        public bool IsTracingTrajectories
+        {
+            get => _isTracingTrajectories;
+            set
+            {
+                if (SetField(ref _isTracingTrajectories, value))
+                {
+                    OnPropertyChanged(nameof(CanRun));
+                    OnPropertyChanged(nameof(CanEditParameters));
+                    OnPropertyChanged(nameof(CanContinue));
+                    OnPropertyChanged(nameof(CanClear));
+                    OnPropertyChanged(nameof(CanAdjustResolution));
+                    OnPropertyChanged(nameof(CanTraceTrajectories));
+                }
+            }
+        }
+
+        public int HistoriesToTrace
+        {
+            get => _historiesToTrace;
+            set
+            {
+                int clamped = Math.Clamp(value, 1, 100_000);
+                if (SetField(ref _historiesToTrace, clamped))
+                {
+                    _historiesToTraceInput = clamped.ToString();
+                    OnPropertyChanged(nameof(HistoriesToTraceInput));
+                }
+            }
+        }
+
+        public string HistoriesToTraceInput
+        {
+            get => _historiesToTraceInput;
+            set
+            {
+                if (SetField(ref _historiesToTraceInput, value))
+                {
+                    if (TryParseHistoryCount(value, out int parsed))
+                    {
+                        _historiesToTrace = parsed;
+                        OnPropertyChanged(nameof(HistoriesToTrace));
+                    }
+                }
+            }
+        }
+
+        public static bool TryParseHistoryCount(string? text, out int result)
+        {
+            result = 25;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+
+            string s = text.Trim().Replace(" ", "");
+            if (double.TryParse(s, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out double d) ||
+                double.TryParse(s, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out d))
+            {
+                if (double.IsNaN(d) || double.IsInfinity(d)) return false;
+                long rounded = (long)Math.Round(d, MidpointRounding.AwayFromZero);
+                result = (int)Math.Clamp(rounded, 1, 100_000);
+                return true;
+            }
+            return false;
+        }
+
+        public bool CanRun => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories;
+        public bool CanEditParameters => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories;
+        public bool CanTraceTrajectories => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories;
+        public string ContinuousButtonText => IsContinuousAcquiring ? "[⏹ Stop]" : "▶  Continuous Acquisition Mode";
 
         public IReadOnlyList<string> PlaybackRates { get; } = new string[]
         {
@@ -1285,9 +1361,9 @@ namespace GammaSandbox.ViewModels
             }
         }
 
-        public bool CanAdjustResolution => !IsRunning && !IsContinuousAcquiring && (!HasSpectrum || !IsSpectrumStale);
-        public bool CanContinue => !IsRunning && !IsContinuousAcquiring && HasSpectrum && !IsSpectrumStale;
-        public bool CanClear => !IsRunning && !IsContinuousAcquiring && HasSpectrum;
+        public bool CanAdjustResolution => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories && (!HasSpectrum || !IsSpectrumStale);
+        public bool CanContinue => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories && HasSpectrum && !IsSpectrumStale;
+        public bool CanClear => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories && HasSpectrum;
 
         public double ProgressValue
         {
@@ -1420,12 +1496,12 @@ namespace GammaSandbox.ViewModels
 
         public bool ShowAllTrajectories
         {
-            get => _showAllTrajectories;
+            get => _selectedTrajectoryEvent == null || _selectedTrajectoryEvent.EventId == 0;
             set
             {
-                if (SetField(ref _showAllTrajectories, value))
+                if (value && _trajectories.Count > 0)
                 {
-                    TrajectoriesChanged?.Invoke();
+                    SelectedTrajectoryEvent = EventTrajectory.AllEventsSentinel;
                 }
             }
         }
@@ -1443,7 +1519,53 @@ namespace GammaSandbox.ViewModels
             }
         }
 
-        public bool HasTrajectories => _trajectories.Count > 0;
+        public bool ShowGammas
+        {
+            get => _showGammas;
+            set
+            {
+                if (SetField(ref _showGammas, value)) TrajectoriesChanged?.Invoke();
+            }
+        }
+
+        public bool ShowElectrons
+        {
+            get => _showElectrons;
+            set
+            {
+                if (SetField(ref _showElectrons, value)) TrajectoriesChanged?.Invoke();
+            }
+        }
+
+        public bool ShowPositrons
+        {
+            get => _showPositrons;
+            set
+            {
+                if (SetField(ref _showPositrons, value)) TrajectoriesChanged?.Invoke();
+            }
+        }
+
+        public bool ShowAlphas
+        {
+            get => _showAlphas;
+            set
+            {
+                if (SetField(ref _showAlphas, value)) TrajectoriesChanged?.Invoke();
+            }
+        }
+
+        public bool ShowHits
+        {
+            get => _showHits;
+            set
+            {
+                if (SetField(ref _showHits, value)) TrajectoriesChanged?.Invoke();
+            }
+        }
+
+        public IReadOnlyList<EventTrajectory> RawTrajectories => _rawTrajectories;
+        public bool HasTrajectories => _rawTrajectories.Count > 0;
 
         public string TrajectorySummaryText
         {
@@ -1469,66 +1591,211 @@ namespace GammaSandbox.ViewModels
             TrajectoriesChanged?.Invoke();
         }
 
+        public void AppendTrajectories(List<EventTrajectory>? trajectories)
+        {
+            if (trajectories == null || trajectories.Count == 0) return;
+
+            long currentMaxId = _rawTrajectories.Count > 0 ? _rawTrajectories.Max(t => t.EventId) : 0;
+            foreach (var t in trajectories)
+            {
+                currentMaxId++;
+                var appended = new EventTrajectory
+                {
+                    EventId = currentMaxId,
+                    TotalEdepKeV = t.TotalEdepKeV,
+                    Tracks = t.Tracks
+                };
+                _rawTrajectories.Add(appended);
+            }
+            UpdateTrajectoryDisplayList();
+            OnPropertyChanged(nameof(HasTrajectories));
+            int interacting = _rawTrajectories.Count(t => t.TotalEdepKeV > 0);
+            int tracks = _rawTrajectories.Sum(t => t.Tracks.Count);
+            TrajectorySummaryText = $"{_rawTrajectories.Count} events recorded ({interacting} with detector energy deposition, {tracks} total tracks).";
+            TrajectoriesChanged?.Invoke();
+        }
+
+        public void ClearTrajectories()
+        {
+            _rawTrajectories.Clear();
+            _trajectories.Clear();
+            SelectedTrajectoryEvent = null;
+            TrajectorySummaryText = "No 3D trajectories recorded.";
+            OnPropertyChanged(nameof(HasTrajectories));
+            TrajectoriesChanged?.Invoke();
+        }
+
+        public void StopTrajectorySimulation()
+        {
+            if (IsTracingTrajectories && _trajectoryCts != null)
+            {
+                StatusText = "Stopping 3D trajectory simulation...";
+                try { _trajectoryCts.Cancel(); } catch { }
+            }
+        }
+
+        public async Task RunTrajectorySimulationAsync(bool append = true)
+        {
+            if (IsRunning || IsContinuousAcquiring || IsTracingTrajectories) return;
+
+            if (TryParseHistoryCount(_historiesToTraceInput, out int count))
+            {
+                HistoriesToTrace = count;
+            }
+
+            IsTracingTrajectories = true;
+            _trajectoryCts = new CancellationTokenSource();
+
+            var nuclide = SelectedNuclide;
+            double coolingSeconds = CoolingTimeMinutes * 60.0;
+            long trajSeed = Math.Abs((Seed + DateTime.UtcNow.Ticks) % 2_000_000_000L + 1L);
+
+            var config = new SimulationConfig
+            {
+                TotalEvents = HistoriesToTrace,
+                Threads = Math.Min(4, Threads),
+                Channels = Channels,
+                MaxEnergyKeV = MaxEnergyKeV,
+                Source = nuclide.Id,
+                Nuclide = nuclide,
+                ActivityKBq = ActivityKBq,
+                CoolingTimeSeconds = coolingSeconds,
+                LiveTimeSeconds = LiveTimeSeconds,
+                StandoffDistanceMm = StandoffDistanceMm,
+                SourceDiskRadiusMm = SourceDiskRadiusMm,
+                Seed = trajSeed,
+                RecordTrajectories = true,
+                MaxRecordedTrajectories = HistoriesToTrace,
+                SourceGeometry = SourceGeometry,
+                Matrix = new SourceMatrixConfig
+                {
+                    Material = MatrixMaterial,
+                    DensityGcm3 = MatrixDensityGcm3,
+                    FillHeightMm = MatrixFillHeightMm,
+                    ContainerWallMm = ContainerWallMm
+                },
+                Vial = new VialConfig
+                {
+                    OuterRadiusMm = VialOuterRadiusMm,
+                    HeightMm = VialHeightMm
+                },
+                Marinelli = new MarinelliConfig
+                {
+                    OuterRadiusMm = MarinelliOuterRadiusMm,
+                    TotalHeightMm = MarinelliTotalHeightMm,
+                    WellDepthMm = MarinelliWellDepthMm,
+                    AnnularGapMm = MarinelliAnnularGapMm
+                },
+                Topology = Topology,
+                DetectorMaterial = DetectorMaterial,
+                DetectorDensityGcm3 = DetectorDensityGcm3,
+                DetectorRadiusMm = DetectorRadiusMm,
+                DetectorLengthMm = DetectorLengthMm,
+                ReflectorThicknessMm = ReflectorThicknessMm,
+                CasingThicknessMm = CasingThicknessMm,
+                Well = new WellConfig
+                {
+                    RadiusMm = WellRadiusMm,
+                    DepthMm = WellDepthMm,
+                    LinerThicknessMm = WellLinerThicknessMm
+                },
+                Coaxial = new CoaxialConfig
+                {
+                    CoreRadiusMm = CoaxialCoreRadiusMm,
+                    CoreDepthMm = CoaxialCoreDepthMm,
+                    OuterDeadLayerMm = CoaxialOuterDeadLayerMm,
+                    InnerDeadLayerMm = CoaxialInnerDeadLayerMm
+                },
+                SourceInWell = SourceInWell && IsWellType,
+                ResolutionCoeffA = CoeffA,
+                ResolutionCoeffB = CoeffB,
+                ResolutionCoeffC = CoeffC
+            };
+
+            try
+            {
+                StatusText = $"Tracing {HistoriesToTrace} 3D particle histories in Geant4...";
+                ProgressValue = 0.0;
+
+                var result = await _simulationService.RunSimulationAsync(config, _trajectoryCts.Token);
+
+                if (append)
+                {
+                    AppendTrajectories(result.Trajectories);
+                    StatusText = $"Appended {result.Trajectories?.Count ?? 0} trajectories ({HistoriesToTrace} histories traced). Total: {_rawTrajectories.Count} events.";
+                }
+                else
+                {
+                    PopulateTrajectories(result.Trajectories);
+                    StatusText = $"Traced {HistoriesToTrace} histories ({result.Trajectories?.Count ?? 0} events recorded).";
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                StatusText = "3D trajectory simulation stopped by user.";
+            }
+            catch (Exception ex)
+            {
+                StatusText = $"3D trajectory simulation failed: {ex.Message}";
+            }
+            finally
+            {
+                IsTracingTrajectories = false;
+                _trajectoryCts?.Dispose();
+                _trajectoryCts = null;
+                ProgressValue = 0.0;
+            }
+        }
+
         private void UpdateTrajectoryDisplayList()
         {
             _trajectories.Clear();
-            var list = _filterInteractingOnly 
-                ? _rawTrajectories.Where(t => t.TotalEdepKeV > 0).ToList()
-                : _rawTrajectories;
-
-            foreach (var t in list)
+            if (_rawTrajectories.Count > 0)
             {
-                _trajectories.Add(t);
+                _trajectories.Add(EventTrajectory.AllEventsSentinel);
+                var list = _filterInteractingOnly 
+                    ? _rawTrajectories.Where(t => t.TotalEdepKeV > 0).ToList()
+                    : _rawTrajectories;
+
+                foreach (var t in list)
+                {
+                    _trajectories.Add(t);
+                }
             }
 
-            if (_selectedTrajectoryEvent != null && !_trajectories.Contains(_selectedTrajectoryEvent))
+            if (_selectedTrajectoryEvent == null || !_trajectories.Contains(_selectedTrajectoryEvent))
             {
-                SelectedTrajectoryEvent = null;
-                ShowAllTrajectories = true;
+                SelectedTrajectoryEvent = _trajectories.Count > 0 ? EventTrajectory.AllEventsSentinel : null;
             }
         }
 
         public void SelectPreviousTrajectory()
         {
-            if (_trajectories.Count == 0) return;
-            if (ShowAllTrajectories || SelectedTrajectoryEvent == null)
-            {
-                ShowAllTrajectories = false;
-                SelectedTrajectoryEvent = _trajectories[^1];
-                return;
-            }
-
-            int idx = _trajectories.IndexOf(SelectedTrajectoryEvent);
+            if (_trajectories.Count <= 1) return;
+            var current = _selectedTrajectoryEvent ?? EventTrajectory.AllEventsSentinel;
+            int idx = _trajectories.IndexOf(current);
             if (idx > 0)
             {
                 SelectedTrajectoryEvent = _trajectories[idx - 1];
             }
             else
             {
-                ShowAllTrajectories = true;
-                SelectedTrajectoryEvent = null;
+                SelectedTrajectoryEvent = _trajectories[^1];
             }
         }
 
         public void SelectNextTrajectory()
         {
-            if (_trajectories.Count == 0) return;
-            if (ShowAllTrajectories || SelectedTrajectoryEvent == null)
-            {
-                ShowAllTrajectories = false;
-                SelectedTrajectoryEvent = _trajectories[0];
-                return;
-            }
-
-            int idx = _trajectories.IndexOf(SelectedTrajectoryEvent);
+            if (_trajectories.Count <= 1) return;
+            var current = _selectedTrajectoryEvent ?? EventTrajectory.AllEventsSentinel;
+            int idx = _trajectories.IndexOf(current);
             if (idx >= 0 && idx < _trajectories.Count - 1)
             {
                 SelectedTrajectoryEvent = _trajectories[idx + 1];
             }
             else
             {
-                ShowAllTrajectories = true;
-                SelectedTrajectoryEvent = null;
+                SelectedTrajectoryEvent = _trajectories[0]; // AllEventsSentinel
             }
         }
 
@@ -1580,8 +1847,8 @@ namespace GammaSandbox.ViewModels
                 StandoffDistanceMm = StandoffDistanceMm,
                 SourceDiskRadiusMm = SourceDiskRadiusMm,
                 Seed = runSeed,
-                RecordTrajectories = RecordTrajectories,
-                MaxRecordedTrajectories = MaxRecordedTrajectories,
+                RecordTrajectories = false,
+                MaxRecordedTrajectories = 0,
                 SourceGeometry = SourceGeometry,
                 Matrix = new SourceMatrixConfig
                 {
@@ -1635,14 +1902,12 @@ namespace GammaSandbox.ViewModels
                 if (accumulate && CurrentSpectrum != null)
                 {
                     CurrentSpectrum.Accumulate(spectrum);
-                    PopulateTrajectories(CurrentSpectrum.Trajectories);
                     SeedRoisForNuclide(CurrentSpectrum.Nuclide ?? SelectedNuclide);
                     spectrum = CurrentSpectrum;
                 }
                 else
                 {
                     CurrentSpectrum = spectrum;
-                    PopulateTrajectories(spectrum.Trajectories);
                     SeedRoisForNuclide(spectrum.Nuclide ?? SelectedNuclide);
                 }
 
@@ -1728,10 +1993,6 @@ namespace GammaSandbox.ViewModels
             IsSpectrumStale = false;
 
             ClearRois();
-            _trajectories.Clear();
-            SelectedTrajectoryEvent = null;
-            OnPropertyChanged(nameof(HasTrajectories));
-            OnPropertyChanged(nameof(TrajectorySummaryText));
 
             ProgressValue = 0.0;
             StatusText = "Spectrum cleared. Ready.";
@@ -1741,12 +2002,77 @@ namespace GammaSandbox.ViewModels
             Dispatcher.UIThread.Post(() => SpectrumUpdated?.Invoke(null));
         }
 
+        public void StopContinuousAcquisition()
+        {
+            if (!IsContinuousAcquiring && _continuousCts == null) return;
+
+            // 1. Immediately halt UI playback timer on UI thread
+            Action stopTimerAction = () =>
+            {
+                if (_continuousPlaybackTimer != null)
+                {
+                    _continuousPlaybackTimer.Stop();
+                    _continuousPlaybackTimer = null;
+                }
+            };
+
+            if (Dispatcher.UIThread.CheckAccess())
+            {
+                stopTimerAction();
+            }
+            else
+            {
+                Dispatcher.UIThread.Post(stopTimerAction);
+            }
+
+            // 2. Immediately empty playback queue
+            while (_pendingHitQueue.TryDequeue(out _)) { }
+
+            // 3. Fire cancellation to terminate any background enrichment or worker process
+            try { _continuousCts?.Cancel(); } catch { }
+
+            // 4. Instantly flip UI state (<1 ms) so buttons and controls reflect stopped state
+            IsContinuousAcquiring = false;
+
+            // 5. Finalize live spectrum to preserve all accumulated counts
+            if (_continuousTotalEvents > 0)
+            {
+                UpdateContinuousLiveSpectrum();
+            }
+
+            var nuclide = CurrentSpectrum?.Nuclide ?? SelectedNuclide;
+            if (CurrentSpectrum != null && nuclide != null)
+            {
+                SeedRoisForNuclide(nuclide);
+                StatusText = $"Continuous Acquisition Stopped ({_continuousTotalEvents:N0} total events). Ready.";
+                SummaryText = $"✓ Continuous Acquisition Stopped: {_continuousTotalEvents:N0} events ({_continuousScoredEvents:N0} scored hits) " +
+                              $"in {_continuousSimWallSeconds:F2}s simulation time ({_streamedLiveTimeSeconds:F1}s live time, {CurrentSpectrum.TotalCPS:F1} CPS)\n" +
+                              $"• Source: {nuclide.DisplayName} (d={StandoffDistanceMm:F1} mm)\n" +
+                              $"• Physical Yield: {CurrentSpectrum.TotalPhysicalCounts:N0} counts\n" +
+                              $"• Absolute Efficiency: {CurrentSpectrum.AbsoluteEfficiencyPct:F2}%";
+                ProgressValue = 100.0;
+                Dispatcher.UIThread.Post(() => SpectrumUpdated?.Invoke(CurrentSpectrum));
+            }
+            else
+            {
+                StatusText = "Continuous Acquisition Stopped. Ready.";
+            }
+        }
+
         public void StopSimulation()
         {
+            if (IsContinuousAcquiring)
+            {
+                StopContinuousAcquisition();
+            }
             if (IsRunning && _cts != null)
             {
                 StatusText = "Stopping simulation...";
                 _cts.Cancel();
+            }
+            if (IsTracingTrajectories && _trajectoryCts != null)
+            {
+                StopTrajectorySimulation();
             }
         }
 
@@ -1972,8 +2298,7 @@ namespace GammaSandbox.ViewModels
         {
             if (IsContinuousAcquiring)
             {
-                StatusText = "Stopping continuous acquisition...";
-                _continuousCts?.Cancel();
+                StopContinuousAcquisition();
                 return;
             }
 

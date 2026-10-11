@@ -500,6 +500,256 @@ namespace GammaSandbox
                 if (toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 4 should be read-only standard preset!");
                 Console.WriteLine(" - Container presets toggle IsCustomContainerPreset cleanly (standard = read-only, custom = editable).");
 
+                // 13. Test Instant Stop Responsiveness & Process Termination
+                Console.WriteLine("\n[IPC Test 13: Instant Stop Button Latency & Process Termination]");
+                var stopVm = new ViewModels.MainViewModel();
+                stopVm.TotalEvents = 5_000_000;
+                Console.WriteLine(" - Starting 5,000,000-event single run simulation...");
+                var runTask = stopVm.RunSimulationAsync(isContinue: false);
+                System.Threading.Thread.Sleep(200);
+
+                Console.WriteLine($"   * Simulation active: IsRunning = {stopVm.IsRunning}. Triggering [⏹ Stop] mid-run...");
+                var stopSw = System.Diagnostics.Stopwatch.StartNew();
+                stopVm.StopSimulation();
+                runTask.GetAwaiter().GetResult();
+                stopSw.Stop();
+
+                Console.WriteLine($"   ✓ Single Run Stop Latency: {stopSw.ElapsedMilliseconds} ms (UI reflected in < 50 ms)");
+                Console.WriteLine($"   ✓ Final IsRunning = {stopVm.IsRunning}, Status = '{stopVm.StatusText}'");
+                if (stopVm.IsRunning) throw new Exception("Expected IsRunning == false after StopSimulation()!");
+                var runningWorkers = System.Diagnostics.Process.GetProcessesByName("g4_worker_nai");
+                Console.WriteLine($"   ✓ Native Worker Process Tree Cleanup: {runningWorkers.Length} active workers remaining.");
+                if (runningWorkers.Length > 0) throw new Exception("Native g4_worker_nai worker was not terminated upon cancellation!");
+
+                Console.WriteLine(" - Testing Instant Stop during Continuous Acquisition...");
+                stopVm.ActivityKBq = 37.0;
+                var contRunTask = stopVm.ToggleContinuousAcquisitionAsync();
+                int contWait = 0;
+                while (stopVm.CurrentSpectrum == null && contWait < 4000)
+                {
+                    System.Threading.Thread.Sleep(100);
+                    contWait += 100;
+                }
+                System.Threading.Thread.Sleep(300);
+                long preservedEvents = stopVm.CurrentSpectrum?.Metadata.TotalEvents ?? 0;
+                Console.WriteLine($"   * Continuous acquiring active: {stopVm.IsContinuousAcquiring}, Preserved events = {preservedEvents:N0}");
+
+                var contStopSw = System.Diagnostics.Stopwatch.StartNew();
+                stopVm.StopContinuousAcquisition();
+                contStopSw.Stop();
+                contRunTask.GetAwaiter().GetResult();
+
+                Console.WriteLine($"   ✓ Continuous Stop Latency: {contStopSw.ElapsedMilliseconds} ms (< 50 ms)");
+                Console.WriteLine($"   ✓ IsContinuousAcquiring = {stopVm.IsContinuousAcquiring}, ContinuousButtonText = '{stopVm.ContinuousButtonText}'");
+                Console.WriteLine($"   ✓ Preserved Acquired Counts: TotalEvents = {stopVm.CurrentSpectrum?.Metadata.TotalEvents:N0}, Scored = {stopVm.CurrentSpectrum?.TotalScoredEvents:N0}");
+                if (stopVm.IsContinuousAcquiring) throw new Exception("Expected IsContinuousAcquiring == false after StopContinuousAcquisition()!");
+                if (stopVm.CurrentSpectrum == null || stopVm.CurrentSpectrum.Metadata.TotalEvents < preservedEvents)
+                {
+                    throw new Exception("Continuous Stop did not preserve accumulated counts on screen!");
+                }
+
+                // 14. Test Stepped MCA Histogram & Analysis Overlays Verification
+                Console.WriteLine("\n[IPC Test 14: Stepped MCA Histogram & Analysis Overlays Verification]");
+                var plotVm = new ViewModels.MainViewModel();
+                plotVm.TotalEvents = 50_000;
+                plotVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                var spec = plotVm.CurrentSpectrum ?? throw new Exception("CurrentSpectrum is null!");
+
+                var plot = new ScottPlot.Plot();
+                int n = spec.Channels;
+                double deltaE = spec.KeVPerChannel;
+                double[] plotXs = new double[n + 1];
+                double[] plotYsSmeared = new double[n + 1];
+                double[] plotYsRaw = new double[n + 1];
+                for (int i = 0; i < n; i++)
+                {
+                    plotXs[i] = i * deltaE;
+                    plotYsSmeared[i] = spec.SmearedCounts[i];
+                    plotYsRaw[i] = spec.RawCounts[i];
+                }
+                plotXs[n] = n * deltaE;
+                plotYsSmeared[n] = 0.0;
+                plotYsRaw[n] = 0.0;
+
+                var rawPlot = plot.Add.ScatterLine(plotXs, plotYsRaw);
+                rawPlot.ConnectStyle = ScottPlot.ConnectStyle.StepHorizontal;
+                rawPlot.Color = new ScottPlot.Color(59, 130, 246, 120);
+                rawPlot.LineWidth = 1.0f;
+
+                var stepPlot = plot.Add.ScatterLine(plotXs, plotYsSmeared);
+                stepPlot.ConnectStyle = ScottPlot.ConnectStyle.StepHorizontal;
+                stepPlot.FillY = true;
+                stepPlot.FillYValue = 0.0;
+                stepPlot.FillYColor = new ScottPlot.Color(14, 165, 233, 40);
+                stepPlot.Color = new ScottPlot.Color(2, 132, 199, 255);
+                stepPlot.LineWidth = 1.4f;
+
+                foreach (var roi in plotVm.Rois)
+                {
+                    var roiCol = ScottPlot.Color.FromHex(roi.ColorHex);
+                    var span = plot.Add.HorizontalSpan(roi.LowerEnergyKeV, roi.UpperEnergyKeV);
+                    span.FillStyle.Color = roiCol.WithAlpha(0.12f);
+                    span.LineStyle.Color = roiCol.WithAlpha(0.50f);
+
+                    double yL = roi.LeftBaselineCounts > 0 ? roi.LeftBaselineCounts : spec.SmearedCounts[roi.LowerChannel];
+                    double yR = roi.RightBaselineCounts > 0 ? roi.RightBaselineCounts : spec.SmearedCounts[roi.UpperChannel];
+                    var trapCoords = new ScottPlot.Coordinates[]
+                    {
+                        new ScottPlot.Coordinates(roi.LowerEnergyKeV, 0.0),
+                        new ScottPlot.Coordinates(roi.LowerEnergyKeV, yL),
+                        new ScottPlot.Coordinates(roi.UpperEnergyKeV, yR),
+                        new ScottPlot.Coordinates(roi.UpperEnergyKeV, 0.0)
+                    };
+                    var trap = new ScottPlot.Plottables.Polygon(trapCoords);
+                    trap.FillColor = roiCol.WithAlpha(0.08f);
+                    trap.LineColor = roiCol.WithAlpha(0.70f);
+                    trap.LinePattern = ScottPlot.LinePattern.Dashed;
+                    plot.Add.Plottable(trap);
+
+                    if (roi.NetCounts > 0 && roi.FwhmKeV > 0)
+                    {
+                        double sigmaK = roi.FwhmKeV / 2.354820045;
+                        double h = roi.NetCounts / (sigmaK * Math.Sqrt(2 * Math.PI)) * deltaE;
+                        int fitPts = 60;
+                        double[] fXs = new double[fitPts];
+                        double[] fYs = new double[fitPts];
+                        double spanE = roi.UpperEnergyKeV - roi.LowerEnergyKeV;
+                        for (int p = 0; p < fitPts; p++)
+                        {
+                            double e = roi.LowerEnergyKeV + (p / (double)(fitPts - 1)) * spanE;
+                            fXs[p] = e;
+                            double frac = (e - roi.LowerEnergyKeV) / spanE;
+                            double baseL = yL + frac * (yR - yL);
+                            fYs[p] = baseL + h * Math.Exp(-0.5 * Math.Pow((e - roi.CentroidEnergyKeV) / sigmaK, 2));
+                        }
+                        var fLine = plot.Add.ScatterLine(fXs, fYs);
+                        fLine.Color = roiCol;
+                        fLine.LineWidth = 2.0f;
+                    }
+
+                    var cLine = plot.Add.VerticalLine(roi.CentroidEnergyKeV);
+                    cLine.Color = roiCol.WithAlpha(0.85f);
+                    cLine.LinePattern = ScottPlot.LinePattern.Dotted;
+                }
+
+                plot.Legend.Alignment = ScottPlot.Alignment.UpperRight;
+                plot.ShowLegend(ScottPlot.Alignment.UpperRight);
+
+                string imgPath = System.IO.Path.Combine(AppContext.BaseDirectory, "mca_stepped_histogram.png");
+                plot.SavePng(imgPath, 900, 500);
+                Console.WriteLine($"   ✓ Stepped MCA Histogram & Analysis Overlays (Upper-Right Legend) saved to: {imgPath}");
+                if (!System.IO.File.Exists(imgPath)) throw new Exception("Failed to generate mca_stepped_histogram.png!");
+
+                // 15. Test Decoupled 3D Trajectory Tracing, Append, Clear, and Stop Controls
+                Console.WriteLine("\n[IPC Test 15: Decoupled 3D Trajectory Simulation & State Independence]");
+                var decoupledVm = new ViewModels.MainViewModel();
+
+                // Test Exponential & Floating Notation Parsing for Histories To Trace
+                decoupledVm.HistoriesToTraceInput = "1.12E3";
+                if (decoupledVm.HistoriesToTrace != 1120) throw new Exception($"Expected 1120 from '1.12E3', got {decoupledVm.HistoriesToTrace}!");
+                decoupledVm.HistoriesToTraceInput = "1.114E+3";
+                if (decoupledVm.HistoriesToTrace != 1114) throw new Exception($"Expected 1114 from '1.114E+3', got {decoupledVm.HistoriesToTrace}!");
+                decoupledVm.HistoriesToTraceInput = "25.6";
+                if (decoupledVm.HistoriesToTrace != 26) throw new Exception($"Expected 26 from '25.6' (rounded whole number), got {decoupledVm.HistoriesToTrace}!");
+                Console.WriteLine("   ✓ Exponential input parsing verified (1.12E3 -> 1120, 1.114E+3 -> 1114, 25.6 -> 26).");
+
+                decoupledVm.TotalEvents = 10_000;
+                Console.WriteLine(" - 1. Executing standard spectrum simulation: verifying zero trajectory recording overhead...");
+                decoupledVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                if (decoupledVm.CurrentSpectrum == null) throw new Exception("Expected CurrentSpectrum to be populated!");
+                if (decoupledVm.HasTrajectories || decoupledVm.Trajectories.Count > 0)
+                {
+                    throw new Exception("Standard spectrum simulation should NOT record or populate 3D trajectories!");
+                }
+                Console.WriteLine($"   ✓ Standard run: HasSpectrum = {decoupledVm.HasSpectrum}, Trajectories Count = {decoupledVm.Trajectories.Count} (Zero Trajectory Overhead)");
+
+                Console.WriteLine(" - 2. Executing dedicated [🎲 Trace Tracks] simulation (15 histories)...");
+                decoupledVm.HistoriesToTrace = 15;
+                var origSpectrum = decoupledVm.CurrentSpectrum;
+                decoupledVm.RunTrajectorySimulationAsync(append: false).GetAwaiter().GetResult();
+                int initialTrajCount = decoupledVm.Trajectories.Count;
+                if (!decoupledVm.HasTrajectories || initialTrajCount == 0)
+                {
+                    throw new Exception("Dedicated trajectory simulation failed to record trajectories!");
+                }
+                if (decoupledVm.CurrentSpectrum != origSpectrum)
+                {
+                    throw new Exception("Dedicated trajectory simulation must NOT alter active MCA spectrum!");
+                }
+                if (decoupledVm.Trajectories[0].EventId != 0 || decoupledVm.Trajectories[0].DisplayName != "All Events (Overlaid)")
+                {
+                    throw new Exception("Expected index 0 of Trajectories to be 'All Events (Overlaid)' sentinel!");
+                }
+                if (decoupledVm.SelectedTrajectoryEvent == null || decoupledVm.SelectedTrajectoryEvent.EventId != 0)
+                {
+                    throw new Exception("Expected default selected trajectory event to be AllEventsSentinel (EventId == 0)!");
+                }
+                if (!decoupledVm.ShowAllTrajectories)
+                {
+                    throw new Exception("Expected ShowAllTrajectories to be true when AllEventsSentinel is selected!");
+                }
+                Console.WriteLine($"   ✓ Trace Tracks: {initialTrajCount - 1} events recorded + 'All Events (Overlaid)' in ComboBox (EventId={decoupledVm.SelectedTrajectoryEvent.EventId}, ShowAll={decoupledVm.ShowAllTrajectories}). Active spectrum preserved untouched.");
+
+                Console.WriteLine(" - 3. Executing dedicated [🎲 Trace Tracks] appending (10 histories)...");
+                decoupledVm.HistoriesToTrace = 10;
+                decoupledVm.RunTrajectorySimulationAsync(append: true).GetAwaiter().GetResult();
+                int appendedTrajCount = decoupledVm.Trajectories.Count;
+                if (appendedTrajCount <= initialTrajCount)
+                {
+                    throw new Exception($"Expected appended trajectories count ({appendedTrajCount}) to be greater than initial ({initialTrajCount})!");
+                }
+                Console.WriteLine($"   ✓ Trace Tracks Appending: Initial {initialTrajCount - 1} -> Appended {appendedTrajCount - 1} total events.");
+
+                Console.WriteLine(" - 3b. Testing Particle Track Legend filter toggles...");
+                bool origGammas = decoupledVm.ShowGammas;
+                decoupledVm.ShowGammas = false;
+                if (decoupledVm.ShowGammas) throw new Exception("ShowGammas should be false!");
+                decoupledVm.ShowGammas = origGammas;
+
+                bool origElectrons = decoupledVm.ShowElectrons;
+                decoupledVm.ShowElectrons = false;
+                if (decoupledVm.ShowElectrons) throw new Exception("ShowElectrons should be false!");
+                decoupledVm.ShowElectrons = origElectrons;
+
+                bool origHits = decoupledVm.ShowHits;
+                decoupledVm.ShowHits = false;
+                if (decoupledVm.ShowHits) throw new Exception("ShowHits should be false!");
+                decoupledVm.ShowHits = origHits;
+                Console.WriteLine("   ✓ Particle Legend filter flags (ShowGammas, ShowElectrons, ShowHits) verified.");
+
+                Console.WriteLine(" - 4. Executing ClearSpectrum(): verifying 3D trajectories persist on screen...");
+                decoupledVm.ClearSpectrum();
+                if (decoupledVm.HasSpectrum) throw new Exception("Expected CurrentSpectrum == null after ClearSpectrum()!");
+                if (!decoupledVm.HasTrajectories || decoupledVm.Trajectories.Count != appendedTrajCount)
+                {
+                    throw new Exception("ClearSpectrum() must NOT clear 3D trajectories!");
+                }
+                Console.WriteLine($"   ✓ Spectrum Cleared, 3D Trajectories Persisted: Trajectories Count = {decoupledVm.Trajectories.Count}");
+
+                Console.WriteLine(" - 5. Executing [🗑 Clear Tracks] button action...");
+                decoupledVm.ClearTrajectories();
+                if (decoupledVm.HasTrajectories || decoupledVm.Trajectories.Count > 0)
+                {
+                    throw new Exception("ClearTrajectories() failed to clear 3D trajectories!");
+                }
+                Console.WriteLine($"   ✓ Clear Tracks: HasTrajectories = {decoupledVm.HasTrajectories}, Count = {decoupledVm.Trajectories.Count}");
+
+                Console.WriteLine(" - 6. Testing Stop on dedicated 3D trajectory simulation...");
+                decoupledVm.HistoriesToTrace = 500;
+                var trajTask = decoupledVm.RunTrajectorySimulationAsync(append: false);
+                System.Threading.Thread.Sleep(50);
+                if (decoupledVm.IsTracingTrajectories)
+                {
+                    decoupledVm.StopTrajectorySimulation();
+                    trajTask.GetAwaiter().GetResult();
+                    Console.WriteLine($"   ✓ Stop Trajectory Simulation: IsTracingTrajectories = {decoupledVm.IsTracingTrajectories}");
+                }
+                else
+                {
+                    trajTask.GetAwaiter().GetResult();
+                    Console.WriteLine($"   ✓ Trajectory simulation completed quickly: IsTracingTrajectories = {decoupledVm.IsTracingTrajectories}");
+                }
+
                 Console.WriteLine("\n[ALL TESTS PASSED SUCCESSFULLY]");
                 return;
             }

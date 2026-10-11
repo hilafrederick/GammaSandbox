@@ -33,6 +33,10 @@ namespace GammaSandbox.Views
         public bool ShowHousing { get; set; } = true;
         public bool ShowSource { get; set; } = true;
         public bool ShowGridFloor { get; set; } = true;
+        public bool ShowGammas { get; set; } = true;
+        public bool ShowElectrons { get; set; } = true;
+        public bool ShowPositrons { get; set; } = true;
+        public bool ShowAlphas { get; set; } = true;
         public bool ShowHits { get; set; } = true;
 
         static EventDisplay3DControl()
@@ -115,6 +119,14 @@ namespace GammaSandbox.Views
 
             if (prop.IsLeftButtonPressed)
             {
+                int? clickedRow = GetLegendRowAtPoint(_lastPointerPos, Bounds.Width);
+                if (clickedRow.HasValue)
+                {
+                    ToggleFilter(clickedRow.Value);
+                    e.Handled = true;
+                    return;
+                }
+
                 if (e.ClickCount == 2)
                 {
                     ResetView();
@@ -161,6 +173,17 @@ namespace GammaSandbox.Views
                 _panOffset += right * (float)(-dx * panScale) + up * (float)(dy * panScale);
                 InvalidateVisual();
             }
+            else
+            {
+                int? hoverRow = GetLegendRowAtPoint(currentPos, Bounds.Width);
+                Cursor = hoverRow.HasValue ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
+            }
+        }
+
+        protected override void OnPointerExited(PointerEventArgs e)
+        {
+            base.OnPointerExited(e);
+            Cursor = Cursor.Default;
         }
 
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -176,6 +199,62 @@ namespace GammaSandbox.Views
             base.OnPointerWheelChanged(e);
             float zoomFactor = e.Delta.Y > 0 ? 0.88f : 1.14f;
             _cameraDistance = Math.Clamp(_cameraDistance * zoomFactor, 30.0f, 2500.0f);
+            InvalidateVisual();
+        }
+
+        private int? GetLegendRowAtPoint(Point pt, double width)
+        {
+            double cardWidth = 225;
+            double cardHeight = 154;
+            double cardX = width - cardWidth - 14;
+            double cardY = 14;
+
+            if (cardX < 260) return null; // Card is hidden on very narrow viewport
+
+            if (pt.X < cardX || pt.X > cardX + cardWidth || pt.Y < cardY || pt.Y > cardY + cardHeight)
+            {
+                return null;
+            }
+
+            double rowsStartY = cardY + 36;
+            double rowHeight = 22;
+            if (pt.Y >= rowsStartY && pt.Y < rowsStartY + 5 * rowHeight)
+            {
+                int row = (int)((pt.Y - rowsStartY) / rowHeight);
+                if (row >= 0 && row < 5)
+                {
+                    return row;
+                }
+            }
+
+            return null;
+        }
+
+        private void ToggleFilter(int rowIndex)
+        {
+            var vm = _viewModel ?? (DataContext as MainViewModel);
+            if (vm != null)
+            {
+                switch (rowIndex)
+                {
+                    case 0: vm.ShowGammas = !vm.ShowGammas; break;
+                    case 1: vm.ShowElectrons = !vm.ShowElectrons; break;
+                    case 2: vm.ShowPositrons = !vm.ShowPositrons; break;
+                    case 3: vm.ShowAlphas = !vm.ShowAlphas; break;
+                    case 4: vm.ShowHits = !vm.ShowHits; break;
+                }
+            }
+            else
+            {
+                switch (rowIndex)
+                {
+                    case 0: ShowGammas = !ShowGammas; break;
+                    case 1: ShowElectrons = !ShowElectrons; break;
+                    case 2: ShowPositrons = !ShowPositrons; break;
+                    case 3: ShowAlphas = !ShowAlphas; break;
+                    case 4: ShowHits = !ShowHits; break;
+                }
+            }
             InvalidateVisual();
         }
 
@@ -816,16 +895,22 @@ namespace GammaSandbox.Views
         {
             if (vm == null || vm.Trajectories.Count == 0) return;
 
-            // Determine which events to draw
+            // Determine which events to draw (skipping sentinel EventId == 0)
             IEnumerable<EventTrajectory> eventsToDraw;
-            if (vm.ShowAllTrajectories || vm.SelectedTrajectoryEvent == null)
+            if (vm.ShowAllTrajectories || vm.SelectedTrajectoryEvent == null || vm.SelectedTrajectoryEvent.EventId == 0)
             {
-                eventsToDraw = vm.Trajectories;
+                eventsToDraw = vm.Trajectories.Where(t => t.EventId != 0);
             }
             else
             {
                 eventsToDraw = new[] { vm.SelectedTrajectoryEvent };
             }
+
+            bool showGammas = vm?.ShowGammas ?? ShowGammas;
+            bool showElectrons = vm?.ShowElectrons ?? ShowElectrons;
+            bool showPositrons = vm?.ShowPositrons ?? ShowPositrons;
+            bool showAlphas = vm?.ShowAlphas ?? ShowAlphas;
+            bool showHits = vm?.ShowHits ?? ShowHits;
 
             // Particle Pens
             var gammaPen = new Pen(new SolidColorBrush(Color.Parse("#22C55E")), 2.0);      // Green 500 (Gamma)
@@ -843,6 +928,16 @@ namespace GammaSandbox.Views
                 foreach (var trk in evt.Tracks)
                 {
                     if (trk.Steps == null || trk.Steps.Count < 2) continue;
+
+                    bool shouldDrawTrack = trk.Particle switch
+                    {
+                        "gamma" => showGammas,
+                        "e-" => showElectrons,
+                        "e+" => showPositrons,
+                        "alpha" or "GenericIon" => showAlphas,
+                        _ => true
+                    };
+                    if (!shouldDrawTrack) continue;
 
                     Pen pen = trk.Particle switch
                     {
@@ -867,7 +962,7 @@ namespace GammaSandbox.Views
                             }
 
                             // Energy Deposition Hit Marker
-                            if (ShowHits && stp.EdepKeV > 0.05)
+                            if (showHits && stp.EdepKeV > 0.05)
                             {
                                 double radius = Math.Clamp(3.5 + Math.Sqrt(stp.EdepKeV) * 0.22, 3.5, 12.0);
                                 context.DrawEllipse(hitFill, null, currScreen, radius, radius);
@@ -929,7 +1024,7 @@ namespace GammaSandbox.Views
             // Top-left: Simulation / Event Status Badge
             string status = vm != null && vm.HasTrajectories
                 ? (vm.ShowAllTrajectories
-                    ? $"3D Display: All Recorded Events ({vm.Trajectories.Count} events, {vm.Trajectories.Sum(t => t.Tracks.Count)} tracks)"
+                    ? $"3D Display: All Recorded Events ({vm.RawTrajectories.Count} events, {vm.RawTrajectories.Sum(t => t.Tracks.Count)} tracks)"
                     : $"Selected: {vm.SelectedTrajectoryDisplayName}")
                 : "3D Geant4 Particle Display • Ready (No trajectories yet)";
 
@@ -942,12 +1037,123 @@ namespace GammaSandbox.Views
             string camText = $"Orbit: {yawDeg}° Azimuth, {pitchDeg}° Elevation • Distance: {_cameraDistance:F0} mm";
             DrawText(context, camText, new Point(14, 32), 10.5, Brushes.DarkGray);
 
-            // Bottom-right: Color Legend & Mouse Controls Guide
-            string legend = "● γ Photon (Green)   ● e⁻ Beta/Electron (Red)   ● e⁺ Positron (Blue)   ◆ Edep Interaction Hit (Yellow)";
-            DrawText(context, legend, new Point(w - 530, h - 34), 11.0, Brushes.LightSteelBlue, true);
+            // Top-right: Floating Particle Legend HUD Card
+            RenderParticleLegendCard(context, w, vm);
 
+            // Bottom-right: Mouse Controls Guide
             string guide = "Mouse: Left-Drag: Orbit | Right-Drag: Pan | Wheel: Zoom | Double-Click: Reset View";
-            DrawText(context, guide, new Point(w - 470, h - 18), 10.0, Brushes.Gray);
+            DrawText(context, guide, new Point(Math.Max(14, w - 460), h - 20), 10.0, Brushes.Gray);
+        }
+
+        private void RenderParticleLegendCard(DrawingContext context, double w, MainViewModel? vm)
+        {
+            double cardWidth = 225;
+            double cardHeight = 154;
+            double cardX = w - cardWidth - 14;
+            double cardY = 14;
+
+            if (cardX < 260) return; // Hide on very narrow viewport to prevent overlapping status badge
+
+            var cardBg = new SolidColorBrush(Color.FromArgb(235, 15, 23, 42)); // Deep slate #0F172A
+            var cardBorder = new Pen(new SolidColorBrush(Color.FromArgb(200, 51, 65, 85)), 1.0); // Slate #334155
+
+            context.DrawRectangle(cardBg, cardBorder, new Rect(cardX, cardY, cardWidth, cardHeight), 6, 6);
+
+            // Title & Hint
+            DrawText(context, "Particle Tracks", new Point(cardX + 10, cardY + 6), 11.0, new SolidColorBrush(Color.Parse("#CBD5E1")), true);
+            DrawText(context, "(Click row to filter)", new Point(cardX + 10, cardY + 20), 9.0, new SolidColorBrush(Color.Parse("#64748B")), false);
+
+            context.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(120, 51, 65, 85)), 1.0),
+                new Point(cardX + 10, cardY + 34), new Point(cardX + cardWidth - 10, cardY + 34));
+
+            bool showGammas = vm?.ShowGammas ?? ShowGammas;
+            bool showElectrons = vm?.ShowElectrons ?? ShowElectrons;
+            bool showPositrons = vm?.ShowPositrons ?? ShowPositrons;
+            bool showAlphas = vm?.ShowAlphas ?? ShowAlphas;
+            bool showHits = vm?.ShowHits ?? ShowHits;
+
+            double rowY = cardY + 36;
+            const double rowH = 22;
+
+            void DrawFilterRow(int index, bool isVisible, string label, Color activeColor, Color activeTextColor, Action<Point> drawIcon)
+            {
+                double curY = rowY + index * rowH;
+
+                // Checkbox indicator box
+                double boxX = cardX + 10;
+                double boxY = curY + 4;
+                var boxRect = new Rect(boxX, boxY, 14, 14);
+
+                if (isVisible)
+                {
+                    context.FillRectangle(new SolidColorBrush(Color.FromArgb(60, activeColor.R, activeColor.G, activeColor.B)), boxRect, 3);
+                    context.DrawRectangle(null, new Pen(new SolidColorBrush(activeColor), 1.2), boxRect, 3);
+                    DrawText(context, "✓", new Point(boxX + 2.5, boxY - 1.5), 10.0, new SolidColorBrush(activeTextColor), true);
+                }
+                else
+                {
+                    context.FillRectangle(new SolidColorBrush(Color.FromArgb(40, 51, 65, 85)), boxRect, 3);
+                    context.DrawRectangle(null, new Pen(new SolidColorBrush(Color.Parse("#475569")), 1.0), boxRect, 3);
+                }
+
+                // Icon preview (line or dot)
+                Point iconCenter = new Point(cardX + 37, curY + 11);
+                if (isVisible)
+                {
+                    drawIcon(iconCenter);
+                }
+                else
+                {
+                    context.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#475569")), 1.2),
+                        new Point(iconCenter.X - 7, iconCenter.Y), new Point(iconCenter.X + 7, iconCenter.Y));
+                }
+
+                // Label
+                IBrush textBrush = isVisible 
+                    ? new SolidColorBrush(activeTextColor) 
+                    : new SolidColorBrush(Color.Parse("#64748B"));
+                DrawText(context, label, new Point(cardX + 50, curY + 3), 10.5, textBrush, isVisible);
+            }
+
+            // 1. Photon (Gamma & X-Ray) (Green)
+            DrawFilterRow(0, showGammas, "γ  Photon (Gamma / X-Ray)", Color.Parse("#22C55E"), Color.Parse("#4ADE80"), pt =>
+            {
+                var brush = new SolidColorBrush(Color.Parse("#22C55E"));
+                context.DrawLine(new Pen(brush, 2.0), new Point(pt.X - 7, pt.Y), new Point(pt.X + 7, pt.Y));
+                context.DrawEllipse(brush, null, pt, 2.5, 2.5);
+            });
+
+            // 2. Electron / Beta (Red)
+            DrawFilterRow(1, showElectrons, "e⁻ Electron / Beta", Color.Parse("#EF4444"), Color.Parse("#F87171"), pt =>
+            {
+                var brush = new SolidColorBrush(Color.Parse("#EF4444"));
+                context.DrawLine(new Pen(brush, 1.8), new Point(pt.X - 7, pt.Y), new Point(pt.X + 7, pt.Y));
+                context.DrawEllipse(brush, null, pt, 2.2, 2.2);
+            });
+
+            // 3. Positron (Sky Blue)
+            DrawFilterRow(2, showPositrons, "e⁺ Positron", Color.Parse("#38BDF8"), Color.Parse("#38BDF8"), pt =>
+            {
+                var brush = new SolidColorBrush(Color.Parse("#38BDF8"));
+                context.DrawLine(new Pen(brush, 1.8), new Point(pt.X - 7, pt.Y), new Point(pt.X + 7, pt.Y));
+                context.DrawEllipse(brush, null, pt, 2.2, 2.2);
+            });
+
+            // 4. Alpha / Recoil Ion (Amber)
+            DrawFilterRow(3, showAlphas, "α   Alpha / Recoil", Color.Parse("#F59E0B"), Color.Parse("#FBBF24"), pt =>
+            {
+                var brush = new SolidColorBrush(Color.Parse("#F59E0B"));
+                context.DrawLine(new Pen(brush, 2.2), new Point(pt.X - 7, pt.Y), new Point(pt.X + 7, pt.Y));
+                context.DrawEllipse(brush, null, pt, 2.5, 2.5);
+            });
+
+            // 5. Interaction Hit (Edep) (Gold)
+            DrawFilterRow(4, showHits, "◈  Hit Marker (Edep)", Color.Parse("#FBBF24"), Color.Parse("#FDE047"), pt =>
+            {
+                var brush = new SolidColorBrush(Color.Parse("#FBBF24"));
+                context.DrawEllipse(brush, null, pt, 3.2, 3.2);
+                context.DrawEllipse(null, new Pen(brush, 1.2), pt, 6.0, 6.0);
+            });
         }
 
         private static void DrawText(DrawingContext context, string text, Point origin, double fontSize, IBrush brush, bool bold = false)

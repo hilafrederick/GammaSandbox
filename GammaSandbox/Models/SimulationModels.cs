@@ -690,6 +690,13 @@ namespace GammaSandbox.Models
 
     public class EventTrajectory
     {
+        public static readonly EventTrajectory AllEventsSentinel = new EventTrajectory
+        {
+            EventId = 0,
+            TotalEdepKeV = 0,
+            Tracks = new()
+        };
+
         [JsonPropertyName("event_id")]
         public long EventId { get; set; }
 
@@ -699,7 +706,9 @@ namespace GammaSandbox.Models
         [JsonPropertyName("tracks")]
         public List<TrackTrajectory> Tracks { get; set; } = new();
 
-        public string DisplayName => $"Event #{EventId} ({TotalEdepKeV:F1} keV, {Tracks.Count} track{(Tracks.Count == 1 ? "" : "s")})";
+        public string DisplayName => EventId == 0 
+            ? "All Events (Overlaid)" 
+            : $"Event #{EventId} ({TotalEdepKeV:F1} keV, {Tracks.Count} track{(Tracks.Count == 1 ? "" : "s")})";
     }
 
     public class SimulationConfig
@@ -712,8 +721,8 @@ namespace GammaSandbox.Models
         public double MonoEnergyKeV { get; set; } = 1332.5;
         public long Seed { get; set; } = 12345;
         public string? OutputPath { get; set; }
-        public bool RecordTrajectories { get; set; } = true;
-        public int MaxRecordedTrajectories { get; set; } = 25;
+        public bool RecordTrajectories { get; set; } = false;
+        public int MaxRecordedTrajectories { get; set; } = 0;
 
         // Nuclide and Activity Modeling
         public NuclideDefinition? Nuclide { get; set; }
@@ -805,6 +814,8 @@ namespace GammaSandbox.Models
 
         public double GrossCounts { get; set; }
         public double BackgroundCounts { get; set; }
+        public double LeftBaselineCounts { get; set; }
+        public double RightBaselineCounts { get; set; }
         public double NetCounts { get; set; }
         public double NetCountsUncertainty { get; set; }
 
@@ -1230,6 +1241,8 @@ namespace GammaSandbox.Models
                 UpperEnergyKeV = R * KeVPerChannel,
                 GrossCounts = gross,
                 BackgroundCounts = background,
+                LeftBaselineCounts = cLeftBar,
+                RightBaselineCounts = cRightBar,
                 NetCounts = net,
                 NetCountsUncertainty = sigmaN,
                 CentroidChannel = centroidCh,

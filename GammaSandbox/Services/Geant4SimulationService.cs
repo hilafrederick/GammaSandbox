@@ -277,19 +277,27 @@ namespace GammaSandbox.Services
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
-            using (cancellationToken.Register(() =>
+            using var registration = cancellationToken.Register(() =>
             {
                 try
                 {
                     if (!process.HasExited)
                     {
-                        process.Kill(true);
+                        process.Kill(entireProcessTree: true);
                     }
                 }
-                catch { }
-            }))
+                catch { /* Process already exited */ }
+            });
+
+            try
             {
                 await process.WaitForExitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                // Immediate termination without waiting for stdout or stderr streams to flush
+                try { File.Delete(configJson); } catch { }
+                throw;
             }
 
             // Cleanup temp config file

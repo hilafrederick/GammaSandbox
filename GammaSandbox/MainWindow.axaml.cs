@@ -116,6 +116,7 @@ namespace GammaSandbox
                 PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
                 PlotControl.Plot.Axes.Left.Label.Text = "Counts / channel";
                 PlotControl.Plot.Axes.SetLimits(0, 3000, 0, 100);
+                PlotControl.Plot.Legend.Alignment = Alignment.UpperRight;
 
                 GuardAllPlottables();
             }
@@ -171,14 +172,15 @@ namespace GammaSandbox
 
             lock (PlotControl.Plot.Sync)
             {
+                int ptCount = n + 1;
                 // In continuous acquisition mode, reuse existing plottables and update data arrays in place.
                 // Do NOT call Plot.Clear() or re-create plottables on every 25ms timer tick.
                 bool canUpdateInPlace = _plotStructureValid
                     && _broadenedPlottable != null
                     && _rawPlottable != null
-                    && _plotXs.Length == n
-                    && _plotYsSmeared.Length == n
-                    && _plotYsRaw.Length == n
+                    && _plotXs.Length == ptCount
+                    && _plotYsSmeared.Length == ptCount
+                    && _plotYsRaw.Length == ptCount
                     && _currentNuclideId == nuclideId
                     && _currentTopology == topology
                     && _lastScalePhysical == scalePhysical
@@ -208,10 +210,11 @@ namespace GammaSandbox
         {
             double scale = scalePhysical ? spectrum.ScaleFactor : 1.0;
             double maxBroadened = 0.0;
+            double deltaE = spectrum.KeVPerChannel;
 
             for (int i = 0; i < n; i++)
             {
-                _plotXs[i] = spectrum.GetChannelEnergy(i);
+                _plotXs[i] = i * deltaE;
 
                 double sCount = (spectrum.FractionalSmearedCounts != null 
                     ? spectrum.FractionalSmearedCounts[i] 
@@ -233,6 +236,11 @@ namespace GammaSandbox
 
                 if (_plotYsSmeared[i] > maxBroadened) maxBroadened = _plotYsSmeared[i];
             }
+
+            // Drop vertically to baseline at outer edge of final channel
+            _plotXs[n] = n * deltaE;
+            _plotYsSmeared[n] = 0.0;
+            _plotYsRaw[n] = 0.0;
 
             if (_rawPlottable != null)
             {
@@ -271,16 +279,18 @@ namespace GammaSandbox
         {
             PlotControl.Plot.Clear();
 
-            if (_plotXs.Length != n) _plotXs = new double[n];
-            if (_plotYsSmeared.Length != n) _plotYsSmeared = new double[n];
-            if (_plotYsRaw.Length != n) _plotYsRaw = new double[n];
+            int ptCount = n + 1;
+            if (_plotXs.Length != ptCount) _plotXs = new double[ptCount];
+            if (_plotYsSmeared.Length != ptCount) _plotYsSmeared = new double[ptCount];
+            if (_plotYsRaw.Length != ptCount) _plotYsRaw = new double[ptCount];
 
             double scale = scalePhysical ? spectrum.ScaleFactor : 1.0;
             double maxBroadened = 0.0;
+            double deltaE = spectrum.KeVPerChannel;
 
             for (int i = 0; i < n; i++)
             {
-                _plotXs[i] = spectrum.GetChannelEnergy(i);
+                _plotXs[i] = i * deltaE;
 
                 double sCount = (spectrum.FractionalSmearedCounts != null 
                     ? spectrum.FractionalSmearedCounts[i] 
@@ -303,34 +313,111 @@ namespace GammaSandbox
                 if (_plotYsSmeared[i] > maxBroadened) maxBroadened = _plotYsSmeared[i];
             }
 
-            // 1. Raw deposition overlay (unbroadened physical energy deposition)
+            // Outer boundary of channel N-1 drops vertically to 0
+            _plotXs[n] = n * deltaE;
+            _plotYsSmeared[n] = 0.0;
+            _plotYsRaw[n] = 0.0;
+
+            // 1. Raw deposition overlay (unbroadened physical energy deposition stepped histogram)
             _rawPlottable = PlotControl.Plot.Add.ScatterLine(_plotXs, _plotYsRaw);
-            _rawPlottable.Color = new Color(59, 130, 246, 120); // semi-transparent blue
-            _rawPlottable.LineWidth = 1.2f;
+            _rawPlottable.ConnectStyle = ScottPlot.ConnectStyle.StepHorizontal;
+            _rawPlottable.Color = new Color(59, 130, 246, 140); // Subtle blue stepped border
+            _rawPlottable.LineWidth = 1.0f;
             _rawPlottable.LegendText = "Raw Energy Deposition";
             _rawPlottable.IsVisible = showRaw;
             EnsurePlottableAxes(_rawPlottable);
 
-            // 2. Convolved pulse height spectrum (detector response broadened in real-time)
+            // 2. Convolved pulse height stepped MCA histogram with translucent fill
             _broadenedPlottable = PlotControl.Plot.Add.ScatterLine(_plotXs, _plotYsSmeared);
-            _broadenedPlottable.Color = new Color(220, 38, 38, 255); // Crimson red
-            _broadenedPlottable.LineWidth = 1.8f;
+            _broadenedPlottable.ConnectStyle = ScottPlot.ConnectStyle.StepHorizontal;
+            _broadenedPlottable.FillY = true;
+            _broadenedPlottable.FillYValue = 0.0;
+            _broadenedPlottable.FillYColor = new Color(14, 165, 233, 38); // Subtle semi-transparent cyan fill
+            _broadenedPlottable.Color = new Color(2, 132, 199, 255);       // Crisp darker border stroke (#0284C7)
+            _broadenedPlottable.LineWidth = 1.4f;
             _broadenedPlottable.LegendText = $"Pulse Height ({_viewModel.ResolutionReadoutText})";
             EnsurePlottableAxes(_broadenedPlottable);
 
-            // 3. Shaded Quantitative ROI Spans & Annotations
+            // 3. Shaded Quantitative ROI Spans, Background Trapezoids, and Gaussian Fit Overlays
             foreach (var roi in _viewModel.Rois)
             {
-                var span = PlotControl.Plot.Add.HorizontalSpan(roi.LowerEnergyKeV, roi.UpperEnergyKeV);
                 var roiColor = ScottPlot.Color.FromHex(roi.ColorHex);
-                span.FillStyle.Color = roiColor.WithAlpha(0.20f);
-                span.LineStyle.Color = roiColor.WithAlpha(0.75f);
-                span.LineStyle.Width = 1.2f;
+
+                // A. Semi-transparent ROI energy range span
+                var span = PlotControl.Plot.Add.HorizontalSpan(roi.LowerEnergyKeV, roi.UpperEnergyKeV);
+                span.FillStyle.Color = roiColor.WithAlpha(0.12f);
+                span.LineStyle.Color = roiColor.WithAlpha(0.50f);
+                span.LineStyle.Width = 1.0f;
                 EnsurePlottableAxes(span);
 
+                // B. ANSI N42.14 Trapezoidal Linear Baseline
+                double yL = (roi.LeftBaselineCounts > 0 
+                    ? roi.LeftBaselineCounts 
+                    : (spectrum.SmearedCounts.Length > roi.LowerChannel ? spectrum.SmearedCounts[roi.LowerChannel] : 0.0)) * scale;
+                double yR = (roi.RightBaselineCounts > 0 
+                    ? roi.RightBaselineCounts 
+                    : (spectrum.SmearedCounts.Length > roi.UpperChannel ? spectrum.SmearedCounts[roi.UpperChannel] : 0.0)) * scale;
+                if (isLog)
+                {
+                    yL = yL > 0 ? Math.Log10(yL) : 0.0;
+                    yR = yR > 0 ? Math.Log10(yR) : 0.0;
+                }
+
+                // Shaded background trapezoid polygon underneath the baseline
+                var trapCoords = new ScottPlot.Coordinates[]
+                {
+                    new ScottPlot.Coordinates(roi.LowerEnergyKeV, 0.0),
+                    new ScottPlot.Coordinates(roi.LowerEnergyKeV, yL),
+                    new ScottPlot.Coordinates(roi.UpperEnergyKeV, yR),
+                    new ScottPlot.Coordinates(roi.UpperEnergyKeV, 0.0)
+                };
+                var trapPoly = new ScottPlot.Plottables.Polygon(trapCoords);
+                trapPoly.FillColor = roiColor.WithAlpha(0.08f);
+                trapPoly.LineColor = roiColor.WithAlpha(0.70f);
+                trapPoly.LinePattern = LinePattern.Dashed;
+                trapPoly.LineWidth = 1.2f;
+                PlotControl.Plot.Add.Plottable(trapPoly);
+                EnsurePlottableAxes(trapPoly);
+
+                // C. Photopeak Gaussian Fit Curve
+                double netArea = scalePhysical ? roi.PhysicalNetCounts : roi.NetCounts;
+                if (netArea > 0 && roi.FwhmKeV > 0)
+                {
+                    double sigmaKeV = roi.FwhmKeV / 2.354820045;
+                    double peakHeight = (roi.NetCounts * scale) / (sigmaKeV * Math.Sqrt(2 * Math.PI)) * deltaE;
+
+                    int fitPts = 60;
+                    double[] fitXs = new double[fitPts];
+                    double[] fitYs = new double[fitPts];
+                    double eSpan = roi.UpperEnergyKeV - roi.LowerEnergyKeV;
+                    for (int p = 0; p < fitPts; p++)
+                    {
+                        double e = roi.LowerEnergyKeV + (p / (double)(fitPts - 1)) * eSpan;
+                        fitXs[p] = e;
+                        double frac = eSpan > 0 ? (e - roi.LowerEnergyKeV) / eSpan : 0.0;
+                        double baseLin = yL + frac * (yR - yL);
+                        double gVal = baseLin + peakHeight * Math.Exp(-0.5 * Math.Pow((e - roi.CentroidEnergyKeV) / sigmaKeV, 2));
+                        fitYs[p] = isLog ? (gVal > 0 ? Math.Log10(gVal) : 0.0) : gVal;
+                    }
+
+                    var fitLine = PlotControl.Plot.Add.ScatterLine(fitXs, fitYs);
+                    fitLine.Color = roiColor;
+                    fitLine.LineWidth = 2.0f;
+                    fitLine.LegendText = $"{roi.Label} Gaussian Fit";
+                    EnsurePlottableAxes(fitLine);
+                }
+
+                // D. Centroid marker vertical line
+                var centroidLine = PlotControl.Plot.Add.VerticalLine(roi.CentroidEnergyKeV);
+                centroidLine.Color = roiColor.WithAlpha(0.85f);
+                centroidLine.LinePattern = LinePattern.Dotted;
+                centroidLine.LineWidth = 1.2f;
+                EnsurePlottableAxes(centroidLine);
+
+                // E. ROI count label annotation
                 double yRoiText = isLog ? (maxBroadened > 0 ? maxBroadened * 0.90 : 0.9) : maxBroadened * 0.90;
                 string countLabel = scalePhysical ? $"{roi.PhysicalNetCounts:N0} cts" : $"{roi.NetCounts:N0} cts";
-                var roiTxt = PlotControl.Plot.Add.Text($"ROI {roi.Id}\n{countLabel}", roi.CentroidEnergyKeV, yRoiText);
+                var roiTxt = PlotControl.Plot.Add.Text($"ROI {roi.Id}\n{countLabel}\n({roi.CentroidEnergyKeV:F1} keV)", roi.CentroidEnergyKeV, yRoiText);
                 roiTxt.LabelFontSize = 10f;
                 roiTxt.LabelFontColor = roiColor;
                 roiTxt.LabelBold = true;
@@ -359,7 +446,8 @@ namespace GammaSandbox
             PlotControl.Plot.Axes.Left.Label.Text = isLog 
                 ? (scalePhysical ? "log₁₀(Physical Counts / channel)" : "log₁₀(Simulated Events / channel)") 
                 : (scalePhysical ? $"Physical Counts / channel ({spectrum.LiveTimeSeconds:F0}s)" : "Simulated Events / channel");
-            PlotControl.Plot.ShowLegend();
+            PlotControl.Plot.Legend.Alignment = Alignment.UpperRight;
+            PlotControl.Plot.ShowLegend(Alignment.UpperRight);
 
             double yUpper = isLog 
                 ? (maxBroadened > 0 ? maxBroadened * 1.15 : 1.0) 
@@ -646,6 +734,21 @@ namespace GammaSandbox
                 await writer.WriteAsync(reportContent);
                 _viewModel.StatusText = $"Exported ROI analysis report to: {file.Name}";
             }
+        }
+
+        private async void OnTraceTracksClicked(object? sender, RoutedEventArgs e)
+        {
+            await _viewModel.RunTrajectorySimulationAsync(append: true);
+        }
+
+        private void OnClearTracksClicked(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.ClearTrajectories();
+        }
+
+        private void OnStopTrajectoryClicked(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.StopTrajectorySimulation();
         }
 
         private void OnPrevEventClicked(object? sender, RoutedEventArgs e)
