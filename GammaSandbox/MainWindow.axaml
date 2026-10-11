@@ -6,11 +6,12 @@
         xmlns:views="using:GammaSandbox.Views"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d" d:DesignWidth="1260" d:DesignHeight="880"
+        mc:Ignorable="d" d:DesignWidth="1366" d:DesignHeight="768"
         x:Class="GammaSandbox.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="GammaSandbox — Gamma-Ray Spectroscopy"
-        Width="1280" Height="880"
+        Width="1400" Height="880"
+        MinWidth="1366" MinHeight="768"
         KeyDown="OnWindowKeyDown"
         WindowStartupLocation="CenterScreen">
 
@@ -45,24 +46,14 @@
                             <!-- Detector Preset Dropdown -->
                             <StackPanel Spacing="3">
                                 <TextBlock Text="Detector Model Preset:" FontSize="11.5" Opacity="0.8"/>
-                                <ComboBox SelectedIndex="{Binding SelectedPresetIndex}" HorizontalAlignment="Stretch">
-                                    <ComboBoxItem Content="3&quot;×3&quot; NaI(Tl 0.2 wt%) Scintillator"/>
-                                    <ComboBoxItem Content="2&quot;×2&quot; NaI(Tl 0.2 wt%) Scintillator"/>
-                                    <ComboBoxItem Content="3&quot;×3&quot; Well-Type NaI(Tl) Counter"/>
-                                    <ComboBoxItem Content="Closed-End Coaxial HPGe"/>
-                                    <ComboBoxItem Content="LaBr3(Ce 5.0 wt%) Scintillator"/>
-                                    <ComboBoxItem Content="BGO (Bi4Ge3O12) Scintillator"/>
-                                    <ComboBoxItem Content="Custom Detector..."/>
-                                </ComboBox>
-                            </StackPanel>
-
-                            <!-- Detector Topology Selection -->
-                            <StackPanel Spacing="3">
-                                <TextBlock Text="Detector Topology:" FontSize="11" Opacity="0.8"/>
-                                <ComboBox SelectedIndex="{Binding TopologyIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding IsCustomPreset}">
-                                    <ComboBoxItem Content="Solid Cylinder"/>
-                                    <ComboBoxItem Content="Well-Type Counter"/>
-                                    <ComboBoxItem Content="Closed-End Coaxial HPGe"/>
+                                <ComboBox ItemsSource="{Binding DetectorPresets}"
+                                          SelectedIndex="{Binding SelectedPresetIndex}" 
+                                          HorizontalAlignment="Stretch">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="models:DetectorPreset">
+                                            <TextBlock Text="{Binding Name}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
                                 </ComboBox>
                             </StackPanel>
 
@@ -117,16 +108,10 @@
                                                 <TextBox Text="{Binding WellDepthMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
                                             </StackPanel>
                                         </Grid>
-                                        <Grid ColumnDefinitions="*,*">
-                                            <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="2">
-                                                <TextBlock Text="Al Liner (mm):" FontSize="10.5" Opacity="0.8"/>
-                                                <TextBox Text="{Binding WellLinerThicknessMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
-                                            </StackPanel>
-                                            <CheckBox Grid.Column="1" Margin="4,12,0,0"
-                                                      Content="Source in Well (4π)" 
-                                                      IsChecked="{Binding SourceInWell, Mode=TwoWay}"
-                                                      FontSize="11" FontWeight="SemiBold"/>
-                                        </Grid>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Al Liner (mm):" FontSize="10.5" Opacity="0.8"/>
+                                            <TextBox Text="{Binding WellLinerThicknessMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                        </StackPanel>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -165,7 +150,7 @@
                     <!-- Radionuclide Library Card -->
                     <Border Background="{DynamicResource SystemChromeLowColor}" Padding="13" CornerRadius="8" IsEnabled="{Binding CanEditParameters}">
                         <StackPanel Spacing="9">
-                            <TextBlock Text="Radionuclide Library &amp; Placement" FontWeight="SemiBold" FontSize="14"/>
+                            <TextBlock Text="Radionuclide Library" FontWeight="SemiBold" FontSize="14"/>
 
                             <!-- Radionuclide Selector -->
                             <StackPanel Spacing="3">
@@ -186,22 +171,72 @@
                                 <TextBlock Text="{Binding NuclideInfoText}" FontSize="11" TextWrapping="Wrap" Opacity="0.9"/>
                             </Border>
 
-                            <!-- Standoff Distance -->
-                            <StackPanel Spacing="3">
-                                <TextBlock Text="Stand-off (mm):" FontSize="11" Opacity="0.8"/>
-                                <TextBox Text="{Binding StandoffDistanceMm, Mode=TwoWay}"/>
-                            </StackPanel>
+                            <!-- Initial Activity Dual Input (kBq / μCi) -->
+                            <Grid ColumnDefinitions="*,*">
+                                <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
+                                    <TextBlock Text="Activity A₀ (kBq):" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding ActivityKBq, Mode=TwoWay}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
+                                    <TextBlock Text="Activity A₀ (μCi):" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding ActivityMicroCi, Mode=TwoWay}"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Timing (Cooling Time & Live Acquisition Time) -->
+                            <Grid ColumnDefinitions="*,*">
+                                <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
+                                    <TextBlock Text="Cooling Time (min):" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding CoolingTimeMinutes, Mode=TwoWay}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
+                                    <TextBlock Text="Live Time T_live (s):" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding LiveTimeSeconds, Mode=TwoWay}"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Analytical Decay Metrics Box -->
+                            <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="8,6" CornerRadius="4">
+                                <StackPanel Spacing="4">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Grid.Column="0" Text="Activity at Measurement:" FontSize="11" Opacity="0.75"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding CurrentActivityText}" FontSize="11" FontWeight="SemiBold"/>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Grid.Column="0" Text="Expected Decays:" FontSize="11" Opacity="0.75"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding ExpectedDecaysText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SystemAccentColor}"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </Border>
 
-                    <!-- Sample Container & Volumetric Matrix Card -->
+                    <!-- Sample Setup & Container Card -->
                     <Border Background="{DynamicResource SystemChromeLowColor}" Padding="13" CornerRadius="8" IsEnabled="{Binding CanEditParameters}">
                         <StackPanel Spacing="9">
-                            <TextBlock Text="Sample Container &amp; Matrix" FontWeight="SemiBold" FontSize="14"/>
+                            <TextBlock Text="Sample Setup &amp; Container" FontWeight="SemiBold" FontSize="14"/>
+
+                            <!-- Spatial Positioning (Standoff & Disk Radius) -->
+                            <Grid ColumnDefinitions="*,*">
+                                <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
+                                    <TextBlock Text="Stand-off Distance (mm):" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding StandoffDistanceMm, Mode=TwoWay}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3" IsVisible="{Binding IsPointDisk}">
+                                    <TextBlock Text="Disk Radius (mm):" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding SourceDiskRadiusMm, Mode=TwoWay}"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- In-Well Placement (Visible for Well-Type Detectors) -->
+                            <CheckBox IsVisible="{Binding IsWellType}" 
+                                      Content="Place Sample Inside Well Cavity (4π)" 
+                                      IsChecked="{Binding SourceInWell, Mode=TwoWay}"
+                                      FontSize="11" FontWeight="SemiBold"/>
 
                             <!-- Container Preset Selector -->
                             <StackPanel Spacing="3">
-                                <TextBlock Text="Sample Container &amp; Matrix:" FontSize="11.5" Opacity="0.8"/>
+                                <TextBlock Text="Sample Container Preset:" FontSize="11.5" Opacity="0.8"/>
                                 <ComboBox ItemsSource="{Binding ContainerPresets}"
                                           SelectedIndex="{Binding SelectedContainerPresetIndex}"
                                           HorizontalAlignment="Stretch">
@@ -211,12 +246,6 @@
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
-                            </StackPanel>
-
-                            <!-- Active Disk Radius (Visible only when Point / Thin Disk Source is active) -->
-                            <StackPanel Spacing="3" IsVisible="{Binding IsPointDisk}">
-                                <TextBlock Text="Disk Radius (mm):" FontSize="11" Opacity="0.8"/>
-                                <TextBox Text="{Binding SourceDiskRadiusMm, Mode=TwoWay}"/>
                             </StackPanel>
 
                             <!-- Container Geometry Dropdown -->
@@ -296,43 +325,6 @@
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Source Activity & Measurement Timing Card -->
-                    <Border Background="{DynamicResource SystemChromeLowColor}" Padding="13" CornerRadius="8" IsEnabled="{Binding CanEditParameters}">
-                        <StackPanel Spacing="9">
-                            <TextBlock Text="Activity &amp; Acquisition Timing" FontWeight="SemiBold" FontSize="14"/>
-
-                            <Grid ColumnDefinitions="*,*">
-                                <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
-                                    <TextBlock Text="Initial Activity A₀ (kBq):" FontSize="11" Opacity="0.8"/>
-                                    <TextBox Text="{Binding ActivityKBq, Mode=TwoWay}"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
-                                    <TextBlock Text="Cooling Time (min):" FontSize="11" Opacity="0.8"/>
-                                    <TextBox Text="{Binding CoolingTimeMinutes, Mode=TwoWay}"/>
-                                </StackPanel>
-                            </Grid>
-
-                            <StackPanel Spacing="3">
-                                <TextBlock Text="Live Acquisition Time T_live (seconds):" FontSize="11" Opacity="0.8"/>
-                                <TextBox Text="{Binding LiveTimeSeconds, Mode=TwoWay}"/>
-                            </StackPanel>
-
-                            <!-- Analytical Decay Metrics Box -->
-                            <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="8,6" CornerRadius="4">
-                                <StackPanel Spacing="4">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Grid.Column="0" Text="Activity at Measurement:" FontSize="11" Opacity="0.75"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding CurrentActivityText}" FontSize="11" FontWeight="SemiBold"/>
-                                    </Grid>
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Grid.Column="0" Text="Expected Decays:" FontSize="11" Opacity="0.75"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding ExpectedDecaysText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SystemAccentColor}"/>
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
                         </StackPanel>
                     </Border>
 

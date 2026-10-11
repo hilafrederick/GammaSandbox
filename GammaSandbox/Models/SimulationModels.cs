@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Text.Json.Serialization;
 
@@ -174,8 +175,74 @@ namespace GammaSandbox.Models
         public double CoeffB { get; set; } = 0.05599;
         public double CoeffC { get; set; } = 0.289452;
 
+        public bool IsCustom { get; set; } = false;
+
         public double CalculateFwhmKeV(double energyKeV = 661.657) => McaSpectrum.CalculateFwhmKeV(energyKeV, CoeffA, CoeffB, CoeffC);
         public double CalculateResolutionPct(double energyKeV = 661.657) => McaSpectrum.CalculateResolutionPct(energyKeV, CoeffA, CoeffB, CoeffC);
+    }
+
+    public class SourceNuclideItem : INotifyPropertyChanged
+    {
+        private NuclideDefinition _nuclide;
+        private double _activityKBq;
+        private bool _isEnabled = true;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public NuclideDefinition Nuclide
+        {
+            get => _nuclide;
+            set
+            {
+                if (_nuclide != value)
+                {
+                    _nuclide = value;
+                    OnPropertyChanged(nameof(Nuclide));
+                }
+            }
+        }
+
+        public double ActivityKBq
+        {
+            get => _activityKBq;
+            set
+            {
+                if (Math.Abs(_activityKBq - value) > 1e-9)
+                {
+                    _activityKBq = value;
+                    OnPropertyChanged(nameof(ActivityKBq));
+                    OnPropertyChanged(nameof(ActivityMicroCi));
+                }
+            }
+        }
+
+        public double ActivityMicroCi
+        {
+            get => _activityKBq / 37.0;
+            set => ActivityKBq = value * 37.0;
+        }
+
+        public bool IsEnabled
+        {
+            get => _isEnabled;
+            set
+            {
+                if (_isEnabled != value)
+                {
+                    _isEnabled = value;
+                    OnPropertyChanged(nameof(IsEnabled));
+                }
+            }
+        }
+
+        public SourceNuclideItem(NuclideDefinition nuclide, double activityKBq = 37.0)
+        {
+            _nuclide = nuclide;
+            _activityKBq = activityKBq;
+        }
+
+        protected virtual void OnPropertyChanged(string propertyName)
+            => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 
     public class GammaLine

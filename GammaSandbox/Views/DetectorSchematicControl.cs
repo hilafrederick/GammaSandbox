@@ -576,6 +576,9 @@ namespace GammaSandbox.Views
             else
             {
                 // Baseline: Point / Thin Disk Source
+                // In axial (r-z) plane, a disk facing the front entrance window of the detector
+                // projects as a transverse line segment parallel to the entrance window,
+                // spanning from r = -R_disk to r = +R_disk at axial position z = srcZ.
                 double srcZ;
                 double srcR = Math.Max(0.1, diskRadius);
 
@@ -591,40 +594,68 @@ namespace GammaSandbox.Views
                 }
 
                 Point srcCenter = toScreen(0, srcZ);
+                double halfW = Math.Max(4.0, srcR * scale);
+                double halfH = Math.Max(2.0, 0.75 * scale); // ~1.5 mm active layer thickness in r-z cross section
 
+                Point pLeft = new Point(srcCenter.X - halfW, srcCenter.Y);
+                Point pRight = new Point(srcCenter.X + halfW, srcCenter.Y);
+
+                // Emission rays
                 if (topology == "well_type" && inWell)
                 {
                     for (int a = 0; a < 360; a += 30)
                     {
                         double rad = a * Math.PI / 180.0;
                         double rayLen = (rWell + 8.0) * scale;
+                        double originOffset = Math.Cos(rad) * Math.Min(halfW * 0.7, (rWell * 0.5) * scale);
+                        Point pStart = new Point(srcCenter.X + originOffset, srcCenter.Y);
                         Point pEnd = new Point(srcCenter.X + Math.Cos(rad) * rayLen, srcCenter.Y + Math.Sin(rad) * rayLen);
-                        context.DrawLine(rayPen, srcCenter, pEnd);
+                        context.DrawLine(rayPen, pStart, pEnd);
                     }
                 }
                 else
                 {
-                    double coneSpan = rCryst * 1.1 * scale;
-                    Point pLeft = new Point(srcCenter.X - coneSpan, srcCenter.Y + (standoff + 20.0) * scale);
-                    Point pRight = new Point(srcCenter.X + coneSpan, srcCenter.Y + (standoff + 20.0) * scale);
-                    Point pMid = new Point(srcCenter.X, srcCenter.Y + (standoff + 20.0) * scale);
-                    context.DrawLine(rayPen, srcCenter, pLeft);
-                    context.DrawLine(rayPen, srcCenter, pRight);
-                    context.DrawLine(rayPen, srcCenter, pMid);
+                    Point targetLeft = toScreen(-rCryst * 0.9, zFront);
+                    Point targetMid = toScreen(0, zFront);
+                    Point targetRight = toScreen(rCryst * 0.9, zFront);
+                    context.DrawLine(rayPen, pLeft, targetLeft);
+                    context.DrawLine(rayPen, srcCenter, targetMid);
+                    context.DrawLine(rayPen, pRight, targetRight);
                 }
 
                 var haloBrush = new SolidColorBrush(Color.Parse("#45EF4444"));
                 var sourceBrush = new SolidColorBrush(Color.Parse("#EF4444"));
                 var sourcePen = new Pen(Brushes.White, 1.2);
+                var capPen = new Pen(Brushes.White, 1.5);
 
-                double drawRadius = Math.Max(4.0, srcR * scale);
-                context.DrawEllipse(haloBrush, null, srcCenter, drawRadius + 4, drawRadius + 4);
-                context.DrawEllipse(sourceBrush, sourcePen, srcCenter, drawRadius, drawRadius);
+                // Transverse active disk cross-section (horizontal rectangle spanning -R to +R)
+                Rect diskRect = new Rect(srcCenter.X - halfW, srcCenter.Y - halfH, halfW * 2.0, halfH * 2.0);
+                context.DrawRectangle(haloBrush, null, diskRect.Inflate(3), 2.0, 2.0);
+                context.DrawRectangle(sourceBrush, sourcePen, diskRect, 1.5, 1.5);
+
+                // End-cap tick markers
+                context.DrawLine(capPen, new Point(srcCenter.X - halfW, srcCenter.Y - halfH - 2), new Point(srcCenter.X - halfW, srcCenter.Y + halfH + 2));
+                context.DrawLine(capPen, new Point(srcCenter.X + halfW, srcCenter.Y - halfH - 2), new Point(srcCenter.X + halfW, srcCenter.Y + halfH + 2));
+
+                // Active center bead
+                context.DrawEllipse(Brushes.White, null, srcCenter, 1.5, 1.5);
+
+                // Dimension callout for disk diameter when disk radius is significant
+                if (!inWell && diskRadius >= 2.0 && halfW > 12)
+                {
+                    double dimY = srcCenter.Y - halfH - 6;
+                    var diskDimPen = new Pen(new SolidColorBrush(Color.Parse("#EF4444")), 1.0);
+                    context.DrawLine(diskDimPen, new Point(srcCenter.X - halfW, dimY), new Point(srcCenter.X + halfW, dimY));
+                    context.DrawLine(diskDimPen, new Point(srcCenter.X - halfW, dimY - 3), new Point(srcCenter.X - halfW, dimY + 3));
+                    context.DrawLine(diskDimPen, new Point(srcCenter.X + halfW, dimY - 3), new Point(srcCenter.X + halfW, dimY + 3));
+                    DrawText(context, $"Ø {srcR * 2.0:F1} mm", new Point(srcCenter.X - 22, dimY - 14), 10,
+                        new SolidColorBrush(Color.Parse("#F87171")));
+                }
 
                 string srcLabel = inWell 
-                    ? $"☢ {nuclideName} (In Well, r={srcR:F1} mm)" 
-                    : $"☢ {nuclideName} (r={srcR:F1} mm)";
-                DrawText(context, srcLabel, new Point(srcCenter.X + drawRadius + 6, srcCenter.Y - 8), 11,
+                    ? (srcR >= 1.0 ? $"☢ {nuclideName} (In Well, Ø={srcR * 2.0:F1} mm)" : $"☢ {nuclideName} (In Well, Point)") 
+                    : (srcR >= 1.0 ? $"☢ {nuclideName} (Disk Ø={srcR * 2.0:F1} mm, r={srcR:F1} mm)" : $"☢ {nuclideName} (Point Source)");
+                DrawText(context, srcLabel, new Point(srcCenter.X + halfW + 8, srcCenter.Y - 8), 11,
                     new SolidColorBrush(Color.Parse("#FCA5A5")));
             }
         }

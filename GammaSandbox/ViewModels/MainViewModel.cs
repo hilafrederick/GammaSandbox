@@ -239,7 +239,7 @@ namespace GammaSandbox.ViewModels
             },
             new DetectorPreset
             {
-                Name = "Custom Detector...",
+                Name = "Custom Solid Cylinder...",
                 Topology = "solid_cylinder",
                 Material = "G4_SODIUM_IODIDE",
                 DensityGcm3 = 3.67,
@@ -249,9 +249,55 @@ namespace GammaSandbox.ViewModels
                 CasingThicknessMm = 0.8,
                 CoeffA = 0.0,
                 CoeffB = 0.05599,
-                CoeffC = 0.289452
+                CoeffC = 0.289452,
+                IsCustom = true
+            },
+            new DetectorPreset
+            {
+                Name = "Custom Well Counter...",
+                Topology = "well_type",
+                Material = "G4_SODIUM_IODIDE",
+                DensityGcm3 = 3.67,
+                RadiusMm = 38.1,
+                LengthMm = 76.2,
+                ReflectorThicknessMm = 0.5,
+                CasingThicknessMm = 0.8,
+                Well = new WellConfig
+                {
+                    RadiusMm = 8.5,
+                    DepthMm = 39.0,
+                    LinerThicknessMm = 0.5
+                },
+                CoeffA = 0.0,
+                CoeffB = 0.05599,
+                CoeffC = 0.289452,
+                IsCustom = true
+            },
+            new DetectorPreset
+            {
+                Name = "Custom Coaxial HPGe...",
+                Topology = "coaxial",
+                Material = "G4_Ge",
+                DensityGcm3 = 5.323,
+                RadiusMm = 30.0,
+                LengthMm = 60.0,
+                ReflectorThicknessMm = 0.0,
+                CasingThicknessMm = 0.8,
+                Coaxial = new CoaxialConfig
+                {
+                    CoreRadiusMm = 5.0,
+                    CoreDepthMm = 50.0,
+                    OuterDeadLayerMm = 0.7,
+                    InnerDeadLayerMm = 0.3
+                },
+                CoeffA = 0.000579606,
+                CoeffB = 0.00077485,
+                CoeffC = 0.814114194,
+                IsCustom = true
             }
         };
+
+        public IReadOnlyList<DetectorPreset> DetectorPresets => Presets;
 
         public MainViewModel()
         {
@@ -263,6 +309,7 @@ namespace GammaSandbox.ViewModels
             ApplyPreset(0);
             ApplyContainerPreset(0);
             SeedRoisForNuclide(SelectedNuclide);
+            SyncActiveNuclides();
         }
 
         public int MaxProcessors => _maxProcessors;
@@ -301,7 +348,7 @@ namespace GammaSandbox.ViewModels
             }
         }
 
-        public bool IsCustomPreset => _selectedPresetIndex == Presets.Count - 1;
+        public bool IsCustomPreset => _selectedPresetIndex >= 0 && _selectedPresetIndex < Presets.Count && Presets[_selectedPresetIndex].IsCustom;
 
         public string Topology
         {
@@ -310,33 +357,12 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _topology, value))
                 {
-                    OnPropertyChanged(nameof(TopologyIndex));
                     OnPropertyChanged(nameof(IsSolidCylinder));
                     OnPropertyChanged(nameof(IsWellType));
                     OnPropertyChanged(nameof(IsCoaxial));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
-            }
-        }
-
-        public int TopologyIndex
-        {
-            get => _topology switch
-            {
-                "well_type" => 1,
-                "coaxial" => 2,
-                _ => 0
-            };
-            set
-            {
-                string newTopo = value switch
-                {
-                    1 => "well_type",
-                    2 => "coaxial",
-                    _ => "solid_cylinder"
-                };
-                Topology = newTopo;
             }
         }
 
@@ -608,55 +634,52 @@ namespace GammaSandbox.ViewModels
         {
             if (index < 0 || index >= Presets.Count) return;
             var p = Presets[index];
-            if (index != Presets.Count - 1) // Not custom
+            _isApplyingPreset = true;
+            try
             {
-                _isApplyingPreset = true;
-                try
+                Topology = p.Topology;
+                DetectorMaterial = p.Material;
+                DetectorDensityGcm3 = p.DensityGcm3;
+                DetectorRadiusMm = p.RadiusMm;
+                DetectorLengthMm = p.LengthMm;
+                ReflectorThicknessMm = p.ReflectorThicknessMm;
+                CasingThicknessMm = p.CasingThicknessMm;
+
+                if (p.Topology == "well_type")
                 {
-                    Topology = p.Topology;
-                    DetectorMaterial = p.Material;
-                    DetectorDensityGcm3 = p.DensityGcm3;
-                    DetectorRadiusMm = p.RadiusMm;
-                    DetectorLengthMm = p.LengthMm;
-                    ReflectorThicknessMm = p.ReflectorThicknessMm;
-                    CasingThicknessMm = p.CasingThicknessMm;
-
-                    if (p.Topology == "well_type")
-                    {
-                        WellRadiusMm = p.Well.RadiusMm;
-                        WellDepthMm = p.Well.DepthMm;
-                        WellLinerThicknessMm = p.Well.LinerThicknessMm;
-                        SourceInWell = true;
-                    }
-                    else
-                    {
-                        SourceInWell = false;
-                    }
-
-                    if (p.Topology == "coaxial")
-                    {
-                        CoaxialCoreRadiusMm = p.Coaxial.CoreRadiusMm;
-                        CoaxialCoreDepthMm = p.Coaxial.CoreDepthMm;
-                        CoaxialOuterDeadLayerMm = p.Coaxial.OuterDeadLayerMm;
-                        CoaxialInnerDeadLayerMm = p.Coaxial.InnerDeadLayerMm;
-                    }
-
-                    _coeffA = p.CoeffA;
-                    _coeffB = p.CoeffB;
-                    _coeffC = p.CoeffC;
-                    OnPropertyChanged(nameof(CoeffA));
-                    OnPropertyChanged(nameof(CoeffB));
-                    OnPropertyChanged(nameof(CoeffC));
-                    OnResolutionCoefficientsChanged();
-                    GeometryChanged?.Invoke();
+                    WellRadiusMm = p.Well.RadiusMm;
+                    WellDepthMm = p.Well.DepthMm;
+                    WellLinerThicknessMm = p.Well.LinerThicknessMm;
+                    SourceInWell = true;
                 }
-                finally
+                else
                 {
-                    _isApplyingPreset = false;
+                    SourceInWell = false;
                 }
 
-                InvalidateDetectorSpectrum();
+                if (p.Topology == "coaxial")
+                {
+                    CoaxialCoreRadiusMm = p.Coaxial.CoreRadiusMm;
+                    CoaxialCoreDepthMm = p.Coaxial.CoreDepthMm;
+                    CoaxialOuterDeadLayerMm = p.Coaxial.OuterDeadLayerMm;
+                    CoaxialInnerDeadLayerMm = p.Coaxial.InnerDeadLayerMm;
+                }
+
+                _coeffA = p.CoeffA;
+                _coeffB = p.CoeffB;
+                _coeffC = p.CoeffC;
+                OnPropertyChanged(nameof(CoeffA));
+                OnPropertyChanged(nameof(CoeffB));
+                OnPropertyChanged(nameof(CoeffC));
+                OnResolutionCoefficientsChanged();
+                GeometryChanged?.Invoke();
             }
+            finally
+            {
+                _isApplyingPreset = false;
+            }
+
+            InvalidateDetectorSpectrum();
         }
 
         // Volumetric Container & Matrix Properties
@@ -974,6 +997,7 @@ namespace GammaSandbox.ViewModels
                     MaxEnergyKeV = nuclide.DefaultMaxEnergyKeV;
                     NotifyCalculatedActivityProperties();
                     SeedRoisForNuclide(nuclide);
+                    SyncActiveNuclides();
                 }
             }
         }
@@ -1007,8 +1031,31 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _activityKBq, value))
                 {
+                    OnPropertyChanged(nameof(ActivityMicroCi));
                     NotifyCalculatedActivityProperties();
+                    SyncActiveNuclides();
                 }
+            }
+        }
+
+        public double ActivityMicroCi
+        {
+            get => Math.Round(_activityKBq / 37.0, 4);
+            set => ActivityKBq = Math.Round(value * 37.0, 3);
+        }
+
+        public ObservableCollection<SourceNuclideItem> ActiveNuclides { get; } = new();
+
+        public void SyncActiveNuclides()
+        {
+            if (ActiveNuclides.Count == 0)
+            {
+                ActiveNuclides.Add(new SourceNuclideItem(SelectedNuclide, ActivityKBq));
+            }
+            else
+            {
+                ActiveNuclides[0].Nuclide = SelectedNuclide;
+                ActiveNuclides[0].ActivityKBq = ActivityKBq;
             }
         }
 
@@ -1129,6 +1176,7 @@ namespace GammaSandbox.ViewModels
         {
             OnPropertyChanged(nameof(SelectedNuclide));
             OnPropertyChanged(nameof(NuclideInfoText));
+            OnPropertyChanged(nameof(ActivityMicroCi));
             OnPropertyChanged(nameof(CurrentActivityText));
             OnPropertyChanged(nameof(ExpectedDecaysText));
             OnPropertyChanged(nameof(PhysicalCountsMetricText));
