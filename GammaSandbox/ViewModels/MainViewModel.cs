@@ -360,6 +360,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(IsSolidCylinder));
                     OnPropertyChanged(nameof(IsWellType));
                     OnPropertyChanged(nameof(IsCoaxial));
+                    OnPropertyChanged(nameof(CanBeInWell));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
@@ -369,6 +370,7 @@ namespace GammaSandbox.ViewModels
         public bool IsSolidCylinder => _topology == "solid_cylinder";
         public bool IsWellType => _topology == "well_type";
         public bool IsCoaxial => _topology == "coaxial";
+        public bool CanBeInWell => IsWellType && !IsMarinelli;
 
         public double WellRadiusMm
         {
@@ -694,11 +696,16 @@ namespace GammaSandbox.ViewModels
                 {
                     ApplyContainerPreset(value);
                     OnPropertyChanged(nameof(IsCustomContainerPreset));
+                    OnPropertyChanged(nameof(IsCustomContainer));
                 }
             }
         }
 
-        public bool IsCustomContainerPreset => _selectedContainerPresetIndex == ContainerPresets.Count - 1;
+        public bool IsCustomContainerPreset => _selectedContainerPresetIndex >= 0 &&
+                                               _selectedContainerPresetIndex < ContainerPresets.Count &&
+                                               ContainerPresets[_selectedContainerPresetIndex].IsCustom;
+
+        public bool IsCustomContainer => IsCustomContainerPreset;
 
         public string SourceGeometry
         {
@@ -707,10 +714,12 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _sourceGeometry, value))
                 {
-                    OnPropertyChanged(nameof(ContainerGeometryIndex));
                     OnPropertyChanged(nameof(IsPointDisk));
                     OnPropertyChanged(nameof(IsVial));
                     OnPropertyChanged(nameof(IsMarinelli));
+                    OnPropertyChanged(nameof(IsCylinderContainer));
+                    OnPropertyChanged(nameof(IsMarinelliContainer));
+                    OnPropertyChanged(nameof(CanBeInWell));
                     OnPropertyChanged(nameof(SampleVolumeMl));
                     OnPropertyChanged(nameof(SampleMassGrams));
                     OnPropertyChanged(nameof(ContainerInfoText));
@@ -719,28 +728,11 @@ namespace GammaSandbox.ViewModels
             }
         }
 
-        public int ContainerGeometryIndex
-        {
-            get => _sourceGeometry switch
-            {
-                "cylinder_vial" => 1,
-                "marinelli" => 2,
-                _ => 0
-            };
-            set
-            {
-                SourceGeometry = value switch
-                {
-                    1 => "cylinder_vial",
-                    2 => "marinelli",
-                    _ => "point_disk"
-                };
-            }
-        }
-
         public bool IsPointDisk => _sourceGeometry == "point_disk";
         public bool IsVial => _sourceGeometry == "cylinder_vial";
         public bool IsMarinelli => _sourceGeometry == "marinelli";
+        public bool IsCylinderContainer => IsVial;
+        public bool IsMarinelliContainer => IsMarinelli;
 
         public string MatrixMaterial
         {
@@ -949,40 +941,49 @@ namespace GammaSandbox.ViewModels
         {
             if (index < 0 || index >= ContainerPresets.Count) return;
             var cp = ContainerPresets[index];
-            if (index != ContainerPresets.Count - 1) // Not custom
+
+            _sourceGeometry = cp.Geometry;
+            _matrixMaterial = cp.MatrixMaterial;
+            _matrixDensityGcm3 = cp.MatrixDensityGcm3;
+            _matrixFillHeightMm = cp.MatrixFillHeightMm;
+            _containerWallMm = cp.ContainerWallMm;
+
+            if (cp.Geometry == "cylinder_vial")
             {
-                _sourceGeometry = cp.Geometry;
-                _matrixMaterial = cp.MatrixMaterial;
-                _matrixDensityGcm3 = cp.MatrixDensityGcm3;
-                _matrixFillHeightMm = cp.MatrixFillHeightMm;
-                _containerWallMm = cp.ContainerWallMm;
                 _vialOuterRadiusMm = cp.VialOuterRadiusMm;
                 _vialHeightMm = cp.VialHeightMm;
+            }
+            else if (cp.Geometry == "marinelli")
+            {
                 _marinelliOuterRadiusMm = cp.MarinelliOuterRadiusMm;
                 _marinelliTotalHeightMm = cp.MarinelliTotalHeightMm;
                 _marinelliWellDepthMm = cp.MarinelliWellDepthMm;
                 _marinelliAnnularGapMm = cp.MarinelliAnnularGapMm;
-
-                OnPropertyChanged(nameof(SourceGeometry));
-                OnPropertyChanged(nameof(ContainerGeometryIndex));
-                OnPropertyChanged(nameof(IsPointDisk));
-                OnPropertyChanged(nameof(IsVial));
-                OnPropertyChanged(nameof(IsMarinelli));
-                OnPropertyChanged(nameof(MatrixMaterial));
-                OnPropertyChanged(nameof(MatrixDensityGcm3));
-                OnPropertyChanged(nameof(MatrixFillHeightMm));
-                OnPropertyChanged(nameof(ContainerWallMm));
-                OnPropertyChanged(nameof(VialOuterRadiusMm));
-                OnPropertyChanged(nameof(VialHeightMm));
-                OnPropertyChanged(nameof(MarinelliOuterRadiusMm));
-                OnPropertyChanged(nameof(MarinelliTotalHeightMm));
-                OnPropertyChanged(nameof(MarinelliWellDepthMm));
-                OnPropertyChanged(nameof(MarinelliAnnularGapMm));
-                OnPropertyChanged(nameof(SampleVolumeMl));
-                OnPropertyChanged(nameof(SampleMassGrams));
-                OnPropertyChanged(nameof(ContainerInfoText));
-                GeometryChanged?.Invoke();
             }
+
+            OnPropertyChanged(nameof(SourceGeometry));
+            OnPropertyChanged(nameof(IsPointDisk));
+            OnPropertyChanged(nameof(IsVial));
+            OnPropertyChanged(nameof(IsMarinelli));
+            OnPropertyChanged(nameof(IsCylinderContainer));
+            OnPropertyChanged(nameof(IsMarinelliContainer));
+            OnPropertyChanged(nameof(CanBeInWell));
+            OnPropertyChanged(nameof(IsCustomContainerPreset));
+            OnPropertyChanged(nameof(IsCustomContainer));
+            OnPropertyChanged(nameof(MatrixMaterial));
+            OnPropertyChanged(nameof(MatrixDensityGcm3));
+            OnPropertyChanged(nameof(MatrixFillHeightMm));
+            OnPropertyChanged(nameof(ContainerWallMm));
+            OnPropertyChanged(nameof(VialOuterRadiusMm));
+            OnPropertyChanged(nameof(VialHeightMm));
+            OnPropertyChanged(nameof(MarinelliOuterRadiusMm));
+            OnPropertyChanged(nameof(MarinelliTotalHeightMm));
+            OnPropertyChanged(nameof(MarinelliWellDepthMm));
+            OnPropertyChanged(nameof(MarinelliAnnularGapMm));
+            OnPropertyChanged(nameof(SampleVolumeMl));
+            OnPropertyChanged(nameof(SampleMassGrams));
+            OnPropertyChanged(nameof(ContainerInfoText));
+            GeometryChanged?.Invoke();
         }
 
         // Radionuclide Library Properties

@@ -216,24 +216,6 @@
                         <StackPanel Spacing="9">
                             <TextBlock Text="Sample Setup &amp; Container" FontWeight="SemiBold" FontSize="14"/>
 
-                            <!-- Spatial Positioning (Standoff & Disk Radius) -->
-                            <Grid ColumnDefinitions="*,*">
-                                <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
-                                    <TextBlock Text="Stand-off Distance (mm):" FontSize="11" Opacity="0.8"/>
-                                    <TextBox Text="{Binding StandoffDistanceMm, Mode=TwoWay}"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3" IsVisible="{Binding IsPointDisk}">
-                                    <TextBlock Text="Disk Radius (mm):" FontSize="11" Opacity="0.8"/>
-                                    <TextBox Text="{Binding SourceDiskRadiusMm, Mode=TwoWay}"/>
-                                </StackPanel>
-                            </Grid>
-
-                            <!-- In-Well Placement (Visible for Well-Type Detectors) -->
-                            <CheckBox IsVisible="{Binding IsWellType}" 
-                                      Content="Place Sample Inside Well Cavity (4π)" 
-                                      IsChecked="{Binding SourceInWell, Mode=TwoWay}"
-                                      FontSize="11" FontWeight="SemiBold"/>
-
                             <!-- Container Preset Selector -->
                             <StackPanel Spacing="3">
                                 <TextBlock Text="Sample Container Preset:" FontSize="11.5" Opacity="0.8"/>
@@ -248,20 +230,33 @@
                                 </ComboBox>
                             </StackPanel>
 
-                            <!-- Container Geometry Dropdown -->
-                            <StackPanel Spacing="3">
-                                <TextBlock Text="Container Topology:" FontSize="11" Opacity="0.8"/>
-                                <ComboBox SelectedIndex="{Binding ContainerGeometryIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" IsEnabled="{Binding IsCustomContainerPreset}">
-                                    <ComboBoxItem Content="Point / Thin Disk Source"/>
-                                    <ComboBoxItem Content="Cylindrical Vial / Beaker"/>
-                                    <ComboBoxItem Content="Re-entrant Marinelli Beaker"/>
-                                </ComboBox>
-                            </StackPanel>
-
                             <!-- Matrix Details Pill -->
                             <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="8,5" CornerRadius="4">
                                 <TextBlock Text="{Binding ContainerInfoText}" FontSize="11" TextWrapping="Wrap" Opacity="0.9"/>
                             </Border>
+
+                            <!-- Spatial Positioning: Stand-off Distance (and Disk Radius when Point/Disk) -->
+                            <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsPointDisk}">
+                                <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
+                                    <TextBlock Text="Stand-off Distance (mm):" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding StandoffDistanceMm, Mode=TwoWay}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
+                                    <TextBlock Text="Disk Radius (mm):" FontSize="11" Opacity="0.8"/>
+                                    <TextBox Text="{Binding SourceDiskRadiusMm, Mode=TwoWay}"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <StackPanel Spacing="3" IsVisible="{Binding !IsPointDisk}">
+                                <TextBlock Text="Stand-off Distance (mm):" FontSize="11" Opacity="0.8"/>
+                                <TextBox Text="{Binding StandoffDistanceMm, Mode=TwoWay}"/>
+                            </StackPanel>
+
+                            <!-- In-Well Placement (Active for Well-Type Detectors & Non-Marinelli) -->
+                            <CheckBox IsVisible="{Binding CanBeInWell}" 
+                                      Content="Place Sample Inside Well Cavity (4π)" 
+                                      IsChecked="{Binding SourceInWell, Mode=TwoWay}"
+                                      FontSize="11" FontWeight="SemiBold"/>
 
                             <!-- Volumetric Matrix Settings (Visible for Vial or Marinelli) -->
                             <StackPanel Spacing="6" IsVisible="{Binding !IsPointDisk}">
@@ -279,7 +274,7 @@
                                 <Grid ColumnDefinitions="*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
                                         <TextBlock Text="Fill Height (mm):" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding MatrixFillHeightMm, Mode=TwoWay}"/>
+                                        <TextBox Text="{Binding MatrixFillHeightMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomContainerPreset}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
                                         <TextBlock Text="Container Wall (mm):" FontSize="11" Opacity="0.8"/>

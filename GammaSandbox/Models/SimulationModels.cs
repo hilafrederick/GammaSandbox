@@ -58,6 +58,7 @@ namespace GammaSandbox.Models
         public double MarinelliTotalHeightMm { get; set; } = 100.0;
         public double MarinelliWellDepthMm { get; set; } = 65.0;
         public double MarinelliAnnularGapMm { get; set; } = 2.0;
+        public bool IsCustom { get; set; } = false;
     }
 
     public static class ContainerPresetLibrary
@@ -140,8 +141,8 @@ namespace GammaSandbox.Models
             },
             new ContainerPreset
             {
-                Id = "custom",
-                Name = "Custom Container...",
+                Id = "custom_vial",
+                Name = "Custom Cylindrical Vial / Beaker...",
                 Geometry = "cylinder_vial",
                 MatrixMaterial = "G4_WATER",
                 MatrixDensityGcm3 = 1.00,
@@ -149,10 +150,22 @@ namespace GammaSandbox.Models
                 ContainerWallMm = 1.0,
                 VialOuterRadiusMm = 12.0,
                 VialHeightMm = 50.0,
+                IsCustom = true
+            },
+            new ContainerPreset
+            {
+                Id = "custom_marinelli",
+                Name = "Custom Marinelli Beaker...",
+                Geometry = "marinelli",
+                MatrixMaterial = "G4_WATER",
+                MatrixDensityGcm3 = 1.00,
+                MatrixFillHeightMm = 90.0,
+                ContainerWallMm = 2.0,
                 MarinelliOuterRadiusMm = 65.0,
                 MarinelliTotalHeightMm = 100.0,
                 MarinelliWellDepthMm = 65.0,
-                MarinelliAnnularGapMm = 2.0
+                MarinelliAnnularGapMm = 2.0,
+                IsCustom = true
             }
         };
     }
