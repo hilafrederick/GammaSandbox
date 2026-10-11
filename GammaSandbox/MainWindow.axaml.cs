@@ -70,10 +70,12 @@ namespace GammaSandbox
         // In-place plotting cache & plottables
         private ScottPlot.Plottables.Scatter? _rawPlottable = null;
         private ScottPlot.Plottables.Scatter? _broadenedPlottable = null;
+        private ScottPlot.Plottables.Scatter? _convolvedPlottable = null;
         private readonly List<IPlottable> _roiPlottables = new();
         private readonly List<IPlottable> _gaussianFitPlottables = new();
         private double[] _plotXs = Array.Empty<double>();
         private double[] _plotYsSmeared = Array.Empty<double>();
+        private double[] _plotYsConvolved = Array.Empty<double>();
         private double[] _plotYsRaw = Array.Empty<double>();
         private bool _plotStructureValid = false;
         private string? _currentNuclideId = null;
@@ -81,6 +83,8 @@ namespace GammaSandbox
         private bool _lastScalePhysical = false;
         private bool _lastLogScale = false;
         private bool _lastRawOverlay = false;
+        private bool _lastConvolvedCurve = false;
+        private bool _lastBroadenedSpectrum = true;
 
         // Axis Dragging
         private bool _isDraggingXAxis = false;
@@ -280,15 +284,19 @@ namespace GammaSandbox
                 // Do NOT call Plot.Clear() or re-create plottables on every 25ms timer tick.
                 bool canUpdateInPlace = _plotStructureValid
                     && _broadenedPlottable != null
+                    && _convolvedPlottable != null
                     && _rawPlottable != null
                     && _plotXs.Length == ptCount
                     && _plotYsSmeared.Length == ptCount
+                    && _plotYsConvolved.Length == ptCount
                     && _plotYsRaw.Length == ptCount
                     && _currentNuclideId == nuclideId
                     && _currentTopology == topology
                     && _lastScalePhysical == scalePhysical
                     && _lastLogScale == isLog
-                    && _lastRawOverlay == showRaw;
+                    && _lastRawOverlay == showRaw
+                    && _lastConvolvedCurve == _viewModel.ShowConvolvedCurve
+                    && _lastBroadenedSpectrum == _viewModel.ShowBroadenedSpectrum;
 
                 if (!canUpdateInPlace)
                 {
@@ -322,6 +330,9 @@ namespace GammaSandbox
                 double sCount = (spectrum.FractionalSmearedCounts != null 
                     ? spectrum.FractionalSmearedCounts[i] 
                     : spectrum.SmearedCounts[i]) * scale;
+                double cCount = (spectrum.FractionalConvolvedCounts != null 
+                    ? spectrum.FractionalConvolvedCounts[i] 
+                    : (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0)) * scale;
                 double rCount = (spectrum.FractionalRawCounts != null 
                     ? spectrum.FractionalRawCounts[i] 
                     : spectrum.RawCounts[i]) * scale;
@@ -329,30 +340,43 @@ namespace GammaSandbox
                 if (isLog)
                 {
                     _plotYsSmeared[i] = sCount > 0 ? Math.Log10(sCount) : 0.0;
+                    _plotYsConvolved[i] = cCount > 0 ? Math.Log10(cCount) : 0.0;
                     _plotYsRaw[i] = rCount > 0 ? Math.Log10(rCount) : 0.0;
                 }
                 else
                 {
                     _plotYsSmeared[i] = sCount;
+                    _plotYsConvolved[i] = cCount;
                     _plotYsRaw[i] = rCount;
                 }
 
-                if (_plotYsSmeared[i] > maxBroadened) maxBroadened = _plotYsSmeared[i];
+                if (_viewModel.ShowBroadenedSpectrum && _plotYsSmeared[i] > maxBroadened) maxBroadened = _plotYsSmeared[i];
+                if (_viewModel.ShowConvolvedCurve && _plotYsConvolved[i] > maxBroadened) maxBroadened = _plotYsConvolved[i];
+                if (_viewModel.ShowRawOverlay && _plotYsRaw[i] > maxBroadened) maxBroadened = _plotYsRaw[i];
             }
 
             // Drop vertically to baseline at outer edge of final channel
             _plotXs[n] = n * deltaE;
             _plotYsSmeared[n] = 0.0;
+            _plotYsConvolved[n] = 0.0;
             _plotYsRaw[n] = 0.0;
 
             if (_rawPlottable != null)
             {
                 _rawPlottable.IsVisible = showRaw;
+                _rawPlottable.LegendText = "Raw Unbroadened Deposition";
+            }
+
+            if (_convolvedPlottable != null)
+            {
+                _convolvedPlottable.IsVisible = _viewModel.ShowConvolvedCurve;
+                _convolvedPlottable.LegendText = "Analytical Convolution Curve";
             }
 
             if (_broadenedPlottable != null)
             {
-                _broadenedPlottable.LegendText = $"Pulse Height ({_viewModel.ResolutionReadoutText})";
+                _broadenedPlottable.IsVisible = _viewModel.ShowBroadenedSpectrum;
+                _broadenedPlottable.LegendText = "Broadened Spectrum (MC Sampled)";
             }
 
             string sourceName = nuclide?.DisplayName ?? spectrum.Metadata.Source;
@@ -385,6 +409,7 @@ namespace GammaSandbox
             int ptCount = n + 1;
             if (_plotXs.Length != ptCount) _plotXs = new double[ptCount];
             if (_plotYsSmeared.Length != ptCount) _plotYsSmeared = new double[ptCount];
+            if (_plotYsConvolved.Length != ptCount) _plotYsConvolved = new double[ptCount];
             if (_plotYsRaw.Length != ptCount) _plotYsRaw = new double[ptCount];
 
             double scale = scalePhysical ? spectrum.ScaleFactor : 1.0;
@@ -398,6 +423,9 @@ namespace GammaSandbox
                 double sCount = (spectrum.FractionalSmearedCounts != null 
                     ? spectrum.FractionalSmearedCounts[i] 
                     : spectrum.SmearedCounts[i]) * scale;
+                double cCount = (spectrum.FractionalConvolvedCounts != null 
+                    ? spectrum.FractionalConvolvedCounts[i] 
+                    : (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0)) * scale;
                 double rCount = (spectrum.FractionalRawCounts != null 
                     ? spectrum.FractionalRawCounts[i] 
                     : spectrum.RawCounts[i]) * scale;
@@ -405,20 +433,25 @@ namespace GammaSandbox
                 if (isLog)
                 {
                     _plotYsSmeared[i] = sCount > 0 ? Math.Log10(sCount) : 0.0;
+                    _plotYsConvolved[i] = cCount > 0 ? Math.Log10(cCount) : 0.0;
                     _plotYsRaw[i] = rCount > 0 ? Math.Log10(rCount) : 0.0;
                 }
                 else
                 {
                     _plotYsSmeared[i] = sCount;
+                    _plotYsConvolved[i] = cCount;
                     _plotYsRaw[i] = rCount;
                 }
 
-                if (_plotYsSmeared[i] > maxBroadened) maxBroadened = _plotYsSmeared[i];
+                if (_viewModel.ShowBroadenedSpectrum && _plotYsSmeared[i] > maxBroadened) maxBroadened = _plotYsSmeared[i];
+                if (_viewModel.ShowConvolvedCurve && _plotYsConvolved[i] > maxBroadened) maxBroadened = _plotYsConvolved[i];
+                if (_viewModel.ShowRawOverlay && _plotYsRaw[i] > maxBroadened) maxBroadened = _plotYsRaw[i];
             }
 
             // Outer boundary of channel N-1 drops vertically to 0
             _plotXs[n] = n * deltaE;
             _plotYsSmeared[n] = 0.0;
+            _plotYsConvolved[n] = 0.0;
             _plotYsRaw[n] = 0.0;
 
             // 1. Raw deposition overlay (unbroadened physical energy deposition stepped histogram)
@@ -426,11 +459,20 @@ namespace GammaSandbox
             _rawPlottable.ConnectStyle = ScottPlot.ConnectStyle.StepHorizontal;
             _rawPlottable.Color = new Color(59, 130, 246, 140); // Subtle blue stepped border
             _rawPlottable.LineWidth = 1.0f;
-            _rawPlottable.LegendText = "Raw Energy Deposition";
+            _rawPlottable.LegendText = "Raw Unbroadened Deposition";
             _rawPlottable.IsVisible = _viewModel.ShowRawOverlay;
             EnsurePlottableAxes(_rawPlottable);
 
-            // 2. Convolved pulse height stepped MCA histogram with translucent fill
+            // 2. Analytical convolution curve (Theoretical / Convolved fit envelope)
+            _convolvedPlottable = PlotControl.Plot.Add.ScatterLine(_plotXs, _plotYsConvolved);
+            _convolvedPlottable.ConnectStyle = ScottPlot.ConnectStyle.Straight;
+            _convolvedPlottable.Color = new Color(245, 158, 11, 230); // Amber 500 (#F59E0B)
+            _convolvedPlottable.LineWidth = 1.6f;
+            _convolvedPlottable.LegendText = "Analytical Convolution Curve";
+            _convolvedPlottable.IsVisible = _viewModel.ShowConvolvedCurve;
+            EnsurePlottableAxes(_convolvedPlottable);
+
+            // 3. MC Event-Sampled broadened pulse height stepped MCA histogram with translucent fill
             _broadenedPlottable = PlotControl.Plot.Add.ScatterLine(_plotXs, _plotYsSmeared);
             _broadenedPlottable.ConnectStyle = ScottPlot.ConnectStyle.StepHorizontal;
             _broadenedPlottable.FillY = true;
@@ -438,7 +480,7 @@ namespace GammaSandbox
             _broadenedPlottable.FillYColor = new Color(14, 165, 233, 38); // Subtle semi-transparent cyan fill
             _broadenedPlottable.Color = new Color(2, 132, 199, 255);       // Crisp darker border stroke (#0284C7)
             _broadenedPlottable.LineWidth = 1.4f;
-            _broadenedPlottable.LegendText = $"Pulse Height ({_viewModel.ResolutionReadoutText})";
+            _broadenedPlottable.LegendText = "Broadened Spectrum (MC Sampled)";
             _broadenedPlottable.IsVisible = _viewModel.ShowBroadenedSpectrum;
             EnsurePlottableAxes(_broadenedPlottable);
 
@@ -568,6 +610,8 @@ namespace GammaSandbox
             _lastScalePhysical = scalePhysical;
             _lastLogScale = isLog;
             _lastRawOverlay = showRaw;
+            _lastConvolvedCurve = _viewModel.ShowConvolvedCurve;
+            _lastBroadenedSpectrum = _viewModel.ShowBroadenedSpectrum;
             _plotStructureValid = true;
         }
 
@@ -614,8 +658,20 @@ namespace GammaSandbox
                         double sCount = (spectrum.FractionalSmearedCounts != null 
                             ? spectrum.FractionalSmearedCounts[i] 
                             : spectrum.SmearedCounts[i]) * scale;
-                        double y = isLog ? (sCount > 0 ? Math.Log10(sCount) : 0.0) : sCount;
-                        if (y > maxB) maxB = y;
+                        double cCount = (spectrum.FractionalConvolvedCounts != null
+                            ? spectrum.FractionalConvolvedCounts[i]
+                            : (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0)) * scale;
+                        double rCount = (spectrum.FractionalRawCounts != null 
+                            ? spectrum.FractionalRawCounts[i] 
+                            : spectrum.RawCounts[i]) * scale;
+
+                        double yS = isLog ? (sCount > 0 ? Math.Log10(sCount) : 0.0) : sCount;
+                        double yC = isLog ? (cCount > 0 ? Math.Log10(cCount) : 0.0) : cCount;
+                        double yR = isLog ? (rCount > 0 ? Math.Log10(rCount) : 0.0) : rCount;
+
+                        if (_viewModel.ShowBroadenedSpectrum && yS > maxB) maxB = yS;
+                        if (_viewModel.ShowConvolvedCurve && yC > maxB) maxB = yC;
+                        if (_viewModel.ShowRawOverlay && yR > maxB) maxB = yR;
                     }
                     double yUpper = isLog ? (maxB > 0 ? maxB * 1.15 : 1.0) : Math.Max(10.0, maxB * 1.15);
                     PlotControl.Plot.Axes.SetLimits(0, spectrum.MaxEnergyKeV, 0, yUpper);

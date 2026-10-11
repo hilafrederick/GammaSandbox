@@ -1052,6 +1052,85 @@ namespace GammaSandbox
                 Console.WriteLine($" - ViewModel Continuous Mode: Bins = {modeVm.SpectrumBins.Count}, Range = {modeVm.SpectrumEnergyRangeText}");
                 if (modeVm.SpectrumBins.Count == 0) throw new Exception("Expected spectrum bins in preset!");
 
+                // 10. Test Event-by-Event Sampling vs Analytical Convolution Overlay
+                Console.WriteLine("\n[IPC Test 10: Event-by-Event Sampling vs. Analytical Convolution]");
+                long[] testRaw = new long[1024];
+                testRaw[662] = 10_000; // 10,000 raw counts in 662 keV channel
+                double testKevPerCh = 1.0;
+                double coeffB = 0.05599; // ~7% NaI resolution
+
+                long[] sampledRun1 = Models.McaSpectrum.SampleResolution(testRaw, testKevPerCh, 0.0, coeffB, 0.0, seed: 12345);
+                long[] sampledRun2 = Models.McaSpectrum.SampleResolution(testRaw, testKevPerCh, 0.0, coeffB, 0.0, seed: 67890);
+                long[] convolved = Models.McaSpectrum.ConvolveResolution(testRaw, testKevPerCh, 0.0, coeffB, 0.0);
+
+                long sumSampled1 = sampledRun1.Sum();
+                long sumSampled2 = sampledRun2.Sum();
+                long sumConvolved = convolved.Sum();
+
+                Console.WriteLine($" - Total Counts Conservation: Raw = {testRaw.Sum()}, Sampled1 = {sumSampled1}, Sampled2 = {sumSampled2}, Convolved = {sumConvolved}");
+                if (sumSampled1 != 10_000 || sumSampled2 != 10_000) throw new Exception("Event-by-event sampling failed counts conservation!");
+
+                // Check Poisson variance: run1 and run2 should have stochastic scatter differences around the convolved envelope
+                long diffCount = 0;
+                for (int i = 0; i < testRaw.Length; i++)
+                {
+                    if (sampledRun1[i] != sampledRun2[i]) diffCount++;
+                }
+                Console.WriteLine($" - Stochastic Poisson Divergence: {diffCount} channels have independent Poisson fluctuations.");
+                if (diffCount < 20) throw new Exception("Event-by-event sampling must exhibit genuine stochastic fluctuations!");
+
+                // Verify McaSpectrum stores both MC sampled SmearedCounts and smooth ConvolvedCounts
+                var testResult = new Models.SimulationResult
+                {
+                    Metadata = new Models.SpectrumMetadata { Channels = 1024, MaxEnergyKeV = 1024, KeVPerChannel = 1.0, TotalEvents = 10_000, ScoredEvents = 10_000 },
+                    EdepRaw = testRaw
+                };
+                var testSpec = new Models.McaSpectrum(testResult, 0.0, coeffB, 0.0);
+                if (testSpec.SmearedCounts == null || testSpec.ConvolvedCounts == null) throw new Exception("McaSpectrum must provide both SmearedCounts and ConvolvedCounts!");
+                if (testSpec.SmearedCounts.Sum() != 10_000) throw new Exception("McaSpectrum SmearedCounts must conserve counts!");
+                if (testSpec.ConvolvedCounts.Sum() == 0) throw new Exception("McaSpectrum ConvolvedCounts must be populated!");
+
+                // Verify ViewModel ShowConvolvedCurve property
+                modeVm.ShowConvolvedCurve = true;
+                if (!modeVm.ShowConvolvedCurve) throw new Exception("ViewModel ShowConvolvedCurve failed to set!");
+                modeVm.ShowConvolvedCurve = false;
+                // 11. Test 2D Canvas Clipping, Continuous Mode UX, and Expander Badges
+                Console.WriteLine("\n[IPC Test 11: 2D Canvas Clipping, Continuous Mode UX & Badges]");
+                var schematicCtrl = new Views.DetectorSchematicControl();
+                if (!schematicCtrl.ClipToBounds) throw new Exception("DetectorSchematicControl must have ClipToBounds enabled!");
+                Console.WriteLine(" - DetectorSchematicControl.ClipToBounds = True (canvas drawing strictly clipped to bounds)");
+
+                var uxVm = new ViewModels.MainViewModel();
+                if (uxVm.ContinuousButtonText != "▶  Continuous Mode")
+                    throw new Exception($"Expected ContinuousButtonText == '▶  Continuous Mode', but got '{uxVm.ContinuousButtonText}'!");
+                Console.WriteLine($" - ContinuousButtonText verified: '{uxVm.ContinuousButtonText}'");
+
+                if (uxVm.SelectedPlaybackRate != "Uncapped")
+                    throw new Exception($"Expected default SelectedPlaybackRate == 'Uncapped', but got '{uxVm.SelectedPlaybackRate}'!");
+                Console.WriteLine($" - Default SelectedPlaybackRate verified: '{uxVm.SelectedPlaybackRate}'");
+
+                if (!uxVm.PlaybackRates.Contains("1.0x (Real-time)") || !uxVm.PlaybackRates.Contains("Uncapped"))
+                    throw new Exception("PlaybackRates must contain '1.0x (Real-time)' and 'Uncapped'!");
+                
+                uxVm.SelectedPlaybackRate = "1.0x (Real-time)";
+                if (Math.Abs(uxVm.PlaybackRateMultiplier - 1.0) > 1e-6)
+                    throw new Exception("1.0x (Real-time) must yield multiplier 1.0!");
+
+                uxVm.SelectedPlaybackRate = "Uncapped";
+                if (uxVm.PlaybackRateMultiplier < 500.0)
+                    throw new Exception("Uncapped must yield multiplier >= 500.0!");
+                Console.WriteLine(" - Playback rates and multipliers verified: 1.0x (Real-time) -> 1.0x, Uncapped -> 1000x");
+
+                if (string.IsNullOrWhiteSpace(uxVm.DetectorSummaryBadge) ||
+                    string.IsNullOrWhiteSpace(uxVm.SourceSummaryBadge) ||
+                    string.IsNullOrWhiteSpace(uxVm.ShieldingSummaryBadge) ||
+                    string.IsNullOrWhiteSpace(uxVm.EnvironmentBadgeText) ||
+                    string.IsNullOrWhiteSpace(uxVm.McaSummaryBadge))
+                {
+                    throw new Exception("Expander header summary badges must not be empty!");
+                }
+                Console.WriteLine($" - Expander Badges verified: Detector='{uxVm.DetectorSummaryBadge}', Source='{uxVm.SourceSummaryBadge}', Env='{uxVm.EnvironmentBadgeText}', MCA='{uxVm.McaSummaryBadge}'");
+
                 Console.WriteLine("\n[ALL TESTS PASSED SUCCESSFULLY]");
                 return;
             }

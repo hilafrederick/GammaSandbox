@@ -21,6 +21,8 @@ namespace GammaSandbox.ViewModels
 
         private readonly int _maxProcessors = Environment.ProcessorCount;
         private int _threads;
+        private readonly List<int> _availableThreads;
+        public IReadOnlyList<int> AvailableThreads => _availableThreads;
         private long _totalEvents = 100_000;
         private int _channels = 2048;
         private double _maxEnergyKeV = 3000.0;
@@ -51,7 +53,7 @@ namespace GammaSandbox.ViewModels
         private double _liveTimePerHit = 0.001;
         private double _fractionalHitAccumulator = 0.0;
         private long _lastTickTimestamp = 0;
-        private string _selectedPlaybackRate = "1.0x (1:1)";
+        private string _selectedPlaybackRate = "Uncapped";
         private DispatcherTimer? _continuousPlaybackTimer = null;
 
         // Run Control (Continue & Invalidation)
@@ -138,6 +140,7 @@ namespace GammaSandbox.ViewModels
 
         private McaSpectrum? _currentSpectrum;
         private bool _showBroadenedSpectrum = true;
+        private bool _showConvolvedCurve = false;
         private bool _showRawOverlay = false;
         private bool _showRoiWindows = true;
         private bool _showGaussianFits = false;
@@ -341,7 +344,27 @@ namespace GammaSandbox.ViewModels
 
         public MainViewModel()
         {
-            _threads = Math.Max(1, (int)Math.Floor(_maxProcessors * 0.80));
+            var threadSet = new SortedSet<int>();
+            for (int t = 1; t <= _maxProcessors; t *= 2)
+            {
+                threadSet.Add(t);
+            }
+            if (!threadSet.Contains(_maxProcessors))
+            {
+                threadSet.Add(_maxProcessors);
+            }
+
+            int defaultThreads = 1;
+            foreach (var t in threadSet)
+            {
+                if (t <= Math.Max(1, (int)Math.Floor(_maxProcessors * 0.80)))
+                {
+                    defaultThreads = t;
+                }
+            }
+            _availableThreads = threadSet.ToList();
+            _threads = defaultThreads;
+
             _simulationService = new Geant4SimulationService();
             _simulationService.ProgressChanged += OnProgressChanged;
             _simulationService.LogReceived += OnLogReceived;
@@ -367,7 +390,8 @@ namespace GammaSandbox.ViewModels
             get => _threads;
             set
             {
-                if (SetField(ref _threads, value))
+                int clamped = Math.Clamp(value, 1, Math.Max(1, _maxProcessors));
+                if (SetField(ref _threads, clamped))
                 {
                     OnPropertyChanged(nameof(ThreadLoadText));
                 }
@@ -405,7 +429,7 @@ namespace GammaSandbox.ViewModels
 
         // Left Setup Accordion Expansion States & Summary Header Badges
         private bool _isDetectorExpanded = false;
-        private bool _isSourceExpanded = true;
+        private bool _isSourceExpanded = false;
         private bool _isSampleExpanded = false;
         private bool _isShieldingExpanded = false;
         private bool _isMcaExpanded = false;
@@ -447,16 +471,16 @@ namespace GammaSandbox.ViewModels
                 if (_selectedPresetIndex >= 0 && _selectedPresetIndex < Presets.Count)
                 {
                     var p = Presets[_selectedPresetIndex];
-                    if (p.Name.Contains("3\"x3\" NaI")) return "3\"×3\" NaI(Tl)";
-                    if (p.Name.Contains("2\"x2\" NaI")) return "2\"×2\" NaI(Tl)";
+                    if (p.Name.Contains("3\"x3\" NaI")) return "3\"×3\" NaI";
+                    if (p.Name.Contains("2\"x2\" NaI")) return "2\"×2\" NaI";
                     if (p.Name.Contains("Well-Type NaI") || p.Name.Contains("Well")) return "3\"×3\" Well NaI";
                     if (p.Name.Contains("Coaxial HPGe") || p.Name.Contains("HPGe")) return "Coaxial HPGe";
                     if (p.Name.Contains("LaBr3") || p.Name.Contains("LaBr")) return "LaBr₃(Ce)";
-                    if (p.Name.Contains("BGO")) return "BGO Scintillator";
+                    if (p.Name.Contains("BGO")) return "BGO Scint";
                     if (p.IsCustom) return $"Custom ({_detectorMaterial})";
                     return p.Name.Split('(')[0].Trim();
                 }
-                return "Unknown Detector";
+                return "Unknown";
             }
         }
 
@@ -527,25 +551,27 @@ namespace GammaSandbox.ViewModels
                     }
                     if (p.Id == "lead_shield")
                     {
-                        return $"Lead Castle ({_environmentLeadThicknessMm:F0} mm)";
+                        return $"Lead Castle ({_environmentLeadThicknessMm:F0}mm)";
                     }
                     if (p.Id == "graded_shield")
                     {
-                        return "Graded Cave (Pb/Sn/Cu)";
+                        return "Graded Cave";
                     }
                     if (p.Id == "counting_room")
                     {
-                        return "Counting Room (Bench)";
+                        return "Counting Room";
                     }
                     if (p.Id == "custom" || p.IsCustom)
                     {
-                        return $"Custom Shield ({_environmentLeadThicknessMm:F0} mm Pb)";
+                        return $"Custom ({_environmentLeadThicknessMm:F0}mm Pb)";
                     }
                     return p.Name.Split('(')[0].Trim();
                 }
-                return "Standard Environment";
+                return "Standard Env";
             }
         }
+
+        public string EnvironmentBadgeText => ShieldingSummaryBadge;
 
         public string McaSummaryBadge => $"FWHM {ResolutionPct662:F1}% @ 662 keV";
 
@@ -827,10 +853,11 @@ namespace GammaSandbox.ViewModels
             if (IsContinuousAcquiring && _streamedRawCounts != null)
             {
                 double kevPerCh = MaxEnergyKeV / Channels;
-                _streamedSmearedCounts = McaSpectrum.ConvolveResolution(_streamedRawCounts, kevPerCh, _coeffA, _coeffB, _coeffC);
+                _streamedSmearedCounts = McaSpectrum.SampleResolution(_streamedRawCounts, kevPerCh, _coeffA, _coeffB, _coeffC);
                 if (_currentSpectrum != null)
                 {
                     _currentSpectrum.SmearedCounts = _streamedSmearedCounts;
+                    _currentSpectrum.ConvolvedCounts = McaSpectrum.ConvolveResolution(_streamedRawCounts, kevPerCh, _coeffA, _coeffB, _coeffC);
                     SpectrumDisplayOptionsChanged?.Invoke();
                 }
             }
@@ -1221,6 +1248,7 @@ namespace GammaSandbox.ViewModels
                 {
                     ApplyEnvironmentPreset(EnvironmentPresets[value]);
                     OnPropertyChanged(nameof(ShieldingSummaryBadge));
+                    OnPropertyChanged(nameof(EnvironmentBadgeText));
                 }
             }
         }
@@ -1375,6 +1403,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(AtmosphereDisplayName));
                     OnPropertyChanged(nameof(EnvironmentInfoText));
                     OnPropertyChanged(nameof(ShieldingSummaryBadge));
+                    OnPropertyChanged(nameof(EnvironmentBadgeText));
                 }
             }
         }
@@ -1415,6 +1444,7 @@ namespace GammaSandbox.ViewModels
                 OnPropertyChanged(nameof(HasLinerLayers));
                 OnPropertyChanged(nameof(EnvironmentInfoText));
                 OnPropertyChanged(nameof(ShieldingSummaryBadge));
+                OnPropertyChanged(nameof(EnvironmentBadgeText));
             }
         }
 
@@ -1444,6 +1474,7 @@ namespace GammaSandbox.ViewModels
                 OnPropertyChanged(nameof(EnvironmentPhysicsNote));
                 OnPropertyChanged(nameof(EnvironmentInfoText));
                 OnPropertyChanged(nameof(ShieldingSummaryBadge));
+                OnPropertyChanged(nameof(EnvironmentBadgeText));
             }
             finally
             {
@@ -2226,12 +2257,12 @@ namespace GammaSandbox.ViewModels
         public bool CanRun => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories;
         public bool CanEditParameters => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories;
         public bool CanTraceTrajectories => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories;
-        public string ContinuousButtonText => IsContinuousAcquiring ? "[⏹ Stop]" : "▶  Continuous Acquisition Mode";
+        public string ContinuousButtonText => IsContinuousAcquiring ? "[⏹ Stop]" : "▶  Continuous Mode";
 
         public IReadOnlyList<string> PlaybackRates { get; } = new string[]
         {
             "0.5x",
-            "1.0x (1:1)",
+            "1.0x (Real-time)",
             "2.0x",
             "5.0x",
             "10.0x",
@@ -2247,6 +2278,8 @@ namespace GammaSandbox.ViewModels
         public double PlaybackRateMultiplier => _selectedPlaybackRate switch
         {
             "0.5x" => 0.5,
+            "1.0x (Real-time)" => 1.0,
+            "1.0x (1:1)" => 1.0,
             "2.0x" => 2.0,
             "5.0x" => 5.0,
             "10.0x" => 10.0,
@@ -2312,6 +2345,18 @@ namespace GammaSandbox.ViewModels
             set
             {
                 if (SetField(ref _showBroadenedSpectrum, value))
+                {
+                    SpectrumDisplayOptionsChanged?.Invoke();
+                }
+            }
+        }
+
+        public bool ShowConvolvedCurve
+        {
+            get => _showConvolvedCurve;
+            set
+            {
+                if (SetField(ref _showConvolvedCurve, value))
                 {
                     SpectrumDisplayOptionsChanged?.Invoke();
                 }

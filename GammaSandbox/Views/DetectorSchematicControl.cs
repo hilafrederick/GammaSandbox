@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
 using GammaSandbox.ViewModels;
 
@@ -10,6 +11,92 @@ namespace GammaSandbox.Views
     public class DetectorSchematicControl : Control
     {
         private MainViewModel? _viewModel;
+
+        private Point _panOffset = new Point(0, 0);
+        private double _zoomFactor = 1.0;
+        private Point _lastPointerPos;
+        private bool _isPanning = false;
+        private double _lastCx;
+        private double _lastCy;
+
+        public DetectorSchematicControl()
+        {
+            ClipToBounds = true;
+        }
+
+        public void ResetView()
+        {
+            _panOffset = new Point(0, 0);
+            _zoomFactor = 1.0;
+            InvalidateVisual();
+        }
+
+        #region Pointer Interaction (Pan & Zoom)
+
+        protected override void OnPointerPressed(PointerPressedEventArgs e)
+        {
+            base.OnPointerPressed(e);
+            var prop = e.GetCurrentPoint(this).Properties;
+            _lastPointerPos = e.GetPosition(this);
+
+            if (e.ClickCount == 2)
+            {
+                ResetView();
+                e.Handled = true;
+                return;
+            }
+
+            if (prop.IsRightButtonPressed || prop.IsMiddleButtonPressed)
+            {
+                _isPanning = true;
+                e.Pointer.Capture(this);
+                e.Handled = true;
+            }
+        }
+
+        protected override void OnPointerMoved(PointerEventArgs e)
+        {
+            base.OnPointerMoved(e);
+            var currentPos = e.GetPosition(this);
+            var prop = e.GetCurrentPoint(this).Properties;
+
+            if (_isPanning || prop.IsRightButtonPressed || prop.IsMiddleButtonPressed)
+            {
+                double dx = currentPos.X - _lastPointerPos.X;
+                double dy = currentPos.Y - _lastPointerPos.Y;
+                _panOffset = new Point(_panOffset.X + dx, _panOffset.Y + dy);
+                InvalidateVisual();
+            }
+            _lastPointerPos = currentPos;
+        }
+
+        protected override void OnPointerReleased(PointerReleasedEventArgs e)
+        {
+            base.OnPointerReleased(e);
+            _isPanning = false;
+            e.Pointer.Capture(null);
+        }
+
+        protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+        {
+            base.OnPointerWheelChanged(e);
+            double zoomDelta = e.Delta.Y > 0 ? 1.15 : (1.0 / 1.15);
+            double newZoom = Math.Clamp(_zoomFactor * zoomDelta, 0.25, 20.0);
+            double k = newZoom / _zoomFactor;
+
+            Point p = e.GetPosition(this);
+            double cx = _lastCx != 0 ? _lastCx : (Bounds.Width / 2.0 + _panOffset.X);
+            double cy = _lastCy != 0 ? _lastCy : (Bounds.Height / 2.0 + _panOffset.Y);
+
+            _panOffset = new Point(
+                _panOffset.X + (1.0 - k) * (p.X - cx),
+                _panOffset.Y + (1.0 - k) * (p.Y - cy)
+            );
+            _zoomFactor = newZoom;
+            InvalidateVisual();
+        }
+
+        #endregion
 
         static DetectorSchematicControl()
         {
@@ -46,7 +133,9 @@ namespace GammaSandbox.Views
             double h = bounds.Height;
             if (w < 40 || h < 40) return;
 
-            // 1. Dark technical background & subtle grid
+            using (context.PushClip(new Rect(0, 0, w, h)))
+            {
+                // 1. Dark technical background & subtle grid
             var bgBrush = new SolidColorBrush(Color.Parse("#0F172A")); // Slate 900
             var gridPen = new Pen(new SolidColorBrush(Color.Parse("#1E293B")), 1.0); // Slate 800
             context.FillRectangle(bgBrush, new Rect(0, 0, w, h));
@@ -167,21 +256,25 @@ namespace GammaSandbox.Views
             double availW = Math.Max(100, w - marginX * 2);
             double availH = Math.Max(100, h - marginY * 2);
 
-            double scale = Math.Min(availW / sceneWidthMm, availH / sceneHeightMm);
-            scale = Math.Max(0.6, Math.Min(4.5, scale));
+            double baseScale = Math.Min(availW / sceneWidthMm, availH / sceneHeightMm);
+            baseScale = Math.Max(0.6, Math.Min(4.5, baseScale));
+            double scale = baseScale * _zoomFactor;
 
             // Origin: center of crystal (Z=0, R=0) in screen coordinates
-            double cx = w / 2.0;
-            double cy = (h / 2.0);
+            double cx = (w / 2.0) + _panOffset.X;
+            double cy = (h / 2.0) + _panOffset.Y;
             if (isShield)
             {
                 double zCavMid = (zShieldBot + zShieldTop) / 2.0;
-                cy += (zCavMid * scale * 0.35);
+                cy += (zCavMid * baseScale * 0.35);
             }
             else
             {
-                cy += (sourceSpan * scale / 3.0);
+                cy += (sourceSpan * baseScale / 3.0);
             }
+
+            _lastCx = cx;
+            _lastCy = cy;
 
             // Helper lambda: mm (r, z) -> screen Point
             Point ToScreen(double rMm, double zMm) => new Point(cx + rMm * scale, cy - zMm * scale);
@@ -243,6 +336,19 @@ namespace GammaSandbox.Views
 
             // 6. Header Badge and Information Overlay
             DrawInfoOverlay(context, w, h, vm, topology, material, rCryst, lCryst, rWell, dWell, rCore, dCore, tOdl, inWell);
+
+            // 7. Pan / Zoom controls hint & status at bottom-right
+            string hint = $"Zoom: {_zoomFactor:P0} | Drag: Right/Middle-Click | Reset: Double-Click";
+            var hintBrush = new SolidColorBrush(Color.Parse("#64748B"));
+            var formattedHint = new FormattedText(
+                hint,
+                CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight,
+                new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.Normal),
+                10.0,
+                hintBrush);
+            context.DrawText(formattedHint, new Point(w - formattedHint.Width - 14, h - 25));
+            }
         }
 
         private static void DrawSolidCylinder(

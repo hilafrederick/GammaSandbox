@@ -1371,14 +1371,18 @@ namespace GammaSandbox.Models
         public SpectrumMetadata Metadata { get; }
         public long[] RawCounts { get; }
         public long[] SmearedCounts { get; set; }
+        public long[] ConvolvedCounts { get; set; }
         public double[]? FractionalRawCounts { get; set; }
         public double[]? FractionalSmearedCounts { get; set; }
+        public double[]? FractionalConvolvedCounts { get; set; }
         public NuclideDefinition? Nuclide { get; }
         public List<EventTrajectory>? Trajectories { get; private set; }
         public SourceEmissionMode EmissionMode { get; set; } = SourceEmissionMode.RadioactiveDecay;
         public List<SourceNuclideItem>? NuclideMixture { get; set; }
         public List<DiscreteLineItem>? DiscreteLines { get; set; }
         public List<SpectrumBinItem>? SpectrumBins { get; set; }
+
+        private readonly int _samplingSeed;
 
         // Resolution Broadening Empirical Coefficients: FWHM(E_MeV) = a + b * sqrt(max(0, E + c * E^2))
         public double CoeffA { get; private set; }
@@ -1420,14 +1424,25 @@ namespace GammaSandbox.Models
             SourceEmissionMode emissionMode = SourceEmissionMode.RadioactiveDecay,
             List<SourceNuclideItem>? nuclideMixture = null,
             List<DiscreteLineItem>? discreteLines = null,
-            List<SpectrumBinItem>? spectrumBins = null)
+            List<SpectrumBinItem>? spectrumBins = null,
+            int? samplingSeed = null)
         {
             Metadata = result.Metadata;
             RawCounts = result.EdepRaw ?? Array.Empty<long>();
             CoeffA = coeffA;
             CoeffB = coeffB;
             CoeffC = coeffC;
-            SmearedCounts = ConvolveResolution(RawCounts, KeVPerChannel, coeffA, coeffB, coeffC);
+            _samplingSeed = samplingSeed ?? Random.Shared.Next();
+            ConvolvedCounts = ConvolveResolution(RawCounts, KeVPerChannel, coeffA, coeffB, coeffC);
+
+            if (result.EdepSmeared != null && result.EdepSmeared.Length == RawCounts.Length && result.EdepSmeared.Length > 0 && result.EdepSmeared.Any(c => c > 0))
+            {
+                SmearedCounts = (long[])result.EdepSmeared.Clone();
+            }
+            else
+            {
+                SmearedCounts = SampleResolution(RawCounts, KeVPerChannel, coeffA, coeffB, coeffC, _samplingSeed);
+            }
             Nuclide = nuclide ?? RadionuclideLibrary.GetById(Metadata.Source);
             Trajectories = result.Trajectories;
 
@@ -1505,6 +1520,7 @@ namespace GammaSandbox.Models
             for (int i = 0; i < len; i++)
             {
                 RawCounts[i] += additional.RawCounts[i];
+                SmearedCounts[i] += additional.SmearedCounts[i];
             }
             Metadata.TotalEvents += additional.Metadata.TotalEvents;
             Metadata.ScoredEvents += additional.Metadata.ScoredEvents;
@@ -1531,12 +1547,20 @@ namespace GammaSandbox.Models
                 }
             }
 
-            SmearedCounts = ConvolveResolution(RawCounts, KeVPerChannel, CoeffA, CoeffB, CoeffC);
-            if (FractionalSmearedCounts != null)
+            if (FractionalSmearedCounts != null && additional.FractionalSmearedCounts != null)
             {
                 for (int i = 0; i < len; i++)
                 {
-                    FractionalSmearedCounts[i] = SmearedCounts[i];
+                    FractionalSmearedCounts[i] += additional.FractionalSmearedCounts[i];
+                }
+            }
+
+            ConvolvedCounts = ConvolveResolution(RawCounts, KeVPerChannel, CoeffA, CoeffB, CoeffC);
+            if (FractionalConvolvedCounts != null)
+            {
+                for (int i = 0; i < len; i++)
+                {
+                    FractionalConvolvedCounts[i] = ConvolvedCounts[i];
                 }
             }
         }
@@ -1546,13 +1570,96 @@ namespace GammaSandbox.Models
             CoeffA = a;
             CoeffB = b;
             CoeffC = c;
-            SmearedCounts = ConvolveResolution(RawCounts, KeVPerChannel, a, b, c);
+            ConvolvedCounts = ConvolveResolution(RawCounts, KeVPerChannel, a, b, c);
+            SmearedCounts = SampleResolution(RawCounts, KeVPerChannel, a, b, c, _samplingSeed);
+            if (FractionalSmearedCounts != null)
+            {
+                for (int i = 0; i < SmearedCounts.Length; i++)
+                {
+                    FractionalSmearedCounts[i] = SmearedCounts[i];
+                }
+            }
+            if (FractionalConvolvedCounts != null)
+            {
+                for (int i = 0; i < ConvolvedCounts.Length; i++)
+                {
+                    FractionalConvolvedCounts[i] = ConvolvedCounts[i];
+                }
+            }
         }
 
         public void ApplyResolutionBroadening(double resolutionPct662)
         {
             double b = (Math.Max(0.001, resolutionPct662) / 100.0) * Math.Sqrt(0.661657);
             ApplyResolutionBroadening(0.0, b, 0.0);
+        }
+
+        public static long[] SampleResolution(long[] rawCounts, double keVPerChannel, double resolutionPct662, int? seed = null)
+        {
+            double b = (Math.Max(0.001, resolutionPct662) / 100.0) * Math.Sqrt(0.661657);
+            return SampleResolution(rawCounts, keVPerChannel, 0.0, b, 0.0, seed);
+        }
+
+        public static long[] SampleResolution(long[] rawCounts, double keVPerChannel, double a, double b, double c, int? seed = null)
+        {
+            int n = rawCounts.Length;
+            if (n == 0 || keVPerChannel <= 0.0) return Array.Empty<long>();
+
+            double[] sigmas = new double[n];
+            const double fwhmToSigma = 2.354820045; // 2 * sqrt(2 * ln 2)
+
+            for (int i = 0; i < n; i++)
+            {
+                double eKeV = (i + 0.5) * keVPerChannel;
+                double fwhmKeV = CalculateFwhmKeV(eKeV, a, b, c);
+                sigmas[i] = (fwhmKeV / keVPerChannel) / fwhmToSigma;
+            }
+
+            long[] sampled = new long[n];
+            var rng = seed.HasValue ? new Random(seed.Value) : Random.Shared;
+
+            bool hasSpare = false;
+            double spareZ = 0.0;
+
+            double NextGaussian()
+            {
+                if (hasSpare)
+                {
+                    hasSpare = false;
+                    return spareZ;
+                }
+                double u1 = Math.Max(1e-14, rng.NextDouble());
+                double u2 = rng.NextDouble();
+                double r = Math.Sqrt(-2.0 * Math.Log(u1));
+                double theta = 2.0 * Math.PI * u2;
+                spareZ = r * Math.Sin(theta);
+                hasSpare = true;
+                return r * Math.Cos(theta);
+            }
+
+            for (int i = 0; i < n; i++)
+            {
+                long count = rawCounts[i];
+                if (count <= 0) continue;
+
+                double sigmaCh = sigmas[i];
+                if (sigmaCh < 0.25)
+                {
+                    sampled[i] += count;
+                    continue;
+                }
+
+                for (long k = 0; k < count; k++)
+                {
+                    double z = NextGaussian();
+                    int j = (int)Math.Round(i + sigmaCh * z);
+                    if (j < 0) j = 0;
+                    else if (j >= n) j = n - 1;
+                    sampled[j]++;
+                }
+            }
+
+            return sampled;
         }
 
         public static double CalculateFwhmKeV(double energyKeV, double a, double b, double c)
@@ -1824,6 +1931,9 @@ namespace GammaSandbox.Models
             if (n < 20) return results;
 
             long[] counts = useSmeared ? SmearedCounts : RawCounts;
+            long[] searchCounts = (useSmeared && ConvolvedCounts != null && ConvolvedCounts.Length == n)
+                ? ConvolvedCounts
+                : counts;
             double keVCh = KeVPerChannel;
 
             // Palette colors for distinct ROI spans
@@ -1844,9 +1954,9 @@ namespace GammaSandbox.Models
 
                 if (i - k < 0 || i + k >= n) continue;
 
-                double c0 = counts[i];
-                double cm = counts[i - k];
-                double cp = counts[i + k];
+                double c0 = searchCounts[i];
+                double cm = searchCounts[i - k];
+                double cp = searchCounts[i + k];
 
                 if (c0 < 10) continue; // Skip low statistical fluctuations
 
@@ -1865,7 +1975,7 @@ namespace GammaSandbox.Models
             if (candidates.Count == 0) return results;
 
             // 2. Identify local maxima peaks and suppress adjacent duplicates
-            var peakCentroids = new List<(int Channel, double FwhmCh)>();
+            var peakCentroids = new List<(int Channel, double FwhmCh, double Significance)>();
             for (int c = 0; c < candidates.Count; c++)
             {
                 var curr = candidates[c];
@@ -1877,22 +1987,29 @@ namespace GammaSandbox.Models
 
                 if (isLocalMax)
                 {
-                    bool alreadyFound = false;
+                    int existingIdx = -1;
                     for (int p = 0; p < peakCentroids.Count; p++)
                     {
                         if (Math.Abs(peakCentroids[p].Channel - curr.Channel) < curr.FwhmCh * 0.75)
                         {
-                            alreadyFound = true;
+                            existingIdx = p;
                             break;
                         }
                     }
 
-                    if (!alreadyFound)
+                    if (existingIdx == -1)
                     {
-                        peakCentroids.Add((curr.Channel, curr.FwhmCh));
+                        peakCentroids.Add((curr.Channel, curr.FwhmCh, curr.Significance));
+                    }
+                    else if (curr.Significance > peakCentroids[existingIdx].Significance)
+                    {
+                        peakCentroids[existingIdx] = (curr.Channel, curr.FwhmCh, curr.Significance);
                     }
                 }
             }
+
+            // Ensure peaks are processed in ascending energy order
+            peakCentroids.Sort((a, b) => a.Channel.CompareTo(b.Channel));
 
             // 3. For each detected peak, define ROI bounds and compute full metrics
             int roiId = 1;

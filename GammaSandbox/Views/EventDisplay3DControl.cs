@@ -378,8 +378,17 @@ namespace GammaSandbox.Views
             double dCore = vm != null ? Math.Min(lCryst - 5.0, Math.Max(5.0, vm.CoaxialCoreDepthMm)) : 50.0;
 
             // Compute vertical center for camera target
+            bool inWell = vm != null && isWell && vm.SourceInWell;
+            double bottomGap = Math.Max(0.5, standoff);
             double frontWindowZ = (lCryst / 2.0) + (isCoax ? 3.0 : (tRef + tCas));
             double sourceZ = frontWindowZ + standoff;
+            if (inWell)
+            {
+                double zCavBot = frontWindowZ - dWell;
+                double zContBase = zCavBot + bottomGap;
+                double hCont = (vm?.SourceGeometry == "cylinder_vial") ? Math.Max(5.0, vm?.VialHeightMm ?? 20.0) : 2.0;
+                sourceZ = zContBase + hCont / 2.0;
+            }
             float zCenter = (float)((0.0 + sourceZ) / 2.0);
 
             // Build camera projection
@@ -439,9 +448,13 @@ namespace GammaSandbox.Views
                 string geom = vm.SourceGeometry;
                 if (geom == "cylinder_vial")
                 {
-                    float zBase = (float)(frontWindowZ + standoff);
+                    float zBase = (float)(inWell ? (frontWindowZ - dWell + bottomGap) : (frontWindowZ + standoff));
                     float hVial = (float)Math.Max(5.0, vm.VialHeightMm);
                     float rVial = (float)Math.Max(2.0, vm.VialOuterRadiusMm);
+                    if (inWell && rVial >= (float)rWell)
+                    {
+                        rVial = Math.Max(2.0f, (float)rWell - 0.5f);
+                    }
                     float hFill = (float)Math.Min(hVial, Math.Max(1.0, vm.MatrixFillHeightMm));
 
                     // Outer Vial Wall
@@ -490,7 +503,8 @@ namespace GammaSandbox.Views
                     float zSourceTop = (float)(frontWindowZ + standoff + 20.0);
                     if (vm.SourceGeometry == "cylinder_vial")
                     {
-                        zSourceTop = (float)(frontWindowZ + standoff + vm.VialHeightMm);
+                        float zVialBase = (float)(inWell ? (frontWindowZ - dWell + bottomGap) : (frontWindowZ + standoff));
+                        zSourceTop = zVialBase + (float)vm.VialHeightMm;
                     }
                     else if (vm.SourceGeometry == "marinelli")
                     {
@@ -631,7 +645,10 @@ namespace GammaSandbox.Views
                     if (isCoax) zDetBot = (float)(-lCryst / 2.0 - 5.0);
                     float zSourceTop = (float)(frontWindowZ + standoff + 20.0);
                     if (vm.SourceGeometry == "cylinder_vial")
-                        zSourceTop = (float)(frontWindowZ + standoff + vm.VialHeightMm);
+                    {
+                        float zVialBase = (float)(inWell ? (frontWindowZ - dWell + bottomGap) : (frontWindowZ + standoff));
+                        zSourceTop = zVialBase + (float)vm.VialHeightMm;
+                    }
                     else if (vm.SourceGeometry == "marinelli")
                     {
                         zSourceTop = (float)(frontWindowZ + standoff + vm.MarinelliTotalHeightMm);
@@ -1189,11 +1206,19 @@ namespace GammaSandbox.Views
         {
             string geom = vm.SourceGeometry;
             double standoff = Math.Max(0.0, vm.StandoffDistanceMm);
+            bool inWell = vm.IsWellType && vm.SourceInWell;
+            double dWell = Math.Min(vm.DetectorLengthMm - 5.0, Math.Max(5.0, vm.WellDepthMm));
+            double rWell = Math.Min(vm.DetectorRadiusMm - 2.0, Math.Max(2.0, vm.WellRadiusMm));
+            double bottomGap = Math.Max(0.5, standoff);
 
             if (geom == "point_disk")
             {
-                float zDisk = (float)(frontWindowZ + standoff);
+                float zDisk = (float)(inWell ? (frontWindowZ - dWell + bottomGap) : (frontWindowZ + standoff));
                 float rDisk = (float)Math.Max(1.0, vm.SourceDiskRadiusMm);
+                if (inWell && rDisk >= (float)rWell)
+                {
+                    rDisk = Math.Max(1.0f, (float)rWell - 0.5f);
+                }
                 var diskPen = new Pen(new SolidColorBrush(Color.Parse("#EF4444")), 2.0); // Red 500
                 Draw3DCircle(context, cam, new Vector3(0, 0, zDisk), rDisk, diskPen);
 
@@ -1217,9 +1242,13 @@ namespace GammaSandbox.Views
             }
             else if (geom == "cylinder_vial")
             {
-                float zBase = (float)(frontWindowZ + standoff);
+                float zBase = (float)(inWell ? (frontWindowZ - dWell + bottomGap) : (frontWindowZ + standoff));
                 float hVial = (float)Math.Max(5.0, vm.VialHeightMm);
                 float rVial = (float)Math.Max(2.0, vm.VialOuterRadiusMm);
+                if (inWell && rVial >= (float)rWell)
+                {
+                    rVial = Math.Max(2.0f, (float)rWell - 0.5f);
+                }
                 float hFill = (float)Math.Min(hVial, Math.Max(1.0, vm.MatrixFillHeightMm));
 
                 var vialPen = new Pen(new SolidColorBrush(Color.Parse("#10B981")), 1.6); // Emerald 500
