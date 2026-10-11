@@ -242,7 +242,19 @@ namespace GammaSandbox.Views
 
         #endregion
 
-        #region Rendering Pipeline
+        #region Rendering Pipeline & Facet Depth Sorting
+
+        private sealed class RenderFacet
+        {
+            public Point[] ScreenPoints = Array.Empty<Point>();
+            public Vector3 Centroid;
+            public Vector3 Normal;
+            public float Depth;
+            public bool IsFrontFacing;
+            public IBrush FillBrush = Brushes.Transparent;
+            public IPen? EdgePen;
+            public bool IsValid;
+        }
 
         public override void Render(DrawingContext context)
         {
@@ -287,37 +299,461 @@ namespace GammaSandbox.Views
                 RenderGridFloor(context, cam, (float)(-lCryst / 2.0 - 25.0));
             }
 
-            // 3. Housing and Reflector Wireframes (Faint)
+            // 3. Facet Generation for all 3D Volumetric Shapes
+            var backFacets = new List<RenderFacet>(128);
+            var frontFacets = new List<RenderFacet>(128);
+
+            // --- A. Outer Housing / Casing (Frosted subtle gray) ---
             if (ShowHousing)
             {
-                RenderHousingWireframe(context, cam, rCryst, lCryst, tRef, tCas, isCoax);
+                var casingColor = Color.FromArgb(20, 148, 163, 184); // Frosted subtle gray
+                float rCas = (float)(rCryst + tRef + tCas);
+                float zCasBot = (float)(-lCryst / 2.0 - tRef - tCas);
+                float zCasTop = (float)(lCryst / 2.0 + (isCoax ? 3.0 : (tRef + tCas)));
+                AddCylinderFacets(backFacets, frontFacets, cam, rCas, zCasBot, zCasTop, casingColor, null, true, true, 28);
             }
 
-            // 4. Active Detector Crystal Wireframe
+            // --- B. Active Detector Crystal (Translucent Colored Scintillator) ---
             if (ShowCrystal)
             {
-                RenderCrystalWireframe(context, cam, rCryst, lCryst, isWell, rWell, dWell, isCoax, rCore, dCore);
+                var (crystalColor, _) = GetCrystalTheme(vm);
+                float r = (float)rCryst;
+                float zBot = (float)(-lCryst / 2.0);
+                float zTop = (float)(lCryst / 2.0);
+                AddCylinderFacets(backFacets, frontFacets, cam, r, zBot, zTop, crystalColor, null, !isWell, true, 32);
+
+                // Well-Type Counter Cavity (Hole in top)
+                if (isWell)
+                {
+                    float rw = (float)rWell;
+                    float zwBot = (float)(zTop - dWell);
+                    var wellColor = Color.FromArgb(30, 251, 191, 36); // Subtle amber well interior
+                    AddCylinderFacets(backFacets, frontFacets, cam, rw, zwBot, zTop, wellColor, null, false, true, 24);
+                }
+
+                // Coaxial HPGe Core Bore (Hole in bottom)
+                if (isCoax)
+                {
+                    float rc = (float)rCore;
+                    float zcTop = (float)(zBot + dCore);
+                    var coaxColor = Color.FromArgb(30, 192, 132, 252); // Subtle violet core bore
+                    AddCylinderFacets(backFacets, frontFacets, cam, rc, zBot, zcTop, coaxColor, null, true, false, 24);
+                }
             }
 
-            // 5. Source Geometry (Point/Disk, Vial, Marinelli)
+            // --- C. Sample Source Geometry (Vial, Marinelli, Point/Disk) ---
             if (ShowSource && vm != null)
             {
-                RenderSourceGeometry(context, cam, vm, frontWindowZ);
+                string geom = vm.SourceGeometry;
+                if (geom == "cylinder_vial")
+                {
+                    float zBase = (float)(frontWindowZ + standoff);
+                    float hVial = (float)Math.Max(5.0, vm.VialHeightMm);
+                    float rVial = (float)Math.Max(2.0, vm.VialOuterRadiusMm);
+                    float hFill = (float)Math.Min(hVial, Math.Max(1.0, vm.MatrixFillHeightMm));
+
+                    // Outer Vial Wall
+                    var vialColor = Color.FromArgb(25, 16, 185, 129); // Faint emerald glass
+                    AddCylinderFacets(backFacets, frontFacets, cam, rVial, zBase, zBase + hVial, vialColor, null, true, true, 24);
+
+                    // Liquid Matrix Fill
+                    var liquidColor = Color.FromArgb(35, 56, 189, 248); // Translucent Water Blue
+                    AddCylinderFacets(backFacets, frontFacets, cam, rVial * 0.94f, zBase, zBase + hFill, liquidColor, null, true, true, 24);
+                }
+                else if (geom == "marinelli")
+                {
+                    float zBase = (float)(frontWindowZ - vm.MarinelliWellDepthMm + standoff);
+                    float hMar = (float)Math.Max(10.0, vm.MarinelliTotalHeightMm);
+                    float rMar = (float)Math.Max(10.0, vm.MarinelliOuterRadiusMm);
+                    float rWellMar = (float)(vm.DetectorRadiusMm + vm.ReflectorThicknessMm + vm.CasingThicknessMm + vm.MarinelliAnnularGapMm);
+                    float hWellMar = (float)vm.MarinelliWellDepthMm;
+
+                    var marColor = Color.FromArgb(30, 129, 140, 248); // Translucent indigo
+                    AddCylinderFacets(backFacets, frontFacets, cam, rMar, zBase, zBase + hMar, marColor, null, true, true, 28);
+                    AddCylinderFacets(backFacets, frontFacets, cam, rWellMar, zBase, zBase + hWellMar, marColor, null, false, true, 24);
+                }
             }
 
-            // 6. Particle Trajectories & Energy Deposition Hits
+            // 4. Painter's Algorithm Phase 1: Draw BACK-FACING Facets (Farthest first)
+            backFacets.Sort((a, b) => b.Depth.CompareTo(a.Depth));
+            foreach (var f in backFacets)
+            {
+                DrawFacet(context, f);
+            }
+
+            // 5. Painter's Algorithm Phase 2: Draw Particle Trajectories & Hits
+            // (Physically enclosed inside volume: drawn in front of back faces and behind front faces!)
             RenderTrajectories(context, cam, vm);
 
-            // 7. 3D Orientation Gizmo (Corner Compass)
+            // 6. Painter's Algorithm Phase 3: Draw FRONT-FACING Facets (Farthest first)
+            frontFacets.Sort((a, b) => b.Depth.CompareTo(a.Depth));
+            foreach (var f in frontFacets)
+            {
+                DrawFacet(context, f);
+            }
+
+            // 7. Draw Crisp Geometric Perimeter Contours & Silhouettes
+            if (ShowHousing)
+            {
+                float rCas = (float)(rCryst + tRef + tCas);
+                float zCasBot = (float)(-lCryst / 2.0 - tRef - tCas);
+                float zCasTop = (float)(lCryst / 2.0 + (isCoax ? 3.0 : (tRef + tCas)));
+                var casingPen = new Pen(new SolidColorBrush(Color.FromArgb(120, 148, 163, 184)), 1.2, dashStyle: DashStyle.Dash);
+                DrawCylinderContours(context, cam, rCas, zCasBot, zCasTop, casingPen);
+            }
+
+            if (ShowCrystal)
+            {
+                var (_, crystalPen) = GetCrystalTheme(vm);
+                float r = (float)rCryst;
+                float zBot = (float)(-lCryst / 2.0);
+                float zTop = (float)(lCryst / 2.0);
+                DrawCylinderContours(context, cam, r, zBot, zTop, crystalPen);
+
+                if (isWell)
+                {
+                    var wellPen = new Pen(new SolidColorBrush(Color.Parse("#F59E0B")), 1.6);
+                    float rw = (float)rWell;
+                    float zwBot = (float)(zTop - dWell);
+                    DrawCylinderContours(context, cam, rw, zwBot, zTop, wellPen);
+                }
+                if (isCoax)
+                {
+                    var coaxPen = new Pen(new SolidColorBrush(Color.Parse("#A855F7")), 1.6);
+                    float rc = (float)rCore;
+                    float zcTop = (float)(zBot + dCore);
+                    DrawCylinderContours(context, cam, rc, zBot, zcTop, coaxPen);
+                }
+            }
+
+            if (ShowSource && vm != null)
+            {
+                RenderSourceContoursAndMarkers(context, cam, vm, frontWindowZ);
+            }
+
+            // 8. 3D Orientation Gizmo (Corner Compass)
             RenderAxisGizmo(context, cam, w, h);
 
-            // 8. 2D HUD Information Overlay
+            // 9. 2D HUD Information Overlay
             RenderHudOverlay(context, vm, w, h);
         }
 
         #endregion
 
-        #region 3D Primitive Rendering Helpers
+        #region 3D Primitive & Facet Rendering Helpers
+
+        private (Color fillColor, Pen contourPen) GetCrystalTheme(MainViewModel? vm)
+        {
+            string mat = vm?.DetectorMaterial?.ToUpperInvariant() ?? "G4_SODIUM_IODIDE";
+            if (mat.Contains("SODIUM") || mat.Contains("NAI"))
+            {
+                // NaI Crystal: Translucent Amber
+                var fill = Color.FromArgb(40, 245, 158, 11);
+                var pen = new Pen(new SolidColorBrush(Color.Parse("#D97706")), 1.8);
+                return (fill, pen);
+            }
+            else if (mat.Contains("GE") || mat.Contains("GERMANIUM"))
+            {
+                // HPGe Crystal: Translucent Violet
+                var fill = Color.FromArgb(40, 168, 85, 247);
+                var pen = new Pen(new SolidColorBrush(Color.Parse("#9333EA")), 1.8);
+                return (fill, pen);
+            }
+            else if (mat.Contains("LABR"))
+            {
+                // LaBr3 Crystal: Translucent Emerald
+                var fill = Color.FromArgb(40, 16, 185, 129);
+                var pen = new Pen(new SolidColorBrush(Color.Parse("#059669")), 1.8);
+                return (fill, pen);
+            }
+            else if (mat.Contains("BGO"))
+            {
+                // BGO Crystal: Translucent Cyan
+                var fill = Color.FromArgb(40, 6, 182, 212);
+                var pen = new Pen(new SolidColorBrush(Color.Parse("#0891B2")), 1.8);
+                return (fill, pen);
+            }
+            else
+            {
+                // Default / Custom: Translucent Cyan
+                var fill = Color.FromArgb(40, 6, 182, 212);
+                var pen = new Pen(new SolidColorBrush(Color.Parse("#0891B2")), 1.8);
+                return (fill, pen);
+            }
+        }
+
+        private void AddCylinderFacets(
+            List<RenderFacet> backFacets,
+            List<RenderFacet> frontFacets,
+            CameraProjection cam,
+            float radius,
+            float zBottom,
+            float zTop,
+            Color baseColor,
+            IPen? edgePen = null,
+            bool includeTopCap = true,
+            bool includeBottomCap = true,
+            int segments = 28)
+        {
+            Vector3 viewDir = Vector3.Normalize(cam.CameraTarget - cam.CameraPos);
+            Vector3 lightDir = Vector3.Normalize(new Vector3(-0.6f, -0.7f, 0.9f));
+
+            // 1. Longitudinal Quad Strips
+            for (int i = 0; i < segments; i++)
+            {
+                double a1 = (2.0 * Math.PI * i) / segments;
+                double a2 = (2.0 * Math.PI * (i + 1)) / segments;
+                double aMid = (a1 + a2) * 0.5;
+
+                float c1 = (float)Math.Cos(a1);
+                float s1 = (float)Math.Sin(a1);
+                float c2 = (float)Math.Cos(a2);
+                float s2 = (float)Math.Sin(a2);
+                float cMid = (float)Math.Cos(aMid);
+                float sMid = (float)Math.Sin(aMid);
+
+                var v0 = new Vector3(radius * c1, radius * s1, zBottom);
+                var v1 = new Vector3(radius * c2, radius * s2, zBottom);
+                var v2 = new Vector3(radius * c2, radius * s2, zTop);
+                var v3 = new Vector3(radius * c1, radius * s1, zTop);
+
+                var centroid = new Vector3(radius * cMid, radius * sMid, (zBottom + zTop) * 0.5f);
+                var normal = new Vector3(cMid, sMid, 0.0f);
+
+                Vector3 toCam = cam.CameraPos - centroid;
+                bool isFront = Vector3.Dot(normal, toCam) > 0.0f;
+                float depth = Vector3.Dot(centroid - cam.CameraPos, viewDir);
+
+                if (cam.Project(v0, out Point p0, out _) &&
+                    cam.Project(v1, out Point p1, out _) &&
+                    cam.Project(v2, out Point p2, out _) &&
+                    cam.Project(v3, out Point p3, out _))
+                {
+                    float dotL = Math.Max(0.0f, Vector3.Dot(isFront ? normal : -normal, lightDir));
+                    float shade = isFront ? (0.75f + 0.35f * dotL) : (0.60f + 0.25f * dotL);
+
+                    byte r = (byte)Math.Clamp((int)(baseColor.R * shade), 0, 255);
+                    byte g = (byte)Math.Clamp((int)(baseColor.G * shade), 0, 255);
+                    byte b = (byte)Math.Clamp((int)(baseColor.B * shade), 0, 255);
+                    var brush = new SolidColorBrush(Color.FromArgb(baseColor.A, r, g, b));
+
+                    var facet = new RenderFacet
+                    {
+                        ScreenPoints = new[] { p0, p1, p2, p3 },
+                        Centroid = centroid,
+                        Normal = normal,
+                        Depth = depth,
+                        IsFrontFacing = isFront,
+                        FillBrush = brush,
+                        EdgePen = edgePen,
+                        IsValid = true
+                    };
+
+                    if (isFront) frontFacets.Add(facet);
+                    else backFacets.Add(facet);
+                }
+            }
+
+            // 2. Circular Top Endcap
+            if (includeTopCap)
+            {
+                var topCenter = new Vector3(0, 0, zTop);
+                var topNormal = Vector3.UnitZ;
+                bool isFront = cam.CameraPos.Z > zTop;
+                float depth = Vector3.Dot(topCenter - cam.CameraPos, viewDir);
+
+                var pts = new Point[segments];
+                bool allProjected = true;
+                for (int i = 0; i < segments; i++)
+                {
+                    double ang = (2.0 * Math.PI * i) / segments;
+                    var v = new Vector3(radius * (float)Math.Cos(ang), radius * (float)Math.Sin(ang), zTop);
+                    if (!cam.Project(v, out pts[i], out _))
+                    {
+                        allProjected = false;
+                        break;
+                    }
+                }
+
+                if (allProjected)
+                {
+                    float dotL = Math.Max(0.0f, Vector3.Dot(topNormal, lightDir));
+                    float shade = isFront ? (0.85f + 0.25f * dotL) : 0.70f;
+                    byte r = (byte)Math.Clamp((int)(baseColor.R * shade), 0, 255);
+                    byte g = (byte)Math.Clamp((int)(baseColor.G * shade), 0, 255);
+                    byte b = (byte)Math.Clamp((int)(baseColor.B * shade), 0, 255);
+                    var brush = new SolidColorBrush(Color.FromArgb(baseColor.A, r, g, b));
+
+                    var facet = new RenderFacet
+                    {
+                        ScreenPoints = pts,
+                        Centroid = topCenter,
+                        Normal = topNormal,
+                        Depth = depth,
+                        IsFrontFacing = isFront,
+                        FillBrush = brush,
+                        EdgePen = edgePen,
+                        IsValid = true
+                    };
+
+                    if (isFront) frontFacets.Add(facet);
+                    else backFacets.Add(facet);
+                }
+            }
+
+            // 3. Circular Bottom Endcap
+            if (includeBottomCap)
+            {
+                var botCenter = new Vector3(0, 0, zBottom);
+                var botNormal = -Vector3.UnitZ;
+                bool isFront = cam.CameraPos.Z < zBottom;
+                float depth = Vector3.Dot(botCenter - cam.CameraPos, viewDir);
+
+                var pts = new Point[segments];
+                bool allProjected = true;
+                for (int i = 0; i < segments; i++)
+                {
+                    double ang = (2.0 * Math.PI * i) / segments;
+                    var v = new Vector3(radius * (float)Math.Cos(ang), radius * (float)Math.Sin(ang), zBottom);
+                    if (!cam.Project(v, out pts[i], out _))
+                    {
+                        allProjected = false;
+                        break;
+                    }
+                }
+
+                if (allProjected)
+                {
+                    float dotL = Math.Max(0.0f, Vector3.Dot(botNormal, lightDir));
+                    float shade = isFront ? (0.80f + 0.20f * dotL) : 0.65f;
+                    byte r = (byte)Math.Clamp((int)(baseColor.R * shade), 0, 255);
+                    byte g = (byte)Math.Clamp((int)(baseColor.G * shade), 0, 255);
+                    byte b = (byte)Math.Clamp((int)(baseColor.B * shade), 0, 255);
+                    var brush = new SolidColorBrush(Color.FromArgb(baseColor.A, r, g, b));
+
+                    var facet = new RenderFacet
+                    {
+                        ScreenPoints = pts,
+                        Centroid = botCenter,
+                        Normal = botNormal,
+                        Depth = depth,
+                        IsFrontFacing = isFront,
+                        FillBrush = brush,
+                        EdgePen = edgePen,
+                        IsValid = true
+                    };
+
+                    if (isFront) frontFacets.Add(facet);
+                    else backFacets.Add(facet);
+                }
+            }
+        }
+
+        private static void DrawFacet(DrawingContext context, RenderFacet facet)
+        {
+            if (!facet.IsValid || facet.ScreenPoints.Length < 3) return;
+
+            var geom = new StreamGeometry();
+            using (var ctx = geom.Open())
+            {
+                ctx.BeginFigure(facet.ScreenPoints[0], isFilled: true);
+                for (int i = 1; i < facet.ScreenPoints.Length; i++)
+                {
+                    ctx.LineTo(facet.ScreenPoints[i]);
+                }
+                ctx.EndFigure(isClosed: true);
+            }
+            context.DrawGeometry(facet.FillBrush, facet.EdgePen, geom);
+        }
+
+        private void DrawCylinderContours(DrawingContext context, CameraProjection cam, float radius, float zBottom, float zTop, Pen pen)
+        {
+            // 1. Top and bottom circular rims
+            Draw3DCircle(context, cam, new Vector3(0, 0, zTop), radius, pen);
+            Draw3DCircle(context, cam, new Vector3(0, 0, zBottom), radius, pen);
+
+            // 2. Silhouette generator lines
+            float dx = cam.CameraPos.X;
+            float dy = cam.CameraPos.Y;
+            float distXY = (float)Math.Sqrt(dx * dx + dy * dy);
+            if (distXY > 0.001f)
+            {
+                float tx = -dy / distXY;
+                float ty = dx / distXY;
+
+                var pL1 = new Vector3(-tx * radius, -ty * radius, zBottom);
+                var pL2 = new Vector3(-tx * radius, -ty * radius, zTop);
+                if (cam.Project(pL1, out Point sL1, out _) && cam.Project(pL2, out Point sL2, out _))
+                {
+                    context.DrawLine(pen, sL1, sL2);
+                }
+
+                var pR1 = new Vector3(tx * radius, ty * radius, zBottom);
+                var pR2 = new Vector3(tx * radius, ty * radius, zTop);
+                if (cam.Project(pR1, out Point sR1, out _) && cam.Project(pR2, out Point sR2, out _))
+                {
+                    context.DrawLine(pen, sR1, sR2);
+                }
+            }
+        }
+
+        private void RenderSourceContoursAndMarkers(DrawingContext context, CameraProjection cam, MainViewModel vm, double frontWindowZ)
+        {
+            string geom = vm.SourceGeometry;
+            double standoff = Math.Max(0.0, vm.StandoffDistanceMm);
+
+            if (geom == "point_disk")
+            {
+                float zDisk = (float)(frontWindowZ + standoff);
+                float rDisk = (float)Math.Max(1.0, vm.SourceDiskRadiusMm);
+                var diskPen = new Pen(new SolidColorBrush(Color.Parse("#EF4444")), 2.0); // Red 500
+                Draw3DCircle(context, cam, new Vector3(0, 0, zDisk), rDisk, diskPen);
+
+                // Crosshair at emitter center
+                if (cam.Project(new Vector3(-rDisk, 0, zDisk), out Point p1, out _) &&
+                    cam.Project(new Vector3(rDisk, 0, zDisk), out Point p2, out _))
+                {
+                    context.DrawLine(diskPen, p1, p2);
+                }
+                if (cam.Project(new Vector3(0, -rDisk, zDisk), out Point p3, out _) &&
+                    cam.Project(new Vector3(0, rDisk, zDisk), out Point p4, out _))
+                {
+                    context.DrawLine(diskPen, p3, p4);
+                }
+
+                // Center origin marker
+                if (cam.Project(new Vector3(0, 0, zDisk), out Point pCenter, out _))
+                {
+                    context.DrawEllipse(new SolidColorBrush(Color.Parse("#F87171")), null, pCenter, 4, 4);
+                }
+            }
+            else if (geom == "cylinder_vial")
+            {
+                float zBase = (float)(frontWindowZ + standoff);
+                float hVial = (float)Math.Max(5.0, vm.VialHeightMm);
+                float rVial = (float)Math.Max(2.0, vm.VialOuterRadiusMm);
+                float hFill = (float)Math.Min(hVial, Math.Max(1.0, vm.MatrixFillHeightMm));
+
+                var vialPen = new Pen(new SolidColorBrush(Color.Parse("#10B981")), 1.6); // Emerald 500
+                DrawCylinderContours(context, cam, rVial, zBase, zBase + hVial, vialPen);
+
+                // Liquid matrix fill level
+                var fillPen = new Pen(new SolidColorBrush(Color.FromArgb(180, 52, 211, 153)), 1.4, dashStyle: DashStyle.Dash);
+                Draw3DCircle(context, cam, new Vector3(0, 0, zBase + hFill), rVial * 0.94f, fillPen);
+            }
+            else if (geom == "marinelli")
+            {
+                float zBase = (float)(frontWindowZ - vm.MarinelliWellDepthMm + standoff);
+                float hMar = (float)Math.Max(10.0, vm.MarinelliTotalHeightMm);
+                float rMar = (float)Math.Max(10.0, vm.MarinelliOuterRadiusMm);
+                float rWellMar = (float)(vm.DetectorRadiusMm + vm.ReflectorThicknessMm + vm.CasingThicknessMm + vm.MarinelliAnnularGapMm);
+                float hWellMar = (float)vm.MarinelliWellDepthMm;
+
+                var marPen = new Pen(new SolidColorBrush(Color.Parse("#818CF8")), 1.6); // Indigo 400
+                DrawCylinderContours(context, cam, rMar, zBase, zBase + hMar, marPen);
+                DrawCylinderContours(context, cam, rWellMar, zBase, zBase + hWellMar, marPen);
+            }
+        }
 
         private void RenderGridFloor(DrawingContext context, CameraProjection cam, float floorZ)
         {
@@ -369,127 +805,6 @@ namespace GammaSandbox.Views
                 {
                     prevPt = null;
                 }
-            }
-        }
-
-        private void Draw3DCylinder(DrawingContext context, CameraProjection cam, float radius, float zBottom, float zTop, Pen pen, int strutCount = 12)
-        {
-            // Top and bottom rims
-            Draw3DCircle(context, cam, new Vector3(0, 0, zTop), radius, pen);
-            Draw3DCircle(context, cam, new Vector3(0, 0, zBottom), radius, pen);
-
-            // Mid circle
-            var faintPen = new Pen(pen.Brush, pen.Thickness * 0.7, dashStyle: DashStyle.Dash);
-            Draw3DCircle(context, cam, new Vector3(0, 0, (zBottom + zTop) * 0.5f), radius, faintPen);
-
-            // Longitudinal struts
-            for (int i = 0; i < strutCount; i++)
-            {
-                double angle = (2.0 * Math.PI * i) / strutCount;
-                float x = radius * (float)Math.Cos(angle);
-                float y = radius * (float)Math.Sin(angle);
-
-                if (cam.Project(new Vector3(x, y, zBottom), out Point pBot, out _) &&
-                    cam.Project(new Vector3(x, y, zTop), out Point pTop, out _))
-                {
-                    context.DrawLine(pen, pBot, pTop);
-                }
-            }
-        }
-
-        private void RenderHousingWireframe(DrawingContext context, CameraProjection cam, double rCryst, double lCryst, double tRef, double tCas, bool isCoax)
-        {
-            var casingPen = new Pen(new SolidColorBrush(Color.FromArgb(140, 148, 163, 184)), 1.2, dashStyle: DashStyle.Dash); // Slate 400 faint
-            float rCas = (float)(rCryst + tRef + tCas);
-            float zBot = (float)(-lCryst / 2.0 - tRef - tCas);
-            float zTop = (float)(lCryst / 2.0 + (isCoax ? 3.0 : (tRef + tCas)));
-
-            Draw3DCylinder(context, cam, rCas, zBot, zTop, casingPen, 8);
-        }
-
-        private void RenderCrystalWireframe(DrawingContext context, CameraProjection cam, double rCryst, double lCryst, bool isWell, double rWell, double dWell, bool isCoax, double rCore, double dCore)
-        {
-            // Electric Cyan active crystal
-            var crystalPen = new Pen(new SolidColorBrush(Color.Parse("#06B6D4")), 2.0); // Cyan 500
-            float r = (float)rCryst;
-            float zBot = (float)(-lCryst / 2.0);
-            float zTop = (float)(lCryst / 2.0);
-
-            Draw3DCylinder(context, cam, r, zBot, zTop, crystalPen, 16);
-
-            // Well Counter Cavity
-            if (isWell)
-            {
-                var wellPen = new Pen(new SolidColorBrush(Color.Parse("#F59E0B")), 1.8); // Amber 500
-                float rw = (float)rWell;
-                float zwBot = (float)(zTop - dWell);
-                Draw3DCylinder(context, cam, rw, zwBot, zTop, wellPen, 8);
-            }
-
-            // Coaxial HPGe Core Bore
-            if (isCoax)
-            {
-                var coaxPen = new Pen(new SolidColorBrush(Color.Parse("#A855F7")), 1.8); // Purple 500
-                float rc = (float)rCore;
-                float zcTop = (float)(zBot + dCore);
-                Draw3DCylinder(context, cam, rc, zBot, zcTop, coaxPen, 8);
-            }
-        }
-
-        private void RenderSourceGeometry(DrawingContext context, CameraProjection cam, MainViewModel vm, double frontWindowZ)
-        {
-            string geom = vm.SourceGeometry;
-            double standoff = Math.Max(0.0, vm.StandoffDistanceMm);
-
-            if (geom == "point_disk")
-            {
-                float zDisk = (float)(frontWindowZ + standoff);
-                float rDisk = (float)Math.Max(1.0, vm.SourceDiskRadiusMm);
-                var diskPen = new Pen(new SolidColorBrush(Color.Parse("#EF4444")), 2.0); // Red 500
-                Draw3DCircle(context, cam, new Vector3(0, 0, zDisk), rDisk, diskPen);
-
-                // Crosshair at emitter center
-                if (cam.Project(new Vector3(-rDisk, 0, zDisk), out Point p1, out _) &&
-                    cam.Project(new Vector3(rDisk, 0, zDisk), out Point p2, out _))
-                {
-                    context.DrawLine(diskPen, p1, p2);
-                }
-                if (cam.Project(new Vector3(0, -rDisk, zDisk), out Point p3, out _) &&
-                    cam.Project(new Vector3(0, rDisk, zDisk), out Point p4, out _))
-                {
-                    context.DrawLine(diskPen, p3, p4);
-                }
-
-                // Center origin marker
-                if (cam.Project(new Vector3(0, 0, zDisk), out Point pCenter, out _))
-                {
-                    context.DrawEllipse(new SolidColorBrush(Color.Parse("#F87171")), null, pCenter, 4, 4);
-                }
-            }
-            else if (geom == "cylinder_vial")
-            {
-                float zBase = (float)(frontWindowZ + standoff);
-                float hVial = (float)Math.Max(5.0, vm.VialHeightMm);
-                float rVial = (float)Math.Max(2.0, vm.VialOuterRadiusMm);
-                float hFill = (float)Math.Min(hVial, Math.Max(1.0, vm.MatrixFillHeightMm));
-
-                var vialPen = new Pen(new SolidColorBrush(Color.Parse("#10B981")), 1.6); // Emerald 500
-                Draw3DCylinder(context, cam, rVial, zBase, zBase + hVial, vialPen, 8);
-
-                // Liquid matrix fill level
-                var fillPen = new Pen(new SolidColorBrush(Color.FromArgb(180, 52, 211, 153)), 1.4, dashStyle: DashStyle.Dash);
-                Draw3DCircle(context, cam, new Vector3(0, 0, zBase + hFill), rVial * 0.95f, fillPen);
-            }
-            else if (geom == "marinelli")
-            {
-                float zBase = (float)(frontWindowZ - vm.MarinelliWellDepthMm + standoff);
-                float hMar = (float)Math.Max(10.0, vm.MarinelliTotalHeightMm);
-                float rMar = (float)Math.Max(10.0, vm.MarinelliOuterRadiusMm);
-                float rWellMar = (float)(vm.DetectorRadiusMm + vm.ReflectorThicknessMm + vm.CasingThicknessMm + vm.MarinelliAnnularGapMm);
-
-                var marPen = new Pen(new SolidColorBrush(Color.Parse("#818CF8")), 1.6); // Indigo 400
-                Draw3DCylinder(context, cam, rMar, zBase, zBase + hMar, marPen, 10);
-                Draw3DCylinder(context, cam, rWellMar, zBase, (float)(zBase + vm.MarinelliWellDepthMm), marPen, 8);
             }
         }
 
