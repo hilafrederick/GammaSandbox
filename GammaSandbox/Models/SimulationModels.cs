@@ -761,7 +761,7 @@ namespace GammaSandbox.Models
         public double[]? FractionalRawCounts { get; set; }
         public double[]? FractionalSmearedCounts { get; set; }
         public NuclideDefinition? Nuclide { get; }
-        public List<EventTrajectory>? Trajectories { get; }
+        public List<EventTrajectory>? Trajectories { get; private set; }
 
         // Resolution Broadening Empirical Coefficients: FWHM(E_MeV) = a + b * sqrt(max(0, E + c * E^2))
         public double CoeffA { get; private set; }
@@ -777,9 +777,9 @@ namespace GammaSandbox.Models
         public double LiveTimeSeconds { get; }
         public double StandoffDistanceMm { get; }
 
-        public double ExpectedDecays { get; }
+        public double ExpectedDecays { get; private set; }
         public double CurrentActivityKBq { get; }
-        public double ScaleFactor { get; }
+        public double ScaleFactor { get; private set; }
 
         public int Channels => Metadata.Channels;
         public double MaxEnergyKeV => Metadata.MaxEnergyKeV;
@@ -844,6 +844,49 @@ namespace GammaSandbox.Models
                 liveTimeSeconds, 
                 standoffDistanceMm)
         {
+        }
+
+        public void Accumulate(McaSpectrum additional)
+        {
+            if (additional == null) return;
+            int len = Math.Min(RawCounts.Length, additional.RawCounts.Length);
+            for (int i = 0; i < len; i++)
+            {
+                RawCounts[i] += additional.RawCounts[i];
+            }
+            Metadata.TotalEvents += additional.Metadata.TotalEvents;
+            Metadata.ScoredEvents += additional.Metadata.ScoredEvents;
+            Metadata.ElapsedSeconds += additional.Metadata.ElapsedSeconds;
+
+            long simEvents = Metadata.TotalEvents > 0 ? Metadata.TotalEvents : 1;
+            ScaleFactor = ExpectedDecays > 0 ? ExpectedDecays / simEvents : 1.0;
+
+            if (additional.Trajectories != null && additional.Trajectories.Count > 0)
+            {
+                Trajectories ??= new List<EventTrajectory>();
+                foreach (var t in additional.Trajectories)
+                {
+                    if (Trajectories.Count >= 100) break;
+                    Trajectories.Add(t);
+                }
+            }
+
+            if (FractionalRawCounts != null && additional.FractionalRawCounts != null)
+            {
+                for (int i = 0; i < len; i++)
+                {
+                    FractionalRawCounts[i] += additional.FractionalRawCounts[i];
+                }
+            }
+
+            SmearedCounts = ConvolveResolution(RawCounts, KeVPerChannel, CoeffA, CoeffB, CoeffC);
+            if (FractionalSmearedCounts != null)
+            {
+                for (int i = 0; i < len; i++)
+                {
+                    FractionalSmearedCounts[i] = SmearedCounts[i];
+                }
+            }
         }
 
         public void ApplyResolutionBroadening(double a, double b, double c)
@@ -1259,4 +1302,16 @@ namespace GammaSandbox.Models
     }
 
     public record SimulationProgress(double Percent, double ElapsedSeconds);
+
+    public readonly struct ChannelHit
+    {
+        public readonly int RawChannel;
+        public readonly int SmearedChannel;
+
+        public ChannelHit(int rawChannel, int smearedChannel)
+        {
+            RawChannel = rawChannel;
+            SmearedChannel = smearedChannel;
+        }
+    }
 }

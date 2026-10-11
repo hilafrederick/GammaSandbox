@@ -337,7 +337,7 @@
                     </Border>
 
                     <!-- Empirical Resolution Broadening Model Card -->
-                    <Border Background="{DynamicResource SystemChromeLowColor}" Padding="13" CornerRadius="8">
+                    <Border Background="{DynamicResource SystemChromeLowColor}" Padding="13" CornerRadius="8" IsEnabled="{Binding CanAdjustResolution}">
                         <StackPanel Spacing="8">
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Grid.Column="0" Text="Empirical Resolution Model" FontWeight="SemiBold" FontSize="13.5"/>
@@ -345,6 +345,13 @@
                                     <TextBlock Text="FWHM(E) = a + b√(E + cE²)" FontSize="10.5" Foreground="White" FontWeight="SemiBold"/>
                                 </Border>
                             </Grid>
+
+                            <!-- Geometry Stale Notice -->
+                            <Border Background="#20EF4444" BorderBrush="#EF4444" BorderThickness="1" CornerRadius="4" Padding="6,4"
+                                    IsVisible="{Binding IsSpectrumStale}">
+                                <TextBlock Text="⚠️ Resolution adjustment disabled: Geometry modified. Execute a new simulation run to update."
+                                           FontSize="10" Foreground="#DC2626" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            </Border>
 
                             <!-- Live Readout Box -->
                             <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="8,6" CornerRadius="4">
@@ -409,25 +416,74 @@
                                           FontSize="11"/>
                             </StackPanel>
 
+                            <!-- Stale Spectrum Warning Badge -->
+                            <Border Background="#20EF4444" BorderBrush="#EF4444" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,2,0,2"
+                                    IsVisible="{Binding IsSpectrumStale}">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <TextBlock Text="⚠️" FontSize="13" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Geometry Modified — New Run Required" 
+                                               FontWeight="SemiBold" FontSize="11" Foreground="#EF4444" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+
                             <!-- Action Buttons -->
                             <StackPanel Spacing="7" Margin="0,3,0,0">
-                                <Button x:Name="RunButton"
-                                        Content="▶  Run Simulation" 
+                                <!-- Stop / Cancel Button (Visible during active single run) -->
+                                <Button x:Name="StopButton"
+                                        Content="⏹  Stop / Cancel" 
                                         HorizontalAlignment="Stretch" 
                                         HorizontalContentAlignment="Center"
                                         Padding="0,9"
-                                        FontWeight="SemiBold"
-                                        IsEnabled="{Binding CanRun}"
-                                        Click="OnRunButtonClicked"/>
+                                        FontWeight="Bold"
+                                        Background="#DC2626"
+                                        Foreground="White"
+                                        IsVisible="{Binding IsRunning}"
+                                        Click="OnStopButtonClicked"/>
 
-                                <Button x:Name="ContinuousButton"
-                                        Content="{Binding ContinuousButtonText}" 
-                                        HorizontalAlignment="Stretch" 
-                                        HorizontalContentAlignment="Center"
-                                        Padding="0,8"
-                                        FontWeight="SemiBold"
-                                        IsEnabled="{Binding !IsRunning}"
-                                        Click="OnContinuousButtonClicked"/>
+                                <!-- Run & Continue Buttons (Visible when not running) -->
+                                <Grid ColumnDefinitions="*,*" IsVisible="{Binding !IsRunning}">
+                                    <Button x:Name="RunButton"
+                                            Grid.Column="0"
+                                            Margin="0,0,3,0"
+                                            Content="▶  Run Simulation" 
+                                            HorizontalAlignment="Stretch" 
+                                            HorizontalContentAlignment="Center"
+                                            Padding="0,9"
+                                            FontWeight="SemiBold"
+                                            IsEnabled="{Binding CanRun}"
+                                            Click="OnRunButtonClicked"/>
+
+                                    <Button x:Name="ContinueButton"
+                                            Grid.Column="1"
+                                            Margin="3,0,0,0"
+                                            Content="⏯  Continue (+Events)" 
+                                            HorizontalAlignment="Stretch" 
+                                            HorizontalContentAlignment="Center"
+                                            Padding="0,9"
+                                            FontWeight="SemiBold"
+                                            IsEnabled="{Binding CanContinue}"
+                                            ToolTip.Tip="Accumulate additional histories onto current spectrum"
+                                            Click="OnContinueButtonClicked"/>
+                                </Grid>
+
+                                <!-- Continuous Live Acquisition Mode -->
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Button x:Name="ContinuousButton"
+                                            Grid.Column="0"
+                                            Content="{Binding ContinuousButtonText}" 
+                                            HorizontalAlignment="Stretch" 
+                                            HorizontalContentAlignment="Center"
+                                            Padding="0,8"
+                                            FontWeight="SemiBold"
+                                            IsEnabled="{Binding !IsRunning}"
+                                            Click="OnContinuousButtonClicked"/>
+                                    <ComboBox Grid.Column="1" Margin="6,0,0,0"
+                                              ItemsSource="{Binding PlaybackRates}"
+                                              SelectedItem="{Binding SelectedPlaybackRate}"
+                                              ToolTip.Tip="Live MCA Streaming Playback Speed"
+                                              Width="85"
+                                              IsEnabled="{Binding !IsRunning}"/>
+                                </Grid>
 
                                 <Button x:Name="ExportButton"
                                         Content="💾  Export Spectrum CSV" 
@@ -488,6 +544,12 @@
                                               Margin="0,0,14,0"
                                               FontSize="12"
                                               FontWeight="SemiBold"/>
+
+                                    <Border Grid.Column="3" Background="#33EF4444" BorderBrush="#EF4444" BorderThickness="1" 
+                                            CornerRadius="4" Padding="8,3" HorizontalAlignment="Right" Margin="0,0,10,0" 
+                                            IsVisible="{Binding IsSpectrumStale}">
+                                        <TextBlock Text="⚠️ Geometry Modified — New Run Required" FontSize="11" Foreground="#EF4444" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </Border>
 
                                     <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6">
                                         <Button Content="🔍 Reset View" 

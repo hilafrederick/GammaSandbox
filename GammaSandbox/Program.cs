@@ -398,6 +398,53 @@ namespace GammaSandbox
 
                 Console.WriteLine($" - Continuous Stopped cleanly. Final Status: {contVm.StatusText}");
                 Console.WriteLine($" - Accumulated Total Events = {contVm.CurrentSpectrum?.Metadata.TotalEvents:N0}, Scored = {contVm.CurrentSpectrum?.TotalScoredEvents:N0}, CPS = {contVm.CurrentSpectrum?.TotalCPS:F1}");
+
+                // 11. Test Single Run Controls: Continue (+Events) and Detector Invalidation
+                Console.WriteLine("\n[IPC Test 11: Single Run Controls & Detector Invalidation]");
+                var controlVm = new ViewModels.MainViewModel();
+                controlVm.TotalEvents = 10_000;
+                Console.WriteLine(" - Executing initial run of 10,000 events...");
+                controlVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                if (controlVm.CurrentSpectrum == null || controlVm.CurrentSpectrum.Metadata.TotalEvents != 10_000)
+                {
+                    throw new Exception("Initial run did not yield expected 10,000 events spectrum!");
+                }
+                Console.WriteLine($"   * Initial Run Completed: {controlVm.CurrentSpectrum.Metadata.TotalEvents:N0} events, {controlVm.CurrentSpectrum.TotalScoredEvents:N0} hits.");
+                Console.WriteLine($"   * CanContinue = {controlVm.CanContinue}, CanAdjustResolution = {controlVm.CanAdjustResolution}, IsStale = {controlVm.IsSpectrumStale}");
+
+                Console.WriteLine(" - Executing Continue (+Events) run with 10,000 additional events...");
+                controlVm.RunSimulationAsync(isContinue: true).GetAwaiter().GetResult();
+                if (controlVm.CurrentSpectrum.Metadata.TotalEvents != 20_000)
+                {
+                    throw new Exception($"Expected 20,000 total events after continue, but got {controlVm.CurrentSpectrum.Metadata.TotalEvents}!");
+                }
+                Console.WriteLine($"   * Continue Run Succeeded: Accumulated to {controlVm.CurrentSpectrum.Metadata.TotalEvents:N0} events, {controlVm.CurrentSpectrum.TotalScoredEvents:N0} hits.");
+
+                Console.WriteLine(" - Testing Detector Geometry Invalidation on preset change (Switching to HPGe Preset 3)...");
+                controlVm.SelectedPresetIndex = 3;
+                if (!controlVm.IsSpectrumStale)
+                {
+                    throw new Exception("Expected IsSpectrumStale == true after changing detector preset!");
+                }
+                if (controlVm.CanAdjustResolution)
+                {
+                    throw new Exception("Expected CanAdjustResolution == false for stale spectrum!");
+                }
+                if (controlVm.CanContinue)
+                {
+                    throw new Exception("Expected CanContinue == false for stale spectrum!");
+                }
+                Console.WriteLine($"   ✓ Invalidation Confirmed: IsSpectrumStale = {controlVm.IsSpectrumStale}, CanAdjustResolution = {controlVm.CanAdjustResolution}, CanContinue = {controlVm.CanContinue}");
+
+                Console.WriteLine(" - Testing Fresh Run clearing stale state...");
+                controlVm.TotalEvents = 10_000;
+                controlVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                if (controlVm.IsSpectrumStale || !controlVm.CanAdjustResolution)
+                {
+                    throw new Exception("Expected fresh run to clear stale state and re-enable resolution adjustment!");
+                }
+                Console.WriteLine($"   ✓ Stale State Cleared: IsSpectrumStale = {controlVm.IsSpectrumStale}, CanAdjustResolution = {controlVm.CanAdjustResolution}, Detector = {controlVm.CurrentSpectrum.Metadata.Detector}");
+
                 // Test 3D Particle Trajectory Recording & Deserialization
                 Console.WriteLine("\n[IPC Test: 3D Particle Trajectories] Executing trajectory verification...");
                 var trajConfig = new Models.SimulationConfig

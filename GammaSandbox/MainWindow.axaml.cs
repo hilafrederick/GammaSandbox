@@ -553,7 +553,17 @@ namespace GammaSandbox
 
         private async void OnRunButtonClicked(object? sender, RoutedEventArgs e)
         {
-            await _viewModel.RunSimulationAsync();
+            await _viewModel.RunSimulationAsync(isContinue: false);
+        }
+
+        private async void OnContinueButtonClicked(object? sender, RoutedEventArgs e)
+        {
+            await _viewModel.RunSimulationAsync(isContinue: true);
+        }
+
+        private void OnStopButtonClicked(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.StopSimulation();
         }
 
         private void OnClearLogClicked(object? sender, RoutedEventArgs e)
