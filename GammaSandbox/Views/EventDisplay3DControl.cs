@@ -33,11 +33,13 @@ namespace GammaSandbox.Views
         public bool ShowHousing { get; set; } = true;
         public bool ShowSource { get; set; } = true;
         public bool ShowGridFloor { get; set; } = true;
+        public bool ShowShieldEnclosure { get; set; } = true;
         public bool ShowGammas { get; set; } = true;
         public bool ShowElectrons { get; set; } = true;
         public bool ShowPositrons { get; set; } = true;
         public bool ShowAlphas { get; set; } = true;
         public bool ShowHits { get; set; } = true;
+        public bool ShowSourcePoints { get; set; } = true;
 
         static EventDisplay3DControl()
         {
@@ -78,7 +80,16 @@ namespace GammaSandbox.Views
         {
             _pitch = (float)(28.0 * Math.PI / 180.0);
             _yaw = (float)(45.0 * Math.PI / 180.0);
-            _cameraDistance = 320.0f;
+            var vm = _viewModel ?? (DataContext as MainViewModel);
+            if (vm != null && vm.IsCountingRoom)
+            {
+                float dRoom = (float)Math.Max(1000.0, vm.EnvironmentRoomDistanceM * 1000.0);
+                _cameraDistance = Math.Clamp(dRoom * 1.35f, 900.0f, 3500.0f);
+            }
+            else
+            {
+                _cameraDistance = 320.0f;
+            }
             _panOffset = Vector3.Zero;
             InvalidateVisual();
         }
@@ -198,14 +209,14 @@ namespace GammaSandbox.Views
         {
             base.OnPointerWheelChanged(e);
             float zoomFactor = e.Delta.Y > 0 ? 0.88f : 1.14f;
-            _cameraDistance = Math.Clamp(_cameraDistance * zoomFactor, 30.0f, 2500.0f);
+            _cameraDistance = Math.Clamp(_cameraDistance * zoomFactor, 30.0f, 8500.0f);
             InvalidateVisual();
         }
 
         private int? GetLegendRowAtPoint(Point pt, double width)
         {
             double cardWidth = 225;
-            double cardHeight = 154;
+            double cardHeight = 176;
             double cardX = width - cardWidth - 14;
             double cardY = 14;
 
@@ -218,10 +229,10 @@ namespace GammaSandbox.Views
 
             double rowsStartY = cardY + 36;
             double rowHeight = 22;
-            if (pt.Y >= rowsStartY && pt.Y < rowsStartY + 5 * rowHeight)
+            if (pt.Y >= rowsStartY && pt.Y < rowsStartY + 6 * rowHeight)
             {
                 int row = (int)((pt.Y - rowsStartY) / rowHeight);
-                if (row >= 0 && row < 5)
+                if (row >= 0 && row < 6)
                 {
                     return row;
                 }
@@ -242,6 +253,7 @@ namespace GammaSandbox.Views
                     case 2: vm.ShowPositrons = !vm.ShowPositrons; break;
                     case 3: vm.ShowAlphas = !vm.ShowAlphas; break;
                     case 4: vm.ShowHits = !vm.ShowHits; break;
+                    case 5: vm.ShowSourcePoints = !vm.ShowSourcePoints; break;
                 }
             }
             else
@@ -253,6 +265,7 @@ namespace GammaSandbox.Views
                     case 2: ShowPositrons = !ShowPositrons; break;
                     case 3: ShowAlphas = !ShowAlphas; break;
                     case 4: ShowHits = !ShowHits; break;
+                    case 5: ShowSourcePoints = !ShowSourcePoints; break;
                 }
             }
             InvalidateVisual();
@@ -306,7 +319,7 @@ namespace GammaSandbox.Views
             var viewMatrix = Matrix4x4.CreateLookAt(cameraPos, target, cameraUp);
             float fov = (float)(44.0 * Math.PI / 180.0);
             float aspect = (float)(width / Math.Max(1.0, height));
-            var projMatrix = Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, 1.0f, 6000.0f);
+            var projMatrix = Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, 1.0f, 20000.0f);
 
             return new CameraProjection
             {
@@ -453,6 +466,97 @@ namespace GammaSandbox.Views
                 }
             }
 
+            // --- D. Surrounding Environmental Enclosure (Lead Shield, Graded Liners, or Counting Bench) ---
+            bool showShield = (vm?.ShowShieldEnclosure ?? ShowShieldEnclosure) && ShowShieldEnclosure;
+            if (showShield && vm != null)
+            {
+                if (vm.IsShieldEnclosure)
+                {
+                    float rDetMax = (float)(rCryst + tRef + tCas);
+                    if (isCoax) rDetMax = (float)(rCryst + 2.0 + tCas);
+                    if (vm.SourceGeometry == "marinelli")
+                    {
+                        float rMar = (float)Math.Max(rDetMax + 10.0, vm.MarinelliOuterRadiusMm);
+                        rDetMax = Math.Max(rDetMax, rMar);
+                    }
+                    else if (vm.SourceGeometry == "cylinder_vial")
+                    {
+                        rDetMax = Math.Max(rDetMax, (float)vm.VialOuterRadiusMm);
+                    }
+                    float rCav = (float)Math.Max(rDetMax + 15.0, vm.EnvironmentCavityRadiusMm);
+
+                    float zDetBot = (float)(-lCryst / 2.0 - tRef - tCas);
+                    if (isCoax) zDetBot = (float)(-lCryst / 2.0 - 5.0);
+                    float zSourceTop = (float)(frontWindowZ + standoff + 20.0);
+                    if (vm.SourceGeometry == "cylinder_vial")
+                    {
+                        zSourceTop = (float)(frontWindowZ + standoff + vm.VialHeightMm);
+                    }
+                    else if (vm.SourceGeometry == "marinelli")
+                    {
+                        zSourceTop = (float)(frontWindowZ + standoff + vm.MarinelliTotalHeightMm);
+                        float zMarBot = (float)(frontWindowZ + standoff - vm.MarinelliWellDepthMm);
+                        zDetBot = Math.Min(zDetBot, zMarBot - 10.0f);
+                    }
+
+                    float zCavBot = Math.Min(-150.0f, zDetBot - 25.0f);
+                    float zCavTop = Math.Max(180.0f, zSourceTop + 40.0f);
+
+                    float tCu = (float)Math.Max(0.0, vm.EnvironmentCopperThicknessMm);
+                    float tSn = (float)Math.Max(0.0, vm.EnvironmentTinThicknessMm);
+                    float tPb = (float)Math.Max(0.0, vm.EnvironmentLeadThicknessMm);
+
+                    float visCu = tCu > 0 ? Math.Max(tCu, 2.5f) : 0.0f;
+                    float visSn = tSn > 0 ? Math.Max(tSn, 3.0f) : 0.0f;
+
+                    float curR = rCav;
+                    float curZBot = zCavBot;
+                    float curZTop = zCavTop;
+
+                    // 1. Innermost Liner: Copper (Cu) - Translucent Bronze/Orange
+                    if (tCu > 0.01f)
+                    {
+                        float rCuOut = curR + visCu;
+                        float zCuBot = curZBot - visCu;
+                        float zCuTop = curZTop + visCu;
+                        var cuColor = Color.FromArgb(28, 217, 119, 6); // Amber/Bronze
+                        AddCylinderFacets(backFacets, frontFacets, cam, rCuOut, zCuBot, zCuTop, cuColor, null, true, true, 28);
+                        curR = rCuOut;
+                        curZBot = zCuBot;
+                        curZTop = zCuTop;
+                    }
+
+                    // 2. Intermediate Liner: Tin (Sn) - Translucent Silver
+                    if (tSn > 0.01f)
+                    {
+                        float rSnOut = curR + visSn;
+                        float zSnBot = curZBot - visSn;
+                        float zSnTop = curZTop + visSn;
+                        var snColor = Color.FromArgb(24, 203, 213, 225); // Silver/Slate
+                        AddCylinderFacets(backFacets, frontFacets, cam, rSnOut, zSnBot, zSnTop, snColor, null, true, true, 28);
+                        curR = rSnOut;
+                        curZBot = zSnBot;
+                        curZTop = zSnTop;
+                    }
+
+                    // 3. Outermost Shell: Virgin Lead (Pb) - Translucent Dark Slate
+                    if (tPb > 0.01f)
+                    {
+                        float rPbOut = curR + tPb;
+                        float zPbBot = curZBot - tPb;
+                        float zPbTop = curZTop + tPb;
+                        var pbColor = Color.FromArgb(26, 51, 65, 85); // Slate 700 subtle translucency
+                        AddCylinderFacets(backFacets, frontFacets, cam, rPbOut, zPbBot, zPbTop, pbColor, null, true, true, 32);
+                    }
+                }
+                else if (vm.IsCountingRoom)
+                {
+                    float zDetBot = (float)(-lCryst / 2.0 - tRef - tCas);
+                    if (isCoax) zDetBot = (float)(-lCryst / 2.0 - 5.0);
+                    AddCountingRoomFacets(backFacets, frontFacets, cam, vm, zDetBot);
+                }
+            }
+
             // 4. Painter's Algorithm Phase 1: Draw BACK-FACING Facets (Farthest first)
             backFacets.Sort((a, b) => b.Depth.CompareTo(a.Depth));
             foreach (var f in backFacets)
@@ -508,6 +612,56 @@ namespace GammaSandbox.Views
             if (ShowSource && vm != null)
             {
                 RenderSourceContoursAndMarkers(context, cam, vm, frontWindowZ);
+            }
+
+            // Environment Enclosure Contours
+            if (showShield && vm != null)
+            {
+                if (vm.IsShieldEnclosure)
+                {
+                    float rDetMax = (float)(rCryst + tRef + tCas);
+                    if (isCoax) rDetMax = (float)(rCryst + 2.0 + tCas);
+                    if (vm.SourceGeometry == "marinelli")
+                        rDetMax = Math.Max(rDetMax, (float)Math.Max(rDetMax + 10.0, vm.MarinelliOuterRadiusMm));
+                    else if (vm.SourceGeometry == "cylinder_vial")
+                        rDetMax = Math.Max(rDetMax, (float)vm.VialOuterRadiusMm);
+                    float rCav = (float)Math.Max(rDetMax + 15.0, vm.EnvironmentCavityRadiusMm);
+
+                    float zDetBot = (float)(-lCryst / 2.0 - tRef - tCas);
+                    if (isCoax) zDetBot = (float)(-lCryst / 2.0 - 5.0);
+                    float zSourceTop = (float)(frontWindowZ + standoff + 20.0);
+                    if (vm.SourceGeometry == "cylinder_vial")
+                        zSourceTop = (float)(frontWindowZ + standoff + vm.VialHeightMm);
+                    else if (vm.SourceGeometry == "marinelli")
+                    {
+                        zSourceTop = (float)(frontWindowZ + standoff + vm.MarinelliTotalHeightMm);
+                        float zMarBot = (float)(frontWindowZ + standoff - vm.MarinelliWellDepthMm);
+                        zDetBot = Math.Min(zDetBot, zMarBot - 10.0f);
+                    }
+
+                    float zCavBot = Math.Min(-150.0f, zDetBot - 25.0f);
+                    float zCavTop = Math.Max(180.0f, zSourceTop + 40.0f);
+
+                    float tCu = (float)Math.Max(0.0, vm.EnvironmentCopperThicknessMm);
+                    float tSn = (float)Math.Max(0.0, vm.EnvironmentTinThicknessMm);
+                    float tPb = (float)Math.Max(0.0, vm.EnvironmentLeadThicknessMm);
+
+                    float visCu = tCu > 0 ? Math.Max(tCu, 2.5f) : 0.0f;
+                    float visSn = tSn > 0 ? Math.Max(tSn, 3.0f) : 0.0f;
+
+                    float rPbOut = rCav + visCu + visSn + tPb;
+                    float zPbBot = zCavBot - visCu - visSn - tPb;
+                    float zPbTop = zCavTop + visCu + visSn + tPb;
+
+                    var leadPen = new Pen(new SolidColorBrush(Color.FromArgb(90, 100, 116, 139)), 1.2, dashStyle: DashStyle.Dash);
+                    DrawCylinderContours(context, cam, rPbOut, zPbBot, zPbTop, leadPen);
+                }
+                else if (vm.IsCountingRoom)
+                {
+                    float zDetBot = (float)(-lCryst / 2.0 - tRef - tCas);
+                    if (isCoax) zDetBot = (float)(-lCryst / 2.0 - 5.0);
+                    DrawCountingRoomWireframe(context, cam, vm, zDetBot);
+                }
             }
 
             // 8. 3D Orientation Gizmo (Corner Compass)
@@ -728,6 +882,261 @@ namespace GammaSandbox.Views
             }
         }
 
+        private void AddBoxFacets(
+            List<RenderFacet> backFacets,
+            List<RenderFacet> frontFacets,
+            CameraProjection cam,
+            float minX, float maxX,
+            float minY, float maxY,
+            float minZ, float maxZ,
+            Color baseColor,
+            IPen? edgePen = null)
+        {
+            Vector3 viewDir = Vector3.Normalize(cam.CameraTarget - cam.CameraPos);
+            Vector3 lightDir = Vector3.Normalize(new Vector3(-0.6f, -0.7f, 0.9f));
+
+            (Vector3[] corners, Vector3 normal)[] faces = new[]
+            {
+                // Top face (+Z)
+                (new[] { new Vector3(minX, minY, maxZ), new Vector3(maxX, minY, maxZ), new Vector3(maxX, maxY, maxZ), new Vector3(minX, maxY, maxZ) }, Vector3.UnitZ),
+                // Bottom face (-Z)
+                (new[] { new Vector3(minX, maxY, minZ), new Vector3(maxX, maxY, minZ), new Vector3(maxX, minY, minZ), new Vector3(minX, minY, minZ) }, -Vector3.UnitZ),
+                // Front face (+Y)
+                (new[] { new Vector3(minX, maxY, minZ), new Vector3(maxX, maxY, minZ), new Vector3(maxX, maxY, maxZ), new Vector3(minX, maxY, maxZ) }, Vector3.UnitY),
+                // Back face (-Y)
+                (new[] { new Vector3(maxX, minY, minZ), new Vector3(minX, minY, minZ), new Vector3(minX, minY, maxZ), new Vector3(maxX, minY, maxZ) }, -Vector3.UnitY),
+                // Right face (+X)
+                (new[] { new Vector3(maxX, minY, minZ), new Vector3(maxX, maxY, minZ), new Vector3(maxX, maxY, maxZ), new Vector3(maxX, minY, maxZ) }, Vector3.UnitX),
+                // Left face (-X)
+                (new[] { new Vector3(minX, maxY, minZ), new Vector3(minX, minY, minZ), new Vector3(minX, minY, maxZ), new Vector3(minX, maxY, maxZ) }, -Vector3.UnitX),
+            };
+
+            foreach (var (corners, normal) in faces)
+            {
+                Vector3 centroid = (corners[0] + corners[1] + corners[2] + corners[3]) * 0.25f;
+                Vector3 toCam = cam.CameraPos - centroid;
+                bool isFront = Vector3.Dot(normal, toCam) > 0.0f;
+                float depth = Vector3.Dot(centroid - cam.CameraPos, viewDir);
+
+                var pts = new Point[4];
+                bool allProjected = true;
+                for (int i = 0; i < 4; i++)
+                {
+                    if (!cam.Project(corners[i], out pts[i], out _))
+                    {
+                        allProjected = false;
+                        break;
+                    }
+                }
+
+                if (allProjected)
+                {
+                    float dotL = Math.Max(0.0f, Vector3.Dot(isFront ? normal : -normal, lightDir));
+                    float shade = isFront ? (0.75f + 0.35f * dotL) : (0.60f + 0.25f * dotL);
+                    byte r = (byte)Math.Clamp((int)(baseColor.R * shade), 0, 255);
+                    byte g = (byte)Math.Clamp((int)(baseColor.G * shade), 0, 255);
+                    byte b = (byte)Math.Clamp((int)(baseColor.B * shade), 0, 255);
+                    var brush = new SolidColorBrush(Color.FromArgb(baseColor.A, r, g, b));
+
+                    var facet = new RenderFacet
+                    {
+                        ScreenPoints = pts,
+                        Centroid = centroid,
+                        Normal = normal,
+                        Depth = depth,
+                        IsFrontFacing = isFront,
+                        FillBrush = brush,
+                        EdgePen = edgePen,
+                        IsValid = true
+                    };
+
+                    if (isFront) frontFacets.Add(facet);
+                    else backFacets.Add(facet);
+                }
+            }
+        }
+
+        private void DrawBoxWireframe(
+            DrawingContext context,
+            CameraProjection cam,
+            float minX, float maxX,
+            float minY, float maxY,
+            float minZ, float maxZ,
+            Pen pen)
+        {
+            Vector3[] v = new[]
+            {
+                new Vector3(minX, minY, minZ), // 0
+                new Vector3(maxX, minY, minZ), // 1
+                new Vector3(maxX, maxY, minZ), // 2
+                new Vector3(minX, maxY, minZ), // 3
+                new Vector3(minX, minY, maxZ), // 4
+                new Vector3(maxX, minY, maxZ), // 5
+                new Vector3(maxX, maxY, maxZ), // 6
+                new Vector3(minX, maxY, maxZ)  // 7
+            };
+
+            (int, int)[] edges = new[]
+            {
+                (0, 1), (1, 2), (2, 3), (3, 0), // bottom
+                (4, 5), (5, 6), (6, 7), (7, 4), // top
+                (0, 4), (1, 5), (2, 6), (3, 7)  // verticals
+            };
+
+            foreach (var (i1, i2) in edges)
+            {
+                if (cam.Project(v[i1], out Point p1, out _) && cam.Project(v[i2], out Point p2, out _))
+                {
+                    context.DrawLine(pen, p1, p2);
+                }
+            }
+        }
+
+        private void AddCountingRoomFacets(
+            List<RenderFacet> backFacets,
+            List<RenderFacet> frontFacets,
+            CameraProjection cam,
+            MainViewModel vm,
+            float zDetBot)
+        {
+            float tTable = (float)Math.Max(5.0, vm.EnvironmentTableThicknessMm);
+            float wTable = (float)Math.Max(200.0, vm.EnvironmentTableWidthMm);
+            float zTableTop = zDetBot - 2.0f;
+            float zTableBot = zTableTop - tTable;
+
+            // Room physical dimensions (identical to Geant4 DetectorConstruction.cc)
+            float dRoom = (float)Math.Max(1000.0, vm.EnvironmentRoomDistanceM * 1000.0);
+            float tWall = (float)Math.Max(50.0, vm.EnvironmentWallThicknessMm);
+
+            // 1. Aluminum Tabletop
+            var tableColor = Color.FromArgb(55, 100, 116, 139); // Slate 500 aluminum
+            AddBoxFacets(backFacets, frontFacets, cam, -wTable / 2.0f, wTable / 2.0f, -wTable / 2.0f, wTable / 2.0f, zTableBot, zTableTop, tableColor);
+
+            // 2. Table Support Legs (extending from underside of tabletop down to concrete floor at -dRoom)
+            float legSize = 32.0f;
+            float legOffset = wTable / 2.0f - 40.0f;
+            var legColor = Color.FromArgb(48, 71, 85, 105);
+
+            AddBoxFacets(backFacets, frontFacets, cam, legOffset - legSize, legOffset, legOffset - legSize, legOffset, -dRoom, zTableBot, legColor);
+            AddBoxFacets(backFacets, frontFacets, cam, -legOffset, -legOffset + legSize, legOffset - legSize, legOffset, -dRoom, zTableBot, legColor);
+            AddBoxFacets(backFacets, frontFacets, cam, -legOffset, -legOffset + legSize, -legOffset, -legOffset + legSize, -dRoom, zTableBot, legColor);
+            AddBoxFacets(backFacets, frontFacets, cam, legOffset - legSize, legOffset, -legOffset, -legOffset + legSize, -dRoom, zTableBot, legColor);
+
+            // 3. Concrete Floor Slab (Floor top surface exactly at Z = -dRoom, seamlessly attached to all 4 walls)
+            var concreteFloorColor = Color.FromArgb(42, 120, 113, 108); // Warm Stone 600
+            AddBoxFacets(backFacets, frontFacets, cam, -dRoom, dRoom, -dRoom, dRoom, -dRoom - tWall, -dRoom, concreteFloorColor);
+
+            // 4. Camera-Adaptive Cutaway Concrete Walls:
+            // Background walls (behind the scene relative to camera) are rendered in solid/translucent facets.
+            // Foreground walls (between camera and scene) are cut away so interior is fully visible from any orbit angle.
+            Vector3 toCam = cam.CameraPos - cam.CameraTarget;
+            var wallColor = Color.FromArgb(32, 120, 113, 108);
+
+            // West Wall (-X): Center at (-dRoom, 0, 0). Visible when camera is in positive X
+            if (toCam.X > -0.05f * dRoom)
+            {
+                AddBoxFacets(backFacets, frontFacets, cam, -dRoom - tWall, -dRoom, -dRoom, dRoom, -dRoom, dRoom, wallColor);
+            }
+
+            // East Wall (+X): Center at (+dRoom, 0, 0). Visible when camera is in negative X
+            if (toCam.X < 0.05f * dRoom)
+            {
+                AddBoxFacets(backFacets, frontFacets, cam, dRoom, dRoom + tWall, -dRoom, dRoom, -dRoom, dRoom, wallColor);
+            }
+
+            // South Wall (-Y): Center at (0, -dRoom, 0). Visible when camera is in positive Y
+            if (toCam.Y > -0.05f * dRoom)
+            {
+                AddBoxFacets(backFacets, frontFacets, cam, -dRoom - tWall, dRoom + tWall, -dRoom - tWall, -dRoom, -dRoom, dRoom, wallColor);
+            }
+
+            // North Wall (+Y): Center at (0, +dRoom, 0). Visible when camera is in negative Y
+            if (toCam.Y < 0.05f * dRoom)
+            {
+                AddBoxFacets(backFacets, frontFacets, cam, -dRoom - tWall, dRoom + tWall, dRoom, dRoom + tWall, -dRoom, dRoom, wallColor);
+            }
+        }
+
+        private void DrawCountingRoomWireframe(
+            DrawingContext context,
+            CameraProjection cam,
+            MainViewModel vm,
+            float zDetBot)
+        {
+            float tTable = (float)Math.Max(5.0, vm.EnvironmentTableThicknessMm);
+            float wTable = (float)Math.Max(200.0, vm.EnvironmentTableWidthMm);
+            float zTableTop = zDetBot - 2.0f;
+            float zTableBot = zTableTop - tTable;
+
+            float dRoom = (float)Math.Max(1000.0, vm.EnvironmentRoomDistanceM * 1000.0);
+            float tWall = (float)Math.Max(50.0, vm.EnvironmentWallThicknessMm);
+
+            // 1. Tabletop Wireframe
+            var tablePen = new Pen(new SolidColorBrush(Color.FromArgb(160, 148, 163, 184)), 1.2);
+            DrawBoxWireframe(context, cam, -wTable / 2.0f, wTable / 2.0f, -wTable / 2.0f, wTable / 2.0f, zTableBot, zTableTop, tablePen);
+
+            // 2. 4 Table Legs Wireframe (connecting tabletop to floor at -dRoom)
+            float legSize = 32.0f;
+            float legOffset = wTable / 2.0f - 40.0f;
+            var legPen = new Pen(new SolidColorBrush(Color.FromArgb(120, 148, 163, 184)), 1.0);
+
+            DrawBoxWireframe(context, cam, legOffset - legSize, legOffset, legOffset - legSize, legOffset, -dRoom, zTableBot, legPen);
+            DrawBoxWireframe(context, cam, -legOffset, -legOffset + legSize, legOffset - legSize, legOffset, -dRoom, zTableBot, legPen);
+            DrawBoxWireframe(context, cam, -legOffset, -legOffset + legSize, -legOffset, -legOffset + legSize, -dRoom, zTableBot, legPen);
+            DrawBoxWireframe(context, cam, legOffset - legSize, legOffset, -legOffset, -legOffset + legSize, -dRoom, zTableBot, legPen);
+
+            // 3. Concrete Floor Slab Wireframe
+            var floorPen = new Pen(new SolidColorBrush(Color.FromArgb(140, 168, 162, 158)), 1.2);
+            DrawBoxWireframe(context, cam, -dRoom, dRoom, -dRoom, dRoom, -dRoom - tWall, -dRoom, floorPen);
+
+            // 4. Floor Expansion Grid Seams (subtle grid every 600 mm on floor surface)
+            var seamPen = new Pen(new SolidColorBrush(Color.FromArgb(45, 168, 162, 158)), 1.0, dashStyle: DashStyle.Dash);
+            for (float g = -dRoom + 600.0f; g < dRoom; g += 600.0f)
+            {
+                if (cam.Project(new Vector3(g, -dRoom, -dRoom), out Point pX1, out _) &&
+                    cam.Project(new Vector3(g, dRoom, -dRoom), out Point pX2, out _))
+                {
+                    context.DrawLine(seamPen, pX1, pX2);
+                }
+
+                if (cam.Project(new Vector3(-dRoom, g, -dRoom), out Point pY1, out _) &&
+                    cam.Project(new Vector3(dRoom, g, -dRoom), out Point pY2, out _))
+                {
+                    context.DrawLine(seamPen, pY1, pY2);
+                }
+            }
+
+            // 5. Room Structural Framing (4 vertical corner columns & ceiling cornice)
+            var framePen = new Pen(new SolidColorBrush(Color.FromArgb(75, 148, 163, 184)), 1.0, dashStyle: DashStyle.Dash);
+
+            Vector3 cSW_bot = new Vector3(-dRoom, -dRoom, -dRoom);
+            Vector3 cSW_top = new Vector3(-dRoom, -dRoom, dRoom);
+            Vector3 cSE_bot = new Vector3(dRoom, -dRoom, -dRoom);
+            Vector3 cSE_top = new Vector3(dRoom, -dRoom, dRoom);
+            Vector3 cNE_bot = new Vector3(dRoom, dRoom, -dRoom);
+            Vector3 cNE_top = new Vector3(dRoom, dRoom, dRoom);
+            Vector3 cNW_bot = new Vector3(-dRoom, dRoom, -dRoom);
+            Vector3 cNW_top = new Vector3(-dRoom, dRoom, dRoom);
+
+            void DrawLine3D(Vector3 v1, Vector3 v2, Pen p)
+            {
+                if (cam.Project(v1, out Point p1, out _) && cam.Project(v2, out Point p2, out _))
+                    context.DrawLine(p, p1, p2);
+            }
+
+            // 4 corner columns
+            DrawLine3D(cSW_bot, cSW_top, framePen);
+            DrawLine3D(cSE_bot, cSE_top, framePen);
+            DrawLine3D(cNE_bot, cNE_top, framePen);
+            DrawLine3D(cNW_bot, cNW_top, framePen);
+
+            // Ceiling cornice rim
+            DrawLine3D(cSW_top, cSE_top, framePen);
+            DrawLine3D(cSE_top, cNE_top, framePen);
+            DrawLine3D(cNE_top, cNW_top, framePen);
+            DrawLine3D(cNW_top, cSW_top, framePen);
+        }
+
         private static void DrawFacet(DrawingContext context, RenderFacet facet)
         {
             if (!facet.IsValid || facet.ScreenPoints.Length < 3) return;
@@ -911,6 +1320,7 @@ namespace GammaSandbox.Views
             bool showPositrons = vm?.ShowPositrons ?? ShowPositrons;
             bool showAlphas = vm?.ShowAlphas ?? ShowAlphas;
             bool showHits = vm?.ShowHits ?? ShowHits;
+            bool showSourcePoints = vm?.ShowSourcePoints ?? ShowSourcePoints;
 
             // Particle Pens
             var gammaPen = new Pen(new SolidColorBrush(Color.Parse("#22C55E")), 2.0);      // Green 500 (Gamma)
@@ -919,9 +1329,9 @@ namespace GammaSandbox.Views
             var alphaPen = new Pen(new SolidColorBrush(Color.Parse("#F59E0B")), 2.4);      // Amber 500 (Alpha/Ion)
             var defaultPen = new Pen(new SolidColorBrush(Color.Parse("#E2E8F0")), 1.4);    // Slate 200 (Other)
 
-            // Hit Marker Brushes
-            var hitFill = new SolidColorBrush(Color.Parse("#FBBF24")); // Amber Yellow 400
-            var hitRingPen = new Pen(new SolidColorBrush(Color.FromArgb(200, 251, 191, 36)), 1.2);
+            // High-Performance Screen-Space Decimation Grid for Hit Markers
+            // Collapses 30,000+ microscopic continuous slowing-down steps into ~100-300 unique screen cells
+            Dictionary<long, (Point ScreenPt, double EdepKeV)>? hitCells = showHits ? new() : null;
 
             foreach (var evt in eventsToDraw)
             {
@@ -961,12 +1371,16 @@ namespace GammaSandbox.Views
                                 context.DrawLine(pen, prevScreen.Value, currScreen);
                             }
 
-                            // Energy Deposition Hit Marker
-                            if (showHits && stp.EdepKeV > 0.05)
+                            // Collect and decimate energy deposition hits (screen cell: 6x6 pixels)
+                            if (showHits && stp.EdepKeV >= 0.1)
                             {
-                                double radius = Math.Clamp(3.5 + Math.Sqrt(stp.EdepKeV) * 0.22, 3.5, 12.0);
-                                context.DrawEllipse(hitFill, null, currScreen, radius, radius);
-                                context.DrawEllipse(null, hitRingPen, currScreen, radius + 3.0, radius + 3.0);
+                                int cellX = (int)(currScreen.X / 6.0);
+                                int cellY = (int)(currScreen.Y / 6.0);
+                                long cellKey = ((long)cellX << 32) | (uint)cellY;
+                                if (!hitCells!.TryGetValue(cellKey, out var existing) || stp.EdepKeV > existing.EdepKeV)
+                                {
+                                    hitCells[cellKey] = (currScreen, stp.EdepKeV);
+                                }
                             }
 
                             prevScreen = currScreen;
@@ -974,6 +1388,61 @@ namespace GammaSandbox.Views
                         else
                         {
                             prevScreen = null;
+                        }
+                    }
+                }
+            }
+
+            // Draw Decimated Hit Markers (Single efficient pass)
+            if (showHits && hitCells != null && hitCells.Count > 0)
+            {
+                var hitFill = new SolidColorBrush(Color.Parse("#FBBF24")); // Amber Yellow 400
+                var hitRingPen = new Pen(new SolidColorBrush(Color.FromArgb(180, 251, 191, 36)), 1.2);
+                var majorHitPen = new Pen(new SolidColorBrush(Color.FromArgb(220, 245, 158, 11)), 1.5);
+
+                foreach (var hit in hitCells.Values)
+                {
+                    double radius = Math.Clamp(3.0 + Math.Sqrt(hit.EdepKeV) * 0.20, 3.0, 10.0);
+                    context.DrawEllipse(hitFill, null, hit.ScreenPt, radius, radius);
+                    if (hit.EdepKeV >= 15.0)
+                    {
+                        context.DrawEllipse(null, majorHitPen, hit.ScreenPt, radius + 2.5, radius + 2.5);
+                    }
+                    else
+                    {
+                        context.DrawEllipse(null, hitRingPen, hit.ScreenPt, radius + 1.8, radius + 1.8);
+                    }
+                }
+            }
+
+            // Draw Source Particle Emission Points (Primary Vertices)
+            if (showSourcePoints)
+            {
+                var srcFill = new SolidColorBrush(Color.Parse("#E879F9"));      // Fuchsia 400
+                var srcRingPen = new Pen(new SolidColorBrush(Color.FromArgb(200, 240, 171, 252)), 1.2);
+                var srcCrossPen = new Pen(new SolidColorBrush(Color.Parse("#D946EF")), 1.2);
+                var sourceCells = new HashSet<long>();
+
+                foreach (var evt in eventsToDraw)
+                {
+                    foreach (var trk in evt.Tracks)
+                    {
+                        // Primary particle vertex (ParentId == 0 or initial track)
+                        if (trk.ParentId != 0 || trk.Steps == null || trk.Steps.Count == 0) continue;
+                        var stp0 = trk.Steps[0];
+                        var pt3D = new Vector3((float)stp0.X, (float)stp0.Y, (float)stp0.Z);
+                        if (cam.Project(pt3D, out Point srcPt, out _))
+                        {
+                            int cellX = (int)(srcPt.X / 4.0);
+                            int cellY = (int)(srcPt.Y / 4.0);
+                            long key = ((long)cellX << 32) | (uint)cellY;
+                            if (sourceCells.Add(key))
+                            {
+                                context.DrawEllipse(srcFill, null, srcPt, 3.0, 3.0);
+                                context.DrawEllipse(null, srcRingPen, srcPt, 5.5, 5.5);
+                                context.DrawLine(srcCrossPen, new Point(srcPt.X - 4.5, srcPt.Y), new Point(srcPt.X + 4.5, srcPt.Y));
+                                context.DrawLine(srcCrossPen, new Point(srcPt.X, srcPt.Y - 4.5), new Point(srcPt.X, srcPt.Y + 4.5));
+                            }
                         }
                     }
                 }
@@ -1037,6 +1506,23 @@ namespace GammaSandbox.Views
             string camText = $"Orbit: {yawDeg}° Azimuth, {pitchDeg}° Elevation • Distance: {_cameraDistance:F0} mm";
             DrawText(context, camText, new Point(14, 32), 10.5, Brushes.DarkGray);
 
+            if (vm != null)
+            {
+                if (vm.EnvironmentPresetId != "bare")
+                {
+                    bool isEnclosureVisible = (vm.ShowShieldEnclosure && ShowShieldEnclosure);
+                    string envBadge = $"Environment: {vm.SelectedEnvironmentPreset.Name}" +
+                                      (isEnclosureVisible ? " (Enclosure Visible)" : " (Enclosure Hidden)") +
+                                      $" • Medium: {vm.AtmosphereDisplayName}";
+                    DrawText(context, envBadge, new Point(14, 49), 10.5, new SolidColorBrush(Color.Parse("#A78BFA")));
+                }
+                else
+                {
+                    string envBadge = $"Environment: Bare • Medium: {vm.AtmosphereDisplayName}";
+                    DrawText(context, envBadge, new Point(14, 49), 10.5, new SolidColorBrush(Color.Parse("#94A3B8")));
+                }
+            }
+
             // Top-right: Floating Particle Legend HUD Card
             RenderParticleLegendCard(context, w, vm);
 
@@ -1048,7 +1534,7 @@ namespace GammaSandbox.Views
         private void RenderParticleLegendCard(DrawingContext context, double w, MainViewModel? vm)
         {
             double cardWidth = 225;
-            double cardHeight = 154;
+            double cardHeight = 176;
             double cardX = w - cardWidth - 14;
             double cardY = 14;
 
@@ -1071,6 +1557,7 @@ namespace GammaSandbox.Views
             bool showPositrons = vm?.ShowPositrons ?? ShowPositrons;
             bool showAlphas = vm?.ShowAlphas ?? ShowAlphas;
             bool showHits = vm?.ShowHits ?? ShowHits;
+            bool showSourcePoints = vm?.ShowSourcePoints ?? ShowSourcePoints;
 
             double rowY = cardY + 36;
             const double rowH = 22;
@@ -1153,6 +1640,15 @@ namespace GammaSandbox.Views
                 var brush = new SolidColorBrush(Color.Parse("#FBBF24"));
                 context.DrawEllipse(brush, null, pt, 3.2, 3.2);
                 context.DrawEllipse(null, new Pen(brush, 1.2), pt, 6.0, 6.0);
+            });
+
+            // 6. Source Emission Point (Fuchsia #E879F9)
+            DrawFilterRow(5, showSourcePoints, "✦  Source Emission Point", Color.Parse("#E879F9"), Color.Parse("#F0ABFC"), pt =>
+            {
+                var brush = new SolidColorBrush(Color.Parse("#E879F9"));
+                context.DrawEllipse(brush, null, pt, 3.0, 3.0);
+                context.DrawLine(new Pen(brush, 1.2), new Point(pt.X - 5, pt.Y), new Point(pt.X + 5, pt.Y));
+                context.DrawLine(new Pen(brush, 1.2), new Point(pt.X, pt.Y - 5), new Point(pt.X, pt.Y + 5));
             });
         }
 

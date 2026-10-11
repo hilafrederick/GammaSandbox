@@ -34,7 +34,9 @@ struct MatrixSamplingBounds {
 
 class DetectorConstruction : public G4VUserDetectorConstruction {
 public:
-    explicit DetectorConstruction(const DetectorConfig& config, const SourceConfig& sourceConfig = SourceConfig());
+    explicit DetectorConstruction(const DetectorConfig& config, 
+                                 const SourceConfig& sourceConfig = SourceConfig(),
+                                 const EnvironmentConfig& envConfig = EnvironmentConfig());
     ~DetectorConstruction() override = default;
 
     G4VPhysicalVolume* Construct() override;
@@ -46,6 +48,7 @@ public:
     G4double GetSourceMaxRadius(bool inWell) const;
     const DetectorConfig& GetConfig() const { return fConfig; }
     const SourceConfig& GetSourceConfig() const { return fSourceConfig; }
+    const EnvironmentConfig& GetEnvConfig() const { return fEnvConfig; }
     const MatrixSamplingBounds& GetMatrixSamplingBounds() const { return fMatrixBounds; }
     bool IsWellType() const { return fConfig.topology == "well_type"; }
     bool IsCoaxial() const { return fConfig.topology == "coaxial"; }
@@ -61,12 +64,22 @@ private:
     void ConstructVialGeometry(G4LogicalVolume* logicWorld);
     void ConstructMarinelliGeometry(G4LogicalVolume* logicWorld);
 
+    void ConstructEnvironmentGeometry(G4LogicalVolume* logicWorld);
+    void ConstructLeadShieldGeometry(G4LogicalVolume* logicWorld);
+    void ConstructCountingRoomGeometry(G4LogicalVolume* logicWorld);
+
     DetectorConfig fConfig;
     SourceConfig fSourceConfig;
+    EnvironmentConfig fEnvConfig;
     G4LogicalVolume* fCrystalVolume{nullptr};
     G4Material* fDetectorMaterial{nullptr};
     G4Material* fMatrixMaterial{nullptr};
     G4Material* fContainerMaterial{nullptr};
+    G4Material* fPbMaterial{nullptr};
+    G4Material* fSnMaterial{nullptr};
+    G4Material* fCuMaterial{nullptr};
+    G4Material* fConcreteMaterial{nullptr};
+    G4Material* fAlMaterial{nullptr};
     MatrixSamplingBounds fMatrixBounds;
 
     G4double fCrystalRadius;

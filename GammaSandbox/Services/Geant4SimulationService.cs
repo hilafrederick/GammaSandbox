@@ -200,6 +200,20 @@ namespace GammaSandbox.Services
                     }
                 },
                 source = sourceObj,
+                environment = new
+                {
+                    preset = config.Environment.Preset,
+                    atmosphere = config.Environment.Atmosphere,
+                    lead_thickness_mm = config.Environment.LeadThicknessMm,
+                    tin_thickness_mm = config.Environment.TinThicknessMm,
+                    copper_thickness_mm = config.Environment.CopperThicknessMm,
+                    cavity_radius_mm = config.Environment.CavityRadiusMm,
+                    cavity_height_mm = config.Environment.CavityHeightMm,
+                    table_thickness_mm = config.Environment.TableThicknessMm,
+                    table_width_mm = config.Environment.TableWidthMm,
+                    room_distance_m = config.Environment.RoomDistanceM,
+                    wall_thickness_mm = config.Environment.WallThicknessMm
+                },
                 tally = new
                 {
                     channels = config.Channels,

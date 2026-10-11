@@ -715,7 +715,12 @@ namespace GammaSandbox
                 decoupledVm.ShowHits = false;
                 if (decoupledVm.ShowHits) throw new Exception("ShowHits should be false!");
                 decoupledVm.ShowHits = origHits;
-                Console.WriteLine("   ✓ Particle Legend filter flags (ShowGammas, ShowElectrons, ShowHits) verified.");
+
+                bool origSourcePoints = decoupledVm.ShowSourcePoints;
+                decoupledVm.ShowSourcePoints = false;
+                if (decoupledVm.ShowSourcePoints) throw new Exception("ShowSourcePoints should be false!");
+                decoupledVm.ShowSourcePoints = origSourcePoints;
+                Console.WriteLine("   ✓ Particle Legend filter flags (ShowGammas, ShowElectrons, ShowHits, ShowSourcePoints) verified.");
 
                 Console.WriteLine(" - 4. Executing ClearSpectrum(): verifying 3D trajectories persist on screen...");
                 decoupledVm.ClearSpectrum();
@@ -734,6 +739,42 @@ namespace GammaSandbox
                 }
                 Console.WriteLine($"   ✓ Clear Tracks: HasTrajectories = {decoupledVm.HasTrajectories}, Count = {decoupledVm.Trajectories.Count}");
 
+                // 5b. Verify automatic trajectory clearing on simulation parameter change
+                Console.WriteLine(" - 5b. Testing automatic trajectory invalidation on simulation parameter changes...");
+                decoupledVm.HistoriesToTrace = 5;
+                decoupledVm.RunTrajectorySimulationAsync(append: false).GetAwaiter().GetResult();
+                if (!decoupledVm.HasTrajectories) throw new Exception("Expected trajectories to be populated before parameter test!");
+                
+                // Changing nuclide should clear obsolete trajectories
+                decoupledVm.SelectedNuclideIndex = (decoupledVm.SelectedNuclideIndex == 0) ? 1 : 0;
+                if (decoupledVm.HasTrajectories || decoupledVm.Trajectories.Count > 0)
+                {
+                    throw new Exception("Changing SelectedNuclideIndex MUST clear obsolete trajectories!");
+                }
+                Console.WriteLine("   ✓ Trajectories cleared on radionuclide selection change.");
+
+                // Re-populate and test container preset change
+                decoupledVm.HistoriesToTrace = 5;
+                decoupledVm.RunTrajectorySimulationAsync(append: false).GetAwaiter().GetResult();
+                if (!decoupledVm.HasTrajectories) throw new Exception("Expected trajectories to be populated before container test!");
+                decoupledVm.SelectedContainerPresetIndex = 1; // 20 mL Vial
+                if (decoupledVm.HasTrajectories || decoupledVm.Trajectories.Count > 0)
+                {
+                    throw new Exception("Changing container preset MUST clear obsolete trajectories!");
+                }
+                Console.WriteLine("   ✓ Trajectories cleared on container preset change.");
+
+                // Re-populate and test environment preset change
+                decoupledVm.HistoriesToTrace = 5;
+                decoupledVm.RunTrajectorySimulationAsync(append: false).GetAwaiter().GetResult();
+                if (!decoupledVm.HasTrajectories) throw new Exception("Expected trajectories to be populated before environment test!");
+                decoupledVm.SelectedEnvironmentPresetIndex = 3; // Counting Room
+                if (decoupledVm.HasTrajectories || decoupledVm.Trajectories.Count > 0)
+                {
+                    throw new Exception("Changing environment preset MUST clear obsolete trajectories!");
+                }
+                Console.WriteLine("   ✓ Trajectories cleared on environment preset change.");
+
                 Console.WriteLine(" - 6. Testing Stop on dedicated 3D trajectory simulation...");
                 decoupledVm.HistoriesToTrace = 500;
                 var trajTask = decoupledVm.RunTrajectorySimulationAsync(append: false);
@@ -749,6 +790,168 @@ namespace GammaSandbox
                     trajTask.GetAwaiter().GetResult();
                     Console.WriteLine($"   ✓ Trajectory simulation completed quickly: IsTracingTrajectories = {decoupledVm.IsTracingTrajectories}");
                 }
+
+                // 16. Test Measurement Environment & Shielding Enclosures (Lead Shield, Graded Shield, Counting Room)
+                Console.WriteLine("\n[IPC Test 16: Measurement Environment & Shielding Configurations]");
+                var envService = new Services.Geant4SimulationService();
+                
+                // 1. Lead Shield (100 mm Pb) simulation
+                Console.WriteLine(" - 1. Executing Standard Lead Castle (100 mm Pb) simulation (25,000 events, Cs-137)...");
+                var leadConfig = new Models.SimulationConfig
+                {
+                    TotalEvents = 25_000,
+                    Threads = Math.Max(1, Environment.ProcessorCount),
+                    Source = "Cs-137",
+                    Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"),
+                    StandoffDistanceMm = 10.0,
+                    Environment = new Models.EnvironmentConfig
+                    {
+                        Preset = "lead_shield",
+                        LeadThicknessMm = 100.0,
+                        TinThicknessMm = 0.0,
+                        CopperThicknessMm = 0.0,
+                        CavityRadiusMm = 100.0
+                    }
+                };
+                var leadSpectrum = envService.RunSimulationAsync(leadConfig).GetAwaiter().GetResult();
+                Console.WriteLine($"   ✓ Lead Castle: Scored {leadSpectrum.TotalScoredEvents:N0} hits ({leadSpectrum.AbsoluteEfficiencyPct:F2}% efficiency, Env='{leadSpectrum.Metadata.Environment}').");
+                if (leadSpectrum.Metadata.Environment != "lead_shield")
+                {
+                    throw new Exception($"Expected metadata environment 'lead_shield', got '{leadSpectrum.Metadata.Environment}'!");
+                }
+
+                // 2. Graded Low-Background Cave (Pb + Sn + Cu) simulation
+                Console.WriteLine(" - 2. Executing Graded Cave (100 mm Pb + 1.5 mm Sn + 1.0 mm Cu) simulation (25,000 events)...");
+                var gradedConfig = new Models.SimulationConfig
+                {
+                    TotalEvents = 25_000,
+                    Threads = Math.Max(1, Environment.ProcessorCount),
+                    Source = "Cs-137",
+                    Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"),
+                    StandoffDistanceMm = 10.0,
+                    Environment = new Models.EnvironmentConfig
+                    {
+                        Preset = "graded_shield",
+                        LeadThicknessMm = 100.0,
+                        TinThicknessMm = 1.5,
+                        CopperThicknessMm = 1.0,
+                        CavityRadiusMm = 100.0
+                    }
+                };
+                var gradedSpectrum = envService.RunSimulationAsync(gradedConfig).GetAwaiter().GetResult();
+                Console.WriteLine($"   ✓ Graded Cave: Scored {gradedSpectrum.TotalScoredEvents:N0} hits ({gradedSpectrum.AbsoluteEfficiencyPct:F2}% efficiency, Env='{gradedSpectrum.Metadata.Environment}').");
+                if (gradedSpectrum.Metadata.Environment != "graded_shield")
+                {
+                    throw new Exception($"Expected metadata environment 'graded_shield', got '{gradedSpectrum.Metadata.Environment}'!");
+                }
+
+                // 2b. Counting Room (Concrete Room + Al Bench) Simulation
+                Console.WriteLine(" - 2b. Executing Counting Room on Lab Bench simulation (25,000 events)...");
+                var roomConfig = new Models.SimulationConfig
+                {
+                    TotalEvents = 25_000,
+                    Threads = Math.Max(1, Environment.ProcessorCount),
+                    Source = "Cs-137",
+                    Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"),
+                    StandoffDistanceMm = 10.0,
+                    Environment = new Models.EnvironmentConfig
+                    {
+                        Preset = "counting_room",
+                        TableThicknessMm = 25.0,
+                        TableWidthMm = 800.0,
+                        RoomDistanceM = 1.8,
+                        WallThicknessMm = 150.0
+                    }
+                };
+                var roomSpectrum = envService.RunSimulationAsync(roomConfig).GetAwaiter().GetResult();
+                Console.WriteLine($"   ✓ Counting Room: Scored {roomSpectrum.TotalScoredEvents:N0} hits ({roomSpectrum.AbsoluteEfficiencyPct:F2}% efficiency, Env='{roomSpectrum.Metadata.Environment}').");
+                if (roomSpectrum.Metadata.Environment != "counting_room")
+                {
+                    throw new Exception($"Expected metadata environment 'counting_room', got '{roomSpectrum.Metadata.Environment}'!");
+                }
+
+                // 2c. Vacuum / Void Atmosphere Simulation
+                Console.WriteLine(" - 2c. Executing Vacuum / Void Atmosphere simulation (25,000 events)...");
+                var vacConfig = new Models.SimulationConfig
+                {
+                    TotalEvents = 25_000,
+                    Threads = Math.Max(1, Environment.ProcessorCount),
+                    Source = "Cs-137",
+                    Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"),
+                    StandoffDistanceMm = 10.0,
+                    Environment = new Models.EnvironmentConfig
+                    {
+                        Preset = "bare",
+                        Atmosphere = "vacuum"
+                    }
+                };
+                var vacSpectrum = envService.RunSimulationAsync(vacConfig).GetAwaiter().GetResult();
+                Console.WriteLine($"   ✓ Vacuum Atmosphere: Scored {vacSpectrum.TotalScoredEvents:N0} hits ({vacSpectrum.AbsoluteEfficiencyPct:F2}% efficiency, Atmosphere='{vacSpectrum.Metadata.Atmosphere}').");
+                if (vacSpectrum.Metadata.Atmosphere != "vacuum")
+                {
+                    throw new Exception($"Expected metadata atmosphere 'vacuum', got '{vacSpectrum.Metadata.Atmosphere}'!");
+                }
+
+                // 3. ViewModel Environment Presets & Spectrum Invalidation
+                Console.WriteLine(" - 3. Testing ViewModel Environment Presets & Real-Time Spectrum Invalidation...");
+                var envVm = new ViewModels.MainViewModel();
+                envVm.TotalEvents = 10_000;
+                envVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                if (envVm.IsSpectrumStale) throw new Exception("Expected fresh spectrum to not be stale!");
+
+                // Switch preset to Standard Lead Castle (index 1)
+                Console.WriteLine($"   * Initial Environment: {envVm.SelectedEnvironmentPreset.Name} (IsShield={envVm.IsShieldEnclosure}, IsStale={envVm.IsSpectrumStale})");
+                envVm.SelectedEnvironmentPresetIndex = 1; // Standard Lead Castle
+                if (!envVm.IsSpectrumStale) throw new Exception("Changing environment preset must invalidate current spectrum (IsSpectrumStale == true)!");
+                if (!envVm.IsShieldEnclosure) throw new Exception("Lead Castle should have IsShieldEnclosure == true!");
+                if (envVm.HasLinerLayers) throw new Exception("Standard Lead Castle should have HasLinerLayers == false!");
+                Console.WriteLine($"   * Switched to Preset 1 (Lead Castle): IsShield={envVm.IsShieldEnclosure}, HasLiners={envVm.HasLinerLayers}, IsStale={envVm.IsSpectrumStale}");
+
+                // Switch preset to Graded Shielding (index 2)
+                envVm.SelectedEnvironmentPresetIndex = 2; // Graded Shielding
+                if (!envVm.IsShieldEnclosure || !envVm.HasLinerLayers) throw new Exception("Graded shield should have IsShieldEnclosure == true and HasLinerLayers == true!");
+                Console.WriteLine($"   * Switched to Preset 2 (Graded Shielding): IsShield={envVm.IsShieldEnclosure}, HasLiners={envVm.HasLinerLayers}, PhysicsNote='{envVm.EnvironmentPhysicsNote.Substring(0, Math.Min(45, envVm.EnvironmentPhysicsNote.Length))}...'");
+
+                // Switch preset to Counting Room (index 3)
+                envVm.SelectedEnvironmentPresetIndex = 3; // Counting Room on Table
+                if (!envVm.IsCountingRoom || envVm.IsShieldEnclosure) throw new Exception("Counting Room should have IsCountingRoom == true and IsShieldEnclosure == false!");
+                Console.WriteLine($"   * Switched to Preset 3 (Counting Room): IsCountingRoom={envVm.IsCountingRoom}, TableTop={envVm.EnvironmentTableThicknessMm}mm, RoomDist={envVm.EnvironmentRoomDistanceM}m");
+
+                // Switch preset to Custom (index 4) and edit dimensions
+                envVm.SelectedEnvironmentPresetIndex = 4; // Custom
+                if (!envVm.IsCustomEnvironmentPreset) throw new Exception("Custom preset should have IsCustomEnvironmentPreset == true!");
+                envVm.EnvironmentLeadThicknessMm = 50.0;
+                envVm.EnvironmentTinThicknessMm = 2.0;
+                envVm.EnvironmentCopperThicknessMm = 1.5;
+                if (!envVm.IsShieldEnclosure || !envVm.HasLinerLayers) throw new Exception("Custom shield with thickness > 0 should be shield enclosure with liners!");
+                Console.WriteLine($"   * Custom Shielding Configured: {envVm.EnvironmentInfoText}");
+
+                // Toggle ShowShieldEnclosure
+                envVm.ShowShieldEnclosure = false;
+                if (envVm.ShowShieldEnclosure) throw new Exception("ShowShieldEnclosure should be false!");
+                envVm.ShowShieldEnclosure = true;
+                Console.WriteLine($"   ✓ ShowShieldEnclosure toggle verified.");
+
+                // 4. Test Atmosphere Selection in ViewModel & Spectrum Invalidation
+                Console.WriteLine(" - 4. Testing Atmosphere Selection (Air vs Vacuum) in ViewModel...");
+                envVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                if (envVm.IsSpectrumStale) throw new Exception("Fresh spectrum should not be stale!");
+                if (envVm.IsVacuumAtmosphere) throw new Exception("Default atmosphere should be Air!");
+
+                envVm.SelectedAtmosphereIndex = 1; // Vacuum
+                if (!envVm.IsVacuumAtmosphere) throw new Exception("Expected IsVacuumAtmosphere == true when SelectedAtmosphereIndex == 1!");
+                if (envVm.EnvironmentAtmosphere != "vacuum") throw new Exception($"Expected EnvironmentAtmosphere == 'vacuum', got '{envVm.EnvironmentAtmosphere}'!");
+                if (!envVm.IsSpectrumStale) throw new Exception("Changing atmosphere medium to Vacuum must invalidate spectrum!");
+                Console.WriteLine($"   ✓ Vacuum medium selected: {envVm.AtmosphereDisplayName}, Stale={envVm.IsSpectrumStale}");
+
+                envVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                if (envVm.IsSpectrumStale) throw new Exception("Fresh spectrum in vacuum should not be stale!");
+
+                envVm.SelectedAtmosphereIndex = 0; // Air
+                if (envVm.IsVacuumAtmosphere) throw new Exception("Expected IsVacuumAtmosphere == false when SelectedAtmosphereIndex == 0!");
+                if (envVm.EnvironmentAtmosphere != "air") throw new Exception($"Expected EnvironmentAtmosphere == 'air', got '{envVm.EnvironmentAtmosphere}'!");
+                if (!envVm.IsSpectrumStale) throw new Exception("Changing atmosphere medium back to Air must invalidate spectrum!");
+                Console.WriteLine($"   ✓ Air medium selected: {envVm.AtmosphereDisplayName}, Stale={envVm.IsSpectrumStale}");
 
                 Console.WriteLine("\n[ALL TESTS PASSED SUCCESSFULLY]");
                 return;

@@ -83,7 +83,9 @@ void RunAction::WriteJsonOutput(const Run* masterRun, double elapsedSeconds)
     out << "    \"maxEnergy_keV\": " << std::fixed << std::setprecision(2) << fConfig.maxEnergy_keV << ",\n";
     out << "    \"keVPerChannel\": " << std::fixed << std::setprecision(6) << kevPerChannel << ",\n";
     out << "    \"source\": \"" << fConfig.source.isotope << "\",\n";
-    out << "    \"detector\": \"" << detDesc << "\"\n";
+    out << "    \"detector\": \"" << detDesc << "\",\n";
+    out << "    \"environment\": \"" << fConfig.environment.preset << "\",\n";
+    out << "    \"atmosphere\": \"" << fConfig.environment.atmosphere << "\"\n";
     out << "  },\n";
 
     // Write raw physical energy deposition counts

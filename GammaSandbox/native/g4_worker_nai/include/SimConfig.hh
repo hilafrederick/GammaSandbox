@@ -80,6 +80,57 @@ struct TrajectoryConfig {
     int max_events = 25;
 };
 
+struct EnvironmentConfig {
+    std::string preset = "bare"; // "bare", "lead_shield", "graded_shield", "counting_room", "custom"
+    std::string atmosphere = "air"; // "air" (G4_AIR) or "vacuum" / "void" (G4_Galactic)
+    double lead_thickness_mm = 100.0;
+    double tin_thickness_mm = 0.0;
+    double copper_thickness_mm = 0.0;
+    double cavity_radius_mm = 100.0;
+    double cavity_height_mm = 350.0;
+    double table_thickness_mm = 25.0;
+    double table_width_mm = 800.0;
+    double room_distance_m = 1.8;
+    double wall_thickness_mm = 150.0;
+
+    void ApplyPresetDefaults() {
+        if (preset == "bare" || preset == "bare_air" || preset == "floating_in_air") {
+            preset = "bare";
+            lead_thickness_mm = 0.0;
+            tin_thickness_mm = 0.0;
+            copper_thickness_mm = 0.0;
+        } else if (preset == "lead_shield" || preset == "standard_lead" || preset == "lead_castle") {
+            preset = "lead_shield";
+            if (lead_thickness_mm <= 0.0) lead_thickness_mm = 100.0;
+            tin_thickness_mm = 0.0;
+            copper_thickness_mm = 0.0;
+        } else if (preset == "graded_shield" || preset == "graded_cave") {
+            preset = "graded_shield";
+            if (lead_thickness_mm <= 0.0) lead_thickness_mm = 100.0;
+            if (tin_thickness_mm <= 0.0) tin_thickness_mm = 1.5;
+            if (copper_thickness_mm <= 0.0) copper_thickness_mm = 1.0;
+        } else if (preset == "counting_room" || preset == "lab_bench") {
+            preset = "counting_room";
+            lead_thickness_mm = 0.0;
+            tin_thickness_mm = 0.0;
+            copper_thickness_mm = 0.0;
+            if (table_thickness_mm <= 0.0) table_thickness_mm = 25.0;
+            if (room_distance_m <= 0.0) room_distance_m = 1.8;
+            if (wall_thickness_mm <= 0.0) wall_thickness_mm = 150.0;
+        }
+    }
+
+    bool IsShieldEnclosure() const {
+        return preset == "lead_shield" || preset == "graded_shield" || (preset == "custom" && lead_thickness_mm > 0.0);
+    }
+    bool IsGraded() const {
+        return preset == "graded_shield" || (preset == "custom" && (tin_thickness_mm > 0.0 || copper_thickness_mm > 0.0));
+    }
+    bool IsCountingRoom() const {
+        return preset == "counting_room";
+    }
+};
+
 struct SimConfig {
     long long nEvents = 100000;
     int nThreads = 4;
@@ -91,6 +142,7 @@ struct SimConfig {
 
     DetectorConfig detector;
     SourceConfig source;
+    EnvironmentConfig environment;
     TrajectoryConfig record_trajectories;
 
     bool LoadFromJson(const std::string& path) {
@@ -230,6 +282,25 @@ struct SimConfig {
                 auto tj = root["record_trajectories"];
                 if (tj.has("enabled")) record_trajectories.enabled = tj["enabled"].get_bool(record_trajectories.enabled);
                 if (tj.has("max_events")) record_trajectories.max_events = tj["max_events"].get_int(record_trajectories.max_events);
+            }
+
+            // 7. environment section
+            if (root.has("environment")) {
+                auto env = root["environment"];
+                if (env.has("preset")) environment.preset = env["preset"].get_string(environment.preset);
+                if (env.has("atmosphere")) environment.atmosphere = env["atmosphere"].get_string(environment.atmosphere);
+                environment.ApplyPresetDefaults();
+                if (env.has("lead_thickness_mm")) environment.lead_thickness_mm = env["lead_thickness_mm"].get_double(environment.lead_thickness_mm);
+                if (env.has("tin_thickness_mm")) environment.tin_thickness_mm = env["tin_thickness_mm"].get_double(environment.tin_thickness_mm);
+                if (env.has("copper_thickness_mm")) environment.copper_thickness_mm = env["copper_thickness_mm"].get_double(environment.copper_thickness_mm);
+                if (env.has("cavity_radius_mm")) environment.cavity_radius_mm = env["cavity_radius_mm"].get_double(environment.cavity_radius_mm);
+                if (env.has("cavity_height_mm")) environment.cavity_height_mm = env["cavity_height_mm"].get_double(environment.cavity_height_mm);
+                if (env.has("table_thickness_mm")) environment.table_thickness_mm = env["table_thickness_mm"].get_double(environment.table_thickness_mm);
+                if (env.has("table_width_mm")) environment.table_width_mm = env["table_width_mm"].get_double(environment.table_width_mm);
+                if (env.has("room_distance_m")) environment.room_distance_m = env["room_distance_m"].get_double(environment.room_distance_m);
+                if (env.has("wall_thickness_mm")) environment.wall_thickness_mm = env["wall_thickness_mm"].get_double(environment.wall_thickness_mm);
+            } else {
+                environment.ApplyPresetDefaults();
             }
 
             return true;

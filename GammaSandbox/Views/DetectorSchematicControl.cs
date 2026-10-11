@@ -125,8 +125,41 @@ namespace GammaSandbox.Views
             double totalLength = lCryst + 2 * (tRef + tCas) + (topology == "coaxial" ? 12.0 : 0.0);
             double sourceSpan = inWell ? 0.0 : (standoff + containerSpanH);
 
+            // Surrounding Environmental Enclosure calculations
+            bool isShield = vm.IsShieldEnclosure;
+            bool isRoom = vm.IsCountingRoom;
+            double tPb = isShield ? Math.Max(0.0, vm.EnvironmentLeadThicknessMm) : 0.0;
+            double tSn = isShield ? Math.Max(0.0, vm.EnvironmentTinThicknessMm) : 0.0;
+            double tCu = isShield ? Math.Max(0.0, vm.EnvironmentCopperThicknessMm) : 0.0;
+            double rCav = isShield ? Math.Max(totalRadius + 15.0, vm.EnvironmentCavityRadiusMm) : 0.0;
+
+            double zDetBot = -(lCryst / 2.0) - tRef - tCas;
+            if (topology == "coaxial") zDetBot = -(lCryst / 2.0) - 5.0;
+
+            double frontWindowZ = (lCryst / 2.0) + (topology == "coaxial" ? 3.0 : (tRef + tCas));
+            double zSourceTop = frontWindowZ + standoff + (containerGeom == "cylinder_vial" ? vialHeight : (containerGeom == "marinelli" ? marHeight : 20.0));
+
+            double zCavBot = Math.Min(-150.0, zDetBot - 25.0);
+            double zCavTop = Math.Max(180.0, zSourceTop + 40.0);
+
+            double rShieldOuter = rCav + tCu + tSn + tPb;
+            double zShieldBot = zCavBot - (tCu + tSn + tPb);
+            double zShieldTop = zCavTop + (tCu + tSn + tPb);
+
             double sceneWidthMm = totalRadius * 2.8;
             double sceneHeightMm = totalLength + sourceSpan + 25.0;
+
+            if (isShield)
+            {
+                sceneWidthMm = Math.Max(sceneWidthMm, rShieldOuter * 2.3);
+                sceneHeightMm = Math.Max(sceneHeightMm, (zShieldTop - zShieldBot) + 35.0);
+            }
+            else if (isRoom)
+            {
+                double tTable = Math.Max(5.0, vm.EnvironmentTableThicknessMm);
+                sceneWidthMm = Math.Max(sceneWidthMm, totalRadius * 3.4);
+                sceneHeightMm += tTable + 40.0;
+            }
 
             // Available drawing rect leaving margin for legends and labels
             double marginX = 80;
@@ -135,12 +168,20 @@ namespace GammaSandbox.Views
             double availH = Math.Max(100, h - marginY * 2);
 
             double scale = Math.Min(availW / sceneWidthMm, availH / sceneHeightMm);
-            scale = Math.Max(1.0, Math.Min(4.5, scale));
+            scale = Math.Max(0.6, Math.Min(4.5, scale));
 
             // Origin: center of crystal (Z=0, R=0) in screen coordinates
             double cx = w / 2.0;
-            // Center Y accounts for source above
-            double cy = (h / 2.0) + (sourceSpan * scale / 3.0);
+            double cy = (h / 2.0);
+            if (isShield)
+            {
+                double zCavMid = (zShieldBot + zShieldTop) / 2.0;
+                cy += (zCavMid * scale * 0.35);
+            }
+            else
+            {
+                cy += (sourceSpan * scale / 3.0);
+            }
 
             // Helper lambda: mm (r, z) -> screen Point
             Point ToScreen(double rMm, double zMm) => new Point(cx + rMm * scale, cy - zMm * scale);
@@ -156,10 +197,22 @@ namespace GammaSandbox.Views
             IBrush deadLayerBrush = new SolidColorBrush(Color.Parse("#3B0764")); // Dark purple for inactive Ge
             IPen deadLayerPen = new Pen(new SolidColorBrush(Color.Parse("#6B21A8")), 1.0);
 
+            // 1b. Draw Surrounding Environment Enclosure (Lead castle, Graded liners, or Table)
+            if (isShield)
+            {
+                DrawLeadShield(context, ToScreen, scale, rCav, zCavBot, zCavTop, tPb, tSn, tCu);
+            }
+            else if (isRoom)
+            {
+                DrawCountingRoomTable(context, ToScreen, scale, totalRadius, zDetBot, vm.EnvironmentTableThicknessMm, vm.EnvironmentRoomDistanceM, w);
+            }
+
             // 2. Draw Symmetry Axis (Z center-line)
             var axisPen = new Pen(new SolidColorBrush(Color.Parse("#38BDF8")), 1.0,
                 new DashStyle(new double[] { 6, 4, 2, 4 }, 0));
-            context.DrawLine(axisPen, new Point(cx, 25), new Point(cx, h - 35));
+            double axisZTop = isShield ? zShieldTop + 10.0 : totalLength / 2.0 + sourceSpan + 10.0;
+            double axisZBot = isShield ? zShieldBot - 10.0 : -totalLength / 2.0 - 15.0;
+            context.DrawLine(axisPen, ToScreen(0, axisZTop), ToScreen(0, axisZBot));
 
             // 3. Draw Geometry by Topology
             if (topology == "well_type")
@@ -758,7 +811,7 @@ namespace GammaSandbox.Views
             // Info Card at Top Left
             var cardBg = new SolidColorBrush(Color.Parse("#D00F172A")); // 80% opacity
             var cardBorder = new Pen(new SolidColorBrush(Color.Parse("#334155")), 1.0);
-            Rect cardRect = new Rect(14, 14, 280, 110);
+            Rect cardRect = new Rect(14, 14, 310, 150);
             context.FillRectangle(cardBg, cardRect, 6);
             context.DrawRectangle(cardBorder, cardRect, 6);
 
@@ -791,10 +844,14 @@ namespace GammaSandbox.Views
             string placeText = inWell
                 ? "Geometry: 4π Internal Cavity (Near 100% Geometry)"
                 : $"Geometry: 2π External Facing (Standoff = {vm.StandoffDistanceMm:F1} mm)";
+            string envText = $"Environment: {vm.SelectedEnvironmentPreset.Name}";
+            string atmoText = $"Atmosphere: {vm.AtmosphereDisplayName}";
 
             DrawText(context, matText, new Point(24, 43), 10.5, new SolidColorBrush(Color.Parse("#94A3B8")));
             DrawText(context, volText, new Point(24, 63), 10.5, new SolidColorBrush(Color.Parse("#38BDF8")));
             DrawText(context, placeText, new Point(24, 83), 10.5, new SolidColorBrush(Color.Parse("#F59E0B")));
+            DrawText(context, envText, new Point(24, 103), 10.5, new SolidColorBrush(Color.Parse("#A78BFA")));
+            DrawText(context, atmoText, new Point(24, 123), 10.5, new SolidColorBrush(Color.Parse("#38BDF8")));
 
             // Legend badges at Bottom Left
             DrawLegend(context, 14, h - 35, topology, vm);
@@ -809,7 +866,7 @@ namespace GammaSandbox.Views
                 context.FillRectangle(fill, new Rect(curX, y, 14, 14), 2);
                 context.DrawRectangle(new Pen(stroke, 1.0), new Rect(curX, y, 14, 14), 2);
                 DrawText(context, label, new Point(curX + 18, y + 1), 10, new SolidColorBrush(Color.Parse("#94A3B8")));
-                curX += 90;
+                curX += 95;
             }
 
             DrawBadge("Active Crystal", new SolidColorBrush(Color.Parse("#38BDF8")), Brushes.SkyBlue);
@@ -838,6 +895,183 @@ namespace GammaSandbox.Views
             {
                 DrawBadge("Marinelli Beaker", new SolidColorBrush(Color.Parse("#0284C7")), Brushes.LightSkyBlue);
                 DrawBadge($"Matrix ({vm.SampleVolumeMl:F1} mL)", GetMatrixBrush(vm.MatrixMaterial), Brushes.White);
+            }
+
+            if (vm.IsShieldEnclosure)
+            {
+                DrawBadge("Lead Shell (Pb)", new SolidColorBrush(Color.Parse("#334155")), Brushes.SlateGray);
+                if (vm.HasLinerLayers)
+                {
+                    DrawBadge("Sn Liner", new SolidColorBrush(Color.Parse("#94A3B8")), Brushes.White);
+                    DrawBadge("Cu Liner", new SolidColorBrush(Color.Parse("#B45309")), Brushes.Orange);
+                }
+            }
+            else if (vm.IsCountingRoom)
+            {
+                DrawBadge("Al Table", new SolidColorBrush(Color.Parse("#475569")), Brushes.LightGray);
+            }
+
+            DrawBadge(vm.IsVacuumAtmosphere ? "Void/Vacuum" : "Air Medium",
+                      vm.IsVacuumAtmosphere ? new SolidColorBrush(Color.Parse("#1E293B")) : new SolidColorBrush(Color.Parse("#0369A1")),
+                      Brushes.White);
+        }
+
+        private static void DrawLeadShield(
+            DrawingContext context,
+            Func<double, double, Point> toScreen,
+            double scale,
+            double rCav,
+            double zCavBot,
+            double zCavTop,
+            double tPb,
+            double tSn,
+            double tCu)
+        {
+            // Visual thickness multiplier so thin graded liners remain distinct on screen
+            double visCu = tCu > 0 ? Math.Max(tCu, 4.0 / scale) : 0.0;
+            double visSn = tSn > 0 ? Math.Max(tSn, 4.5 / scale) : 0.0;
+
+            double rCu = rCav + visCu;
+            double zCuBot = zCavBot - visCu;
+            double zCuTop = zCavTop + visCu;
+
+            double rSn = rCu + visSn;
+            double zSnBot = zCuBot - visSn;
+            double zSnTop = zCuTop + visSn;
+
+            double rPb = rSn + tPb;
+            double zPbBot = zSnBot - tPb;
+            double zPbTop = zSnTop + tPb;
+
+            // 1. Outermost Lead Shell (Pb)
+            if (tPb > 0.01)
+            {
+                var pPbTopLeft = toScreen(-rPb, zPbTop);
+                var pPbBotRight = toScreen(rPb, zPbBot);
+                var pbRect = new Rect(pPbTopLeft, pPbBotRight);
+
+                var pbBrush = new SolidColorBrush(Color.Parse("#1E293B")); // Dark lead slate
+                var pbStroke = new Pen(new SolidColorBrush(Color.Parse("#475569")), 1.5);
+                var pbHatch = new Pen(new SolidColorBrush(Color.Parse("#334155")), 1.0);
+
+                DrawHatchedRect(context, pbRect, pbBrush, pbStroke, pbHatch, 12.0);
+
+                // Lead Shell Callout
+                var pCall = toScreen(rPb, (zPbTop + zCavTop) / 2.0);
+                DrawText(context, $"Virgin Lead Castle ({tPb:F0} mm Pb)", new Point(pCall.X + 8, pCall.Y - 7), 10.5,
+                    new SolidColorBrush(Color.Parse("#94A3B8")));
+            }
+
+            // 2. Intermediate Tin Liner (Sn)
+            if (tSn > 0.01)
+            {
+                var pSnTopLeft = toScreen(-rSn, zSnTop);
+                var pSnBotRight = toScreen(rSn, zSnBot);
+                var snRect = new Rect(pSnTopLeft, pSnBotRight);
+
+                var snBrush = new SolidColorBrush(Color.Parse("#94A3B8")); // Tin silver
+                var snStroke = new Pen(new SolidColorBrush(Color.Parse("#CBD5E1")), 1.0);
+                context.FillRectangle(snBrush, snRect, 1);
+                context.DrawRectangle(snStroke, snRect, 1);
+
+                // Sn Callout
+                var pCallSn = toScreen(rSn, (zSnTop + zCuTop) / 2.0);
+                DrawText(context, $"Sn Liner ({tSn:F1} mm)", new Point(pCallSn.X + 8, pCallSn.Y - 6), 9.5,
+                    new SolidColorBrush(Color.Parse("#CBD5E1")));
+            }
+
+            // 3. Innermost Copper Liner (Cu)
+            if (tCu > 0.01)
+            {
+                var pCuTopLeft = toScreen(-rCu, zCuTop);
+                var pCuBotRight = toScreen(rCu, zCuBot);
+                var cuRect = new Rect(pCuTopLeft, pCuBotRight);
+
+                var cuBrush = new SolidColorBrush(Color.Parse("#B45309")); // Copper bronze
+                var cuStroke = new Pen(new SolidColorBrush(Color.Parse("#D97706")), 1.0);
+                context.FillRectangle(cuBrush, cuRect, 1);
+                context.DrawRectangle(cuStroke, cuRect, 1);
+
+                // Cu Callout
+                var pCallCu = toScreen(rCu, (zCuTop + zCavTop) / 2.0);
+                DrawText(context, $"Cu Liner ({tCu:F1} mm)", new Point(pCallCu.X + 8, pCallCu.Y - 6), 9.5,
+                    new SolidColorBrush(Color.Parse("#F59E0B")));
+            }
+
+            // 4. Air Cavity interior (dark cavity where detector sits)
+            var pCavTopLeft = toScreen(-rCav, zCavTop);
+            var pCavBotRight = toScreen(rCav, zCavBot);
+            var cavRect = new Rect(pCavTopLeft, pCavBotRight);
+            var cavBg = new SolidColorBrush(Color.Parse("#090D16"));
+            var cavBorder = new Pen(new SolidColorBrush(Color.Parse("#1E293B")), 1.0,
+                dashStyle: DashStyle.Dash);
+            context.FillRectangle(cavBg, cavRect, 1);
+            context.DrawRectangle(cavBorder, cavRect, 1);
+
+            // Cavity dimension note
+            var pCavCall = toScreen(-rCav, (zCavTop + zCavBot) / 2.0);
+            DrawText(context, $"Cavity R={rCav:F0} mm", new Point(pCavCall.X + 6, pCavCall.Y - 6), 9.5,
+                new SolidColorBrush(Color.Parse("#64748B")));
+        }
+
+        private static void DrawCountingRoomTable(
+            DrawingContext context,
+            Func<double, double, Point> toScreen,
+            double scale,
+            double totalRadius,
+            double zDetBot,
+            double tableThicknessMm,
+            double roomDistanceM,
+            double viewWidth)
+        {
+            double tTable = Math.Max(5.0, tableThicknessMm);
+            double zTableTop = zDetBot - 2.0;
+            double zTableBot = zTableTop - tTable;
+            double halfW = Math.Max(totalRadius * 1.6, 120.0);
+
+            var pTopLeft = toScreen(-halfW, zTableTop);
+            var pBotRight = toScreen(halfW, zTableBot);
+            var tableRect = new Rect(pTopLeft, pBotRight);
+
+            var tableBrush = new SolidColorBrush(Color.Parse("#334155"));
+            var tableStroke = new Pen(new SolidColorBrush(Color.Parse("#64748B")), 1.2);
+            var tableHatch = new Pen(new SolidColorBrush(Color.Parse("#475569")), 1.0);
+
+            DrawHatchedRect(context, tableRect, tableBrush, tableStroke, tableHatch, 8.0);
+
+            DrawText(context, $"Al Counting Bench ({tTable:F0} mm)", new Point(pBotRight.X + 8, (pTopLeft.Y + pBotRight.Y) / 2.0 - 6), 10.0,
+                new SolidColorBrush(Color.Parse("#94A3B8")));
+
+            // Concrete room floor reference line
+            double zFloor = zTableBot - 35.0;
+            var pFloor = toScreen(0, zFloor);
+            var floorPen = new Pen(new SolidColorBrush(Color.Parse("#475569")), 1.5,
+                dashStyle: new DashStyle(new double[] { 4, 3 }, 0));
+            context.DrawLine(floorPen, new Point(30, pFloor.Y), new Point(viewWidth - 30, pFloor.Y));
+            DrawText(context, $"Concrete Room Floor & Walls ({roomDistanceM:F1} m)", new Point(34, pFloor.Y + 4), 9.5,
+                new SolidColorBrush(Color.Parse("#64748B")));
+        }
+
+        private static void DrawHatchedRect(
+            DrawingContext context,
+            Rect rect,
+            IBrush bgBrush,
+            IPen strokePen,
+            IPen hatchPen,
+            double hatchSpacing = 10.0)
+        {
+            context.FillRectangle(bgBrush, rect, 2);
+            context.DrawRectangle(strokePen, rect, 2);
+
+            using (context.PushClip(rect))
+            {
+                double diag = rect.Width + rect.Height;
+                for (double offset = -rect.Height; offset < rect.Width + rect.Height; offset += hatchSpacing)
+                {
+                    context.DrawLine(hatchPen,
+                        new Point(rect.X + offset, rect.Y),
+                        new Point(rect.X + offset + rect.Height, rect.Y + rect.Height));
+                }
             }
         }
 

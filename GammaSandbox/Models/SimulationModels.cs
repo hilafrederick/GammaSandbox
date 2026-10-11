@@ -170,6 +170,110 @@ namespace GammaSandbox.Models
         };
     }
 
+    public class EnvironmentConfig
+    {
+        public string Preset { get; set; } = "bare";
+        public string Atmosphere { get; set; } = "air"; // "air" or "vacuum" / "void"
+        public double LeadThicknessMm { get; set; } = 100.0;
+        public double TinThicknessMm { get; set; } = 0.0;
+        public double CopperThicknessMm { get; set; } = 0.0;
+        public double CavityRadiusMm { get; set; } = 100.0;
+        public double CavityHeightMm { get; set; } = 350.0;
+        public double TableThicknessMm { get; set; } = 25.0;
+        public double TableWidthMm { get; set; } = 800.0;
+        public double RoomDistanceM { get; set; } = 1.8;
+        public double WallThicknessMm { get; set; } = 150.0;
+
+        public bool IsShieldEnclosure => Preset == "lead_shield" || Preset == "graded_shield" || (Preset == "custom" && LeadThicknessMm > 0.0);
+        public bool IsGraded => Preset == "graded_shield" || (Preset == "custom" && (TinThicknessMm > 0.0 || CopperThicknessMm > 0.0));
+        public bool IsCountingRoom => Preset == "counting_room";
+    }
+
+    public class EnvironmentPreset
+    {
+        public string Id { get; set; } = "bare";
+        public string Name { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string PhysicsNote { get; set; } = string.Empty;
+        public double LeadThicknessMm { get; set; } = 100.0;
+        public double TinThicknessMm { get; set; } = 0.0;
+        public double CopperThicknessMm { get; set; } = 0.0;
+        public double CavityRadiusMm { get; set; } = 100.0;
+        public double CavityHeightMm { get; set; } = 350.0;
+        public double TableThicknessMm { get; set; } = 25.0;
+        public double TableWidthMm { get; set; } = 800.0;
+        public double RoomDistanceM { get; set; } = 1.8;
+        public double WallThicknessMm { get; set; } = 150.0;
+        public bool IsCustom { get; set; } = false;
+    }
+
+    public static class EnvironmentPresetLibrary
+    {
+        public static readonly IReadOnlyList<EnvironmentPreset> Presets = new List<EnvironmentPreset>
+        {
+            new EnvironmentPreset
+            {
+                Id = "bare",
+                Name = "Bare / Floating in Air",
+                Description = "Detector and source in open air with no nearby scatterers.",
+                PhysicsNote = "Clean photopeak-to-Compton ratio with minimal backscatter continuum. Zero lead characteristic X-rays.",
+                LeadThicknessMm = 0.0,
+                TinThicknessMm = 0.0,
+                CopperThicknessMm = 0.0,
+                CavityRadiusMm = 100.0
+            },
+            new EnvironmentPreset
+            {
+                Id = "lead_shield",
+                Name = "Standard Lead Castle (100 mm Pb)",
+                Description = "100 mm virgin lead cylinder enclosing detector and source cavity.",
+                PhysicsNote = "Lead characteristic X-rays prominent at 74.9 & 84.9 keV (Kα, Kβ). Strong 180° backscatter peak (Knoll ~184–214 keV).",
+                LeadThicknessMm = 100.0,
+                TinThicknessMm = 0.0,
+                CopperThicknessMm = 0.0,
+                CavityRadiusMm = 100.0,
+                CavityHeightMm = 350.0
+            },
+            new EnvironmentPreset
+            {
+                Id = "graded_shield",
+                Name = "Graded Shielding (Pb / Sn / Cu)",
+                Description = "Low-background cave: 100 mm virgin Pb outer shell + 1.5 mm Sn + 1.0 mm Cu inner liners.",
+                PhysicsNote = "Graded Z-stack (Pb → Sn → Cu): Tin absorbs 75–85 keV lead X-rays (29.2 keV edge); Copper absorbs 25 keV tin X-rays (8.98 keV edge), completely suppressing lead fluorescence in the spectrum.",
+                LeadThicknessMm = 100.0,
+                TinThicknessMm = 1.5,
+                CopperThicknessMm = 1.0,
+                CavityRadiusMm = 100.0,
+                CavityHeightMm = 350.0
+            },
+            new EnvironmentPreset
+            {
+                Id = "counting_room",
+                Name = "Counting Room on Table (Concrete + Al Bench)",
+                Description = "25 mm aluminum counting table supporting detector inside 3.6 m concrete room (15 cm walls/floor).",
+                PhysicsNote = "Table plate produces immediate backscatter continuum under detector; 1.8 m concrete walls/floor contribute room return scatter.",
+                LeadThicknessMm = 0.0,
+                TinThicknessMm = 0.0,
+                CopperThicknessMm = 0.0,
+                TableThicknessMm = 25.0,
+                RoomDistanceM = 1.8
+            },
+            new EnvironmentPreset
+            {
+                Id = "custom",
+                Name = "Custom Shield Dimensions...",
+                Description = "User-defined multi-layer enclosure geometry with custom lead, tin, and copper thicknesses.",
+                PhysicsNote = "Custom multi-layer shielding geometry with user-defined layer thicknesses.",
+                LeadThicknessMm = 100.0,
+                TinThicknessMm = 1.5,
+                CopperThicknessMm = 1.0,
+                CavityRadiusMm = 100.0,
+                CavityHeightMm = 350.0,
+                IsCustom = true
+            }
+        };
+    }
+
     public class DetectorPreset
     {
         public string Name { get; set; } = string.Empty;
@@ -714,7 +818,7 @@ namespace GammaSandbox.Models
     public class SimulationConfig
     {
         public long TotalEvents { get; set; } = 100_000;
-        public int Threads { get; set; } = Math.Max(1, (int)Math.Floor(Environment.ProcessorCount * 0.80));
+        public int Threads { get; set; } = Math.Max(1, (int)Math.Floor(System.Environment.ProcessorCount * 0.80));
         public int Channels { get; set; } = 2048;
         public double MaxEnergyKeV { get; set; } = 3000.0;
         public string Source { get; set; } = "Co-60";
@@ -749,6 +853,9 @@ namespace GammaSandbox.Models
         public WellConfig Well { get; set; } = new();
         public CoaxialConfig Coaxial { get; set; } = new();
         public bool SourceInWell { get; set; } = false;
+
+        // Measurement Environment & Shielding Configuration
+        public EnvironmentConfig Environment { get; set; } = new();
 
         // Empirical three-parameter energy resolution: FWHM(E_MeV) = a + b * sqrt(max(0, E + c * E^2))
         public double ResolutionCoeffA { get; set; } = 0.0;
@@ -786,6 +893,12 @@ namespace GammaSandbox.Models
 
         [JsonPropertyName("detector")]
         public string Detector { get; set; } = string.Empty;
+
+        [JsonPropertyName("environment")]
+        public string Environment { get; set; } = string.Empty;
+
+        [JsonPropertyName("atmosphere")]
+        public string Atmosphere { get; set; } = "air";
     }
 
     public class SimulationResult

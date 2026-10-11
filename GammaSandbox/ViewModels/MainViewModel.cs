@@ -97,6 +97,22 @@ namespace GammaSandbox.ViewModels
         private double _marinelliTotalHeightMm = 100.0;
         private double _marinelliWellDepthMm = 65.0;
         private double _marinelliAnnularGapMm = 2.0;
+
+        // Measurement Environment & Shielding Configurations
+        private int _selectedEnvironmentPresetIndex = 0; // Default: Bare / Floating in Air
+        private string _environmentPresetId = "bare";
+        private string _environmentAtmosphere = "air";
+        private double _environmentLeadThicknessMm = 0.0;
+        private double _environmentTinThicknessMm = 0.0;
+        private double _environmentCopperThicknessMm = 0.0;
+        private double _environmentCavityRadiusMm = 100.0;
+        private double _environmentCavityHeightMm = 350.0;
+        private double _environmentTableThicknessMm = 25.0;
+        private double _environmentTableWidthMm = 800.0;
+        private double _environmentRoomDistanceM = 1.8;
+        private double _environmentWallThicknessMm = 150.0;
+        private bool _isApplyingEnvironmentPreset = false;
+        private bool _showShieldEnclosure = true;
         
         // Empirical resolution coefficients: FWHM(E_MeV) = a + b * sqrt(max(0, E + c * E^2))
         private double _coeffA = 0.0;
@@ -135,6 +151,7 @@ namespace GammaSandbox.ViewModels
         private bool _showPositrons = true;
         private bool _showAlphas = true;
         private bool _showHits = true;
+        private bool _showSourcePoints = true;
         private string _trajectorySummaryText = "No 3D trajectories recorded.";
         private List<EventTrajectory> _rawTrajectories = new();
 
@@ -612,6 +629,11 @@ namespace GammaSandbox.ViewModels
                 IsSpectrumStale = true;
                 StatusText = "⚠️ Geometry Modified — New Run Required";
             }
+
+            if (_rawTrajectories.Count > 0 && !_isApplyingPreset)
+            {
+                ClearTrajectories();
+            }
         }
 
         private void OnResolutionCoefficientsChanged()
@@ -732,6 +754,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(SampleVolumeMl));
                     OnPropertyChanged(nameof(SampleMassGrams));
                     OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
             }
@@ -751,6 +774,7 @@ namespace GammaSandbox.ViewModels
                 if (SetField(ref _matrixMaterial, value))
                 {
                     OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
             }
@@ -765,6 +789,7 @@ namespace GammaSandbox.ViewModels
                 {
                     OnPropertyChanged(nameof(SampleMassGrams));
                     OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
                 }
             }
         }
@@ -779,6 +804,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(SampleVolumeMl));
                     OnPropertyChanged(nameof(SampleMassGrams));
                     OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
             }
@@ -794,6 +820,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(SampleVolumeMl));
                     OnPropertyChanged(nameof(SampleMassGrams));
                     OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
             }
@@ -809,6 +836,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(SampleVolumeMl));
                     OnPropertyChanged(nameof(SampleMassGrams));
                     OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
             }
@@ -824,6 +852,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(SampleVolumeMl));
                     OnPropertyChanged(nameof(SampleMassGrams));
                     OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
             }
@@ -839,6 +868,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(SampleVolumeMl));
                     OnPropertyChanged(nameof(SampleMassGrams));
                     OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
             }
@@ -854,6 +884,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(SampleVolumeMl));
                     OnPropertyChanged(nameof(SampleMassGrams));
                     OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
             }
@@ -869,6 +900,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(SampleVolumeMl));
                     OnPropertyChanged(nameof(SampleMassGrams));
                     OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
             }
@@ -884,6 +916,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(SampleVolumeMl));
                     OnPropertyChanged(nameof(SampleMassGrams));
                     OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
             }
@@ -992,8 +1025,265 @@ namespace GammaSandbox.ViewModels
             OnPropertyChanged(nameof(SampleVolumeMl));
             OnPropertyChanged(nameof(SampleMassGrams));
             OnPropertyChanged(nameof(ContainerInfoText));
+            InvalidateDetectorSpectrum();
             GeometryChanged?.Invoke();
         }
+
+        // Measurement Environment & Shielding Properties
+        public IReadOnlyList<EnvironmentPreset> EnvironmentPresets => EnvironmentPresetLibrary.Presets;
+
+        public int SelectedEnvironmentPresetIndex
+        {
+            get => _selectedEnvironmentPresetIndex;
+            set
+            {
+                if (value >= 0 && value < EnvironmentPresets.Count && SetField(ref _selectedEnvironmentPresetIndex, value))
+                {
+                    ApplyEnvironmentPreset(EnvironmentPresets[value]);
+                }
+            }
+        }
+
+        public EnvironmentPreset SelectedEnvironmentPreset =>
+            (_selectedEnvironmentPresetIndex >= 0 && _selectedEnvironmentPresetIndex < EnvironmentPresets.Count)
+                ? EnvironmentPresets[_selectedEnvironmentPresetIndex]
+                : EnvironmentPresets[0];
+
+        public string EnvironmentPresetId
+        {
+            get => _environmentPresetId;
+            set => SetField(ref _environmentPresetId, value);
+        }
+
+        public bool IsCustomEnvironmentPreset => SelectedEnvironmentPreset.IsCustom;
+        public bool IsShieldEnclosure => _environmentPresetId == "lead_shield" || _environmentPresetId == "graded_shield" || (_environmentPresetId == "custom" && _environmentLeadThicknessMm > 0.0);
+        public bool IsCountingRoom => _environmentPresetId == "counting_room";
+        public bool HasLinerLayers => _environmentTinThicknessMm > 0.0 || _environmentCopperThicknessMm > 0.0;
+
+        public double EnvironmentLeadThicknessMm
+        {
+            get => _environmentLeadThicknessMm;
+            set
+            {
+                if (SetField(ref _environmentLeadThicknessMm, Math.Max(0.0, value)))
+                {
+                    OnEnvironmentDimensionChanged();
+                }
+            }
+        }
+
+        public double EnvironmentTinThicknessMm
+        {
+            get => _environmentTinThicknessMm;
+            set
+            {
+                if (SetField(ref _environmentTinThicknessMm, Math.Max(0.0, value)))
+                {
+                    OnEnvironmentDimensionChanged();
+                }
+            }
+        }
+
+        public double EnvironmentCopperThicknessMm
+        {
+            get => _environmentCopperThicknessMm;
+            set
+            {
+                if (SetField(ref _environmentCopperThicknessMm, Math.Max(0.0, value)))
+                {
+                    OnEnvironmentDimensionChanged();
+                }
+            }
+        }
+
+        public double EnvironmentCavityRadiusMm
+        {
+            get => _environmentCavityRadiusMm;
+            set
+            {
+                if (SetField(ref _environmentCavityRadiusMm, Math.Max(50.0, value)))
+                {
+                    OnEnvironmentDimensionChanged();
+                }
+            }
+        }
+
+        public double EnvironmentCavityHeightMm
+        {
+            get => _environmentCavityHeightMm;
+            set
+            {
+                if (SetField(ref _environmentCavityHeightMm, Math.Max(100.0, value)))
+                {
+                    OnEnvironmentDimensionChanged();
+                }
+            }
+        }
+
+        public double EnvironmentTableThicknessMm
+        {
+            get => _environmentTableThicknessMm;
+            set
+            {
+                if (SetField(ref _environmentTableThicknessMm, Math.Max(1.0, value)))
+                {
+                    OnEnvironmentDimensionChanged();
+                }
+            }
+        }
+
+        public double EnvironmentRoomDistanceM
+        {
+            get => _environmentRoomDistanceM;
+            set
+            {
+                if (SetField(ref _environmentRoomDistanceM, Math.Max(0.5, value)))
+                {
+                    OnEnvironmentDimensionChanged();
+                }
+            }
+        }
+
+        public double EnvironmentTableWidthMm
+        {
+            get => _environmentTableWidthMm;
+            set
+            {
+                if (SetField(ref _environmentTableWidthMm, Math.Max(100.0, value)))
+                {
+                    OnEnvironmentDimensionChanged();
+                }
+            }
+        }
+
+        public double EnvironmentWallThicknessMm
+        {
+            get => _environmentWallThicknessMm;
+            set
+            {
+                if (SetField(ref _environmentWallThicknessMm, Math.Max(20.0, value)))
+                {
+                    OnEnvironmentDimensionChanged();
+                }
+            }
+        }
+
+        public bool ShowShieldEnclosure
+        {
+            get => _showShieldEnclosure;
+            set
+            {
+                if (SetField(ref _showShieldEnclosure, value))
+                {
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public string EnvironmentAtmosphere
+        {
+            get => _environmentAtmosphere;
+            set
+            {
+                if (SetField(ref _environmentAtmosphere, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                    OnPropertyChanged(nameof(IsVacuumAtmosphere));
+                    OnPropertyChanged(nameof(SelectedAtmosphereIndex));
+                    OnPropertyChanged(nameof(AtmosphereDisplayName));
+                    OnPropertyChanged(nameof(EnvironmentInfoText));
+                }
+            }
+        }
+
+        public bool IsVacuumAtmosphere
+        {
+            get => _environmentAtmosphere == "vacuum" || _environmentAtmosphere == "void";
+            set => EnvironmentAtmosphere = value ? "vacuum" : "air";
+        }
+
+        public int SelectedAtmosphereIndex
+        {
+            get => IsVacuumAtmosphere ? 1 : 0;
+            set => EnvironmentAtmosphere = (value == 1) ? "vacuum" : "air";
+        }
+
+        public string AtmosphereDisplayName => IsVacuumAtmosphere ? "Vacuum / Void (Space/Chamber)" : "Air (1.205 mg/cm³)";
+
+        public string EnvironmentPhysicsNote => SelectedEnvironmentPreset.PhysicsNote;
+
+        public string EnvironmentInfoText =>
+            (IsShieldEnclosure
+                ? $"{SelectedEnvironmentPreset.Name}: {EnvironmentLeadThicknessMm:F0} mm Pb outer shell" +
+                  (HasLinerLayers ? $" with {EnvironmentTinThicknessMm:F1} mm Sn + {EnvironmentCopperThicknessMm:F1} mm Cu liners" : "") +
+                  $" (Cavity R={EnvironmentCavityRadiusMm:F0} mm)"
+                : (IsCountingRoom
+                    ? $"{SelectedEnvironmentPreset.Name}: {EnvironmentTableThicknessMm:F0} mm Al table top in {EnvironmentRoomDistanceM:F1} m concrete room"
+                    : $"{SelectedEnvironmentPreset.Name}")) + $" • Medium: {AtmosphereDisplayName}";
+
+        private void OnEnvironmentDimensionChanged()
+        {
+            if (!_isApplyingEnvironmentPreset)
+            {
+                InvalidateDetectorSpectrum();
+                GeometryChanged?.Invoke();
+                OnPropertyChanged(nameof(IsShieldEnclosure));
+                OnPropertyChanged(nameof(IsCountingRoom));
+                OnPropertyChanged(nameof(HasLinerLayers));
+                OnPropertyChanged(nameof(EnvironmentInfoText));
+            }
+        }
+
+        private void ApplyEnvironmentPreset(EnvironmentPreset preset)
+        {
+            _isApplyingEnvironmentPreset = true;
+            try
+            {
+                EnvironmentPresetId = preset.Id;
+                if (!preset.IsCustom)
+                {
+                    EnvironmentLeadThicknessMm = preset.LeadThicknessMm;
+                    EnvironmentTinThicknessMm = preset.TinThicknessMm;
+                    EnvironmentCopperThicknessMm = preset.CopperThicknessMm;
+                    EnvironmentCavityRadiusMm = preset.CavityRadiusMm;
+                    EnvironmentCavityHeightMm = preset.CavityHeightMm;
+                    EnvironmentTableThicknessMm = preset.TableThicknessMm;
+                    EnvironmentRoomDistanceM = preset.RoomDistanceM;
+                    EnvironmentTableWidthMm = preset.TableWidthMm;
+                    EnvironmentWallThicknessMm = preset.WallThicknessMm;
+                }
+                OnPropertyChanged(nameof(SelectedEnvironmentPreset));
+                OnPropertyChanged(nameof(IsCustomEnvironmentPreset));
+                OnPropertyChanged(nameof(IsShieldEnclosure));
+                OnPropertyChanged(nameof(IsCountingRoom));
+                OnPropertyChanged(nameof(HasLinerLayers));
+                OnPropertyChanged(nameof(EnvironmentPhysicsNote));
+                OnPropertyChanged(nameof(EnvironmentInfoText));
+            }
+            finally
+            {
+                _isApplyingEnvironmentPreset = false;
+            }
+
+            InvalidateDetectorSpectrum();
+            GeometryChanged?.Invoke();
+        }
+
+        public EnvironmentConfig CreateEnvironmentConfig() => new EnvironmentConfig
+        {
+            Preset = EnvironmentPresetId,
+            Atmosphere = EnvironmentAtmosphere,
+            LeadThicknessMm = EnvironmentLeadThicknessMm,
+            TinThicknessMm = EnvironmentTinThicknessMm,
+            CopperThicknessMm = EnvironmentCopperThicknessMm,
+            CavityRadiusMm = EnvironmentCavityRadiusMm,
+            CavityHeightMm = EnvironmentCavityHeightMm,
+            TableThicknessMm = EnvironmentTableThicknessMm,
+            RoomDistanceM = EnvironmentRoomDistanceM,
+            TableWidthMm = EnvironmentTableWidthMm,
+            WallThicknessMm = EnvironmentWallThicknessMm
+        };
 
         // Radionuclide Library Properties
         public int SelectedNuclideIndex
@@ -1008,6 +1298,7 @@ namespace GammaSandbox.ViewModels
                     NotifyCalculatedActivityProperties();
                     SeedRoisForNuclide(nuclide);
                     SyncActiveNuclides();
+                    InvalidateDetectorSpectrum();
                 }
             }
         }
@@ -1100,6 +1391,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _standoffDistanceMm, value))
                 {
+                    InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
             }
@@ -1112,6 +1404,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _sourceDiskRadiusMm, value))
                 {
+                    InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
             }
@@ -1564,6 +1857,15 @@ namespace GammaSandbox.ViewModels
             }
         }
 
+        public bool ShowSourcePoints
+        {
+            get => _showSourcePoints;
+            set
+            {
+                if (SetField(ref _showSourcePoints, value)) TrajectoriesChanged?.Invoke();
+            }
+        }
+
         public IReadOnlyList<EventTrajectory> RawTrajectories => _rawTrajectories;
         public bool HasTrajectories => _rawTrajectories.Count > 0;
 
@@ -1707,6 +2009,7 @@ namespace GammaSandbox.ViewModels
                     InnerDeadLayerMm = CoaxialInnerDeadLayerMm
                 },
                 SourceInWell = SourceInWell && IsWellType,
+                Environment = CreateEnvironmentConfig(),
                 ResolutionCoeffA = CoeffA,
                 ResolutionCoeffB = CoeffB,
                 ResolutionCoeffC = CoeffC
@@ -1890,6 +2193,7 @@ namespace GammaSandbox.ViewModels
                     InnerDeadLayerMm = CoaxialInnerDeadLayerMm
                 },
                 SourceInWell = SourceInWell && IsWellType,
+                Environment = CreateEnvironmentConfig(),
                 ResolutionCoeffA = CoeffA,
                 ResolutionCoeffB = CoeffB,
                 ResolutionCoeffC = CoeffC
@@ -2424,6 +2728,7 @@ namespace GammaSandbox.ViewModels
                         InnerDeadLayerMm = CoaxialInnerDeadLayerMm
                     },
                     SourceInWell = SourceInWell && IsWellType,
+                    Environment = CreateEnvironmentConfig(),
                     ResolutionCoeffA = CoeffA,
                     ResolutionCoeffB = CoeffB,
                     ResolutionCoeffC = CoeffC
@@ -2583,6 +2888,7 @@ namespace GammaSandbox.ViewModels
                                 InnerDeadLayerMm = CoaxialInnerDeadLayerMm
                             },
                             SourceInWell = SourceInWell && IsWellType,
+                            Environment = CreateEnvironmentConfig(),
                             ResolutionCoeffA = CoeffA,
                             ResolutionCoeffB = CoeffB,
                             ResolutionCoeffC = CoeffC

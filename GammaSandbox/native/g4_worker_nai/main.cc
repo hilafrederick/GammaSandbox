@@ -96,6 +96,15 @@ int main(int argc, char** argv)
             config.record_trajectories.enabled = true;
         } else if (arg == "--max-trajectories" && i + 1 < argc) {
             config.record_trajectories.max_events = std::stoi(argv[++i]);
+        } else if (arg == "--environment" && i + 1 < argc) {
+            config.environment.preset = argv[++i];
+            config.environment.ApplyPresetDefaults();
+        } else if (arg == "--lead-thickness" && i + 1 < argc) {
+            config.environment.lead_thickness_mm = std::stod(argv[++i]);
+        } else if (arg == "--tin-thickness" && i + 1 < argc) {
+            config.environment.tin_thickness_mm = std::stod(argv[++i]);
+        } else if (arg == "--copper-thickness" && i + 1 < argc) {
+            config.environment.copper_thickness_mm = std::stod(argv[++i]);
         } else if (arg == "--help" || arg == "-h") {
             PrintUsage(argv[0]);
             return 0;
@@ -111,7 +120,7 @@ int main(int argc, char** argv)
     runManager->SetNumberOfThreads(config.nThreads);
 
     // Register parameterized detector geometry and physics
-    auto detector = new DetectorConstruction(config.detector, config.source);
+    auto detector = new DetectorConstruction(config.detector, config.source, config.environment);
     runManager->SetUserInitialization(detector);
     runManager->SetUserInitialization(new PhysicsList());
     runManager->SetUserInitialization(new ActionInitialization(detector, config));
