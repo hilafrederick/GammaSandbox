@@ -684,6 +684,16 @@ namespace GammaSandbox
                 {
                     PlotControl.Plot.Axes.SetLimits(0, spectrum.MaxEnergyKeV, 0, Math.Max(100.0, yUpper));
                 }
+                else
+                {
+                    // Expand Y limit gracefully if live spectrum peaks exceed current visible limits
+                    double currentTop = PlotControl.Plot.Axes.GetLimits().Top;
+                    if (yUpper > currentTop * 0.95)
+                    {
+                        double expandedYMax = isLog ? yUpper * 1.5 : yUpper * 1.25;
+                        PlotControl.Plot.Axes.SetLimits(0, spectrum.MaxEnergyKeV, 0, expandedYMax);
+                    }
+                }
             }
         }
 

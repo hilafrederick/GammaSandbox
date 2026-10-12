@@ -1387,7 +1387,7 @@ namespace GammaSandbox.Models
         public double[]? FractionalSmearedCounts { get; set; }
         public double[]? FractionalConvolvedCounts { get; set; }
         public NuclideDefinition? Nuclide { get; }
-        public List<EventTrajectory>? Trajectories { get; private set; }
+        public List<EventTrajectory>? Trajectories { get; set; }
         public SourceEmissionMode EmissionMode { get; set; } = SourceEmissionMode.RadioactiveDecay;
         public List<SourceNuclideItem>? NuclideMixture { get; set; }
         public List<DiscreteLineItem>? DiscreteLines { get; set; }
@@ -1411,7 +1411,7 @@ namespace GammaSandbox.Models
 
         public double ExpectedDecays { get; private set; }
         public double CurrentActivityKBq { get; private set; }
-        public double ScaleFactor { get; private set; }
+        public double ScaleFactor { get; set; }
 
         public int Channels => Metadata.Channels;
         public double MaxEnergyKeV => Metadata.MaxEnergyKeV;

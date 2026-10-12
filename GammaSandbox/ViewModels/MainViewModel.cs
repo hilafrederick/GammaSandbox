@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -38,11 +39,59 @@ namespace GammaSandbox.ViewModels
         private double _sourceDiskRadiusMm = 2.5;
         private bool _scaleToPhysicalCounts = false;
 
-        // Continuous Real-Time Simulation Mode (Native Geant4 Batch Transport Loop)
+        // Continuous Real-Time Simulation Mode (Producer-Consumer Stream Pipeline)
         private bool _isContinuousAcquiring = false;
         private bool _isContinuousInitializing = false;
         private CancellationTokenSource? _continuousCts = null;
         private string _selectedPlaybackRate = "Uncapped";
+        private readonly ConcurrentQueue<McaSpectrum> _incomingBatchQueue = new();
+        private readonly object _continuousSyncLock = new();
+        private ActiveBatchDrainingState? _activeDrainingState;
+        private long _totalProducedEvents = 0;
+        private double _fractionalHitAccumulator = 0.0;
+        private Task? _continuousProducerTask;
+        private Task? _continuousConsumerTask;
+
+        private class ActiveBatchDrainingState
+        {
+            public McaSpectrum BatchSpectrum { get; }
+            public int[] HitChannels { get; }
+            public int DrainedHitIndex { get; set; }
+            public long PreviousDrainedEvents { get; set; }
+
+            public double ProgressFraction => HitChannels.Length > 0 
+                ? (double)DrainedHitIndex / HitChannels.Length 
+                : 1.0;
+
+            public bool IsComplete => DrainedHitIndex >= HitChannels.Length;
+
+            public ActiveBatchDrainingState(McaSpectrum batch, int seed)
+            {
+                BatchSpectrum = batch;
+                int totalHits = (int)Math.Min(int.MaxValue, batch.TotalScoredEvents);
+                HitChannels = new int[totalHits];
+                int idx = 0;
+                for (int ch = 0; ch < batch.RawCounts.Length; ch++)
+                {
+                    long cnt = batch.RawCounts[ch];
+                    for (long k = 0; k < cnt && idx < totalHits; k++)
+                    {
+                        HitChannels[idx++] = ch;
+                    }
+                }
+
+                // Deterministic Fisher-Yates shuffle for natural multi-energy trickling
+                var rng = new Random(seed);
+                for (int i = HitChannels.Length - 1; i > 0; i--)
+                {
+                    int j = rng.Next(i + 1);
+                    (HitChannels[i], HitChannels[j]) = (HitChannels[j], HitChannels[i]);
+                }
+
+                DrainedHitIndex = 0;
+                PreviousDrainedEvents = 0;
+            }
+        }
 
         // Run Control (Continue & Invalidation)
         private long _continueRunCount = 0;
@@ -2972,6 +3021,14 @@ namespace GammaSandbox.ViewModels
             IsSpectrumStale = false;
             try { if (File.Exists(_engineStatusPath)) File.Delete(_engineStatusPath); } catch { }
 
+            lock (_continuousSyncLock)
+            {
+                while (_incomingBatchQueue.TryDequeue(out _)) { }
+                _activeDrainingState = null;
+                _totalProducedEvents = 0;
+                _fractionalHitAccumulator = 0.0;
+            }
+
             ClearRois();
 
             ProgressValue = 0.0;
@@ -2980,6 +3037,299 @@ namespace GammaSandbox.ViewModels
             LogOutput = string.Empty;
 
             Dispatcher.UIThread.Post(() => SpectrumUpdated?.Invoke(null));
+        }
+
+        private void FlushPendingContinuousData()
+        {
+            lock (_continuousSyncLock)
+            {
+                if (_activeDrainingState != null && !_activeDrainingState.IsComplete && CurrentSpectrum != null)
+                {
+                    int rem = _activeDrainingState.HitChannels.Length - _activeDrainingState.DrainedHitIndex;
+                    for (int i = _activeDrainingState.DrainedHitIndex; i < _activeDrainingState.HitChannels.Length; i++)
+                    {
+                        int ch = _activeDrainingState.HitChannels[i];
+                        if (ch >= 0 && ch < CurrentSpectrum.RawCounts.Length)
+                        {
+                            CurrentSpectrum.RawCounts[ch]++;
+                        }
+                    }
+                    CurrentSpectrum.Metadata.ScoredEvents += rem;
+                    long remEvents = _activeDrainingState.BatchSpectrum.Metadata.TotalEvents - _activeDrainingState.PreviousDrainedEvents;
+                    CurrentSpectrum.Metadata.TotalEvents += remEvents;
+                    _activeDrainingState.DrainedHitIndex = _activeDrainingState.HitChannels.Length;
+                    _activeDrainingState.PreviousDrainedEvents = _activeDrainingState.BatchSpectrum.Metadata.TotalEvents;
+                    CurrentSpectrum.Metadata.ElapsedSeconds += _activeDrainingState.BatchSpectrum.Metadata.ElapsedSeconds;
+                }
+
+                while (_incomingBatchQueue.TryDequeue(out var batch))
+                {
+                    if (CurrentSpectrum == null)
+                    {
+                        CurrentSpectrum = batch;
+                        UpdateRoiSeedingForCurrentMode();
+                    }
+                    else
+                    {
+                        CurrentSpectrum.Accumulate(batch);
+                    }
+                }
+
+                if (CurrentSpectrum != null)
+                {
+                    long simEvents = CurrentSpectrum.Metadata.TotalEvents > 0 ? CurrentSpectrum.Metadata.TotalEvents : 1;
+                    CurrentSpectrum.ScaleFactor = CurrentSpectrum.ExpectedDecays > 0 ? CurrentSpectrum.ExpectedDecays / simEvents : 1.0;
+                    CurrentSpectrum.RefreshBroadening((int)(Seed & 0x7FFFFFFF));
+                    RecalculateRois();
+                }
+            }
+        }
+
+        private McaSpectrum CreateEmptySpectrumTemplate(McaSpectrum batch)
+        {
+            var emptyResult = new SimulationResult
+            {
+                Metadata = new SpectrumMetadata
+                {
+                    Channels = batch.Channels,
+                    MaxEnergyKeV = batch.MaxEnergyKeV,
+                    KeVPerChannel = batch.KeVPerChannel,
+                    TotalEvents = 0,
+                    ScoredEvents = 0,
+                    ElapsedSeconds = 0,
+                    Threads = batch.Metadata.Threads,
+                    Source = batch.Metadata.Source,
+                    Detector = batch.Metadata.Detector,
+                    Environment = batch.Metadata.Environment,
+                    Atmosphere = batch.Metadata.Atmosphere
+                },
+                EdepRaw = new long[batch.Channels],
+                EdepSmeared = new long[batch.Channels]
+            };
+            return new McaSpectrum(
+                emptyResult,
+                batch.CoeffA,
+                batch.CoeffB,
+                batch.CoeffC,
+                batch.Nuclide,
+                batch.ActivityKBq,
+                batch.CoolingTimeSeconds,
+                batch.LiveTimeSeconds,
+                batch.StandoffDistanceMm,
+                batch.EmissionMode,
+                batch.NuclideMixture,
+                batch.DiscreteLines,
+                batch.SpectrumBins,
+                (int)(Seed & 0x7FFFFFFF)
+            );
+        }
+
+        private void DrainStreamTick(double dtSeconds)
+        {
+            lock (_continuousSyncLock)
+            {
+                if (_activeDrainingState == null || _activeDrainingState.IsComplete)
+                {
+                    if (_incomingBatchQueue.TryDequeue(out var nextBatch))
+                    {
+                        if (CurrentSpectrum == null)
+                        {
+                            CurrentSpectrum = CreateEmptySpectrumTemplate(nextBatch);
+                            UpdateRoiSeedingForCurrentMode();
+                        }
+                        _activeDrainingState = new ActiveBatchDrainingState(nextBatch, (int)(Seed & 0x7FFFFFFF) + (int)(CurrentSpectrum.Metadata.TotalEvents));
+                    }
+                    else
+                    {
+                        return;
+                    }
+                }
+
+                if (_activeDrainingState == null || CurrentSpectrum == null) return;
+
+                int totalHits = _activeDrainingState.HitChannels.Length;
+                int remainingHits = totalHits - _activeDrainingState.DrainedHitIndex;
+
+                if (totalHits == 0)
+                {
+                    long remEvents = _activeDrainingState.BatchSpectrum.Metadata.TotalEvents - _activeDrainingState.PreviousDrainedEvents;
+                    CurrentSpectrum.Metadata.TotalEvents += remEvents;
+                    CurrentSpectrum.Metadata.ElapsedSeconds += _activeDrainingState.BatchSpectrum.Metadata.ElapsedSeconds;
+                    _activeDrainingState.DrainedHitIndex = 0;
+                    _activeDrainingState.PreviousDrainedEvents = _activeDrainingState.BatchSpectrum.Metadata.TotalEvents;
+                    return;
+                }
+
+                int hitsToDrain;
+                double multiplier = PlaybackRateMultiplier;
+                if (multiplier >= 500.0) // "Uncapped"
+                {
+                    int backlog = _incomingBatchQueue.Count;
+                    double drainFraction = backlog > 1 ? 0.20 : (backlog == 1 ? 0.12 : 0.08);
+                    hitsToDrain = Math.Max(10, (int)Math.Ceiling(totalHits * drainFraction));
+                }
+                else // Physical rate with multiplier (1.0x, 5.0x, 10.0x, etc.)
+                {
+                    double activityBq = CurrentSpectrum.CurrentActivityKBq * 1000.0;
+                    if (activityBq > 0)
+                    {
+                        double batchEvents = _activeDrainingState.BatchSpectrum.Metadata.TotalEvents;
+                        double batchSimTimeSeconds = batchEvents / activityBq;
+                        double hitRate = (totalHits / Math.Max(1e-6, batchSimTimeSeconds)) * multiplier;
+                        double expectedHits = hitRate * dtSeconds + _fractionalHitAccumulator;
+                        hitsToDrain = (int)expectedHits;
+                        _fractionalHitAccumulator = expectedHits - hitsToDrain;
+                    }
+                    else
+                    {
+                        hitsToDrain = Math.Max(5, (int)Math.Ceiling(totalHits * 0.08));
+                    }
+                }
+
+                hitsToDrain = Math.Clamp(hitsToDrain, 0, remainingHits);
+                if (hitsToDrain == 0 && remainingHits > 0) return;
+
+                for (int i = 0; i < hitsToDrain; i++)
+                {
+                    int ch = _activeDrainingState.HitChannels[_activeDrainingState.DrainedHitIndex + i];
+                    if (ch >= 0 && ch < CurrentSpectrum.RawCounts.Length)
+                    {
+                        CurrentSpectrum.RawCounts[ch]++;
+                    }
+                }
+                _activeDrainingState.DrainedHitIndex += hitsToDrain;
+                CurrentSpectrum.Metadata.ScoredEvents += hitsToDrain;
+
+                long drainedEventsTarget = _activeDrainingState.IsComplete
+                    ? _activeDrainingState.BatchSpectrum.Metadata.TotalEvents
+                    : (long)Math.Round((double)_activeDrainingState.DrainedHitIndex / totalHits * _activeDrainingState.BatchSpectrum.Metadata.TotalEvents);
+
+                long deltaEvents = drainedEventsTarget - _activeDrainingState.PreviousDrainedEvents;
+                CurrentSpectrum.Metadata.TotalEvents += deltaEvents;
+                _activeDrainingState.PreviousDrainedEvents = drainedEventsTarget;
+
+                if (_activeDrainingState.IsComplete)
+                {
+                    CurrentSpectrum.Metadata.ElapsedSeconds += _activeDrainingState.BatchSpectrum.Metadata.ElapsedSeconds;
+                    if (_activeDrainingState.BatchSpectrum.Trajectories != null)
+                    {
+                        var trajs = CurrentSpectrum.Trajectories ?? new List<EventTrajectory>();
+                        CurrentSpectrum.Trajectories = trajs;
+                        foreach (var t in _activeDrainingState.BatchSpectrum.Trajectories)
+                        {
+                            if (trajs.Count >= 100) break;
+                            trajs.Add(t);
+                        }
+                    }
+                }
+
+                long simEvents = CurrentSpectrum.Metadata.TotalEvents > 0 ? CurrentSpectrum.Metadata.TotalEvents : 1;
+                CurrentSpectrum.ScaleFactor = CurrentSpectrum.ExpectedDecays > 0 ? CurrentSpectrum.ExpectedDecays / simEvents : 1.0;
+
+                CurrentSpectrum.RefreshBroadening((int)(Seed & 0x7FFFFFFF));
+                RecalculateRois();
+
+                var spec = CurrentSpectrum;
+                var nuclide = spec.Nuclide ?? SelectedNuclide;
+                StatusText = $"Acquiring live... Total Events: {spec.Metadata.TotalEvents:N0} | Hits: {spec.TotalScoredEvents:N0} | Rate: {spec.TotalCPS:F1} CPS | Live Time: {spec.LiveTimeSeconds:F1} s";
+                SummaryText = $"Acquiring live pulses in Continuous Mode ({Threads} CPU threads)...\n" +
+                              $"• Total Events: {spec.Metadata.TotalEvents:N0} • Scored Hits: {spec.TotalScoredEvents:N0} ({spec.AbsoluteEfficiencyPct:F2}% eff)\n" +
+                              $"• Live Time: {spec.LiveTimeSeconds:F1} s • Count Rate: {spec.TotalCPS:F1} CPS\n" +
+                              $"• Physical Activity: {spec.CurrentActivityKBq:N2} kBq • Yield: {spec.TotalPhysicalCounts:N0} cts";
+
+                if (Dispatcher.UIThread.CheckAccess())
+                {
+                    SpectrumUpdated?.Invoke(spec);
+                }
+                else
+                {
+                    Dispatcher.UIThread.Post(() => SpectrumUpdated?.Invoke(spec));
+                }
+            }
+        }
+
+        private async Task ContinuousProducerLoopAsync(CancellationToken cancelToken)
+        {
+            const long batchEvents = 25_000;
+            try
+            {
+                while (!cancelToken.IsCancellationRequested)
+                {
+                    // Pacing / throttling: do not run ahead if the queue already has 1 batch waiting to be picked up
+                    while (_incomingBatchQueue.Count >= 1 && !cancelToken.IsCancellationRequested)
+                    {
+                        await Task.Delay(20, cancelToken);
+                    }
+                    if (cancelToken.IsCancellationRequested) break;
+
+                    // Wait until current active batch is sufficiently drained (>= 60%) before launching next batch
+                    while (_activeDrainingState != null && 
+                           !_activeDrainingState.IsComplete && 
+                           _activeDrainingState.ProgressFraction < 0.60 && 
+                           !cancelToken.IsCancellationRequested)
+                    {
+                        await Task.Delay(20, cancelToken);
+                    }
+                    if (cancelToken.IsCancellationRequested) break;
+
+                    long batchSeed = Seed + _totalProducedEvents;
+                    _continueRunCount++;
+
+                    var batchConfig = CreateSimulationConfig(batchSeed, batchEvents);
+                    batchConfig.SaveEngineStatusPath = _engineStatusPath;
+                    if (File.Exists(_engineStatusPath))
+                    {
+                        batchConfig.RestoreEngineStatusPath = _engineStatusPath;
+                    }
+
+                    var batchSpectrum = await _simulationService.RunSimulationAsync(batchConfig, cancelToken);
+                    if (cancelToken.IsCancellationRequested) break;
+
+                    _totalProducedEvents += batchSpectrum.Metadata.TotalEvents;
+                    _incomingBatchQueue.Enqueue(batchSpectrum);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Clean cancellation
+            }
+            catch (Exception ex)
+            {
+                StatusText = $"Continuous Mode Worker Error: {ex.Message}";
+            }
+        }
+
+        private async Task ContinuousConsumerLoopAsync(CancellationToken cancelToken)
+        {
+            long lastTickTime = Environment.TickCount64;
+            try
+            {
+                while (!cancelToken.IsCancellationRequested)
+                {
+                    long now = Environment.TickCount64;
+                    double dt = Math.Max(0.001, (now - lastTickTime) / 1000.0);
+                    lastTickTime = now;
+
+                    DrainStreamTick(dt);
+
+                    try
+                    {
+                        await Task.Delay(33, cancelToken);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Clean cancellation
+            }
+            catch (Exception ex)
+            {
+                StatusText = $"Continuous Mode Consumer Error: {ex.Message}";
+            }
         }
 
         public void StopContinuousAcquisition()
@@ -2993,6 +3343,9 @@ namespace GammaSandbox.ViewModels
             // 2. Fire cancellation to terminate any background worker process
             try { _continuousCts?.Cancel(); } catch { }
 
+            // 3. Instant Drain Flush: finalize active draining batch and queued batches
+            FlushPendingContinuousData();
+
             var nuclide = CurrentSpectrum?.Nuclide ?? SelectedNuclide;
             if (CurrentSpectrum != null && nuclide != null)
             {
@@ -3004,7 +3357,14 @@ namespace GammaSandbox.ViewModels
                               $"• Physical Yield: {CurrentSpectrum.TotalPhysicalCounts:N0} counts\n" +
                               $"• Absolute Efficiency: {CurrentSpectrum.AbsoluteEfficiencyPct:F2}%";
                 ProgressValue = 100.0;
-                Dispatcher.UIThread.Post(() => SpectrumUpdated?.Invoke(CurrentSpectrum));
+                if (Dispatcher.UIThread.CheckAccess())
+                {
+                    SpectrumUpdated?.Invoke(CurrentSpectrum);
+                }
+                else
+                {
+                    Dispatcher.UIThread.Post(() => SpectrumUpdated?.Invoke(CurrentSpectrum));
+                }
             }
             else
             {
@@ -3062,71 +3422,20 @@ namespace GammaSandbox.ViewModels
                 : $"Starting Continuous Monte Carlo Acquisition ({Threads} CPU threads)...";
             LogOutput = string.Empty;
 
-            const long batchEvents = 25_000;
+            lock (_continuousSyncLock)
+            {
+                while (_incomingBatchQueue.TryDequeue(out _)) { }
+                _activeDrainingState = null;
+                _fractionalHitAccumulator = 0.0;
+                _totalProducedEvents = CurrentSpectrum?.Metadata.TotalEvents ?? 0;
+            }
 
             try
             {
-                while (!cancelToken.IsCancellationRequested)
-                {
-                    long batchSeed = Seed + (CurrentSpectrum?.Metadata.TotalEvents ?? 0);
-                    _continueRunCount++;
+                _continuousProducerTask = Task.Run(() => ContinuousProducerLoopAsync(cancelToken), cancelToken);
+                _continuousConsumerTask = Task.Run(() => ContinuousConsumerLoopAsync(cancelToken), cancelToken);
 
-                    var batchConfig = CreateSimulationConfig(batchSeed, batchEvents);
-                    batchConfig.SaveEngineStatusPath = _engineStatusPath;
-                    if (File.Exists(_engineStatusPath))
-                    {
-                        batchConfig.RestoreEngineStatusPath = _engineStatusPath;
-                    }
-
-                    var batchSpectrum = await _simulationService.RunSimulationAsync(batchConfig, cancelToken);
-                    if (cancelToken.IsCancellationRequested) break;
-
-                    if (CurrentSpectrum == null)
-                    {
-                        CurrentSpectrum = batchSpectrum;
-                        UpdateRoiSeedingForCurrentMode();
-                    }
-                    else
-                    {
-                        CurrentSpectrum.Accumulate(batchSpectrum);
-                        RecalculateRois();
-                    }
-
-                    var spec = CurrentSpectrum;
-                    var nuclide = spec.Nuclide ?? SelectedNuclide;
-
-                    StatusText = $"Acquiring live... Total Events: {spec.Metadata.TotalEvents:N0} | Hits: {spec.TotalScoredEvents:N0} | Rate: {spec.TotalCPS:F1} CPS | Live Time: {spec.LiveTimeSeconds:F1} s";
-                    SummaryText = $"Acquiring live pulses in Continuous Mode ({Threads} CPU threads)...\n" +
-                                  $"• Total Events: {spec.Metadata.TotalEvents:N0} • Scored Hits: {spec.TotalScoredEvents:N0} ({spec.AbsoluteEfficiencyPct:F2}% eff)\n" +
-                                  $"• Live Time: {spec.LiveTimeSeconds:F1} s • Count Rate: {spec.TotalCPS:F1} CPS\n" +
-                                  $"• Physical Activity: {spec.CurrentActivityKBq:N2} kBq • Yield: {spec.TotalPhysicalCounts:N0} cts";
-
-                    if (Dispatcher.UIThread.CheckAccess())
-                    {
-                        SpectrumUpdated?.Invoke(spec);
-                    }
-                    else
-                    {
-                        Dispatcher.UIThread.Post(() => SpectrumUpdated?.Invoke(spec));
-                    }
-
-                    double multiplier = PlaybackRateMultiplier;
-                    if (multiplier < 500.0 && spec.CurrentActivityKBq > 0)
-                    {
-                        double activityBq = spec.CurrentActivityKBq * 1000.0;
-                        double batchSimTimeSeconds = (double)batchEvents / activityBq;
-                        double targetWallSeconds = batchSimTimeSeconds / multiplier;
-                        double delayMs = Math.Max(0, (targetWallSeconds - batchSpectrum.Metadata.ElapsedSeconds) * 1000.0);
-                        if (delayMs > 0 && delayMs < 10000)
-                        {
-                            await Task.Delay((int)delayMs, cancelToken);
-                        }
-                    }
-                    else
-                    {
-                        await Task.Yield();
-                    }
-                }
+                await Task.WhenAll(_continuousProducerTask, _continuousConsumerTask);
             }
             catch (OperationCanceledException)
             {
@@ -3139,6 +3448,8 @@ namespace GammaSandbox.ViewModels
             }
             finally
             {
+                FlushPendingContinuousData();
+
                 IsContinuousInitializing = false;
                 IsContinuousAcquiring = false;
 
@@ -3151,7 +3462,7 @@ namespace GammaSandbox.ViewModels
                     RecalculateRois();
                     StatusText = $"Continuous Acquisition Stopped ({CurrentSpectrum.Metadata.TotalEvents:N0} total events). Ready.";
                     SummaryText = $"✓ Continuous Acquisition Stopped: {CurrentSpectrum.Metadata.TotalEvents:N0} events ({CurrentSpectrum.TotalScoredEvents:N0} scored hits) " +
-                                  $"in {CurrentSpectrum.Metadata.ElapsedSeconds:F2}s simulation time ({CurrentSpectrum.LiveTimeSeconds:F1}s live time, {CurrentSpectrum.TotalCPS:F1} CPS)\n" +
+                                  $"in {CurrentSpectrum.Metadata.ElapsedSeconds:F2}s simulation time ({Threads} threads, {CurrentSpectrum.LiveTimeSeconds:F1}s live time, {CurrentSpectrum.TotalCPS:F1} CPS)\n" +
                                   $"• Source: {nuclide.DisplayName} (d={StandoffDistanceMm:F1} mm)\n" +
                                   $"• Physical Yield: {CurrentSpectrum.TotalPhysicalCounts:N0} counts\n" +
                                   $"• Absolute Efficiency: {CurrentSpectrum.AbsoluteEfficiencyPct:F2}%";
