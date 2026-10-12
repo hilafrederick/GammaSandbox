@@ -43,7 +43,7 @@ namespace GammaSandbox.ViewModels
         private bool _isContinuousAcquiring = false;
         private bool _isContinuousInitializing = false;
         private CancellationTokenSource? _continuousCts = null;
-        private string _selectedPlaybackRate = "Uncapped";
+        private string _selectedPlaybackRate = "1.0x (Real-time)";
         private readonly ConcurrentQueue<McaSpectrum> _incomingBatchQueue = new();
         private readonly object _continuousSyncLock = new();
         private ActiveBatchDrainingState? _activeDrainingState;
@@ -55,39 +55,90 @@ namespace GammaSandbox.ViewModels
         private class ActiveBatchDrainingState
         {
             public McaSpectrum BatchSpectrum { get; }
-            public int[] HitChannels { get; }
+            public (int RawChannel, int SmearedChannel)[] Hits { get; }
             public int DrainedHitIndex { get; set; }
             public long PreviousDrainedEvents { get; set; }
 
-            public double ProgressFraction => HitChannels.Length > 0 
-                ? (double)DrainedHitIndex / HitChannels.Length 
+            public double ProgressFraction => Hits.Length > 0 
+                ? (double)DrainedHitIndex / Hits.Length 
                 : 1.0;
 
-            public bool IsComplete => DrainedHitIndex >= HitChannels.Length;
+            public bool IsComplete => DrainedHitIndex >= Hits.Length;
 
             public ActiveBatchDrainingState(McaSpectrum batch, int seed)
             {
                 BatchSpectrum = batch;
                 int totalHits = (int)Math.Min(int.MaxValue, batch.TotalScoredEvents);
-                HitChannels = new int[totalHits];
+                var hits = new (int RawChannel, int SmearedChannel)[totalHits];
+
+                int n = batch.Channels;
+                double[] sigmas = new double[n];
+                const double fwhmToSigma = 2.354820045;
+                for (int i = 0; i < n; i++)
+                {
+                    double eKeV = (i + 0.5) * batch.KeVPerChannel;
+                    double fwhmKeV = McaSpectrum.CalculateFwhmKeV(eKeV, batch.CoeffA, batch.CoeffB, batch.CoeffC);
+                    sigmas[i] = (fwhmKeV / batch.KeVPerChannel) / fwhmToSigma;
+                }
+
+                var rng = new Random(seed);
+                bool hasSpare = false;
+                double spareZ = 0.0;
+                double NextGaussian()
+                {
+                    if (hasSpare)
+                    {
+                        hasSpare = false;
+                        return spareZ;
+                    }
+                    double u1 = Math.Max(1e-14, rng.NextDouble());
+                    double u2 = rng.NextDouble();
+                    double r = Math.Sqrt(-2.0 * Math.Log(u1));
+                    double theta = 2.0 * Math.PI * u2;
+                    spareZ = r * Math.Sin(theta);
+                    hasSpare = true;
+                    return r * Math.Cos(theta);
+                }
+
                 int idx = 0;
                 for (int ch = 0; ch < batch.RawCounts.Length; ch++)
                 {
                     long cnt = batch.RawCounts[ch];
+                    if (cnt <= 0) continue;
+                    double sigmaCh = sigmas[ch];
+
                     for (long k = 0; k < cnt && idx < totalHits; k++)
                     {
-                        HitChannels[idx++] = ch;
+                        int smearedCh;
+                        if (sigmaCh < 0.25)
+                        {
+                            smearedCh = ch;
+                        }
+                        else
+                        {
+                            double z = NextGaussian();
+                            smearedCh = (int)Math.Round(ch + sigmaCh * z);
+                            if (smearedCh < 0) smearedCh = 0;
+                            else if (smearedCh >= n) smearedCh = n - 1;
+                        }
+
+                        hits[idx++] = (ch, smearedCh);
                     }
                 }
 
-                // Deterministic Fisher-Yates shuffle for natural multi-energy trickling
-                var rng = new Random(seed);
-                for (int i = HitChannels.Length - 1; i > 0; i--)
+                if (idx < totalHits)
                 {
-                    int j = rng.Next(i + 1);
-                    (HitChannels[i], HitChannels[j]) = (HitChannels[j], HitChannels[i]);
+                    Array.Resize(ref hits, idx);
                 }
 
+                // Deterministic Fisher-Yates shuffle for natural multi-energy trickling
+                for (int i = hits.Length - 1; i > 0; i--)
+                {
+                    int j = rng.Next(i + 1);
+                    (hits[i], hits[j]) = (hits[j], hits[i]);
+                }
+
+                Hits = hits;
                 DrainedHitIndex = 0;
                 PreviousDrainedEvents = 0;
             }
@@ -2364,14 +2415,15 @@ namespace GammaSandbox.ViewModels
                 if (string.IsNullOrWhiteSpace(_selectedPlaybackRate)) return 1.0;
                 string s = _selectedPlaybackRate.Trim();
                 if (s.StartsWith("Uncapped", StringComparison.OrdinalIgnoreCase)) return 1000.0;
-                if (s.Contains("Real-time", StringComparison.OrdinalIgnoreCase) || s.Contains("1:1", StringComparison.OrdinalIgnoreCase)) return 1.0;
 
-                string clean = s.Replace("x", "", StringComparison.OrdinalIgnoreCase)
-                                .Replace("X", "")
-                                .Trim();
-                if (double.TryParse(clean, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) && parsed > 0)
+                string prefix = s.Split('(')[0].Trim().TrimEnd('x', 'X').Trim();
+                if (double.TryParse(prefix, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) && parsed > 0)
                 {
                     return parsed;
+                }
+                if (s.Contains("Real-time", StringComparison.OrdinalIgnoreCase) || s.Contains("1:1", StringComparison.OrdinalIgnoreCase))
+                {
+                    return 1.0;
                 }
                 return 1.0;
             }
@@ -3060,19 +3112,31 @@ namespace GammaSandbox.ViewModels
             {
                 if (_activeDrainingState != null && !_activeDrainingState.IsComplete && CurrentSpectrum != null)
                 {
-                    int rem = _activeDrainingState.HitChannels.Length - _activeDrainingState.DrainedHitIndex;
-                    for (int i = _activeDrainingState.DrainedHitIndex; i < _activeDrainingState.HitChannels.Length; i++)
+                    int rem = _activeDrainingState.Hits.Length - _activeDrainingState.DrainedHitIndex;
+                    for (int i = _activeDrainingState.DrainedHitIndex; i < _activeDrainingState.Hits.Length; i++)
                     {
-                        int ch = _activeDrainingState.HitChannels[i];
-                        if (ch >= 0 && ch < CurrentSpectrum.RawCounts.Length)
+                        var hit = _activeDrainingState.Hits[i];
+                        if (hit.RawChannel >= 0 && hit.RawChannel < CurrentSpectrum.RawCounts.Length)
                         {
-                            CurrentSpectrum.RawCounts[ch]++;
+                            CurrentSpectrum.RawCounts[hit.RawChannel]++;
+                            if (CurrentSpectrum.FractionalRawCounts != null)
+                            {
+                                CurrentSpectrum.FractionalRawCounts[hit.RawChannel] = CurrentSpectrum.RawCounts[hit.RawChannel];
+                            }
+                        }
+                        if (hit.SmearedChannel >= 0 && hit.SmearedChannel < CurrentSpectrum.SmearedCounts.Length)
+                        {
+                            CurrentSpectrum.SmearedCounts[hit.SmearedChannel]++;
+                            if (CurrentSpectrum.FractionalSmearedCounts != null)
+                            {
+                                CurrentSpectrum.FractionalSmearedCounts[hit.SmearedChannel] = CurrentSpectrum.SmearedCounts[hit.SmearedChannel];
+                            }
                         }
                     }
                     CurrentSpectrum.Metadata.ScoredEvents += rem;
                     long remEvents = _activeDrainingState.BatchSpectrum.Metadata.TotalEvents - _activeDrainingState.PreviousDrainedEvents;
                     CurrentSpectrum.Metadata.TotalEvents += remEvents;
-                    _activeDrainingState.DrainedHitIndex = _activeDrainingState.HitChannels.Length;
+                    _activeDrainingState.DrainedHitIndex = _activeDrainingState.Hits.Length;
                     _activeDrainingState.PreviousDrainedEvents = _activeDrainingState.BatchSpectrum.Metadata.TotalEvents;
                     CurrentSpectrum.Metadata.ElapsedSeconds += _activeDrainingState.BatchSpectrum.Metadata.ElapsedSeconds;
                 }
@@ -3094,7 +3158,19 @@ namespace GammaSandbox.ViewModels
                 {
                     long simEvents = CurrentSpectrum.Metadata.TotalEvents > 0 ? CurrentSpectrum.Metadata.TotalEvents : 1;
                     CurrentSpectrum.ScaleFactor = CurrentSpectrum.ExpectedDecays > 0 ? CurrentSpectrum.ExpectedDecays / simEvents : 1.0;
-                    CurrentSpectrum.RefreshBroadening((int)(Seed & 0x7FFFFFFF));
+                    CurrentSpectrum.ConvolvedCounts = McaSpectrum.ConvolveResolution(
+                        CurrentSpectrum.RawCounts, 
+                        CurrentSpectrum.KeVPerChannel, 
+                        CurrentSpectrum.CoeffA, 
+                        CurrentSpectrum.CoeffB, 
+                        CurrentSpectrum.CoeffC);
+                    if (CurrentSpectrum.FractionalConvolvedCounts != null)
+                    {
+                        for (int i = 0; i < CurrentSpectrum.ConvolvedCounts.Length; i++)
+                        {
+                            CurrentSpectrum.FractionalConvolvedCounts[i] = CurrentSpectrum.ConvolvedCounts[i];
+                        }
+                    }
                     RecalculateRois();
                 }
             }
@@ -3162,7 +3238,7 @@ namespace GammaSandbox.ViewModels
 
                 if (_activeDrainingState == null || CurrentSpectrum == null) return;
 
-                int totalHits = _activeDrainingState.HitChannels.Length;
+                int totalHits = _activeDrainingState.Hits.Length;
                 int remainingHits = totalHits - _activeDrainingState.DrainedHitIndex;
 
                 if (totalHits == 0)
@@ -3189,15 +3265,16 @@ namespace GammaSandbox.ViewModels
                     if (activityBq > 0)
                     {
                         double batchEvents = _activeDrainingState.BatchSpectrum.Metadata.TotalEvents;
-                        double batchSimTimeSeconds = batchEvents / activityBq;
-                        double hitRate = (totalHits / Math.Max(1e-6, batchSimTimeSeconds)) * multiplier;
+                        double hitRate = (batchEvents > 0)
+                            ? (activityBq * ((double)totalHits / batchEvents)) * multiplier
+                            : 0.0;
                         double expectedHits = hitRate * dtSeconds + _fractionalHitAccumulator;
                         hitsToDrain = (int)expectedHits;
                         _fractionalHitAccumulator = expectedHits - hitsToDrain;
                     }
                     else
                     {
-                        hitsToDrain = Math.Max(1, (int)Math.Ceiling(totalHits * 0.03));
+                        hitsToDrain = 0;
                     }
                 }
 
@@ -3206,10 +3283,22 @@ namespace GammaSandbox.ViewModels
 
                 for (int i = 0; i < hitsToDrain; i++)
                 {
-                    int ch = _activeDrainingState.HitChannels[_activeDrainingState.DrainedHitIndex + i];
-                    if (ch >= 0 && ch < CurrentSpectrum.RawCounts.Length)
+                    var hit = _activeDrainingState.Hits[_activeDrainingState.DrainedHitIndex + i];
+                    if (hit.RawChannel >= 0 && hit.RawChannel < CurrentSpectrum.RawCounts.Length)
                     {
-                        CurrentSpectrum.RawCounts[ch]++;
+                        CurrentSpectrum.RawCounts[hit.RawChannel]++;
+                        if (CurrentSpectrum.FractionalRawCounts != null)
+                        {
+                            CurrentSpectrum.FractionalRawCounts[hit.RawChannel] = CurrentSpectrum.RawCounts[hit.RawChannel];
+                        }
+                    }
+                    if (hit.SmearedChannel >= 0 && hit.SmearedChannel < CurrentSpectrum.SmearedCounts.Length)
+                    {
+                        CurrentSpectrum.SmearedCounts[hit.SmearedChannel]++;
+                        if (CurrentSpectrum.FractionalSmearedCounts != null)
+                        {
+                            CurrentSpectrum.FractionalSmearedCounts[hit.SmearedChannel] = CurrentSpectrum.SmearedCounts[hit.SmearedChannel];
+                        }
                     }
                 }
                 _activeDrainingState.DrainedHitIndex += hitsToDrain;
@@ -3241,7 +3330,20 @@ namespace GammaSandbox.ViewModels
                 long simEvents = CurrentSpectrum.Metadata.TotalEvents > 0 ? CurrentSpectrum.Metadata.TotalEvents : 1;
                 CurrentSpectrum.ScaleFactor = CurrentSpectrum.ExpectedDecays > 0 ? CurrentSpectrum.ExpectedDecays / simEvents : 1.0;
 
-                CurrentSpectrum.RefreshBroadening((int)(Seed & 0x7FFFFFFF));
+                CurrentSpectrum.ConvolvedCounts = McaSpectrum.ConvolveResolution(
+                    CurrentSpectrum.RawCounts, 
+                    CurrentSpectrum.KeVPerChannel, 
+                    CurrentSpectrum.CoeffA, 
+                    CurrentSpectrum.CoeffB, 
+                    CurrentSpectrum.CoeffC);
+                if (CurrentSpectrum.FractionalConvolvedCounts != null)
+                {
+                    for (int i = 0; i < CurrentSpectrum.ConvolvedCounts.Length; i++)
+                    {
+                        CurrentSpectrum.FractionalConvolvedCounts[i] = CurrentSpectrum.ConvolvedCounts[i];
+                    }
+                }
+
                 RecalculateRois();
 
                 var spec = CurrentSpectrum;

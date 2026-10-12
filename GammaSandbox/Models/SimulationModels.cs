@@ -1528,9 +1528,15 @@ namespace GammaSandbox.Models
         {
             if (additional == null) return;
             int len = Math.Min(RawCounts.Length, additional.RawCounts.Length);
+
+            long[] incomingSmeared = (additional.SmearedCounts != null && additional.SmearedCounts.Length >= len)
+                ? additional.SmearedCounts
+                : SampleResolution(additional.RawCounts, KeVPerChannel, CoeffA, CoeffB, CoeffC, additional._samplingSeed);
+
             for (int i = 0; i < len; i++)
             {
                 RawCounts[i] += additional.RawCounts[i];
+                SmearedCounts[i] += incomingSmeared[i];
             }
             Metadata.TotalEvents += additional.Metadata.TotalEvents;
             Metadata.ScoredEvents += additional.Metadata.ScoredEvents;
@@ -1556,8 +1562,22 @@ namespace GammaSandbox.Models
                     FractionalRawCounts[i] = RawCounts[i];
                 }
             }
+            if (FractionalSmearedCounts != null)
+            {
+                for (int i = 0; i < len; i++)
+                {
+                    FractionalSmearedCounts[i] = SmearedCounts[i];
+                }
+            }
 
-            RefreshBroadening(_samplingSeed);
+            ConvolvedCounts = ConvolveResolution(RawCounts, KeVPerChannel, CoeffA, CoeffB, CoeffC);
+            if (FractionalConvolvedCounts != null)
+            {
+                for (int i = 0; i < len; i++)
+                {
+                    FractionalConvolvedCounts[i] = ConvolvedCounts[i];
+                }
+            }
         }
 
         public void RefreshBroadening(int seed = 42)

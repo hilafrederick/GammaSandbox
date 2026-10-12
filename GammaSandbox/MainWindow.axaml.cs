@@ -290,6 +290,10 @@ namespace GammaSandbox
                 // Continuous acquisition just stopped: force full rebuild for final ROI spectrometry and peak fitting
                 _plotStructureValid = false;
             }
+            if (!_wasContinuousAcquiring && _viewModel.IsContinuousAcquiring)
+            {
+                _continuousYLimitsLocked = false;
+            }
             _wasContinuousAcquiring = _viewModel.IsContinuousAcquiring;
 
             lock (PlotControl.Plot.Sync)
@@ -673,27 +677,20 @@ namespace GammaSandbox
             }
             else
             {
-                // Lock Y-axis limits during continuous acquisition mode so the plot doesn't constantly jitter or bounce
-                if (!_continuousYLimitsLocked && maxBroadened > 0)
+                // In Continuous Mode: maintain the fixed/locked Y-axis upper limit
+                // rather than auto-expanding as peaks grow, mimicking a real MCA display.
+                if (!_continuousYLimitsLocked)
                 {
-                    double initialYMax = isLog ? Math.Max(1.0, yUpper) : Math.Max(25.0, yUpper * 1.25);
+                    double currentTop = PlotControl.Plot.Axes.GetLimits().Top;
+                    double initialYMax = currentTop > 1.0 
+                        ? currentTop 
+                        : (isLog ? Math.Max(1.0, yUpper) : Math.Max(100.0, yUpper * 1.25));
                     PlotControl.Plot.Axes.SetLimits(0, spectrum.MaxEnergyKeV, 0, initialYMax);
                     _continuousYLimitsLocked = true;
                 }
-                else if (!_continuousYLimitsLocked)
-                {
-                    PlotControl.Plot.Axes.SetLimits(0, spectrum.MaxEnergyKeV, 0, Math.Max(100.0, yUpper));
-                }
-                else
-                {
-                    // Expand Y limit gracefully if live spectrum peaks exceed current visible limits
-                    double currentTop = PlotControl.Plot.Axes.GetLimits().Top;
-                    if (yUpper > currentTop * 0.95)
-                    {
-                        double expandedYMax = isLog ? yUpper * 1.5 : yUpper * 1.25;
-                        PlotControl.Plot.Axes.SetLimits(0, spectrum.MaxEnergyKeV, 0, expandedYMax);
-                    }
-                }
+                // Do not recalculate or expand Y-axis upper limit automatically.
+                // Peaks visibly climb towards the ceiling like a physical MCA display.
+                // Manual adjustments (Autoscale button, mouse zoom/pan) remain fully functional.
             }
         }
 
