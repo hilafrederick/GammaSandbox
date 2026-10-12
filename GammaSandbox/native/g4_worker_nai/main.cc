@@ -106,19 +106,37 @@ int main(int argc, char** argv)
             config.environment.tin_thickness_mm = std::stod(argv[++i]);
         } else if (arg == "--copper-thickness" && i + 1 < argc) {
             config.environment.copper_thickness_mm = std::stod(argv[++i]);
+        } else if (arg == "--save-engine-status" && i + 1 < argc) {
+            config.saveEngineStatusPath = argv[++i];
+        } else if (arg == "--restore-engine-status" && i + 1 < argc) {
+            config.restoreEngineStatusPath = argv[++i];
         } else if (arg == "--help" || arg == "-h") {
             PrintUsage(argv[0]);
             return 0;
         }
     }
 
-    if (config.seed > 0) {
+    if (!config.restoreEngineStatusPath.empty()) {
+        std::ifstream testFile(config.restoreEngineStatusPath);
+        if (testFile.good()) {
+            testFile.close();
+            std::cout << "[G4Worker] Restoring random engine status from: " << config.restoreEngineStatusPath << std::endl;
+            G4Random::restoreEngineStatus(config.restoreEngineStatusPath.c_str());
+        } else {
+            std::cout << "[G4Worker] Restore engine status file not found ('" << config.restoreEngineStatusPath << "'), falling back to seed: " << config.seed << std::endl;
+            if (config.seed > 0) {
+                G4Random::setTheSeed(config.seed);
+            }
+        }
+    } else if (config.seed > 0) {
         G4Random::setTheSeed(config.seed);
     }
 
     // Create multi-threaded RunManager
     auto runManager = G4RunManagerFactory::CreateRunManager(G4RunManagerType::Default);
     runManager->SetNumberOfThreads(config.nThreads);
+
+    std::cout << "[G4Worker] Geant4 MT RunManager initialized with " << config.nThreads << " worker threads (" << config.nEvents << " events requested)." << std::endl;
 
     // Register parameterized detector geometry and physics
     auto detector = new DetectorConstruction(config.detector, config.source, config.environment);
@@ -136,6 +154,11 @@ int main(int argc, char** argv)
     }
 
     runManager->BeamOn(config.nEvents);
+
+    if (!config.saveEngineStatusPath.empty()) {
+        std::cout << "[G4Worker] Saving random engine status to: " << config.saveEngineStatusPath << std::endl;
+        G4Random::saveEngineStatus(config.saveEngineStatusPath.c_str());
+    }
 
     delete runManager;
     return 0;

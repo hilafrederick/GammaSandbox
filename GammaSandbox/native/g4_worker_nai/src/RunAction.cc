@@ -11,8 +11,7 @@
 
 std::atomic<long long> g_EventCounter{0};
 std::chrono::steady_clock::time_point g_SimulationStartTime;
-extern std::atomic<int> g_RecordedInteractingCount;
-extern std::atomic<int> g_RecordedNonInteractingCount;
+extern std::atomic<int> g_RecordedTrajectoryCount;
 
 RunAction::RunAction(const SimConfig& config)
 : G4UserRunAction(),
@@ -31,8 +30,7 @@ void RunAction::BeginOfRunAction(const G4Run* /*run*/)
         fStartTime = std::chrono::steady_clock::now();
         g_SimulationStartTime = fStartTime;
         g_EventCounter.store(0);
-        g_RecordedInteractingCount.store(0);
-        g_RecordedNonInteractingCount.store(0);
+        g_RecordedTrajectoryCount.store(0);
 
         if (fConfig.emitProgress) {
             std::cout << "PROGRESS:0.0:0.00" << std::endl;

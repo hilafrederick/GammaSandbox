@@ -327,15 +327,9 @@ namespace GammaSandbox
             {
                 _plotXs[i] = i * deltaE;
 
-                double sCount = (spectrum.FractionalSmearedCounts != null 
-                    ? spectrum.FractionalSmearedCounts[i] 
-                    : spectrum.SmearedCounts[i]) * scale;
-                double cCount = (spectrum.FractionalConvolvedCounts != null 
-                    ? spectrum.FractionalConvolvedCounts[i] 
-                    : (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0)) * scale;
-                double rCount = (spectrum.FractionalRawCounts != null 
-                    ? spectrum.FractionalRawCounts[i] 
-                    : spectrum.RawCounts[i]) * scale;
+                double sCount = spectrum.SmearedCounts[i] * scale;
+                double cCount = (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0) * scale;
+                double rCount = spectrum.RawCounts[i] * scale;
 
                 if (isLog)
                 {
@@ -420,15 +414,9 @@ namespace GammaSandbox
             {
                 _plotXs[i] = i * deltaE;
 
-                double sCount = (spectrum.FractionalSmearedCounts != null 
-                    ? spectrum.FractionalSmearedCounts[i] 
-                    : spectrum.SmearedCounts[i]) * scale;
-                double cCount = (spectrum.FractionalConvolvedCounts != null 
-                    ? spectrum.FractionalConvolvedCounts[i] 
-                    : (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0)) * scale;
-                double rCount = (spectrum.FractionalRawCounts != null 
-                    ? spectrum.FractionalRawCounts[i] 
-                    : spectrum.RawCounts[i]) * scale;
+                double sCount = spectrum.SmearedCounts[i] * scale;
+                double cCount = (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0) * scale;
+                double rCount = spectrum.RawCounts[i] * scale;
 
                 if (isLog)
                 {
@@ -655,15 +643,9 @@ namespace GammaSandbox
                     double maxB = 0.0;
                     for (int i = 0; i < spectrum.Channels; i++)
                     {
-                        double sCount = (spectrum.FractionalSmearedCounts != null 
-                            ? spectrum.FractionalSmearedCounts[i] 
-                            : spectrum.SmearedCounts[i]) * scale;
-                        double cCount = (spectrum.FractionalConvolvedCounts != null
-                            ? spectrum.FractionalConvolvedCounts[i]
-                            : (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0)) * scale;
-                        double rCount = (spectrum.FractionalRawCounts != null 
-                            ? spectrum.FractionalRawCounts[i] 
-                            : spectrum.RawCounts[i]) * scale;
+                        double sCount = spectrum.SmearedCounts[i] * scale;
+                        double cCount = (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0) * scale;
+                        double rCount = spectrum.RawCounts[i] * scale;
 
                         double yS = isLog ? (sCount > 0 ? Math.Log10(sCount) : 0.0) : sCount;
                         double yC = isLog ? (cCount > 0 ? Math.Log10(cCount) : 0.0) : cCount;
@@ -1000,6 +982,11 @@ namespace GammaSandbox
         }
 
         private async void OnTraceTracksClicked(object? sender, RoutedEventArgs e)
+        {
+            await _viewModel.RunTrajectorySimulationAsync(append: false);
+        }
+
+        private async void OnAppendTracksClicked(object? sender, RoutedEventArgs e)
         {
             await _viewModel.RunTrajectorySimulationAsync(append: true);
         }

@@ -24,6 +24,8 @@ namespace GammaSandbox.Services
         public static string Geant4InstallPath { get; set; } = @"C:\Custom\Geant4\install";
         public static string Geant4DataPath { get; set; } = @"C:\Custom\Geant4\install\share\Geant4\data";
 
+        public long Seed { get; set; } = 42;
+
         public event Action<double, double>? ProgressChanged; // percent, elapsedSeconds
         public event Action<string>? LogReceived;
 
@@ -251,6 +253,8 @@ namespace GammaSandbox.Services
                 };
             }
 
+            long seedToUse = config.Seed > 0 ? config.Seed : Seed;
+
             // Serialize structured JSON configuration for C++ worker
             var configObject = new
             {
@@ -258,7 +262,9 @@ namespace GammaSandbox.Services
                 {
                     events = config.TotalEvents,
                     threads = config.Threads,
-                    seed = config.Seed
+                    seed = seedToUse,
+                    save_engine_status = config.SaveEngineStatusPath ?? string.Empty,
+                    restore_engine_status = config.RestoreEngineStatusPath ?? string.Empty
                 },
                 detector = new
                 {
@@ -328,13 +334,26 @@ namespace GammaSandbox.Services
             psi.ArgumentList.Add(configJson);
             psi.ArgumentList.Add("--output");
             psi.ArgumentList.Add(outputJson);
+            psi.ArgumentList.Add("--threads");
+            psi.ArgumentList.Add(config.Threads.ToString());
             psi.ArgumentList.Add("--progress");
+            if (!string.IsNullOrEmpty(config.SaveEngineStatusPath))
+            {
+                psi.ArgumentList.Add("--save-engine-status");
+                psi.ArgumentList.Add(config.SaveEngineStatusPath);
+            }
+            if (!string.IsNullOrEmpty(config.RestoreEngineStatusPath))
+            {
+                psi.ArgumentList.Add("--restore-engine-status");
+                psi.ArgumentList.Add(config.RestoreEngineStatusPath);
+            }
 
             // Adaptive Geant4 environment configuration
             ConfigureGeant4Environment(psi.Environment, engine);
 
             LogReceived?.Invoke($"[Geant4Service] Engine Mode: {(engine.IsBundled ? "Embedded Standalone" : "Development Host")}");
             LogReceived?.Invoke($"[Geant4Service] Worker Binary: {workerExe}");
+            LogReceived?.Invoke($"[Geant4Service] Simulation Parameters: {config.TotalEvents:N0} events, {config.Threads} CPU threads, seed {config.Seed}");
             LogReceived?.Invoke($"[Geant4Service] Detector Material: {config.DetectorMaterial} (R={config.DetectorRadiusMm} mm, L={config.DetectorLengthMm} mm)");
             LogReceived?.Invoke($"[Geant4Service] Launching with config: {configJson}");
 
@@ -443,7 +462,8 @@ namespace GammaSandbox.Services
                 config.EmissionMode,
                 config.NuclideMixture,
                 config.DiscreteLines,
-                config.SpectrumBins);
+                config.SpectrumBins,
+                (int)(seedToUse & 0x7FFFFFFF));
         }
 
         private static void ConfigureGeant4Environment(System.Collections.Generic.IDictionary<string, string?> env, EngineEnvironment engine)

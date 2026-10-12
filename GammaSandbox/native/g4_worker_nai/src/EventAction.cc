@@ -13,8 +13,7 @@
 
 extern std::atomic<long long> g_EventCounter;
 extern std::chrono::steady_clock::time_point g_SimulationStartTime;
-std::atomic<int> g_RecordedInteractingCount{0};
-std::atomic<int> g_RecordedNonInteractingCount{0};
+std::atomic<int> g_RecordedTrajectoryCount{0};
 
 EventAction::EventAction(const SimConfig& config)
 : G4UserEventAction(),
@@ -31,8 +30,7 @@ void EventAction::BeginOfEventAction(const G4Event* anEvent)
 
     if (fConfig.record_trajectories.enabled) {
         int maxEvts = fConfig.record_trajectories.max_events;
-        if (g_RecordedInteractingCount.load(std::memory_order_relaxed) < maxEvts ||
-            g_RecordedNonInteractingCount.load(std::memory_order_relaxed) < std::max(5, maxEvts / 4) ||
+        if (g_RecordedTrajectoryCount.load(std::memory_order_relaxed) < maxEvts ||
             anEvent->GetEventID() < maxEvts) {
             fRecordThisEvent = true;
             fCurrentTrajectory.event_id = anEvent->GetEventID();
@@ -90,14 +88,8 @@ void EventAction::EndOfEventAction(const G4Event* /*anEvent*/)
     if (fRecordThisEvent && run && !fCurrentTrajectory.tracks.empty()) {
         fCurrentTrajectory.total_edep_keV = edep_keV;
         int maxEvts = fConfig.record_trajectories.max_events;
-        if (edep_keV > 0.0) {
-            if (g_RecordedInteractingCount.fetch_add(1) < maxEvts) {
-                run->AddTrajectory(fCurrentTrajectory);
-            }
-        } else {
-            if (g_RecordedNonInteractingCount.fetch_add(1) < std::max(5, maxEvts / 4)) {
-                run->AddTrajectory(fCurrentTrajectory);
-            }
+        if (g_RecordedTrajectoryCount.fetch_add(1) < maxEvts) {
+            run->AddTrajectory(fCurrentTrajectory);
         }
     }
 }

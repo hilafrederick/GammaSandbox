@@ -1,5 +1,6 @@
 using Avalonia;
 using System;
+using System.IO;
 using System.Linq;
 
 namespace GammaSandbox
@@ -653,24 +654,32 @@ namespace GammaSandbox
                 if (decoupledVm.HistoriesToTrace != 26) throw new Exception($"Expected 26 from '25.6' (rounded whole number), got {decoupledVm.HistoriesToTrace}!");
                 Console.WriteLine("   ✓ Exponential input parsing verified (1.12E3 -> 1120, 1.114E+3 -> 1114, 25.6 -> 26).");
 
-                decoupledVm.TotalEvents = 10_000;
-                Console.WriteLine(" - 1. Executing standard spectrum simulation: verifying zero trajectory recording overhead...");
+                decoupledVm.TotalEvents = 100_000;
+                Console.WriteLine(" - 1. Executing standard spectrum simulation (100,000 histories): verifying clean multithreaded batch & zero trajectory overhead...");
                 decoupledVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
                 if (decoupledVm.CurrentSpectrum == null) throw new Exception("Expected CurrentSpectrum to be populated!");
+                if (decoupledVm.CurrentSpectrum.Metadata.TotalEvents != 100_000)
+                    throw new Exception($"Expected 100,000 total events in spectrum metadata, got {decoupledVm.CurrentSpectrum.Metadata.TotalEvents}!");
+                if (decoupledVm.CurrentSpectrum.SmearedCounts == null || decoupledVm.CurrentSpectrum.SmearedCounts.Sum() != decoupledVm.CurrentSpectrum.TotalScoredEvents)
+                    throw new Exception("Expected SmearedCounts to conserve scored events!");
                 if (decoupledVm.HasTrajectories || decoupledVm.Trajectories.Count > 0)
                 {
                     throw new Exception("Standard spectrum simulation should NOT record or populate 3D trajectories!");
                 }
-                Console.WriteLine($"   ✓ Standard run: HasSpectrum = {decoupledVm.HasSpectrum}, Trajectories Count = {decoupledVm.Trajectories.Count} (Zero Trajectory Overhead)");
+                Console.WriteLine($"   ✓ Standard run (100k batch): Scored = {decoupledVm.CurrentSpectrum.TotalScoredEvents:N0}, SmearedCounts Sum = {decoupledVm.CurrentSpectrum.SmearedCounts.Sum():N0}, HasSpectrum = {decoupledVm.HasSpectrum}, Trajectories Count = {decoupledVm.Trajectories.Count} (Zero Trajectory Overhead)");
 
-                Console.WriteLine(" - 2. Executing dedicated [🎲 Trace Tracks] simulation (15 histories)...");
-                decoupledVm.HistoriesToTrace = 15;
+                Console.WriteLine(" - 2. Executing dedicated [🎲 Trace 3D Histories] batch simulation (50 histories)...");
+                decoupledVm.HistoriesToTrace = 50;
                 var origSpectrum = decoupledVm.CurrentSpectrum;
                 decoupledVm.RunTrajectorySimulationAsync(append: false).GetAwaiter().GetResult();
                 int initialTrajCount = decoupledVm.Trajectories.Count;
                 if (!decoupledVm.HasTrajectories || initialTrajCount == 0)
                 {
                     throw new Exception("Dedicated trajectory simulation failed to record trajectories!");
+                }
+                if (initialTrajCount - 1 != 50)
+                {
+                    throw new Exception($"Expected exactly 50 event trajectories in single batch, got {initialTrajCount - 1}!");
                 }
                 if (decoupledVm.CurrentSpectrum != origSpectrum)
                 {
@@ -688,17 +697,17 @@ namespace GammaSandbox
                 {
                     throw new Exception("Expected ShowAllTrajectories to be true when AllEventsSentinel is selected!");
                 }
-                Console.WriteLine($"   ✓ Trace Tracks: {initialTrajCount - 1} events recorded + 'All Events (Overlaid)' in ComboBox (EventId={decoupledVm.SelectedTrajectoryEvent.EventId}, ShowAll={decoupledVm.ShowAllTrajectories}). Active spectrum preserved untouched.");
+                Console.WriteLine($"   ✓ Trace 3D Histories (50-event batch): exactly {initialTrajCount - 1} events recorded + 'All Events (Overlaid)' in ComboBox (EventId={decoupledVm.SelectedTrajectoryEvent.EventId}, ShowAll={decoupledVm.ShowAllTrajectories}). Viewport data model populated atomically.");
 
-                Console.WriteLine(" - 3. Executing dedicated [🎲 Trace Tracks] appending (10 histories)...");
-                decoupledVm.HistoriesToTrace = 10;
+                Console.WriteLine(" - 3. Executing dedicated [➕ Append Tracks] batch simulation (25 histories)...");
+                decoupledVm.HistoriesToTrace = 25;
                 decoupledVm.RunTrajectorySimulationAsync(append: true).GetAwaiter().GetResult();
                 int appendedTrajCount = decoupledVm.Trajectories.Count;
-                if (appendedTrajCount <= initialTrajCount)
+                if (appendedTrajCount - 1 != 75)
                 {
-                    throw new Exception($"Expected appended trajectories count ({appendedTrajCount}) to be greater than initial ({initialTrajCount})!");
+                    throw new Exception($"Expected 75 total trajectories after appending 25, got {appendedTrajCount - 1}!");
                 }
-                Console.WriteLine($"   ✓ Trace Tracks Appending: Initial {initialTrajCount - 1} -> Appended {appendedTrajCount - 1} total events.");
+                Console.WriteLine($"   ✓ Append Tracks: Initial {initialTrajCount - 1} + 25 appended -> {appendedTrajCount - 1} total events in active polyline collection.");
 
                 Console.WriteLine(" - 3b. Testing Particle Track Legend filter toggles...");
                 bool origGammas = decoupledVm.ShowGammas;
@@ -1129,7 +1138,328 @@ namespace GammaSandbox
                 {
                     throw new Exception("Expander header summary badges must not be empty!");
                 }
-                Console.WriteLine($" - Expander Badges verified: Detector='{uxVm.DetectorSummaryBadge}', Source='{uxVm.SourceSummaryBadge}', Env='{uxVm.EnvironmentBadgeText}', MCA='{uxVm.McaSummaryBadge}'");
+                // 12. Test Accumulate after Continuous Acquisition
+                Console.WriteLine("\n[IPC Test 12: Accumulate after Continuous Acquisition]");
+                var testAccVm = new ViewModels.MainViewModel();
+                testAccVm.TotalEvents = 10_000;
+                
+                // 1. Run initial discrete simulation
+                testAccVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                long initialHits = testAccVm.CurrentSpectrum!.TotalScoredEvents;
+                Console.WriteLine($" - Initial discrete run hits: {initialHits:N0}");
+                if (initialHits <= 0) throw new Exception("Expected hits in initial run!");
+
+                // 2. Run second discrete simulation (accumulates onto first)
+                testAccVm.RunSimulationAsync(isContinue: null).GetAwaiter().GetResult();
+                long secondHits = testAccVm.CurrentSpectrum!.TotalScoredEvents;
+                Console.WriteLine($" - Second discrete run accumulated hits: {secondHits:N0}");
+                if (secondHits <= initialHits) throw new Exception("Expected second run to accumulate hits!");
+
+                // 3. Start Continuous Mode briefly, then stop it
+                testAccVm.SelectedPlaybackRate = "Uncapped";
+                var accContTask = testAccVm.ToggleContinuousAcquisitionAsync();
+                int contWaitTicks = 0;
+                while (testAccVm.CurrentSpectrum!.Metadata.TotalEvents == 20_000 && contWaitTicks < 4000)
+                {
+                    System.Threading.Thread.Sleep(100);
+                    contWaitTicks += 100;
+                }
+                testAccVm.StopContinuousAcquisition();
+                accContTask.GetAwaiter().GetResult();
+                
+                long contHits = testAccVm.CurrentSpectrum!.TotalScoredEvents;
+                long contEvents = testAccVm.CurrentSpectrum!.Metadata.TotalEvents;
+                Console.WriteLine($" - Continuous Mode stopped: TotalEvents = {contEvents:N0}, Scored = {contHits:N0}");
+                if (contEvents <= 20_000 || contHits <= secondHits) 
+                    throw new Exception("Expected Continuous Mode to accumulate batches onto existing spectrum!");
+
+                // 4. Run discrete simulation again after Continuous Mode
+                testAccVm.RunSimulationAsync(isContinue: null).GetAwaiter().GetResult();
+                long postContHits = testAccVm.CurrentSpectrum!.TotalScoredEvents;
+                long postContEvents = testAccVm.CurrentSpectrum!.Metadata.TotalEvents;
+                Console.WriteLine($" - Run Simulation after Continuous Mode: events = {postContEvents:N0} (before = {contEvents:N0}), hits = {postContHits:N0} (before = {contHits:N0})");
+                
+                if (postContHits <= contHits || postContEvents <= contEvents)
+                    throw new Exception("Run Simulation after Continuous Mode must accumulate and increase total scored events!");
+
+                // 13. Audit Continuous Mode Spectrum Convergence & Shape for Cs-137 + Co-60 Benchmark
+                Console.WriteLine("\n[IPC Test 13: Continuous Mode Spectrum Convergence & Shape Audit]");
+                var contAuditVm = new ViewModels.MainViewModel();
+                contAuditVm.ClearSpectrum();
+                contAuditVm.SelectedCocktailPresetIndex = 0; // Cs-137 + Co-60 Benchmark
+                contAuditVm.SelectedPlaybackRate = "Uncapped";
+                
+                Console.WriteLine(" - Starting Continuous Mode acquisition on Cs-137 + Co-60 Benchmark (Uncapped)...");
+                var auditTask = contAuditVm.ToggleContinuousAcquisitionAsync();
+                int auditWait = 0;
+                while ((contAuditVm.CurrentSpectrum == null || contAuditVm.CurrentSpectrum.Metadata.TotalEvents < 50_000) && auditWait < 8000)
+                {
+                    System.Threading.Thread.Sleep(100);
+                    auditWait += 100;
+                }
+                contAuditVm.StopContinuousAcquisition();
+                auditTask.GetAwaiter().GetResult();
+                
+                var auditSpec = contAuditVm.CurrentSpectrum!;
+                Console.WriteLine($" - Continuous Spectrum acquired: {auditSpec.TotalScoredEvents:N0} hits, TotalEvents: {auditSpec.Metadata.TotalEvents:N0}, ScaleFactor: {auditSpec.ScaleFactor:E3}");
+                if (auditSpec.TotalScoredEvents <= 0)
+                    throw new Exception("Expected scored hits in Continuous Mode!");
+
+                int c662 = (int)Math.Round(661.657 / auditSpec.KeVPerChannel);
+                int c1173 = (int)Math.Round(1173.228 / auditSpec.KeVPerChannel);
+                int c1332 = (int)Math.Round(1332.492 / auditSpec.KeVPerChannel);
+                
+                Console.WriteLine($" - Ch 662 ({c662}): Smeared = {auditSpec.SmearedCounts[c662]}, Raw = {auditSpec.RawCounts[c662]}");
+                Console.WriteLine($"   Neighborhood 662-5..662+5 Smeared: {string.Join(", ", auditSpec.SmearedCounts.Skip(c662 - 5).Take(11))}");
+                Console.WriteLine($"   Neighborhood 662-5..662+5 Raw:     {string.Join(", ", auditSpec.RawCounts.Skip(c662 - 5).Take(11))}");
+                Console.WriteLine($" - Ch 1173 ({c1173}): Smeared = {auditSpec.SmearedCounts[c1173]}, Raw = {auditSpec.RawCounts[c1173]}");
+                Console.WriteLine($" - Ch 1332 ({c1332}): Smeared = {auditSpec.SmearedCounts[c1332]}, Raw = {auditSpec.RawCounts[c1332]}");
+
+                // Verify photopeaks converge into clean broadened distributions
+                long peakSmeared662 = auditSpec.SmearedCounts.Skip(c662 - 5).Take(11).Max();
+                long wingSmeared662 = Math.Max(auditSpec.SmearedCounts[Math.Max(0, c662 - 40)], auditSpec.SmearedCounts[Math.Min(auditSpec.Channels - 1, c662 + 40)]);
+                if (peakSmeared662 <= wingSmeared662 * 2)
+                    throw new Exception("Expected 661.7 keV photopeak to form a prominent broadened Gaussian peak!");
+
+                // Verify ABSENCE of synthetic single-channel spike artifacts:
+                for (int i = 5; i < auditSpec.Channels - 5; i++)
+                {
+                    long chVal = auditSpec.SmearedCounts[i];
+                    long neighborAvg = (auditSpec.SmearedCounts[i - 1] + auditSpec.SmearedCounts[i + 1]) / 2;
+                    if (chVal > 1000 && chVal > neighborAvg * 5)
+                    {
+                        throw new Exception($"Unphysical single-channel spike detected at channel {i}! Count = {chVal}, NeighborAvg = {neighborAvg}");
+                    }
+                }
+                Console.WriteLine("   ✓ Physical Convergence Confirmed: Genuine Poisson peak structure, zero unphysical single-channel spikes.");
+
+                // 14. Deterministic Seed Traceability Test
+                Console.WriteLine("\n[IPC Test 14: Deterministic Seed Traceability]");
+                var seedService = new Services.Geant4SimulationService();
+                var traceConfig1 = new Models.SimulationConfig
+                {
+                    TotalEvents = 50_000,
+                    Threads = 2,
+                    Source = "Cs-137",
+                    Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"),
+                    Seed = 42
+                };
+                var traceConfig2 = new Models.SimulationConfig
+                {
+                    TotalEvents = 50_000,
+                    Threads = 2,
+                    Source = "Cs-137",
+                    Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"),
+                    Seed = 42
+                };
+                Console.WriteLine(" - Running 50,000 histories with Seed = 42 (Run 1)...");
+                var traceSpec1 = seedService.RunSimulationAsync(traceConfig1).GetAwaiter().GetResult();
+                Console.WriteLine(" - Running 50,000 histories with Seed = 42 (Run 2)...");
+                var traceSpec2 = seedService.RunSimulationAsync(traceConfig2).GetAwaiter().GetResult();
+
+                int rawDiffs = 0;
+                int smearedDiffs = 0;
+                for (int i = 0; i < traceSpec1.RawCounts.Length; i++)
+                {
+                    if (traceSpec1.RawCounts[i] != traceSpec2.RawCounts[i]) rawDiffs++;
+                    if (traceSpec1.SmearedCounts[i] != traceSpec2.SmearedCounts[i]) smearedDiffs++;
+                }
+                Console.WriteLine($"   * Seed Traceability Results: Raw Diff Channels = {rawDiffs}, Smeared Diff Channels = {smearedDiffs}");
+                if (rawDiffs > 0 || smearedDiffs > 0)
+                {
+                    throw new Exception($"Seed Traceability failed! Found {rawDiffs} raw differences and {smearedDiffs} smeared differences between runs with identical seed 42!");
+                }
+                Console.WriteLine("   ✓ Seed Traceability Confirmed: 100% identical integer channel counts down to the integer across runs.");
+
+                // 15. Additive Linearity & Raw Integer Accumulation Test
+                Console.WriteLine("\n[IPC Test 15: Additive Linearity & Raw Integer Accumulation]");
+                var linConfig1 = new Models.SimulationConfig
+                {
+                    TotalEvents = 100_000,
+                    Threads = 2,
+                    Source = "Cs-137",
+                    Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"),
+                    Seed = 42,
+                    ActivityKBq = 37.0,
+                    LiveTimeSeconds = 60.0
+                };
+                var linConfig2 = new Models.SimulationConfig
+                {
+                    TotalEvents = 400_000,
+                    Threads = 2,
+                    Source = "Cs-137",
+                    Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"),
+                    Seed = 43,
+                    ActivityKBq = 37.0,
+                    LiveTimeSeconds = 60.0
+                };
+                Console.WriteLine(" - Running Batch 1 (100,000 events, seed 42)...");
+                var linSpec1 = seedService.RunSimulationAsync(linConfig1).GetAwaiter().GetResult();
+                Console.WriteLine(" - Running Batch 2 (400,000 events, seed 43)...");
+                var linSpec2 = seedService.RunSimulationAsync(linConfig2).GetAwaiter().GetResult();
+
+                long r1 = linSpec1.RawCounts.Sum();
+                long r2 = linSpec2.RawCounts.Sum();
+
+                linSpec1.Accumulate(linSpec2);
+
+                Console.WriteLine($"   * Accumulated: TotalEvents = {linSpec1.Metadata.TotalEvents:N0}, ScoredEvents = {linSpec1.Metadata.ScoredEvents:N0}");
+                if (linSpec1.Metadata.TotalEvents != 500_000)
+                {
+                    throw new Exception($"Expected 500,000 total events after accumulation, got {linSpec1.Metadata.TotalEvents}!");
+                }
+                if (linSpec1.RawCounts.Sum() != r1 + r2)
+                {
+                    throw new Exception("Accumulate did not strictly sum raw integer counts!");
+                }
+
+                double expectedScale = linSpec1.ExpectedDecays / 500_000.0;
+                if (Math.Abs(linSpec1.ScaleFactor - expectedScale) > 1e-9)
+                {
+                    throw new Exception($"Scale factor was not updated to ExpectedDecays / TotalSimulatedHistories! Got {linSpec1.ScaleFactor}, expected {expectedScale}");
+                }
+
+                // Verify split-run physical consistency (200k + 200k vs 100k + 300k)
+                var specA = seedService.RunSimulationAsync(new Models.SimulationConfig { TotalEvents = 200_000, Threads = 2, Source = "Cs-137", Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"), Seed = 101, ActivityKBq = 37.0, LiveTimeSeconds = 60.0 }).GetAwaiter().GetResult();
+                var specA2 = seedService.RunSimulationAsync(new Models.SimulationConfig { TotalEvents = 200_000, Threads = 2, Source = "Cs-137", Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"), Seed = 102, ActivityKBq = 37.0, LiveTimeSeconds = 60.0 }).GetAwaiter().GetResult();
+                specA.Accumulate(specA2);
+
+                var specB = seedService.RunSimulationAsync(new Models.SimulationConfig { TotalEvents = 100_000, Threads = 2, Source = "Cs-137", Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"), Seed = 201, ActivityKBq = 37.0, LiveTimeSeconds = 60.0 }).GetAwaiter().GetResult();
+                var specB2 = seedService.RunSimulationAsync(new Models.SimulationConfig { TotalEvents = 300_000, Threads = 2, Source = "Cs-137", Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"), Seed = 202, ActivityKBq = 37.0, LiveTimeSeconds = 60.0 }).GetAwaiter().GetResult();
+                specB.Accumulate(specB2);
+
+                Console.WriteLine($"   * Split Runs Scale Factors: 200k+200k = {specA.ScaleFactor:E6}, 100k+300k = {specB.ScaleFactor:E6}");
+                if (Math.Abs(specA.ScaleFactor - specB.ScaleFactor) > 1e-9)
+                {
+                    throw new Exception($"Scale factors between split runs differ! specA: {specA.ScaleFactor}, specB: {specB.ScaleFactor}");
+                }
+                Console.WriteLine("   ✓ Additive Linearity Confirmed: Raw integer counts strictly summed and physical scale factors strictly conserved.");
+
+                // 16. Double-Convolution Audit: 10 x 10k batches vs single 100k batch
+                Console.WriteLine("\n[IPC Test 16: Double-Convolution & Multi-Batch Resolution Audit]");
+                var single100kConfig = new Models.SimulationConfig
+                {
+                    TotalEvents = 100_000,
+                    Threads = 2,
+                    Source = "Cs-137",
+                    Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"),
+                    Seed = 42
+                };
+                Console.WriteLine(" - Running monolithic 100,000 event baseline (seed 42)...");
+                var single100kSpec = seedService.RunSimulationAsync(single100kConfig).GetAwaiter().GetResult();
+
+                string testStatusPath = Path.Combine(Path.GetTempPath(), $"g4_double_conv_test_{Environment.ProcessId}.rndm");
+                try { if (File.Exists(testStatusPath)) File.Delete(testStatusPath); } catch { }
+
+                Console.WriteLine(" - Running 10 x 10,000 batches with engine status chaining...");
+                Models.McaSpectrum? multiSpec = null;
+                for (int batch = 0; batch < 10; batch++)
+                {
+                    var bConfig = new Models.SimulationConfig
+                    {
+                        TotalEvents = 10_000,
+                        Threads = 2,
+                        Source = "Cs-137",
+                        Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"),
+                        Seed = 42 + batch * 10_000,
+                        SaveEngineStatusPath = testStatusPath
+                    };
+                    if (File.Exists(testStatusPath))
+                    {
+                        bConfig.RestoreEngineStatusPath = testStatusPath;
+                    }
+                    var bSpec = seedService.RunSimulationAsync(bConfig).GetAwaiter().GetResult();
+                    if (multiSpec == null) multiSpec = bSpec;
+                    else multiSpec.Accumulate(bSpec);
+                }
+                try { if (File.Exists(testStatusPath)) File.Delete(testStatusPath); } catch { }
+
+                int chCs662 = (int)Math.Round(661.657 / single100kSpec.KeVPerChannel);
+                int csSpan16 = (int)Math.Round(50.0 / single100kSpec.KeVPerChannel);
+                var roiSingle = single100kSpec.CalculateRoi(chCs662 - csSpan16, chCs662 + csSpan16, 3, useSmeared: true);
+                var roiMulti = multiSpec!.CalculateRoi(chCs662 - csSpan16, chCs662 + csSpan16, 3, useSmeared: true);
+
+                Console.WriteLine($"   * Monolithic 100k: FWHM = {roiSingle.FwhmKeV:F2} keV ({roiSingle.ResolutionPercent:F2}%), Centroid = {roiSingle.CentroidEnergyKeV:F2} keV, Net = {roiSingle.NetCounts:F0}");
+                Console.WriteLine($"   * 10 x 10k Split:  FWHM = {roiMulti.FwhmKeV:F2} keV ({roiMulti.ResolutionPercent:F2}%), Centroid = {roiMulti.CentroidEnergyKeV:F2} keV, Net = {roiMulti.NetCounts:F0}");
+
+                double fwhmDiff = Math.Abs(roiSingle.FwhmKeV - roiMulti.FwhmKeV);
+                Console.WriteLine($"   * FWHM Delta: {fwhmDiff:F3} keV");
+                if (fwhmDiff > 2.0)
+                {
+                    throw new Exception($"Cumulative over-broadening detected! Monolithic FWHM: {roiSingle.FwhmKeV:F2} keV, Multi-batch FWHM: {roiMulti.FwhmKeV:F2} keV (Delta: {fwhmDiff:F2} keV)");
+                }
+                Console.WriteLine("   ✓ Double-Convolution Audit Passed: No cumulative peak over-broadening across split batches.");
+
+                // 17. Convergence Check: Continuous Mode vs Monolithic 200k Run Simulation
+                Console.WriteLine("\n[IPC Test 17: Continuous Mode vs. Monolithic Run Simulation Convergence Check (200,000 events)]");
+                var contVm200 = new ViewModels.MainViewModel();
+                contVm200.ClearSpectrum();
+                int csIdx = contVm200.Nuclides.ToList().FindIndex(n => n.Id.Equals("Cs-137", StringComparison.OrdinalIgnoreCase));
+                if (csIdx >= 0) contVm200.SelectedNuclideIndex = csIdx;
+                contVm200.SelectedPlaybackRate = "Uncapped";
+                contVm200.Seed = 42;
+
+                Console.WriteLine(" - Starting Continuous Acquisition up to 200,000 events...");
+                var contTask200 = contVm200.ToggleContinuousAcquisitionAsync();
+                int waitCount = 0;
+                while ((contVm200.CurrentSpectrum == null || contVm200.CurrentSpectrum.Metadata.TotalEvents < 200_000) && waitCount < 30000)
+                {
+                    System.Threading.Thread.Sleep(100);
+                    waitCount += 100;
+                }
+                contVm200.StopContinuousAcquisition();
+                contTask200.GetAwaiter().GetResult();
+                var contSpec200 = contVm200.CurrentSpectrum!;
+                Console.WriteLine($"   * Continuous Mode finished: {contSpec200.Metadata.TotalEvents:N0} events, {contSpec200.TotalScoredEvents:N0} hits.");
+
+                var singleVm200 = new ViewModels.MainViewModel();
+                singleVm200.ClearSpectrum();
+                if (csIdx >= 0) singleVm200.SelectedNuclideIndex = csIdx;
+                singleVm200.TotalEvents = 200_000;
+                singleVm200.Seed = 42;
+                Console.WriteLine(" - Running monolithic 200,000 event simulation...");
+                singleVm200.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                var singleSpec200 = singleVm200.CurrentSpectrum!;
+                Console.WriteLine($"   * Monolithic Run finished: {singleSpec200.Metadata.TotalEvents:N0} events, {singleSpec200.TotalScoredEvents:N0} hits.");
+
+                // Compare Photopeak Centroids and FWHM
+                int chPeak200 = (int)Math.Round(661.657 / singleSpec200.KeVPerChannel);
+                int span200 = (int)Math.Round(50.0 / singleSpec200.KeVPerChannel);
+                var roiCont200 = contSpec200.CalculateRoi(chPeak200 - span200, chPeak200 + span200, 3, useSmeared: true);
+                var roiSingle200 = singleSpec200.CalculateRoi(chPeak200 - span200, chPeak200 + span200, 3, useSmeared: true);
+
+                double centroidDiff = Math.Abs(roiCont200.CentroidEnergyKeV - roiSingle200.CentroidEnergyKeV);
+                double fwhmDiff200 = Math.Abs(roiCont200.FwhmKeV - roiSingle200.FwhmKeV);
+                Console.WriteLine($"   * Photopeak Centroid: Continuous = {roiCont200.CentroidEnergyKeV:F2} keV, Single = {roiSingle200.CentroidEnergyKeV:F2} keV (Delta: {centroidDiff:F3} keV)");
+                Console.WriteLine($"   * Photopeak FWHM:     Continuous = {roiCont200.FwhmKeV:F2} keV, Single = {roiSingle200.FwhmKeV:F2} keV (Delta: {fwhmDiff200:F3} keV)");
+
+                if (centroidDiff > 2.0)
+                {
+                    throw new Exception($"Photopeak centroid discrepancy between Continuous and Single run! Cont: {roiCont200.CentroidEnergyKeV:F2} keV, Single: {roiSingle200.CentroidEnergyKeV:F2} keV");
+                }
+                if (fwhmDiff200 > 2.5)
+                {
+                    throw new Exception($"Photopeak FWHM discrepancy between Continuous and Single run! Cont: {roiCont200.FwhmKeV:F2} keV, Single: {roiSingle200.FwhmKeV:F2} keV");
+                }
+
+                // Compare Compton Continuum Alignment
+                int chComptonMin = (int)Math.Round(200.0 / singleSpec200.KeVPerChannel);
+                int chComptonMax = (int)Math.Round(450.0 / singleSpec200.KeVPerChannel);
+                long contCompton = 0, singleCompton = 0;
+                for (int i = chComptonMin; i <= chComptonMax; i++)
+                {
+                    contCompton += contSpec200.RawCounts[i];
+                    singleCompton += singleSpec200.RawCounts[i];
+                }
+                double normContCompton = (double)contCompton / contSpec200.Metadata.TotalEvents;
+                double normSingleCompton = (double)singleCompton / singleSpec200.Metadata.TotalEvents;
+                double comptonRelDiff = Math.Abs(normContCompton - normSingleCompton) / normSingleCompton;
+                Console.WriteLine($"   * Compton Continuum (200-450 keV): Cont Rate = {normContCompton:E4}, Single Rate = {normSingleCompton:E4} (Rel Diff: {comptonRelDiff * 100:F2}%)");
+                if (comptonRelDiff > 0.05)
+                {
+                    throw new Exception($"Compton continuum discrepancy between Continuous and Single run! Relative diff: {comptonRelDiff:P2}");
+                }
+                Console.WriteLine("   ✓ Convergence Check Passed: Photopeak centroids, FWHM, and Compton continuum align within Poisson limits.");
 
                 Console.WriteLine("\n[ALL TESTS PASSED SUCCESSFULLY]");
                 return;

@@ -193,6 +193,8 @@ struct SimConfig {
     double maxEnergy_keV = 3000.0;
     std::string outputPath = "spectrum.json";
     bool emitProgress = false;
+    std::string saveEngineStatusPath = "";
+    std::string restoreEngineStatusPath = "";
 
     DetectorConfig detector;
     SourceConfig source;
@@ -220,6 +222,8 @@ struct SimConfig {
                 if (run.has("events")) nEvents = run["events"].get_int64(nEvents);
                 if (run.has("threads")) nThreads = run["threads"].get_int(nThreads);
                 if (run.has("seed")) seed = run["seed"].get_int64(seed);
+                if (run.has("save_engine_status")) saveEngineStatusPath = run["save_engine_status"].get_string(saveEngineStatusPath);
+                if (run.has("restore_engine_status")) restoreEngineStatusPath = run["restore_engine_status"].get_string(restoreEngineStatusPath);
             }
 
             // 2. detector section
