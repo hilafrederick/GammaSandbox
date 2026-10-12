@@ -59,6 +59,13 @@ namespace GammaSandbox.Models
         public double MarinelliWellDepthMm { get; set; } = 65.0;
         public double MarinelliAnnularGapMm { get; set; } = 2.0;
         public bool IsCustom { get; set; } = false;
+        public string BadgeText => Geometry switch
+        {
+            "point_disk" => "Disk",
+            "cylinder_vial" => "Vial",
+            "marinelli" => "Marinelli",
+            _ => string.Empty
+        };
     }
 
     public static class ContainerPresetLibrary
@@ -205,6 +212,15 @@ namespace GammaSandbox.Models
         public double RoomDistanceM { get; set; } = 1.8;
         public double WallThicknessMm { get; set; } = 150.0;
         public bool IsCustom { get; set; } = false;
+        public string BadgeText => Id switch
+        {
+            "bare" => "Bare",
+            "lead_shield" => "100mm Pb",
+            "graded_shield" => "Pb/Sn/Cu",
+            "counting_room" => "Room",
+            "custom" => "Custom",
+            _ => string.Empty
+        };
     }
 
     public static class EnvironmentPresetLibrary
@@ -293,6 +309,12 @@ namespace GammaSandbox.Models
         public double CoeffC { get; set; } = 0.289452;
 
         public bool IsCustom { get; set; } = false;
+        public string BadgeText => Topology switch
+        {
+            "well_type" => "Well 4π",
+            "coaxial" => "HPGe",
+            _ => Material != null && Material.Contains("BGO") ? "BGO" : (Material != null && Material.Contains("LaBr") ? "LaBr₃" : "NaI(Tl)")
+        };
 
         public double CalculateFwhmKeV(double energyKeV = 661.657) => McaSpectrum.CalculateFwhmKeV(energyKeV, CoeffA, CoeffB, CoeffC);
         public double CalculateResolutionPct(double energyKeV = 661.657) => McaSpectrum.CalculateResolutionPct(energyKeV, CoeffA, CoeffB, CoeffC);
@@ -847,6 +869,12 @@ namespace GammaSandbox.Models
         [JsonPropertyName("halfLifeDisplay")]
         public string HalfLifeDisplay { get; set; } = string.Empty;
 
+        [JsonPropertyName("specificActivityBqPerG")]
+        public double SpecificActivityBqPerG { get; set; }
+
+        [JsonPropertyName("specificActivityDisplay")]
+        public string SpecificActivityDisplay { get; set; } = string.Empty;
+
         [JsonPropertyName("isCascade")]
         public bool IsCascade { get; set; } = false;
 
@@ -883,6 +911,30 @@ namespace GammaSandbox.Models
         {
             if (string.IsNullOrEmpty(Name)) Name = Id;
 
+            if (SpecificActivityBqPerG <= 0 && HalfLifeSeconds > 0 && A > 0)
+            {
+                double lambda = Math.Log(2.0) / HalfLifeSeconds;
+                SpecificActivityBqPerG = (lambda * 6.02214076e23) / A;
+            }
+
+            if (string.IsNullOrEmpty(SpecificActivityDisplay) && SpecificActivityBqPerG > 0)
+            {
+                double saBq = SpecificActivityBqPerG;
+                double saCi = saBq / 3.7e10;
+                if (saBq >= 1e15)
+                    SpecificActivityDisplay = $"{saBq / 1e15:F2} PBq/g ({saCi:E2} Ci/g)";
+                else if (saBq >= 1e12)
+                    SpecificActivityDisplay = $"{saBq / 1e12:F2} TBq/g ({saCi:F1} Ci/g)";
+                else if (saBq >= 1e9)
+                    SpecificActivityDisplay = $"{saBq / 1e9:F2} GBq/g ({saCi:F2} Ci/g)";
+                else if (saBq >= 1e6)
+                    SpecificActivityDisplay = $"{saBq / 1e6:F2} MBq/g ({saCi * 1e3:F2} mCi/g)";
+                else if (saBq >= 1e3)
+                    SpecificActivityDisplay = $"{saBq / 1e3:F2} kBq/g ({saCi * 1e6:F2} µCi/g)";
+                else
+                    SpecificActivityDisplay = $"{saBq:F1} Bq/g";
+            }
+
             if (TargetLines.Count > 0)
             {
                 if (CharacteristicPeaks.Count == 0)
@@ -890,7 +942,7 @@ namespace GammaSandbox.Models
                     CharacteristicPeaks = TargetLines.Select(tl => new NuclidePeak(tl.EnergyKeV, tl.Label)).ToList();
                 }
 
-                if (DiscreteLines.Count == 0 && SourceType == NuclideSourceType.DiscreteLines)
+                if (DiscreteLines.Count == 0)
                 {
                     DiscreteLines = TargetLines
                         .Where(tl => !tl.IsSumPeak)
@@ -1029,10 +1081,14 @@ namespace GammaSandbox.Models
                 Id = "Ba-133",
                 Name = "Ba-133",
                 DisplayName = "Ba-133 Multi-line (81.0, 356.0 keV)",
-                SourceType = NuclideSourceType.DiscreteLines,
+                SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 10.551 * 365.25 * 86400.0, // 10.551 years
                 HalfLifeDisplay = "10.55 years",
-                IsCascade = false,
+                SpecificActivityBqPerG = 9.40e12,
+                SpecificActivityDisplay = "9.40 TBq/g (254.1 Ci/g)",
+                IsCascade = true,
+                Z = 56,
+                A = 133,
                 DefaultMaxEnergyKeV = 600.0,
                 DiscreteLines = new()
                 {
@@ -1058,10 +1114,14 @@ namespace GammaSandbox.Models
                 Id = "Eu-152",
                 Name = "Eu-152",
                 DisplayName = "Eu-152 Wide-Band (121.8 - 1408.0 keV)",
-                SourceType = NuclideSourceType.DiscreteLines,
+                SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 13.517 * 365.25 * 86400.0, // 13.517 years
                 HalfLifeDisplay = "13.52 years",
-                IsCascade = false,
+                SpecificActivityBqPerG = 6.50e12,
+                SpecificActivityDisplay = "6.50 TBq/g (175.7 Ci/g)",
+                IsCascade = true,
+                Z = 63,
+                A = 152,
                 DefaultMaxEnergyKeV = 1600.0,
                 DiscreteLines = new()
                 {
@@ -1090,22 +1150,154 @@ namespace GammaSandbox.Models
                 Id = "Am-241",
                 Name = "Am-241",
                 DisplayName = "Am-241 Low-Energy (59.54 keV)",
-                SourceType = NuclideSourceType.DiscreteLines,
+                SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 432.2 * 365.25 * 86400.0, // 432.2 years
                 HalfLifeDisplay = "432.2 years",
+                SpecificActivityBqPerG = 1.27e11,
+                SpecificActivityDisplay = "127.0 GBq/g (3.43 Ci/g)",
                 IsCascade = false,
+                Z = 95,
+                A = 241,
                 DefaultMaxEnergyKeV = 200.0,
                 DiscreteLines = new()
                 {
-                    new GammaLine(59.54, 0.359, "59.54 keV (35.9%)")
+                    new GammaLine(59.54, 0.359, "59.54 keV (35.9%)"),
+                    new GammaLine(26.34, 0.024, "26.34 keV (2.4%)"),
+                    new GammaLine(13.9, 0.096, "13.9 keV (Np Lα)")
                 },
                 CharacteristicPeaks = new()
                 {
-                    new NuclidePeak(59.5, "59.5 keV (Photopeak)")
+                    new NuclidePeak(59.5, "59.5 keV (Photopeak)"),
+                    new NuclidePeak(26.3, "26.3 keV"),
+                    new NuclidePeak(13.9, "13.9 keV (Np Lα)")
                 }
             },
 
-            // 6. In-116m (Radioactive Ion Decay)
+            // 6. Ra-226
+            new NuclideDefinition
+            {
+                Id = "Ra-226",
+                Name = "Ra-226",
+                DisplayName = "Ra-226 Series (186.2 + Progeny lines)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 1600.0 * 365.25 * 86400.0,
+                HalfLifeDisplay = "1600 years",
+                SpecificActivityBqPerG = 3.66e10,
+                SpecificActivityDisplay = "36.6 GBq/g (0.989 Ci/g)",
+                IsCascade = true,
+                Z = 88,
+                A = 226,
+                DefaultMaxEnergyKeV = 2000.0,
+                DiscreteLines = new()
+                {
+                    new GammaLine(186.21, 0.0359, "186.2 keV (Ra-226)"),
+                    new GammaLine(295.22, 0.1842, "295.2 keV (Pb-214)"),
+                    new GammaLine(351.93, 0.3560, "351.9 keV (Pb-214)"),
+                    new GammaLine(609.32, 0.4549, "609.3 keV (Bi-214)"),
+                    new GammaLine(1120.29, 0.1492, "1120.3 keV (Bi-214)"),
+                    new GammaLine(1764.49, 0.1530, "1764.5 keV (Bi-214)")
+                },
+                CharacteristicPeaks = new()
+                {
+                    new NuclidePeak(186.2, "186.2 keV (Ra-226)"),
+                    new NuclidePeak(295.2, "295.2 keV (Pb-214)"),
+                    new NuclidePeak(351.9, "351.9 keV (Pb-214)"),
+                    new NuclidePeak(609.3, "609.3 keV (Bi-214)"),
+                    new NuclidePeak(1120.3, "1120.3 keV (Bi-214)"),
+                    new NuclidePeak(1764.5, "1764.5 keV (Bi-214)")
+                }
+            },
+
+            // 7. K-40
+            new NuclideDefinition
+            {
+                Id = "K-40",
+                Name = "K-40",
+                DisplayName = "K-40 Environmental (1460.8 keV)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 1.248e9 * 365.25 * 86400.0,
+                HalfLifeDisplay = "1.25 billion years",
+                SpecificActivityBqPerG = 2.62e5,
+                SpecificActivityDisplay = "262.0 kBq/g (7.08 µCi/g)",
+                IsCascade = false,
+                Z = 19,
+                A = 40,
+                DefaultMaxEnergyKeV = 2000.0,
+                DiscreteLines = new()
+                {
+                    new GammaLine(1460.82, 0.1066, "1460.8 keV (Photopeak)")
+                },
+                CharacteristicPeaks = new()
+                {
+                    new NuclidePeak(1460.8, "1460.8 keV (Photopeak)")
+                }
+            },
+
+            // 8. I-131
+            new NuclideDefinition
+            {
+                Id = "I-131",
+                Name = "I-131",
+                DisplayName = "I-131 Medical/Fission (364.5 keV)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 8.0252 * 86400.0,
+                HalfLifeDisplay = "8.03 days",
+                SpecificActivityBqPerG = 4.60e15,
+                SpecificActivityDisplay = "4.60 PBq/g (1.24e5 Ci/g)",
+                IsCascade = true,
+                Z = 53,
+                A = 131,
+                DefaultMaxEnergyKeV = 1000.0,
+                DiscreteLines = new()
+                {
+                    new GammaLine(364.49, 0.817, "364.5 keV (Photopeak)"),
+                    new GammaLine(636.99, 0.0717, "637.0 keV"),
+                    new GammaLine(284.31, 0.0614, "284.3 keV"),
+                    new GammaLine(80.19, 0.0262, "80.2 keV"),
+                    new GammaLine(722.91, 0.0180, "722.9 keV"),
+                    new GammaLine(29.8, 0.040, "29.8 keV (Xe Kα)")
+                },
+                CharacteristicPeaks = new()
+                {
+                    new NuclidePeak(364.5, "364.5 keV (Photopeak)"),
+                    new NuclidePeak(637.0, "637.0 keV"),
+                    new NuclidePeak(284.3, "284.3 keV"),
+                    new NuclidePeak(80.2, "80.2 keV")
+                }
+            },
+
+            // 9. Cs-134
+            new NuclideDefinition
+            {
+                Id = "Cs-134",
+                Name = "Cs-134",
+                DisplayName = "Cs-134 (604.7 + 795.9 keV)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 2.0652 * 365.25 * 86400.0,
+                HalfLifeDisplay = "2.07 years",
+                SpecificActivityBqPerG = 4.79e13,
+                SpecificActivityDisplay = "47.9 TBq/g (1.29 kCi/g)",
+                IsCascade = true,
+                Z = 55,
+                A = 134,
+                DefaultMaxEnergyKeV = 1800.0,
+                DiscreteLines = new()
+                {
+                    new GammaLine(604.72, 0.976, "604.7 keV (97.6%)"),
+                    new GammaLine(795.86, 0.855, "795.9 keV (85.5%)"),
+                    new GammaLine(569.33, 0.154, "569.3 keV (15.4%)"),
+                    new GammaLine(563.25, 0.083, "563.3 keV (8.3%)"),
+                    new GammaLine(801.95, 0.087, "802.0 keV (8.7%)")
+                },
+                CharacteristicPeaks = new()
+                {
+                    new NuclidePeak(604.7, "604.7 keV"),
+                    new NuclidePeak(795.9, "795.9 keV"),
+                    new NuclidePeak(1400.6, "1400.6 keV (Sum Peak)")
+                }
+            },
+
+            // 10. In-116m (Radioactive Ion Decay)
             new NuclideDefinition
             {
                 Id = "In-116m",
@@ -1114,7 +1306,9 @@ namespace GammaSandbox.Models
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 54.29 * 60.0, // 54.29 min = 3257.4 s
                 HalfLifeDisplay = "54.29 min",
-                IsCascade = false,
+                SpecificActivityBqPerG = 1.19e16,
+                SpecificActivityDisplay = "11.9 PBq/g (3.22e5 Ci/g)",
+                IsCascade = true,
                 Z = 49,
                 A = 116,
                 IsomerLevel = 1,
@@ -1129,7 +1323,7 @@ namespace GammaSandbox.Models
                 }
             },
 
-            // 7. Na-22 (Radioactive Ion Decay / β+ annihilation + prompt gamma)
+            // 11. Na-22 (Radioactive Ion Decay / β+ annihilation + prompt gamma)
             new NuclideDefinition
             {
                 Id = "Na-22",
@@ -1138,7 +1332,9 @@ namespace GammaSandbox.Models
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 2.6018 * 365.25 * 86400.0, // 2.6018 years
                 HalfLifeDisplay = "2.60 years",
-                IsCascade = false,
+                SpecificActivityBqPerG = 2.31e14,
+                SpecificActivityDisplay = "231.0 TBq/g (6.24 kCi/g)",
+                IsCascade = true,
                 Z = 11,
                 A = 22,
                 IsomerLevel = 0,
@@ -1224,6 +1420,7 @@ namespace GammaSandbox.Models
         public int Threads { get; set; } = Math.Max(1, (int)Math.Floor(System.Environment.ProcessorCount * 0.80));
         public int Channels { get; set; } = 2048;
         public double MaxEnergyKeV { get; set; } = 3000.0;
+        public double EnergyBinWidthKeV => Channels > 0 ? MaxEnergyKeV / Channels : 0.0;
         public string Source { get; set; } = "Co-60";
         public double MonoEnergyKeV { get; set; } = 1332.5;
         public long Seed { get; set; } = 42;
@@ -1241,8 +1438,15 @@ namespace GammaSandbox.Models
         public double StandoffDistanceMm { get; set; } = 10.0;
         public double SourceDiskRadiusMm { get; set; } = 2.5;
 
+        // Source Orientation / Angular Transformations (theta: polar tilt, phi: azimuth in deg)
+        public double SourceTiltThetaDeg { get; set; } = 0.0;
+        public double SourceAzimuthPhiDeg { get; set; } = 0.0;
+        public double SourceThetaDeg { get => SourceTiltThetaDeg; set => SourceTiltThetaDeg = value; }
+        public double SourcePhiDeg { get => SourceAzimuthPhiDeg; set => SourceAzimuthPhiDeg = value; }
+
         // Source Emission Mode & Multi-Nuclide / Continuous Configurations
         public SourceEmissionMode EmissionMode { get; set; } = SourceEmissionMode.RadioactiveDecay;
+        public bool IsCascade { get; set; } = false;
         public List<SourceNuclideItem> NuclideMixture { get; set; } = new();
         public List<DiscreteLineItem> DiscreteLines { get; set; } = new();
         public List<SpectrumBinItem> SpectrumBins { get; set; } = new();
@@ -1264,6 +1468,12 @@ namespace GammaSandbox.Models
         public WellConfig Well { get; set; } = new();
         public CoaxialConfig Coaxial { get; set; } = new();
         public bool SourceInWell { get; set; } = false;
+
+        // Detector Orientation / Angular Transformations (theta: polar tilt, phi: azimuth in deg)
+        public double DetectorTiltThetaDeg { get; set; } = 0.0;
+        public double DetectorAzimuthPhiDeg { get; set; } = 0.0;
+        public double DetectorThetaDeg { get => DetectorTiltThetaDeg; set => DetectorTiltThetaDeg = value; }
+        public double DetectorPhiDeg { get => DetectorAzimuthPhiDeg; set => DetectorAzimuthPhiDeg = value; }
 
         // Measurement Environment & Shielding Configuration
         public EnvironmentConfig Environment { get; set; } = new();
@@ -1415,12 +1625,14 @@ namespace GammaSandbox.Models
 
         public int Channels => Metadata.Channels;
         public double MaxEnergyKeV => Metadata.MaxEnergyKeV;
-        public double KeVPerChannel => Metadata.KeVPerChannel;
+        public double KeVPerChannel => (Metadata.Channels > 0 && Metadata.MaxEnergyKeV > 0) ? (Metadata.MaxEnergyKeV / Metadata.Channels) : (Metadata.KeVPerChannel > 0 ? Metadata.KeVPerChannel : 1.0);
         public long TotalScoredEvents => Metadata.ScoredEvents;
 
         public double TotalPhysicalCounts => TotalScoredEvents * ScaleFactor;
         public double TotalCPS => LiveTimeSeconds > 0 ? TotalPhysicalCounts / LiveTimeSeconds : 0.0;
         public double AbsoluteEfficiencyPct => Metadata.TotalEvents > 0 ? (double)TotalScoredEvents / Metadata.TotalEvents * 100.0 : 0.0;
+        public long TotalSimulatedHistories => Metadata.TotalEvents;
+        public int BaseSeed { get; set; } = 42;
 
         public McaSpectrum(
             SimulationResult result, 
@@ -1439,11 +1651,16 @@ namespace GammaSandbox.Models
             int? samplingSeed = null)
         {
             Metadata = result.Metadata;
+            if (Metadata.Channels > 0 && Metadata.MaxEnergyKeV > 0 && (Metadata.KeVPerChannel <= 0 || double.IsNaN(Metadata.KeVPerChannel)))
+            {
+                Metadata.KeVPerChannel = Metadata.MaxEnergyKeV / Metadata.Channels;
+            }
             RawCounts = result.EdepRaw ?? Array.Empty<long>();
             CoeffA = coeffA;
             CoeffB = coeffB;
             CoeffC = coeffC;
-            _samplingSeed = samplingSeed ?? 42;
+            BaseSeed = samplingSeed.HasValue ? (int)(samplingSeed.Value & 0x7FFFFFFF) : 42;
+            _samplingSeed = BaseSeed;
             ConvolvedCounts = ConvolveResolution(RawCounts, KeVPerChannel, coeffA, coeffB, coeffC);
 
             if (result.EdepSmeared != null && result.EdepSmeared.Length == RawCounts.Length && result.EdepSmeared.Length > 0 && result.EdepSmeared.Any(c => c > 0))
@@ -1452,7 +1669,7 @@ namespace GammaSandbox.Models
             }
             else
             {
-                SmearedCounts = SampleResolution(RawCounts, KeVPerChannel, coeffA, coeffB, coeffC, _samplingSeed);
+                SmearedCounts = SampleResolution(RawCounts, KeVPerChannel, coeffA, coeffB, coeffC, BaseSeed);
             }
             Nuclide = nuclide ?? RadionuclideLibrary.GetById(Metadata.Source);
             Trajectories = result.Trajectories;
@@ -1529,9 +1746,14 @@ namespace GammaSandbox.Models
             if (additional == null) return;
             int len = Math.Min(RawCounts.Length, additional.RawCounts.Length);
 
-            long[] incomingSmeared = (additional.SmearedCounts != null && additional.SmearedCounts.Length >= len)
-                ? additional.SmearedCounts
-                : SampleResolution(additional.RawCounts, KeVPerChannel, CoeffA, CoeffB, CoeffC, additional._samplingSeed);
+            long[] incomingSmeared = SampleResolution(
+                additional.RawCounts, 
+                KeVPerChannel, 
+                CoeffA, 
+                CoeffB, 
+                CoeffC, 
+                BaseSeed, 
+                existingOffset: RawCounts);
 
             for (int i = 0; i < len; i++)
             {
@@ -1614,13 +1836,31 @@ namespace GammaSandbox.Models
             ApplyResolutionBroadening(0.0, b, 0.0);
         }
 
-        public static long[] SampleResolution(long[] rawCounts, double keVPerChannel, double resolutionPct662, int? seed = null)
+        public static int GetChannelSeed(int baseSeed, int channel)
         {
-            double b = (Math.Max(0.001, resolutionPct662) / 100.0) * Math.Sqrt(0.661657);
-            return SampleResolution(rawCounts, keVPerChannel, 0.0, b, 0.0, seed);
+            uint h = (uint)baseSeed ^ ((uint)channel * 0x9E3779B9u);
+            h ^= h >> 16;
+            h *= 0x85EBCA6Bu;
+            h ^= h >> 13;
+            h *= 0xC2B2AE35u;
+            h ^= h >> 16;
+            return (int)(h & 0x7FFFFFFF);
         }
 
-        public static long[] SampleResolution(long[] rawCounts, double keVPerChannel, double a, double b, double c, int? seed = null)
+        public static long[] SampleResolution(long[] rawCounts, double keVPerChannel, double resolutionPct662, int? seed = null, long[]? existingOffset = null)
+        {
+            double b = (Math.Max(0.001, resolutionPct662) / 100.0) * Math.Sqrt(0.661657);
+            return SampleResolution(rawCounts, keVPerChannel, 0.0, b, 0.0, seed, existingOffset);
+        }
+
+        public static long[] SampleResolution(
+            long[] rawCounts, 
+            double keVPerChannel, 
+            double a, 
+            double b, 
+            double c, 
+            int? seed = null,
+            long[]? existingOffset = null)
         {
             int n = rawCounts.Length;
             if (n == 0 || keVPerChannel <= 0.0) return Array.Empty<long>();
@@ -1636,26 +1876,7 @@ namespace GammaSandbox.Models
             }
 
             long[] sampled = new long[n];
-            var rng = seed.HasValue ? new Random(seed.Value) : Random.Shared;
-
-            bool hasSpare = false;
-            double spareZ = 0.0;
-
-            double NextGaussian()
-            {
-                if (hasSpare)
-                {
-                    hasSpare = false;
-                    return spareZ;
-                }
-                double u1 = Math.Max(1e-14, rng.NextDouble());
-                double u2 = rng.NextDouble();
-                double r = Math.Sqrt(-2.0 * Math.Log(u1));
-                double theta = 2.0 * Math.PI * u2;
-                spareZ = r * Math.Sin(theta);
-                hasSpare = true;
-                return r * Math.Cos(theta);
-            }
+            int baseSeed = seed ?? 42;
 
             for (int i = 0; i < n; i++)
             {
@@ -1667,6 +1888,32 @@ namespace GammaSandbox.Models
                 {
                     sampled[i] += count;
                     continue;
+                }
+
+                long offset = (existingOffset != null && i < existingOffset.Length) ? existingOffset[i] : 0;
+                var rng = new Random(GetChannelSeed(baseSeed, i));
+                bool hasSpare = false;
+                double spareZ = 0.0;
+
+                double NextGaussian()
+                {
+                    if (hasSpare)
+                    {
+                        hasSpare = false;
+                        return spareZ;
+                    }
+                    double u1 = Math.Max(1e-14, rng.NextDouble());
+                    double u2 = rng.NextDouble();
+                    double r = Math.Sqrt(-2.0 * Math.Log(u1));
+                    double theta = 2.0 * Math.PI * u2;
+                    spareZ = r * Math.Sin(theta);
+                    hasSpare = true;
+                    return r * Math.Cos(theta);
+                }
+
+                for (long k = 0; k < offset; k++)
+                {
+                    NextGaussian();
                 }
 
                 for (long k = 0; k < count; k++)

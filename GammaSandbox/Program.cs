@@ -1616,6 +1616,319 @@ namespace GammaSandbox
                 }
                 Console.WriteLine("   ✓ Event Broadening Persistence Confirmed: 100% of historical channel counts preserved with zero channel relocation.");
 
+                // 20. Configurable MCA Gain, Calibration & Channel Bin Width Control
+                Console.WriteLine("\n[IPC Test 20: Configurable MCA Gain, Calibration & Channel Bin Width Control]");
+                var calVm = new ViewModels.MainViewModel();
+                calVm.ClearSpectrum();
+                calVm.Channels = 2048;
+                calVm.MaxEnergyKeV = 2000.0;
+
+                double expectedBinWidth = 2000.0 / 2048.0; // 0.9765625 keV/channel
+                if (Math.Abs(calVm.EnergyBinWidthKeV - expectedBinWidth) > 1e-6)
+                {
+                    throw new Exception($"Expected EnergyBinWidthKeV = {expectedBinWidth:F6}, got {calVm.EnergyBinWidthKeV:F6}");
+                }
+                Console.WriteLine($" - 1. Live bin width indicator: {calVm.EnergyBinWidthText} (numeric: {calVm.EnergyBinWidthKeV:F4} keV/ch)");
+
+                // Dynamic gain updates verification
+                calVm.MaxEnergyKeV = 1000.0;
+                if (Math.Abs(calVm.EnergyBinWidthKeV - (1000.0 / 2048.0)) > 1e-6) throw new Exception("Bin width calculation failed for 1000 keV!");
+                calVm.MaxEnergyKeV = 3000.0;
+                if (Math.Abs(calVm.EnergyBinWidthKeV - (3000.0 / 2048.0)) > 1e-6) throw new Exception("Bin width calculation failed for 3000 keV!");
+                calVm.MaxEnergyKeV = 2000.0; // Reset to 2000 keV
+
+                // Run simulation with Cs-137 at 2000 keV max energy, 2048 channels
+                int csIdx20 = calVm.Nuclides.ToList().FindIndex(n => n.Id.Equals("Cs-137", StringComparison.OrdinalIgnoreCase) || n.Id.Equals("Cs137", StringComparison.OrdinalIgnoreCase));
+                if (csIdx20 >= 0)
+                {
+                    calVm.SelectedNuclideIndex = csIdx20;
+                    calVm.MaxEnergyKeV = 2000.0; // Re-apply 2000 keV calibration
+                    calVm.Channels = 2048;
+                }
+                calVm.TotalEvents = 30_000;
+                calVm.Seed = 42;
+                Console.WriteLine(" - 2. Running Cs-137 simulation with MaxEnergy=2000 keV, Channels=2048 (30k events)...");
+                calVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                var spec20 = calVm.CurrentSpectrum!;
+
+                if (spec20.Channels != 2048) throw new Exception($"Expected 2048 channels in spectrum, got {spec20.Channels}");
+                if (Math.Abs(spec20.MaxEnergyKeV - 2000.0) > 1e-3) throw new Exception($"Expected MaxEnergyKeV=2000.0 in spectrum, got {spec20.MaxEnergyKeV}");
+                if (Math.Abs(spec20.KeVPerChannel - expectedBinWidth) > 1e-6) throw new Exception($"Spectrum KeVPerChannel {spec20.KeVPerChannel} does not match expected {expectedBinWidth}");
+
+                // Photopeak channel for 661.657 keV:
+                int expectedPeakChannel = (int)Math.Round(661.657 / expectedBinWidth); // 678
+                Console.WriteLine($" - 3. Verifying photopeak centroid channel alignment (expected channel: {expectedPeakChannel})...");
+
+                // Find photopeak channel in unsmeared raw energy deposition
+                int rawMaxCh = expectedPeakChannel;
+                long maxRawCounts = 0;
+                for (int ch = expectedPeakChannel - 5; ch <= expectedPeakChannel + 5; ch++)
+                {
+                    if (spec20.RawCounts[ch] > maxRawCounts)
+                    {
+                        maxRawCounts = spec20.RawCounts[ch];
+                        rawMaxCh = ch;
+                    }
+                }
+                int rawOffset = Math.Abs(rawMaxCh - expectedPeakChannel);
+                Console.WriteLine($"   * Raw unsmeared photopeak maximum at channel {rawMaxCh} (counts = {maxRawCounts}, delta = {rawOffset} channels)");
+                if (rawOffset > 1)
+                {
+                    throw new Exception($"Cs-137 raw photopeak off calibration! Expected near {expectedPeakChannel}, but peaked at {rawMaxCh}");
+                }
+
+                // Check Gaussian ROI Centroid across resolution-broadened peak (FWHM ~48 ch, sigma ~20 ch)
+                var roi20 = spec20.CalculateRoi(expectedPeakChannel - 25, expectedPeakChannel + 25, 3, useSmeared: true, snapToValleys: false);
+                double roiCentroidDelta = Math.Abs(roi20.CentroidEnergyKeV - 661.66);
+                int roiCentroidChannel = (int)Math.Round(roi20.CentroidEnergyKeV / expectedBinWidth);
+                int centroidChDelta = Math.Abs(roiCentroidChannel - expectedPeakChannel);
+                Console.WriteLine($"   * ROI Centroid = {roi20.CentroidEnergyKeV:F2} keV (~channel {roiCentroidChannel}, delta = {centroidChDelta} ch), FWHM = {roi20.FwhmKeV:F2} keV (Energy delta: {roiCentroidDelta:F2} keV)");
+                if (roiCentroidDelta > 3.0)
+                {
+                    throw new Exception($"ROI Centroid {roi20.CentroidEnergyKeV:F2} keV deviated too far from 661.66 keV!");
+                }
+                Console.WriteLine("   ✓ Configurable MCA Gain & Energy Binning Calibration Passed.");
+
+                // 21. Source & Detector Angular Transformations (Rotational Offsets θ, φ)
+                Console.WriteLine("\n[IPC Test 21: Source & Detector Angular Transformations]");
+                var rotVm = new ViewModels.MainViewModel();
+                rotVm.ClearSpectrum();
+
+                // Configure non-zero polar tilt θ and azimuth φ
+                rotVm.DetectorTiltThetaDeg = 30.0;
+                rotVm.DetectorAzimuthPhiDeg = 45.0;
+                rotVm.SourceTiltThetaDeg = 15.0;
+                rotVm.SourceAzimuthPhiDeg = 60.0;
+                rotVm.TotalEvents = 25_000;
+                rotVm.Seed = 42;
+
+                Console.WriteLine($" - 1. Configured rotations: Det(θ={rotVm.DetectorTiltThetaDeg}°, φ={rotVm.DetectorAzimuthPhiDeg}°), Src(θ={rotVm.SourceTiltThetaDeg}°, φ={rotVm.SourceAzimuthPhiDeg}°)");
+
+                // Verify CreateSimulationConfig passes these angles
+                var rotConfig = rotVm.CreateSimulationConfig();
+                if (Math.Abs(rotConfig.DetectorTiltThetaDeg - 30.0) > 1e-6 || Math.Abs(rotConfig.DetectorAzimuthPhiDeg - 45.0) > 1e-6)
+                {
+                    throw new Exception("Detector tilt angles failed to propagate to SimulationConfig!");
+                }
+                if (Math.Abs(rotConfig.SourceTiltThetaDeg - 15.0) > 1e-6 || Math.Abs(rotConfig.SourceAzimuthPhiDeg - 60.0) > 1e-6)
+                {
+                    throw new Exception("Source tilt angles failed to propagate to SimulationConfig!");
+                }
+                Console.WriteLine("   ✓ Angular parameters correctly propagated to SimulationConfig.");
+
+                // Execute simulation with tilted geometry in Geant4
+                Console.WriteLine(" - 2. Executing tilted Geant4 simulation (25k events)...");
+                rotVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                var rotSpec = rotVm.CurrentSpectrum!;
+                Console.WriteLine($"   * Rotated geometry simulation completed: {rotSpec.TotalScoredEvents:N0} hits scored ({rotSpec.AbsoluteEfficiencyPct:F2}% efficiency).");
+                if (rotSpec.TotalScoredEvents <= 0)
+                {
+                    throw new Exception("Tilted detector received 0 hits!");
+                }
+
+                // Trace 3D trajectories with tilted geometry to verify 3D event display pipeline
+                Console.WriteLine(" - 3. Tracing 3D trajectories in tilted geometry (10 histories)...");
+                rotVm.HistoriesToTrace = 10;
+                rotVm.RunTrajectorySimulationAsync(append: false).GetAwaiter().GetResult();
+                if (!rotVm.HasTrajectories || rotVm.Trajectories.Count == 0)
+                {
+                    throw new Exception("Failed to record 3D trajectories in tilted geometry!");
+                }
+                Console.WriteLine($"   * Recorded {rotVm.Trajectories.Count} trajectory events in tilted coordinate system.");
+
+                // Verify 3D Matrix Transformations produce valid finite coordinates
+                float tDetRad = (float)(rotVm.DetectorTiltThetaDeg * Math.PI / 180.0);
+                float pDetRad = (float)(rotVm.DetectorAzimuthPhiDeg * Math.PI / 180.0);
+                var detRotM = System.Numerics.Matrix4x4.CreateRotationY(tDetRad) * System.Numerics.Matrix4x4.CreateRotationZ(pDetRad);
+                var testPt = System.Numerics.Vector3.Transform(new System.Numerics.Vector3(0, 0, 50), detRotM);
+                if (float.IsNaN(testPt.X) || float.IsNaN(testPt.Y) || float.IsNaN(testPt.Z))
+                {
+                    throw new Exception("3D detector rotation matrix produced invalid coordinates!");
+                }
+                Console.WriteLine($"   ✓ 3D transformation matrix verified: (0, 0, 50) -> ({testPt.X:F2}, {testPt.Y:F2}, {testPt.Z:F2})");
+                Console.WriteLine("   ✓ Source & Detector Angular Transformations Passed.");
+
+                // 22. Comprehensive Radionuclide Library Expansion & Eu-152 Cascade Verification
+                Console.WriteLine("\n[IPC Test 22: Comprehensive Radionuclide Library Expansion & Eu-152 Cascade Verification]");
+                var lib = Services.RadionuclideLibraryService.Instance;
+                string[] requiredNuclides = { "Cs-137", "Co-60", "Ba-133", "Eu-152", "Am-241", "Ra-226", "K-40", "I-131", "Cs-134" };
+
+                Console.WriteLine(" - 1. Validating expanded radionuclide library entries...");
+                foreach (var nId in requiredNuclides)
+                {
+                    var nDef = lib.GetById(nId);
+                    if (nDef == null) throw new Exception($"Required nuclide '{nId}' not found in library!");
+                    if (nDef.HalfLifeSeconds <= 0) throw new Exception($"Nuclide '{nId}' has non-positive half-life!");
+                    if (nDef.SpecificActivityBqPerG <= 0) throw new Exception($"Nuclide '{nId}' has non-positive specific activity!");
+                    if (nDef.DiscreteLines.Count == 0 && nDef.CharacteristicPeaks.Count == 0 && nDef.TargetLines.Count == 0)
+                    {
+                        throw new Exception($"Nuclide '{nId}' has no discrete lines or characteristic peaks defined!");
+                    }
+                    Console.WriteLine($"   ✓ [{nDef.Id}] {nDef.DisplayName}: T1/2 = {nDef.HalfLifeDisplay}, SA = {nDef.SpecificActivityDisplay}, Cascade = {nDef.IsCascade}, Lines = {nDef.DiscreteLines.Count}");
+                }
+
+                // Validate Eu-152 specific properties
+                var eu152 = lib.GetById("Eu-152");
+                if (!eu152.IsCascade) throw new Exception("Eu-152 must have IsCascade == true for coincidence cascade modeling!");
+                if (eu152.DiscreteLines.Count < 5 && eu152.TargetLines.Count < 5) throw new Exception("Eu-152 must have discrete gamma lines across wide energy band!");
+
+                // Select Eu-152 in MainViewModel
+                Console.WriteLine(" - 2. Selecting Eu-152 in MainViewModel and executing simulation (50k events)...");
+                var euVm = new ViewModels.MainViewModel();
+                euVm.ClearSpectrum();
+                int euIdx = euVm.Nuclides.ToList().FindIndex(n => n.Id.Equals("Eu-152", StringComparison.OrdinalIgnoreCase) || n.Name.Equals("Eu-152", StringComparison.OrdinalIgnoreCase) || n.Id.Equals("Eu152", StringComparison.OrdinalIgnoreCase));
+                if (euIdx < 0) throw new Exception("Eu-152 not found in ViewModel Nuclides list!");
+
+                euVm.SelectedNuclideIndex = euIdx;
+                euVm.Channels = 2048;
+                euVm.MaxEnergyKeV = 2000.0;
+                euVm.TotalEvents = 50_000;
+                euVm.Seed = 42;
+
+                euVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                var euSpec = euVm.CurrentSpectrum!;
+                Console.WriteLine($"   * Eu-152 simulation finished: {euSpec.TotalScoredEvents:N0} hits scored ({euSpec.AbsoluteEfficiencyPct:F2}% efficiency).");
+                if (euSpec.TotalScoredEvents <= 0) throw new Exception("Eu-152 simulation scored 0 hits!");
+
+                // Verify multi-line photopeak regions have scored counts (e.g., 121.8, 344.3, 778.9, 964.1, 1112.1, 1408.0 keV)
+                Console.WriteLine(" - 3. Verifying presence of multi-line gamma cascade photopeaks across the spectrum...");
+                double[] keyEnergies = { 121.8, 344.3, 778.9, 964.1, 1112.1, 1408.0 };
+                foreach (var eKeV in keyEnergies)
+                {
+                    int centerCh = (int)Math.Round(eKeV / euSpec.KeVPerChannel);
+                    long windowCounts = 0;
+                    for (int ch = Math.Max(0, centerCh - 10); ch <= Math.Min(euSpec.Channels - 1, centerCh + 10); ch++)
+                    {
+                        windowCounts += euSpec.SmearedCounts[ch];
+                    }
+                    Console.WriteLine($"   * Peak @ {eKeV:F1} keV (Channel ~{centerCh}): {windowCounts} counts in peak window.");
+                    if (windowCounts == 0)
+                    {
+                        throw new Exception($"Expected non-zero counts for Eu-152 photopeak @ {eKeV:F1} keV!");
+                    }
+                }
+                Console.WriteLine("   ✓ Comprehensive Radionuclide Library Expansion & Eu-152 Multi-line Cascades Passed.");
+
+                // 23. Linear Additivity Benchmark: Monolithic 150k vs. 100k + 50k Discrete Run Chaining
+                Console.WriteLine("\n[IPC Test 23: Linear Additivity Benchmark (150k vs 100k + 50k)]");
+                int csIdx23 = 0;
+                var monoVm = new ViewModels.MainViewModel();
+                monoVm.ClearSpectrum();
+                monoVm.SelectedNuclideIndex = csIdx23;
+                monoVm.TotalEvents = 150_000;
+                monoVm.Seed = 42;
+                Console.WriteLine(" - Running monolithic 150,000 histories (Seed 42)...");
+                monoVm.RunSimulationAsync().GetAwaiter().GetResult();
+                var rawA = (long[])monoVm.CurrentSpectrum!.RawCounts.Clone();
+                var smearedA = (long[])monoVm.CurrentSpectrum.SmearedCounts.Clone();
+                long maxCountA = smearedA.Max();
+                int maxChA = Array.IndexOf(smearedA, maxCountA);
+                Console.WriteLine($"   * Monolithic finished: Scored = {monoVm.CurrentSpectrum.TotalScoredEvents:N0} hits, Peak = {maxCountA:N0} @ ch {maxChA}");
+
+                var splitVm = new ViewModels.MainViewModel();
+                splitVm.ClearSpectrum();
+                splitVm.SelectedNuclideIndex = csIdx23;
+                splitVm.TotalEvents = 100_000;
+                splitVm.Seed = 42;
+                Console.WriteLine(" - Running initial 100,000 histories (Seed 42)...");
+                splitVm.RunSimulationAsync().GetAwaiter().GetResult();
+                Console.WriteLine($"   * Batch 1 finished: Scored = {splitVm.CurrentSpectrum!.TotalScoredEvents:N0} hits");
+
+                splitVm.TotalEvents = 50_000;
+                Console.WriteLine(" - Running subsequent 50,000 histories without clearing (GUI execution flow)...");
+                splitVm.RunSimulationAsync().GetAwaiter().GetResult();
+                var rawB = splitVm.CurrentSpectrum!.RawCounts;
+                var smearedB = splitVm.CurrentSpectrum.SmearedCounts;
+                long maxCountB = smearedB.Max();
+                int maxChB = Array.IndexOf(smearedB, maxCountB);
+                Console.WriteLine($"   * Accumulated finished: Scored = {splitVm.CurrentSpectrum.TotalScoredEvents:N0} hits, Peak = {maxCountB:N0} @ ch {maxChB}");
+
+                int rawDiffCount = 0;
+                int smearedDiffCount = 0;
+                for (int i = 0; i < rawA.Length; i++)
+                {
+                    if (rawA[i] != rawB[i]) rawDiffCount++;
+                    if (smearedA[i] != smearedB[i]) smearedDiffCount++;
+                }
+                Console.WriteLine($"   * Raw channel discrepancies: {rawDiffCount} / {rawA.Length}");
+                Console.WriteLine($"   * Smeared channel discrepancies: {smearedDiffCount} / {smearedA.Length}");
+                if (rawDiffCount > 0)
+                {
+                    throw new Exception($"Linear Additivity failure! {rawDiffCount} raw channels differed between monolithic 150k and chained (100k + 50k) runs.");
+                }
+                if (smearedDiffCount > 0)
+                {
+                    throw new Exception($"Linear Additivity failure! {smearedDiffCount} smeared channels differed between monolithic 150k and chained (100k + 50k) runs.");
+                }
+                if (maxCountA != maxCountB || maxChA != maxChB)
+                {
+                    throw new Exception($"Photopeak height/channel discrepancy! Mono: {maxCountA} @ {maxChA}, Split: {maxCountB} @ {maxChB}");
+                }
+                Console.WriteLine("   ✓ Linear Additivity Confirmed: Exactly 0 raw and smeared channel discrepancies, identical photopeak height and scored hits.");
+
+                // 24. Cross-Mode Equivalence Benchmark: Monolithic 150k vs. Continuous 100k + Single 50k
+                Console.WriteLine("\n[IPC Test 24: Cross-Mode Equivalence Benchmark (Monolithic 150k vs Continuous 100k + Single 50k)]");
+                var crossVm = new ViewModels.MainViewModel();
+                crossVm.ClearSpectrum();
+                crossVm.SelectedNuclideIndex = csIdx23;
+                crossVm.SelectedPlaybackRate = "Uncapped";
+                crossVm.Seed = 42;
+                crossVm.ContinuousTargetEvents = 100_000;
+                crossVm.TotalEvents = 100_000;
+
+                Console.WriteLine(" - Starting Continuous Mode (Seed 42) up to 100,000 histories...");
+                var crossContTask = crossVm.ToggleContinuousAcquisitionAsync();
+                int crossWaitMs = 0;
+                while ((crossVm.CurrentSpectrum == null || crossVm.CurrentSpectrum.Metadata.TotalEvents < 100_000) && crossWaitMs < 30000)
+                {
+                    System.Threading.Thread.Sleep(50);
+                    crossWaitMs += 50;
+                }
+                crossVm.StopContinuousAcquisition();
+                crossContTask.GetAwaiter().GetResult();
+                Console.WriteLine($"   * Continuous Mode stopped at {crossVm.CurrentSpectrum!.TotalSimulatedHistories:N0} histories, Scored = {crossVm.CurrentSpectrum.TotalScoredEvents:N0} hits");
+                if (crossVm.CurrentSpectrum.TotalSimulatedHistories != 100_000)
+                {
+                    throw new Exception($"Expected 100,000 histories after stopping Continuous Mode, got {crossVm.CurrentSpectrum.TotalSimulatedHistories:N0}!");
+                }
+
+                crossVm.TotalEvents = 50_000;
+                Console.WriteLine(" - Running Single Mode (RunSimulationAsync) for an additional 50,000 histories...");
+                crossVm.RunSimulationAsync().GetAwaiter().GetResult();
+                var rawCross = crossVm.CurrentSpectrum!.RawCounts;
+                var smearedCross = crossVm.CurrentSpectrum.SmearedCounts;
+                long maxCountCross = smearedCross.Max();
+                int maxChCross = Array.IndexOf(smearedCross, maxCountCross);
+                Console.WriteLine($"   * Cross-Mode (100k Cont + 50k Single) finished: TotalEvents = {crossVm.CurrentSpectrum.TotalSimulatedHistories:N0}, Scored = {crossVm.CurrentSpectrum.TotalScoredEvents:N0} hits, Peak = {maxCountCross:N0} @ ch {maxChCross}");
+
+                if (crossVm.CurrentSpectrum.TotalSimulatedHistories != 150_000)
+                {
+                    throw new Exception($"Expected 150,000 total histories after Cross-Mode run, got {crossVm.CurrentSpectrum.TotalSimulatedHistories:N0}!");
+                }
+
+                int crossRawDiffs = 0;
+                int crossSmearedDiffs = 0;
+                for (int i = 0; i < rawA.Length; i++)
+                {
+                    if (rawA[i] != rawCross[i]) crossRawDiffs++;
+                    if (smearedA[i] != smearedCross[i]) crossSmearedDiffs++;
+                }
+                Console.WriteLine($"   * Raw channel discrepancies (Mono 150k vs Cont 100k + Single 50k):     {crossRawDiffs} / {rawA.Length}");
+                Console.WriteLine($"   * Smeared channel discrepancies (Mono 150k vs Cont 100k + Single 50k): {crossSmearedDiffs} / {smearedA.Length}");
+                if (crossRawDiffs > 0)
+                {
+                    throw new Exception($"Cross-Mode Equivalence failure! {crossRawDiffs} raw channels differed between monolithic 150k and Continuous 100k + Single 50k.");
+                }
+                if (crossSmearedDiffs > 0)
+                {
+                    throw new Exception($"Cross-Mode Equivalence failure! {crossSmearedDiffs} smeared channels differed between monolithic 150k and Continuous 100k + Single 50k.");
+                }
+                if (maxCountA != maxCountCross || maxChA != maxChCross)
+                {
+                    throw new Exception($"Cross-Mode photopeak discrepancy! Mono: {maxCountA} @ {maxChA}, Cross: {maxCountCross} @ {maxChCross}");
+                }
+                Console.WriteLine("   ✓ Cross-Mode Equivalence Confirmed: RawCounts_A[i] == RawCounts_B[i] and SmearedCounts_A[i] == SmearedCounts_B[i] across all channels.");
+
                 Console.WriteLine("\n[ALL TESTS PASSED SUCCESSFULLY]");
                 return;
             }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "G4VUserDetectorConstruction.hh"
+#include "G4RotationMatrix.hh"
 #include "SimConfig.hh"
 #include "globals.hh"
 
@@ -37,7 +38,7 @@ public:
     explicit DetectorConstruction(const DetectorConfig& config, 
                                  const SourceConfig& sourceConfig = SourceConfig(),
                                  const EnvironmentConfig& envConfig = EnvironmentConfig());
-    ~DetectorConstruction() override = default;
+    ~DetectorConstruction() override { delete fDetRot; }
 
     G4VPhysicalVolume* Construct() override;
 
@@ -46,6 +47,7 @@ public:
     G4double GetFrontWindowZ() const;
     G4double GetSourceZPosition(G4double standoffMm, bool inWell) const;
     G4double GetSourceMaxRadius(bool inWell) const;
+    const G4RotationMatrix* GetDetectorRotation() const { return fDetRot; }
     const DetectorConfig& GetConfig() const { return fConfig; }
     const SourceConfig& GetSourceConfig() const { return fSourceConfig; }
     const EnvironmentConfig& GetEnvConfig() const { return fEnvConfig; }
@@ -87,4 +89,5 @@ private:
     G4double fReflectorThickness;
     G4double fAlThickness;
     G4double fSourceRadius;
+    G4RotationMatrix* fDetRot{nullptr};
 };

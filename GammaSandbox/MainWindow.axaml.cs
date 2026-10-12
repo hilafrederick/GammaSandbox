@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -185,7 +186,7 @@ namespace GammaSandbox
 
                 PlotControl.Plot.Title("3\"×3\" NaI(Tl) Scintillation Detector — Ready");
                 PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
-                PlotControl.Plot.Axes.Left.Label.Text = "Counts / channel";
+                PlotControl.Plot.Axes.Left.Label.Text = "Counts";
                 PlotControl.Plot.Axes.SetLimits(0, _viewModel.MaxEnergyKeV, 0, 100);
                 PlotControl.Plot.Legend.Alignment = Alignment.UpperRight;
 
@@ -264,6 +265,8 @@ namespace GammaSandbox
                     PlotControl.Plot.Axes.Rules.Clear();
                     PlotControl.Plot.Axes.Rules.Add(new OriginClampAxisRule(PlotControl.Plot.Axes.Bottom, PlotControl.Plot.Axes.Left));
                     PlotControl.Plot.Title("No Spectrum Data");
+                    PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
+                    PlotControl.Plot.Axes.Left.Label.Text = "Counts";
                     PlotControl.Plot.Axes.SetLimits(0, _viewModel.MaxEnergyKeV, 0, 100);
                     _plotStructureValid = false;
                     _rawPlottable = null;
@@ -397,6 +400,9 @@ namespace GammaSandbox
                 ? $"Physical Counts ({spectrum.LiveTimeSeconds:F0}s live time)" 
                 : $"{spectrum.Metadata.TotalEvents:N0} simulated events";
             PlotControl.Plot.Title($"{spectrum.Metadata.Detector} — {sourceName} ({countMode})");
+            PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
+            string yLabelInPlace = scalePhysical ? "Physical Counts" : "Counts";
+            PlotControl.Plot.Axes.Left.Label.Text = isLog ? $"log₁₀({yLabelInPlace})" : yLabelInPlace;
 
             double yUpper = isLog 
                 ? (maxBroadened > 0 ? maxBroadened * 1.15 : 1.0) 
@@ -503,9 +509,8 @@ namespace GammaSandbox
                 : $"{spectrum.Metadata.TotalEvents:N0} simulated events";
             PlotControl.Plot.Title($"{spectrum.Metadata.Detector} — {sourceName} ({countMode})");
             PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
-            PlotControl.Plot.Axes.Left.Label.Text = isLog 
-                ? (scalePhysical ? "log₁₀(Physical Counts / channel)" : "log₁₀(Simulated Events / channel)") 
-                : (scalePhysical ? $"Physical Counts / channel ({spectrum.LiveTimeSeconds:F0}s)" : "Simulated Events / channel");
+            string yLabel = scalePhysical ? "Physical Counts" : "Counts";
+            PlotControl.Plot.Axes.Left.Label.Text = isLog ? $"log₁₀({yLabel})" : yLabel;
             PlotControl.Plot.Legend.Alignment = Alignment.UpperRight;
             PlotControl.Plot.ShowLegend(Alignment.UpperRight);
 
@@ -880,12 +885,51 @@ namespace GammaSandbox
             ZoomX(1.0 / 1.25);
         }
 
+        private void OnGain1000Click(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.MaxEnergyKeV = 1000.0;
+        }
+
+        private void OnGain2000Click(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.MaxEnergyKeV = 2000.0;
+        }
+
+        private void OnGain3000Click(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.MaxEnergyKeV = 3000.0;
+        }
+
         private void OnWindowKeyDown(object? sender, KeyEventArgs e)
         {
             // Do not intercept if typing inside an editable TextBox or ComboBox
             if (e.Source is TextBox || e.Source is AutoCompleteBox) return;
 
-            if (e.Key == Key.Add || e.Key == Key.OemPlus)
+            if (e.Key == Key.F5)
+            {
+                if (_viewModel.CanRun)
+                {
+                    _ = _viewModel.RunSimulationAsync();
+                    e.Handled = true;
+                }
+            }
+            else if (e.Key == Key.F6)
+            {
+                if (!_viewModel.IsRunning)
+                {
+                    _ = _viewModel.ToggleContinuousAcquisitionAsync();
+                    e.Handled = true;
+                }
+            }
+            else if (e.Key == Key.Escape)
+            {
+                if (_viewModel.IsRunning)
+                {
+                    _viewModel.StopSimulation();
+                    e.Handled = true;
+                }
+            }
+            else if (e.Key == Key.Add || e.Key == Key.OemPlus)
             {
                 ZoomX(1.25);
                 e.Handled = true;
@@ -931,6 +975,7 @@ namespace GammaSandbox
 
         private async void OnRunButtonClicked(object? sender, RoutedEventArgs e)
         {
+            System.Diagnostics.Debug.WriteLine($"[MainWindow] Run button clicked. HasSpectrum: {_viewModel.HasSpectrum}, TotalSimulatedHistories: {_viewModel.CurrentSpectrum?.TotalSimulatedHistories ?? 0}, TotalEvents: {_viewModel.TotalEvents}");
             await _viewModel.RunSimulationAsync();
         }
 
@@ -1102,6 +1147,195 @@ namespace GammaSandbox
         private void On3DResetClicked(object? sender, RoutedEventArgs e)
         {
             EventDisplay3D.ResetView();
+        }
+
+        private async void OnSaveSpectrumJsonClicked(object? sender, RoutedEventArgs e)
+        {
+            var spectrum = _viewModel.CurrentSpectrum;
+            if (spectrum == null) return;
+
+            string jsonContent = _viewModel.GenerateSpectrumJson();
+            if (string.IsNullOrEmpty(jsonContent)) return;
+
+            var topLevel = TopLevel.GetTopLevel(this);
+            if (topLevel == null) return;
+
+            var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Save Spectrum as JSON",
+                DefaultExtension = "json",
+                SuggestedFileName = $"spectrum_{spectrum.Metadata.Source}_{DateTime.Now:yyyyMMdd_HHmmss}.json"
+            });
+
+            if (file != null)
+            {
+                using var stream = await file.OpenWriteAsync();
+                using var writer = new StreamWriter(stream);
+                await writer.WriteAsync(jsonContent);
+                _viewModel.StatusText = $"Saved spectrum JSON to: {file.Name}";
+            }
+        }
+
+        private async void OnExportPlotPngClicked(object? sender, RoutedEventArgs e)
+        {
+            var topLevel = TopLevel.GetTopLevel(this);
+            if (topLevel == null) return;
+
+            var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Export MCA Plot Image (PNG)",
+                DefaultExtension = "png",
+                SuggestedFileName = $"mca_plot_{DateTime.Now:yyyyMMdd_HHmmss}.png"
+            });
+
+            if (file != null)
+            {
+                var localPath = file.Path.LocalPath;
+                lock (PlotControl.Plot.Sync)
+                {
+                    PlotControl.Plot.SavePng(localPath, 1600, 900);
+                }
+                _viewModel.StatusText = $"Exported MCA plot image to: {file.Name}";
+            }
+        }
+
+        private void OnExitClicked(object? sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
+        private void OnSelectDetectorPresetMenuItemClicked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem item && item.Tag is string tagStr && int.TryParse(tagStr, out int idx))
+            {
+                _viewModel.SelectedPresetIndex = idx;
+                _viewModel.IsDetectorExpanded = true;
+            }
+        }
+
+        private async void OnResolutionCalibrationClicked(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.IsDetectorExpanded = true;
+            await ShowInfoDialogAsync(
+                "Energy Resolution Calibration",
+                "⚡ Energy Resolution Calibration Model",
+                $"Empirical FWHM Resolution Model:\n" +
+                $"FWHM(E) = a + b√(E + cE²)   [E in MeV]\n\n" +
+                $"Current Active Calibration Parameters:\n" +
+                $"• Coeff a: {_viewModel.CoeffA:G6}\n" +
+                $"• Coeff b: {_viewModel.CoeffB:G6}\n" +
+                $"• Coeff c: {_viewModel.CoeffC:G6}\n\n" +
+                $"Evaluated Photopeak Broadening:\n" +
+                $"• Cs-137 (661.7 keV): {_viewModel.FwhmKeV662:F1} keV ({_viewModel.ResolutionPct662:F2}%)\n" +
+                $"• Co-60 (1332.5 keV): {McaSpectrum.CalculateFwhmKeV(1332.5, _viewModel.CoeffA, _viewModel.CoeffB, _viewModel.CoeffC):F1} keV\n\n" +
+                $"Coefficients can be directly calibrated in accordion card '2. Detector Assembly'.");
+        }
+
+        private async void OnPhysicsSettingsClicked(object? sender, RoutedEventArgs e)
+        {
+            await ShowInfoDialogAsync(
+                "Geant4 Physics Settings",
+                "⚛️ Geant4 Native Physics & Transport Models",
+                "GammaSandbox Tiered Physics Engine Pipeline:\n\n" +
+                "• EM Physics: G4EmStandardPhysics_option4 (high-accuracy low-energy EM)\n" +
+                "• Photoelectric & Compton: Livermore / Penelope low-energy models\n" +
+                "• Characteristic X-Rays: Atomic de-excitation, fluorescence yield & Auger emission active\n" +
+                "• Radioactive Decay: G4RadioactiveDecayBase with full branching tables & decay chains\n" +
+                "• Scintillation Broadening: Decoupled statistical Monte Carlo energy smearing\n" +
+                "• Transport Geometry: Geant4 CSG solid navigation with accurate material density\n\n" +
+                "[Tiered Physics Dialog Placeholder: Secondary particle production cuts and custom physics list selections will be configurable in an upcoming release.]");
+        }
+
+        private async void OnAboutClicked(object? sender, RoutedEventArgs e)
+        {
+            await ShowInfoDialogAsync(
+                "About GammaSandbox",
+                "🔬 GammaSandbox — MCA Gamma-Ray Spectroscopy",
+                "GammaSandbox Version 1.0.0\n" +
+                "A high-fidelity Monte Carlo gamma spectroscopy sandbox built on:\n\n" +
+                "• CERN Geant4 v11.4.3 native C++ simulation worker\n" +
+                "• Avalonia UI cross-platform desktop interface\n" +
+                "• ScottPlot 5 interactive scientific plotting engine\n\n" +
+                "Core Features:\n" +
+                "• Radionuclide library with decay kinetics and cocktail mixing\n" +
+                "• Discrete photon line and continuous bremsstrahlung sources\n" +
+                "• Volumetric geometries: Marinelli beaker, vials, check disks\n" +
+                "• Shielding: Virgin lead castles, graded Z-shields (Pb/Sn/Cu), counting rooms\n" +
+                "• Real-time continuous streaming & decoupled resolution smearing\n" +
+                "• ANSI N42.14 quantitative ROI spectrometry & automated peak finding\n" +
+                "• 3D event tracking & interactive 2D schematic visualization.");
+        }
+
+        private async void OnDocumentationClicked(object? sender, RoutedEventArgs e)
+        {
+            await ShowInfoDialogAsync(
+                "GammaSandbox Documentation",
+                "📖 Quick Reference & Workflow Guide",
+                "GammaSandbox Workflow:\n\n" +
+                "1. Radiation Source & Nuclides:\n" +
+                "   Choose decay cocktail, discrete lines, or continuous spectrum. Set container geometry (Disk, Vial, Marinelli).\n\n" +
+                "2. Detector Assembly:\n" +
+                "   Select standard NaI(Tl), HPGe coaxial, well-type, or custom detector. Adjust FWHM resolution coefficients.\n\n" +
+                "3. Shielding & Environment:\n" +
+                "   Configure bare air, lead castle (100mm Pb), graded cave (Pb/Sn/Cu), or counting room.\n\n" +
+                "4. Acquisition Setup:\n" +
+                "   Configure target events and CPU threads. Press 'Run Simulation' (F5) or 'Continuous Mode' (F6).\n\n" +
+                "5. Analysis & Quantitative ROI:\n" +
+                "   Autoscale plot, set ROIs, run 'Auto-Find Peaks', view gross/net counts and photopeak resolution, and export reports.");
+        }
+
+        private async Task ShowInfoDialogAsync(string title, string header, string content)
+        {
+            var dialog = new Window
+            {
+                Title = title,
+                Width = 540,
+                Height = 380,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                CanResize = false
+            };
+
+            var grid = new Grid
+            {
+                Margin = new Thickness(20),
+                RowDefinitions = new RowDefinitions("Auto,*,Auto")
+            };
+
+            var headerBlock = new TextBlock
+            {
+                Text = header,
+                FontSize = 15,
+                FontWeight = Avalonia.Media.FontWeight.Bold,
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            Grid.SetRow(headerBlock, 0);
+
+            var contentBlock = new TextBlock
+            {
+                Text = content,
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                FontSize = 12,
+                LineHeight = 18
+            };
+            var sv = new ScrollViewer { Content = contentBlock };
+            Grid.SetRow(sv, 1);
+
+            var closeBtn = new Button
+            {
+                Content = "Close",
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
+                Padding = new Thickness(16, 6),
+                Margin = new Thickness(0, 12, 0, 0)
+            };
+            closeBtn.Click += (_, _) => dialog.Close();
+            Grid.SetRow(closeBtn, 2);
+
+            grid.Children.Add(headerBlock);
+            grid.Children.Add(sv);
+            grid.Children.Add(closeBtn);
+            dialog.Content = grid;
+
+            await dialog.ShowDialog(this);
         }
     }
 }

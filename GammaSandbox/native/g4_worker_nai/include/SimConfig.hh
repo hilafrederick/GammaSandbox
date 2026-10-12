@@ -27,6 +27,8 @@ struct DetectorConfig {
     double length_mm = 76.2;
     double reflector_thickness_mm = 0.5;
     double casing_thickness_mm = 0.8;
+    double theta_deg = 0.0;
+    double phi_deg = 0.0;
     WellConfig well;
     CoaxialConfig coaxial;
 };
@@ -123,6 +125,8 @@ struct SourceConfig {
     std::vector<SpectrumBin> spectrum_bins;
     double standoff_distance_mm = 1.0;
     double mono_energy_kev = 1332.5;
+    double theta_deg = 0.0;
+    double phi_deg = 0.0;
 
     SourceMatrixConfig matrix;
     VialConfig vial;
@@ -236,6 +240,12 @@ struct SimConfig {
                 if (det.has("length_mm")) detector.length_mm = det["length_mm"].get_double(detector.length_mm);
                 if (det.has("reflector_thickness_mm")) detector.reflector_thickness_mm = det["reflector_thickness_mm"].get_double(detector.reflector_thickness_mm);
                 if (det.has("casing_thickness_mm")) detector.casing_thickness_mm = det["casing_thickness_mm"].get_double(detector.casing_thickness_mm);
+                if (det.has("theta_deg")) detector.theta_deg = det["theta_deg"].get_double(detector.theta_deg);
+                else if (det.has("theta")) detector.theta_deg = det["theta"].get_double(detector.theta_deg);
+                else if (det.has("tilt_deg")) detector.theta_deg = det["tilt_deg"].get_double(detector.theta_deg);
+                if (det.has("phi_deg")) detector.phi_deg = det["phi_deg"].get_double(detector.phi_deg);
+                else if (det.has("phi")) detector.phi_deg = det["phi"].get_double(detector.phi_deg);
+                else if (det.has("azimuth_deg")) detector.phi_deg = det["azimuth_deg"].get_double(detector.phi_deg);
 
                 if (det.has("well")) {
                     auto w = det["well"];
@@ -269,6 +279,12 @@ struct SimConfig {
                 if (src.has("disk_radius_mm")) source.disk_radius_mm = src["disk_radius_mm"].get_double(source.disk_radius_mm);
                 if (src.has("standoff_distance_mm")) source.standoff_distance_mm = src["standoff_distance_mm"].get_double(source.standoff_distance_mm);
                 if (src.has("energy_kev")) source.mono_energy_kev = src["energy_kev"].get_double(source.mono_energy_kev);
+                if (src.has("theta_deg")) source.theta_deg = src["theta_deg"].get_double(source.theta_deg);
+                else if (src.has("theta")) source.theta_deg = src["theta"].get_double(source.theta_deg);
+                else if (src.has("tilt_deg")) source.theta_deg = src["tilt_deg"].get_double(source.theta_deg);
+                if (src.has("phi_deg")) source.phi_deg = src["phi_deg"].get_double(source.phi_deg);
+                else if (src.has("phi")) source.phi_deg = src["phi"].get_double(source.phi_deg);
+                else if (src.has("azimuth_deg")) source.phi_deg = src["azimuth_deg"].get_double(source.phi_deg);
 
                 if (src.has("matrix")) {
                     auto m = src["matrix"];
@@ -446,6 +462,9 @@ struct SimConfig {
                 auto t = root["tally"];
                 if (t.has("channels")) nChannels = t["channels"].get_int(nChannels);
                 if (t.has("max_energy_kev")) maxEnergy_keV = t["max_energy_kev"].get_double(maxEnergy_keV);
+                else if (t.has("max_energy_KeV")) maxEnergy_keV = t["max_energy_KeV"].get_double(maxEnergy_keV);
+                else if (t.has("maxEnergyKeV")) maxEnergy_keV = t["maxEnergyKeV"].get_double(maxEnergy_keV);
+                else if (t.has("max_energy")) maxEnergy_keV = t["max_energy"].get_double(maxEnergy_keV);
             }
 
             // 5. top-level output and flags

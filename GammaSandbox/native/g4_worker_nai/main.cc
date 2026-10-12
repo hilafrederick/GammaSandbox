@@ -5,6 +5,9 @@
 #include "PhysicsList.hh"
 #include "ActionInitialization.hh"
 #include "SimConfig.hh"
+#if defined(G4MULTITHREADED)
+#include "G4MTRunManager.hh"
+#endif
 
 #include <iostream>
 #include <string>
@@ -143,6 +146,9 @@ int main(int argc, char** argv)
     runManager->SetUserInitialization(detector);
     runManager->SetUserInitialization(new PhysicsList());
     runManager->SetUserInitialization(new ActionInitialization(detector, config));
+#if defined(G4MULTITHREADED)
+    G4MTRunManager::SetSeedOncePerCommunication(0);
+#endif
 
     runManager->Initialize();
 

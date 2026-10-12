@@ -404,6 +404,12 @@ namespace GammaSandbox.Views
             var backFacets = new List<RenderFacet>(128);
             var frontFacets = new List<RenderFacet>(128);
 
+            float thetaDet = (float)((vm?.DetectorTiltThetaDeg ?? 0.0) * Math.PI / 180.0);
+            float phiDet = (float)((vm?.DetectorAzimuthPhiDeg ?? 0.0) * Math.PI / 180.0);
+            Matrix4x4 detRotMatrix = (Math.Abs(thetaDet) > 1e-4f || Math.Abs(phiDet) > 1e-4f)
+                ? Matrix4x4.CreateRotationY(thetaDet) * Matrix4x4.CreateRotationZ(phiDet)
+                : Matrix4x4.Identity;
+
             // --- A. Outer Housing / Casing (Frosted subtle gray) ---
             if (ShowHousing)
             {
@@ -411,7 +417,7 @@ namespace GammaSandbox.Views
                 float rCas = (float)(rCryst + tRef + tCas);
                 float zCasBot = (float)(-lCryst / 2.0 - tRef - tCas);
                 float zCasTop = (float)(lCryst / 2.0 + (isCoax ? 3.0 : (tRef + tCas)));
-                AddCylinderFacets(backFacets, frontFacets, cam, rCas, zCasBot, zCasTop, casingColor, null, true, true, 28);
+                AddCylinderFacets(backFacets, frontFacets, cam, rCas, zCasBot, zCasTop, casingColor, null, true, true, 28, detRotMatrix);
             }
 
             // --- B. Active Detector Crystal (Translucent Colored Scintillator) ---
@@ -421,7 +427,7 @@ namespace GammaSandbox.Views
                 float r = (float)rCryst;
                 float zBot = (float)(-lCryst / 2.0);
                 float zTop = (float)(lCryst / 2.0);
-                AddCylinderFacets(backFacets, frontFacets, cam, r, zBot, zTop, crystalColor, null, !isWell, true, 32);
+                AddCylinderFacets(backFacets, frontFacets, cam, r, zBot, zTop, crystalColor, null, !isWell, true, 32, detRotMatrix);
 
                 // Well-Type Counter Cavity (Hole in top)
                 if (isWell)
@@ -429,7 +435,7 @@ namespace GammaSandbox.Views
                     float rw = (float)rWell;
                     float zwBot = (float)(zTop - dWell);
                     var wellColor = Color.FromArgb(30, 251, 191, 36); // Subtle amber well interior
-                    AddCylinderFacets(backFacets, frontFacets, cam, rw, zwBot, zTop, wellColor, null, false, true, 24);
+                    AddCylinderFacets(backFacets, frontFacets, cam, rw, zwBot, zTop, wellColor, null, false, true, 24, detRotMatrix);
                 }
 
                 // Coaxial HPGe Core Bore (Hole in bottom)
@@ -438,7 +444,7 @@ namespace GammaSandbox.Views
                     float rc = (float)rCore;
                     float zcTop = (float)(zBot + dCore);
                     var coaxColor = Color.FromArgb(30, 192, 132, 252); // Subtle violet core bore
-                    AddCylinderFacets(backFacets, frontFacets, cam, rc, zBot, zcTop, coaxColor, null, true, false, 24);
+                    AddCylinderFacets(backFacets, frontFacets, cam, rc, zBot, zcTop, coaxColor, null, true, false, 24, detRotMatrix);
                 }
             }
 
@@ -596,7 +602,7 @@ namespace GammaSandbox.Views
                 float zCasBot = (float)(-lCryst / 2.0 - tRef - tCas);
                 float zCasTop = (float)(lCryst / 2.0 + (isCoax ? 3.0 : (tRef + tCas)));
                 var casingPen = new Pen(new SolidColorBrush(Color.FromArgb(120, 148, 163, 184)), 1.2, dashStyle: DashStyle.Dash);
-                DrawCylinderContours(context, cam, rCas, zCasBot, zCasTop, casingPen);
+                DrawCylinderContours(context, cam, rCas, zCasBot, zCasTop, casingPen, detRotMatrix);
             }
 
             if (ShowCrystal)
@@ -605,21 +611,21 @@ namespace GammaSandbox.Views
                 float r = (float)rCryst;
                 float zBot = (float)(-lCryst / 2.0);
                 float zTop = (float)(lCryst / 2.0);
-                DrawCylinderContours(context, cam, r, zBot, zTop, crystalPen);
+                DrawCylinderContours(context, cam, r, zBot, zTop, crystalPen, detRotMatrix);
 
                 if (isWell)
                 {
                     var wellPen = new Pen(new SolidColorBrush(Color.Parse("#F59E0B")), 1.6);
                     float rw = (float)rWell;
                     float zwBot = (float)(zTop - dWell);
-                    DrawCylinderContours(context, cam, rw, zwBot, zTop, wellPen);
+                    DrawCylinderContours(context, cam, rw, zwBot, zTop, wellPen, detRotMatrix);
                 }
                 if (isCoax)
                 {
                     var coaxPen = new Pen(new SolidColorBrush(Color.Parse("#A855F7")), 1.6);
                     float rc = (float)rCore;
                     float zcTop = (float)(zBot + dCore);
-                    DrawCylinderContours(context, cam, rc, zBot, zcTop, coaxPen);
+                    DrawCylinderContours(context, cam, rc, zBot, zcTop, coaxPen, detRotMatrix);
                 }
             }
 
@@ -743,7 +749,8 @@ namespace GammaSandbox.Views
             IPen? edgePen = null,
             bool includeTopCap = true,
             bool includeBottomCap = true,
-            int segments = 28)
+            int segments = 28,
+            Matrix4x4? transform = null)
         {
             Vector3 viewDir = Vector3.Normalize(cam.CameraTarget - cam.CameraPos);
             Vector3 lightDir = Vector3.Normalize(new Vector3(-0.6f, -0.7f, 0.9f));
@@ -769,6 +776,16 @@ namespace GammaSandbox.Views
 
                 var centroid = new Vector3(radius * cMid, radius * sMid, (zBottom + zTop) * 0.5f);
                 var normal = new Vector3(cMid, sMid, 0.0f);
+
+                if (transform.HasValue)
+                {
+                    v0 = Vector3.Transform(v0, transform.Value);
+                    v1 = Vector3.Transform(v1, transform.Value);
+                    v2 = Vector3.Transform(v2, transform.Value);
+                    v3 = Vector3.Transform(v3, transform.Value);
+                    centroid = Vector3.Transform(centroid, transform.Value);
+                    normal = Vector3.Normalize(Vector3.TransformNormal(normal, transform.Value));
+                }
 
                 Vector3 toCam = cam.CameraPos - centroid;
                 bool isFront = Vector3.Dot(normal, toCam) > 0.0f;
@@ -809,7 +826,12 @@ namespace GammaSandbox.Views
             {
                 var topCenter = new Vector3(0, 0, zTop);
                 var topNormal = Vector3.UnitZ;
-                bool isFront = cam.CameraPos.Z > zTop;
+                if (transform.HasValue)
+                {
+                    topCenter = Vector3.Transform(topCenter, transform.Value);
+                    topNormal = Vector3.Normalize(Vector3.TransformNormal(topNormal, transform.Value));
+                }
+                bool isFront = Vector3.Dot(topNormal, cam.CameraPos - topCenter) > 0.0f;
                 float depth = Vector3.Dot(topCenter - cam.CameraPos, viewDir);
 
                 var pts = new Point[segments];
@@ -818,6 +840,7 @@ namespace GammaSandbox.Views
                 {
                     double ang = (2.0 * Math.PI * i) / segments;
                     var v = new Vector3(radius * (float)Math.Cos(ang), radius * (float)Math.Sin(ang), zTop);
+                    if (transform.HasValue) v = Vector3.Transform(v, transform.Value);
                     if (!cam.Project(v, out pts[i], out _))
                     {
                         allProjected = false;
@@ -856,7 +879,12 @@ namespace GammaSandbox.Views
             {
                 var botCenter = new Vector3(0, 0, zBottom);
                 var botNormal = -Vector3.UnitZ;
-                bool isFront = cam.CameraPos.Z < zBottom;
+                if (transform.HasValue)
+                {
+                    botCenter = Vector3.Transform(botCenter, transform.Value);
+                    botNormal = Vector3.Normalize(Vector3.TransformNormal(botNormal, transform.Value));
+                }
+                bool isFront = Vector3.Dot(botNormal, cam.CameraPos - botCenter) > 0.0f;
                 float depth = Vector3.Dot(botCenter - cam.CameraPos, viewDir);
 
                 var pts = new Point[segments];
@@ -865,6 +893,7 @@ namespace GammaSandbox.Views
                 {
                     double ang = (2.0 * Math.PI * i) / segments;
                     var v = new Vector3(radius * (float)Math.Cos(ang), radius * (float)Math.Sin(ang), zBottom);
+                    if (transform.HasValue) v = Vector3.Transform(v, transform.Value);
                     if (!cam.Project(v, out pts[i], out _))
                     {
                         allProjected = false;
@@ -1171,11 +1200,11 @@ namespace GammaSandbox.Views
             context.DrawGeometry(facet.FillBrush, facet.EdgePen, geom);
         }
 
-        private void DrawCylinderContours(DrawingContext context, CameraProjection cam, float radius, float zBottom, float zTop, Pen pen)
+        private void DrawCylinderContours(DrawingContext context, CameraProjection cam, float radius, float zBottom, float zTop, Pen pen, Matrix4x4? transform = null)
         {
             // 1. Top and bottom circular rims
-            Draw3DCircle(context, cam, new Vector3(0, 0, zTop), radius, pen);
-            Draw3DCircle(context, cam, new Vector3(0, 0, zBottom), radius, pen);
+            Draw3DCircle(context, cam, new Vector3(0, 0, zTop), radius, pen, transform: transform);
+            Draw3DCircle(context, cam, new Vector3(0, 0, zBottom), radius, pen, transform: transform);
 
             // 2. Silhouette generator lines
             float dx = cam.CameraPos.X;
@@ -1188,13 +1217,22 @@ namespace GammaSandbox.Views
 
                 var pL1 = new Vector3(-tx * radius, -ty * radius, zBottom);
                 var pL2 = new Vector3(-tx * radius, -ty * radius, zTop);
+                var pR1 = new Vector3(tx * radius, ty * radius, zBottom);
+                var pR2 = new Vector3(tx * radius, ty * radius, zTop);
+
+                if (transform.HasValue)
+                {
+                    pL1 = Vector3.Transform(pL1, transform.Value);
+                    pL2 = Vector3.Transform(pL2, transform.Value);
+                    pR1 = Vector3.Transform(pR1, transform.Value);
+                    pR2 = Vector3.Transform(pR2, transform.Value);
+                }
+
                 if (cam.Project(pL1, out Point sL1, out _) && cam.Project(pL2, out Point sL2, out _))
                 {
                     context.DrawLine(pen, sL1, sL2);
                 }
 
-                var pR1 = new Vector3(tx * radius, ty * radius, zBottom);
-                var pR2 = new Vector3(tx * radius, ty * radius, zTop);
                 if (cam.Project(pR1, out Point sR1, out _) && cam.Project(pR2, out Point sR2, out _))
                 {
                     context.DrawLine(pen, sR1, sR2);
@@ -1219,19 +1257,48 @@ namespace GammaSandbox.Views
                 {
                     rDisk = Math.Max(1.0f, (float)rWell - 0.5f);
                 }
+
+                float thetaSrc = (float)((vm?.SourceTiltThetaDeg ?? 0.0) * Math.PI / 180.0);
+                float phiSrc = (float)((vm?.SourceAzimuthPhiDeg ?? 0.0) * Math.PI / 180.0);
+                Matrix4x4 srcRotMatrix = (Math.Abs(thetaSrc) > 1e-4f || Math.Abs(phiSrc) > 1e-4f)
+                    ? Matrix4x4.CreateRotationY(thetaSrc) * Matrix4x4.CreateRotationZ(phiSrc)
+                    : Matrix4x4.Identity;
+
                 var diskPen = new Pen(new SolidColorBrush(Color.Parse("#EF4444")), 2.0); // Red 500
-                Draw3DCircle(context, cam, new Vector3(0, 0, zDisk), rDisk, diskPen);
+                var diskCenter = new Vector3(0, 0, zDisk);
+
+                Point? firstPt = null;
+                Point? prevPt = null;
+                for (int i = 0; i <= 36; i++)
+                {
+                    double angle = (2.0 * Math.PI * i) / 36;
+                    var localPt = new Vector3(rDisk * (float)Math.Cos(angle), rDisk * (float)Math.Sin(angle), 0);
+                    var worldPt = diskCenter + Vector3.Transform(localPt, srcRotMatrix);
+                    if (cam.Project(worldPt, out Point currPt, out _))
+                    {
+                        if (prevPt.HasValue) context.DrawLine(diskPen, prevPt.Value, currPt);
+                        if (!firstPt.HasValue) firstPt = currPt;
+                        prevPt = currPt;
+                    }
+                    else
+                    {
+                        prevPt = null;
+                    }
+                }
 
                 // Crosshair at emitter center
-                if (cam.Project(new Vector3(-rDisk, 0, zDisk), out Point p1, out _) &&
-                    cam.Project(new Vector3(rDisk, 0, zDisk), out Point p2, out _))
+                var p1 = diskCenter + Vector3.Transform(new Vector3(-rDisk, 0, 0), srcRotMatrix);
+                var p2 = diskCenter + Vector3.Transform(new Vector3(rDisk, 0, 0), srcRotMatrix);
+                var p3 = diskCenter + Vector3.Transform(new Vector3(0, -rDisk, 0), srcRotMatrix);
+                var p4 = diskCenter + Vector3.Transform(new Vector3(0, rDisk, 0), srcRotMatrix);
+
+                if (cam.Project(p1, out Point s1, out _) && cam.Project(p2, out Point s2, out _))
                 {
-                    context.DrawLine(diskPen, p1, p2);
+                    context.DrawLine(diskPen, s1, s2);
                 }
-                if (cam.Project(new Vector3(0, -rDisk, zDisk), out Point p3, out _) &&
-                    cam.Project(new Vector3(0, rDisk, zDisk), out Point p4, out _))
+                if (cam.Project(p3, out Point s3, out _) && cam.Project(p4, out Point s4, out _))
                 {
-                    context.DrawLine(diskPen, p3, p4);
+                    context.DrawLine(diskPen, s3, s4);
                 }
 
                 // Center origin marker
@@ -1297,7 +1364,7 @@ namespace GammaSandbox.Views
             }
         }
 
-        private void Draw3DCircle(DrawingContext context, CameraProjection cam, Vector3 center, float radius, Pen pen, int segments = 36)
+        private void Draw3DCircle(DrawingContext context, CameraProjection cam, Vector3 center, float radius, Pen pen, int segments = 36, Matrix4x4? transform = null)
         {
             Point? firstPt = null;
             Point? prevPt = null;
@@ -1308,8 +1375,13 @@ namespace GammaSandbox.Views
                 float x = center.X + radius * (float)Math.Cos(angle);
                 float y = center.Y + radius * (float)Math.Sin(angle);
                 float z = center.Z;
+                var pt = new Vector3(x, y, z);
+                if (transform.HasValue)
+                {
+                    pt = Vector3.Transform(pt, transform.Value);
+                }
 
-                if (cam.Project(new Vector3(x, y, z), out Point currPt, out _))
+                if (cam.Project(pt, out Point currPt, out _))
                 {
                     if (prevPt.HasValue)
                     {

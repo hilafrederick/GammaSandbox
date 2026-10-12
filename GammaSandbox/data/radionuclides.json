@@ -174,7 +174,7 @@
     "a": 133,
     "isomerEnergyKeV": 0.0,
     "isomerLevel": 0,
-    "isCascade": false,
+    "isCascade": true,
     "defaultMaxEnergyKeV": 600.0,
     "targetLines": [
       {
@@ -248,7 +248,7 @@
     "a": 22,
     "isomerEnergyKeV": 0.0,
     "isomerLevel": 0,
-    "isCascade": false,
+    "isCascade": true,
     "defaultMaxEnergyKeV": 2200.0,
     "targetLines": [
       {
@@ -282,7 +282,7 @@
     "a": 152,
     "isomerEnergyKeV": 0.0,
     "isomerLevel": 0,
-    "isCascade": false,
+    "isCascade": true,
     "defaultMaxEnergyKeV": 1800.0,
     "targetLines": [
       {
@@ -584,7 +584,7 @@
     "a": 226,
     "isomerEnergyKeV": 0.0,
     "isomerLevel": 0,
-    "isCascade": false,
+    "isCascade": true,
     "defaultMaxEnergyKeV": 500.0,
     "targetLines": [
       {
@@ -720,5 +720,58 @@
         "label": "1400.6 keV (Sum Peak)"
       }
     ]
+  },
+  {
+    "id": "I131",
+    "name": "I-131",
+    "displayName": "I-131 Medical/Fission (364.5 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 693377.28,
+    "halfLifeDisplay": "8.03 days",
+    "z": 53,
+    "a": 131,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 1000.0,
+    "targetLines": [
+      {
+        "energyKeV": 364.49,
+        "intensity": 81.7,
+        "isSumPeak": false,
+        "label": "364.5 keV (Photopeak)"
+      },
+      {
+        "energyKeV": 636.99,
+        "intensity": 7.17,
+        "isSumPeak": false,
+        "label": "637.0 keV"
+      },
+      {
+        "energyKeV": 284.31,
+        "intensity": 6.14,
+        "isSumPeak": false,
+        "label": "284.3 keV"
+      },
+      {
+        "energyKeV": 80.19,
+        "intensity": 2.62,
+        "isSumPeak": false,
+        "label": "80.2 keV"
+      },
+      {
+        "energyKeV": 722.91,
+        "intensity": 1.80,
+        "isSumPeak": false,
+        "label": "722.9 keV"
+      },
+      {
+        "energyKeV": 29.8,
+        "intensity": 4.0,
+        "isSumPeak": false,
+        "label": "29.8 keV (Xe Kα)"
+      }
+    ]
   }
 ]
+

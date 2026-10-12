@@ -162,6 +162,13 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
     const auto& bounds = fDetector ? fDetector->GetMatrixSamplingBounds() : MatrixSamplingBounds();
     G4ThreeVector pos;
 
+    G4RotationMatrix rotSrc;
+    bool hasSrcRot = (std::abs(fConfig.source.theta_deg) > 1e-4 || std::abs(fConfig.source.phi_deg) > 1e-4);
+    if (hasSrcRot) {
+        rotSrc.rotateY(fConfig.source.theta_deg * deg);
+        rotSrc.rotateZ(fConfig.source.phi_deg * deg);
+    }
+
     if (bounds.geometry == "cylinder_vial") {
         G4double r   = bounds.r_matrix * std::sqrt(G4UniformRand());
         G4double phi = twopi * G4UniformRand();
@@ -206,7 +213,9 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
 
         G4double r     = maxRadius * std::sqrt(G4UniformRand());
         G4double phi   = twopi * G4UniformRand();
-        pos.set(r * std::cos(phi), r * std::sin(phi), sourceZ);
+        G4ThreeVector diskLocal(r * std::cos(phi), r * std::sin(phi), 0.0);
+        if (hasSrcRot) diskLocal = rotSrc * diskLocal;
+        pos.set(diskLocal.x(), diskLocal.y(), sourceZ + diskLocal.z());
     }
 
     if (fConfig.source.source_mode == "radioactive_decay") {
@@ -223,7 +232,9 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
                 fParticleGun->SetParticleCharge(0.0);
                 fParticleGun->SetParticlePosition(pos);
                 fParticleGun->SetParticleEnergy(0.0 * keV);
-                fParticleGun->SetParticleMomentumDirection(G4ThreeVector(0, 0, 1));
+                G4ThreeVector ionDir(0, 0, 1);
+                if (hasSrcRot) ionDir = rotSrc * ionDir;
+                fParticleGun->SetParticleMomentumDirection(ionDir);
                 fParticleGun->GeneratePrimaryVertex(anEvent);
             }
         }
@@ -247,6 +258,7 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
             G4double sinTheta = std::sqrt(std::max(0.0, 1.0 - cosTheta * cosTheta));
             G4double phi      = twopi * G4UniformRand();
             G4ThreeVector dir(sinTheta * std::cos(phi), sinTheta * std::sin(phi), cosTheta);
+            if (hasSrcRot) dir = rotSrc * dir;
 
             fParticleGun->SetParticleDefinition(fGammaDef);
             fParticleGun->SetParticlePosition(pos);
@@ -269,6 +281,7 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
                     G4double sinTheta = std::sqrt(std::max(0.0, 1.0 - cosTheta * cosTheta));
                     G4double phiLine  = twopi * G4UniformRand();
                     G4ThreeVector dir(sinTheta * std::cos(phiLine), sinTheta * std::sin(phiLine), cosTheta);
+                    if (hasSrcRot) dir = rotSrc * dir;
 
                     fParticleGun->SetParticleEnergy(line.energy_keV * keV);
                     fParticleGun->SetParticleMomentumDirection(dir);
@@ -288,6 +301,7 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
             G4double sinTheta = std::sqrt(std::max(0.0, 1.0 - cosTheta * cosTheta));
             G4double phiLine  = twopi * G4UniformRand();
             G4ThreeVector dir(sinTheta * std::cos(phiLine), sinTheta * std::sin(phiLine), cosTheta);
+            if (hasSrcRot) dir = rotSrc * dir;
 
             fParticleGun->SetParticleDefinition(fGammaDef);
             fParticleGun->SetParticlePosition(pos);

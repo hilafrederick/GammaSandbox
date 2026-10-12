@@ -61,33 +61,51 @@ namespace GammaSandbox.Services
                 };
             }
 
-            // 3. Development project relative build
-            string projectRelative = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "native", "g4_worker_nai", "build", "Release", "g4_worker_nai.exe"));
-            if (File.Exists(projectRelative))
+            // 3. Development project relative build (Search Debug, Release, and RelWithDebInfo up to 5 parent levels)
+            string currentBase = AppContext.BaseDirectory;
+            string[] candidateConfigs = new[] { "Debug", "Release", "RelWithDebInfo" };
+            for (int depth = 0; depth < 5; depth++)
             {
-                return new EngineEnvironment
+                foreach (var cfg in candidateConfigs)
                 {
-                    WorkerExePath = projectRelative,
-                    EngineDir = Path.Combine(Geant4InstallPath, "bin"),
-                    DataDir = Geant4DataPath,
-                    IsBundled = false
-                };
+                    string candidatePath = Path.Combine(currentBase, "native", "g4_worker_nai", "build", cfg, "g4_worker_nai.exe");
+                    if (File.Exists(candidatePath))
+                    {
+                        return new EngineEnvironment
+                        {
+                            WorkerExePath = candidatePath,
+                            EngineDir = Path.Combine(Geant4InstallPath, "bin"),
+                            DataDir = Geant4DataPath,
+                            IsBundled = false
+                        };
+                    }
+                }
+                var parent = Directory.GetParent(currentBase);
+                if (parent == null) break;
+                currentBase = parent.FullName;
             }
 
-            // 4. Absolute development path fallback
-            string absoluteKnown = @"D:\dev-hub\avalonia\GammaSandbox\GammaSandbox\native\g4_worker_nai\build\Release\g4_worker_nai.exe";
-            if (File.Exists(absoluteKnown))
+            // 4. Absolute development path fallbacks
+            string[] absoluteKnownCandidates = new[]
             {
-                return new EngineEnvironment
+                @"D:\dev-hub\avalonia\GammaSandbox\GammaSandbox\native\g4_worker_nai\build\Debug\g4_worker_nai.exe",
+                @"D:\dev-hub\avalonia\GammaSandbox\GammaSandbox\native\g4_worker_nai\build\Release\g4_worker_nai.exe"
+            };
+            foreach (var absPath in absoluteKnownCandidates)
+            {
+                if (File.Exists(absPath))
                 {
-                    WorkerExePath = absoluteKnown,
-                    EngineDir = Path.Combine(Geant4InstallPath, "bin"),
-                    DataDir = Geant4DataPath,
-                    IsBundled = false
-                };
+                    return new EngineEnvironment
+                    {
+                        WorkerExePath = absPath,
+                        EngineDir = Path.Combine(Geant4InstallPath, "bin"),
+                        DataDir = Geant4DataPath,
+                        IsBundled = false
+                    };
+                }
             }
 
-            throw new FileNotFoundException($"Cannot locate g4_worker_nai.exe. Searched paths:\n- {bundledWorker}\n- {projectRelative}\n- {absoluteKnown}");
+            throw new FileNotFoundException($"Cannot locate g4_worker_nai.exe. Searched paths:\n- {bundledWorker}\n- {appLocal}\n- {string.Join("\n- ", absoluteKnownCandidates)}");
         }
 
         public async Task<McaSpectrum> RunSimulationAsync(SimulationConfig config, CancellationToken cancellationToken = default)
@@ -114,10 +132,12 @@ namespace GammaSandbox.Services
                     geometry = config.SourceGeometry,
                     type = "discrete",
                     isotope = nuclide.Name,
-                    is_cascade = false,
+                    is_cascade = config.IsCascade || (nuclide != null && nuclide.IsCascade),
                     in_well = config.SourceInWell,
                     disk_radius_mm = config.SourceDiskRadiusMm,
                     standoff_distance_mm = config.StandoffDistanceMm,
+                    theta_deg = config.SourceTiltThetaDeg,
+                    phi_deg = config.SourceAzimuthPhiDeg,
                     discrete_lines = lines,
                     matrix = new
                     {
@@ -156,6 +176,8 @@ namespace GammaSandbox.Services
                     in_well = config.SourceInWell,
                     disk_radius_mm = config.SourceDiskRadiusMm,
                     standoff_distance_mm = config.StandoffDistanceMm,
+                    theta_deg = config.SourceTiltThetaDeg,
+                    phi_deg = config.SourceAzimuthPhiDeg,
                     spectrum_bins = bins,
                     matrix = new
                     {
@@ -230,6 +252,8 @@ namespace GammaSandbox.Services
                     in_well = config.SourceInWell,
                     disk_radius_mm = config.SourceDiskRadiusMm,
                     standoff_distance_mm = config.StandoffDistanceMm,
+                    theta_deg = config.SourceTiltThetaDeg,
+                    phi_deg = config.SourceAzimuthPhiDeg,
                     nuclides = nuclidesArray,
                     matrix = new
                     {
@@ -275,6 +299,8 @@ namespace GammaSandbox.Services
                     length_mm = config.DetectorLengthMm,
                     reflector_thickness_mm = config.ReflectorThicknessMm,
                     casing_thickness_mm = config.CasingThicknessMm,
+                    theta_deg = config.DetectorTiltThetaDeg,
+                    phi_deg = config.DetectorAzimuthPhiDeg,
                     well = new
                     {
                         radius_mm = config.Well.RadiusMm,
@@ -351,6 +377,30 @@ namespace GammaSandbox.Services
             // Adaptive Geant4 environment configuration
             ConfigureGeant4Environment(psi.Environment, engine);
 
+            string fullCliArgs = string.Join(" ", psi.ArgumentList.Select(a => (a.Contains(' ') || a.Contains('\"')) ? $"\"{a}\"" : a));
+            string cliLog = $"[Geant4Service] CLI: {workerExe} {fullCliArgs}";
+            LogReceived?.Invoke(cliLog);
+            System.Diagnostics.Debug.WriteLine(cliLog);
+            Console.WriteLine(cliLog);
+
+            if (!string.IsNullOrEmpty(config.RestoreEngineStatusPath))
+            {
+                bool restoreExists = File.Exists(config.RestoreEngineStatusPath);
+                long restoreSize = restoreExists ? new FileInfo(config.RestoreEngineStatusPath).Length : 0;
+                string restoreLog = $"[Geant4Service] Restore Engine Status: {(restoreExists ? $"FOUND ({restoreSize} bytes)" : "MISSING")} at '{config.RestoreEngineStatusPath}'";
+                LogReceived?.Invoke(restoreLog);
+                System.Diagnostics.Debug.WriteLine(restoreLog);
+                Console.WriteLine(restoreLog);
+            }
+
+            if (!string.IsNullOrEmpty(config.SaveEngineStatusPath))
+            {
+                string saveLog = $"[Geant4Service] Save Engine Status Target: '{config.SaveEngineStatusPath}'";
+                LogReceived?.Invoke(saveLog);
+                System.Diagnostics.Debug.WriteLine(saveLog);
+                Console.WriteLine(saveLog);
+            }
+
             LogReceived?.Invoke($"[Geant4Service] Engine Mode: {(engine.IsBundled ? "Embedded Standalone" : "Development Host")}");
             LogReceived?.Invoke($"[Geant4Service] Worker Binary: {workerExe}");
             LogReceived?.Invoke($"[Geant4Service] Simulation Parameters: {config.TotalEvents:N0} events, {config.Threads} CPU threads, seed {config.Seed}");
@@ -401,6 +451,7 @@ namespace GammaSandbox.Services
                     if (!process.HasExited)
                     {
                         process.Kill(entireProcessTree: true);
+                        process.WaitForExit(500);
                     }
                 }
                 catch { /* Process already exited */ }
@@ -419,6 +470,16 @@ namespace GammaSandbox.Services
 
             // Cleanup temp config file
             try { File.Delete(configJson); } catch { }
+
+            if (!string.IsNullOrEmpty(config.SaveEngineStatusPath))
+            {
+                bool saveExists = File.Exists(config.SaveEngineStatusPath);
+                long saveSize = saveExists ? new FileInfo(config.SaveEngineStatusPath).Length : 0;
+                string saveDoneMsg = $"[Geant4Service] Engine Status Saved: {(saveExists ? $"YES ({saveSize} bytes)" : "NO (file not found)")} at '{config.SaveEngineStatusPath}'";
+                LogReceived?.Invoke(saveDoneMsg);
+                System.Diagnostics.Debug.WriteLine(saveDoneMsg);
+                Console.WriteLine(saveDoneMsg);
+            }
 
             if (process.ExitCode != 0)
             {
