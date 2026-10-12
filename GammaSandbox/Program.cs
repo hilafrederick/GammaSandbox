@@ -1398,6 +1398,8 @@ namespace GammaSandbox
                 if (csIdx >= 0) contVm200.SelectedNuclideIndex = csIdx;
                 contVm200.SelectedPlaybackRate = "Uncapped";
                 contVm200.Seed = 42;
+                contVm200.ContinuousTargetEvents = 200_000;
+                contVm200.TotalEvents = 200_000;
 
                 Console.WriteLine(" - Starting Continuous Acquisition up to 200,000 events...");
                 var contTask200 = contVm200.ToggleContinuousAcquisitionAsync();
@@ -1488,6 +1490,8 @@ namespace GammaSandbox
                 }
                 contVm100.SelectedPlaybackRate = "Uncapped";
                 contVm100.Seed = 42;
+                contVm100.ContinuousTargetEvents = 100_000;
+                contVm100.TotalEvents = 100_000;
                 Console.WriteLine(" - Running Continuous Acquisition up to 100k events (seed 42)...");
                 var contTask100 = contVm100.ToggleContinuousAcquisitionAsync();
                 int wait100 = 0;

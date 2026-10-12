@@ -2162,6 +2162,13 @@ namespace GammaSandbox.ViewModels
             set => SetField(ref _totalEvents, value);
         }
 
+        private long _continuousTargetEvents = 0;
+        public long ContinuousTargetEvents
+        {
+            get => _continuousTargetEvents;
+            set => SetField(ref _continuousTargetEvents, value);
+        }
+
         public int Channels
         {
             get => _channels;
@@ -2350,17 +2357,25 @@ namespace GammaSandbox.ViewModels
             set => SetField(ref _selectedPlaybackRate, value);
         }
 
-        public double PlaybackRateMultiplier => _selectedPlaybackRate switch
+        public double PlaybackRateMultiplier
         {
-            "0.5x" => 0.5,
-            "1.0x (Real-time)" => 1.0,
-            "1.0x (1:1)" => 1.0,
-            "2.0x" => 2.0,
-            "5.0x" => 5.0,
-            "10.0x" => 10.0,
-            "Uncapped" => 1000.0,
-            _ => 1.0
-        };
+            get
+            {
+                if (string.IsNullOrWhiteSpace(_selectedPlaybackRate)) return 1.0;
+                string s = _selectedPlaybackRate.Trim();
+                if (s.StartsWith("Uncapped", StringComparison.OrdinalIgnoreCase)) return 1000.0;
+                if (s.Contains("Real-time", StringComparison.OrdinalIgnoreCase) || s.Contains("1:1", StringComparison.OrdinalIgnoreCase)) return 1.0;
+
+                string clean = s.Replace("x", "", StringComparison.OrdinalIgnoreCase)
+                                .Replace("X", "")
+                                .Trim();
+                if (double.TryParse(clean, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) && parsed > 0)
+                {
+                    return parsed;
+                }
+                return 1.0;
+            }
+        }
 
         public bool IsSpectrumStale
         {
@@ -3165,10 +3180,10 @@ namespace GammaSandbox.ViewModels
                 if (multiplier >= 500.0) // "Uncapped"
                 {
                     int backlog = _incomingBatchQueue.Count;
-                    double drainFraction = backlog > 1 ? 0.20 : (backlog == 1 ? 0.12 : 0.08);
-                    hitsToDrain = Math.Max(10, (int)Math.Ceiling(totalHits * drainFraction));
+                    double drainFraction = backlog >= 3 ? 0.06 : (backlog >= 2 ? 0.04 : 0.03);
+                    hitsToDrain = Math.Max(1, (int)Math.Ceiling(totalHits * drainFraction));
                 }
-                else // Physical rate with multiplier (1.0x, 5.0x, 10.0x, etc.)
+                else // Physical rate with multiplier (0.5x, 1.0x, 2.0x, 5.0x, 10.0x, etc.)
                 {
                     double activityBq = CurrentSpectrum.CurrentActivityKBq * 1000.0;
                     if (activityBq > 0)
@@ -3182,7 +3197,7 @@ namespace GammaSandbox.ViewModels
                     }
                     else
                     {
-                        hitsToDrain = Math.Max(5, (int)Math.Ceiling(totalHits * 0.08));
+                        hitsToDrain = Math.Max(1, (int)Math.Ceiling(totalHits * 0.03));
                     }
                 }
 
@@ -3253,20 +3268,22 @@ namespace GammaSandbox.ViewModels
             const long batchEvents = 25_000;
             try
             {
+                long targetEvents = ContinuousTargetEvents;
+
                 while (!cancelToken.IsCancellationRequested)
                 {
-                    // Pacing / throttling: do not run ahead if the queue already has 1 batch waiting to be picked up
-                    while (_incomingBatchQueue.Count >= 1 && !cancelToken.IsCancellationRequested)
+                    if (targetEvents > 0 && _totalProducedEvents >= targetEvents)
                     {
-                        await Task.Delay(20, cancelToken);
+                        // Wait until queue is drained or cancelled
+                        while ((!_incomingBatchQueue.IsEmpty || (_activeDrainingState != null && !_activeDrainingState.IsComplete)) && !cancelToken.IsCancellationRequested)
+                        {
+                            await Task.Delay(20, cancelToken);
+                        }
+                        break;
                     }
-                    if (cancelToken.IsCancellationRequested) break;
 
-                    // Wait until current active batch is sufficiently drained (>= 60%) before launching next batch
-                    while (_activeDrainingState != null && 
-                           !_activeDrainingState.IsComplete && 
-                           _activeDrainingState.ProgressFraction < 0.60 && 
-                           !cancelToken.IsCancellationRequested)
+                    // Headroom lead maintenance: keep up to 4 batches queued ahead of consumer
+                    while (_incomingBatchQueue.Count >= 4 && !cancelToken.IsCancellationRequested)
                     {
                         await Task.Delay(20, cancelToken);
                     }
@@ -3275,7 +3292,12 @@ namespace GammaSandbox.ViewModels
                     long batchSeed = Seed + _totalProducedEvents;
                     _continueRunCount++;
 
-                    var batchConfig = CreateSimulationConfig(batchSeed, batchEvents);
+                    long eventsThisBatch = (targetEvents > 0)
+                        ? Math.Min(batchEvents, targetEvents - _totalProducedEvents)
+                        : batchEvents;
+                    if (eventsThisBatch <= 0) break;
+
+                    var batchConfig = CreateSimulationConfig(batchSeed, eventsThisBatch);
                     batchConfig.SaveEngineStatusPath = _engineStatusPath;
                     if (File.Exists(_engineStatusPath))
                     {
@@ -3301,9 +3323,22 @@ namespace GammaSandbox.ViewModels
 
         private async Task ContinuousConsumerLoopAsync(CancellationToken cancelToken)
         {
-            long lastTickTime = Environment.TickCount64;
+            long targetEvents = ContinuousTargetEvents;
+            int targetBatches = (targetEvents > 0) ? (int)Math.Min(2, (targetEvents + 24_999) / 25_000) : 2;
+
             try
             {
+                // Watermark pre-roll buffer: wait until target batches are available in the queue
+                while (_incomingBatchQueue.Count < targetBatches && !cancelToken.IsCancellationRequested)
+                {
+                    if (_continuousProducerTask != null && _continuousProducerTask.IsCompleted)
+                        break;
+                    await Task.Delay(20, cancelToken);
+                }
+                IsContinuousInitializing = false;
+
+                long lastTickTime = Environment.TickCount64;
+
                 while (!cancelToken.IsCancellationRequested)
                 {
                     long now = Environment.TickCount64;
@@ -3311,6 +3346,15 @@ namespace GammaSandbox.ViewModels
                     lastTickTime = now;
 
                     DrainStreamTick(dt);
+
+                    if (targetEvents > 0 && 
+                        _incomingBatchQueue.IsEmpty && 
+                        (_activeDrainingState == null || _activeDrainingState.IsComplete) && 
+                        CurrentSpectrum != null && 
+                        CurrentSpectrum.Metadata.TotalEvents >= targetEvents)
+                    {
+                        break;
+                    }
 
                     try
                     {
@@ -3329,6 +3373,10 @@ namespace GammaSandbox.ViewModels
             catch (Exception ex)
             {
                 StatusText = $"Continuous Mode Consumer Error: {ex.Message}";
+            }
+            finally
+            {
+                IsContinuousInitializing = false;
             }
         }
 
@@ -3404,6 +3452,7 @@ namespace GammaSandbox.ViewModels
             if (IsRunning || IsTracingTrajectories) return;
 
             IsContinuousAcquiring = true;
+            IsContinuousInitializing = true;
             _continuousCts = new CancellationTokenSource();
             var cancelToken = _continuousCts.Token;
 
@@ -3419,7 +3468,7 @@ namespace GammaSandbox.ViewModels
             ProgressValue = 0.0;
             StatusText = canReuseExisting 
                 ? $"Resuming Continuous Monte Carlo Acquisition ({Threads} CPU threads)..." 
-                : $"Starting Continuous Monte Carlo Acquisition ({Threads} CPU threads)...";
+                : "Pre-buffering Monte Carlo physics stream (50,000 histories)...";
             LogOutput = string.Empty;
 
             lock (_continuousSyncLock)
