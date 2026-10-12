@@ -1459,7 +1459,93 @@ namespace GammaSandbox
                 {
                     throw new Exception($"Compton continuum discrepancy between Continuous and Single run! Relative diff: {comptonRelDiff:P2}");
                 }
-                Console.WriteLine("   ✓ Convergence Check Passed: Photopeak centroids, FWHM, and Compton continuum align within Poisson limits.");
+                // 18. Synchronization of Gaussian Peak Fits, Net Area, and ROI Baselines Across Single and Continuous Runs
+                Console.WriteLine("\n[IPC Test 18: Synchronization of Gaussian Peak Fits, Net Area, and ROI Baselines]");
+                
+                // A. Single Run 100k on Cs-137
+                var singleVm100 = new ViewModels.MainViewModel();
+                singleVm100.ClearSpectrum();
+                int csIdx100 = singleVm100.Nuclides.ToList().FindIndex(n => n.Name.Equals("Cs-137", StringComparison.OrdinalIgnoreCase) || n.Id.Equals("Cs137", StringComparison.OrdinalIgnoreCase) || n.Id.Equals("Cs-137", StringComparison.OrdinalIgnoreCase));
+                if (csIdx100 >= 0)
+                {
+                    singleVm100.SelectedNuclideIndex = csIdx100;
+                    singleVm100.SyncActiveNuclides();
+                }
+                singleVm100.TotalEvents = 100_000;
+                singleVm100.Seed = 42;
+                Console.WriteLine(" - Running monolithic 100k simulation on Cs-137 (seed 42)...");
+                singleVm100.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                var singleSpec100 = singleVm100.CurrentSpectrum!;
+                if (singleVm100.Rois.Count == 0) throw new Exception("Expected ROIs to be seeded for Cs-137 in Single Run!");
+
+                // B. Continuous Mode 100k on Cs-137
+                var contVm100 = new ViewModels.MainViewModel();
+                contVm100.ClearSpectrum();
+                if (csIdx100 >= 0)
+                {
+                    contVm100.SelectedNuclideIndex = csIdx100;
+                    contVm100.SyncActiveNuclides();
+                }
+                contVm100.SelectedPlaybackRate = "Uncapped";
+                contVm100.Seed = 42;
+                Console.WriteLine(" - Running Continuous Acquisition up to 100k events (seed 42)...");
+                var contTask100 = contVm100.ToggleContinuousAcquisitionAsync();
+                int wait100 = 0;
+                while ((contVm100.CurrentSpectrum == null || contVm100.CurrentSpectrum.Metadata.TotalEvents < 100_000) && wait100 < 30000)
+                {
+                    System.Threading.Thread.Sleep(50);
+                    wait100 += 50;
+                }
+                contVm100.StopContinuousAcquisition();
+                contTask100.GetAwaiter().GetResult();
+                var contSpec100 = contVm100.CurrentSpectrum!;
+                if (contVm100.Rois.Count == 0) throw new Exception("Expected ROIs to be recalculated for Cs-137 in Continuous Mode!");
+
+                // C. Verification of Exact Synchronization Across All ROIs (Photopeak + X-Ray)
+                if (singleVm100.Rois.Count != contVm100.Rois.Count)
+                {
+                    throw new Exception($"ROI count mismatch! Single: {singleVm100.Rois.Count}, Cont: {contVm100.Rois.Count}");
+                }
+
+                for (int rIdx = 0; rIdx < singleVm100.Rois.Count; rIdx++)
+                {
+                    var singleRoi = singleVm100.Rois[rIdx];
+                    var contRoi = contVm100.Rois[rIdx];
+                    Console.WriteLine($"   * [{singleRoi.Label}] ROI Channels: Single = [{singleRoi.LowerChannel}, {singleRoi.UpperChannel}], Cont = [{contRoi.LowerChannel}, {contRoi.UpperChannel}]");
+                    Console.WriteLine($"     Baselines: Left = ({singleRoi.LeftBaselineCounts:F1} vs {contRoi.LeftBaselineCounts:F1}), Right = ({singleRoi.RightBaselineCounts:F1} vs {contRoi.RightBaselineCounts:F1})");
+                    Console.WriteLine($"     Gross = ({singleRoi.GrossCounts:F0} vs {contRoi.GrossCounts:F0}), Net = ({singleRoi.NetCounts:F1} vs {contRoi.NetCounts:F1})");
+                    Console.WriteLine($"     Centroid = ({singleRoi.CentroidEnergyKeV:F2} vs {contRoi.CentroidEnergyKeV:F2} keV), FWHM = ({singleRoi.FwhmKeV:F2} vs {contRoi.FwhmKeV:F2} keV)");
+                    Console.WriteLine($"     Gaussian Fit: Amp = ({singleRoi.FitAmplitude:F2} vs {contRoi.FitAmplitude:F2}), Mean = ({singleRoi.FitMeanEnergyKeV:F2} vs {contRoi.FitMeanEnergyKeV:F2}), Sigma = ({singleRoi.FitSigmaKeV:F2} vs {contRoi.FitSigmaKeV:F2}), Area = ({singleRoi.FitArea:F1} vs {contRoi.FitArea:F1})");
+
+                    if (contRoi.LowerChannel != singleRoi.LowerChannel || contRoi.UpperChannel != singleRoi.UpperChannel)
+                    {
+                        throw new Exception($"Valley channel mismatch for {singleRoi.Label}! Single: [{singleRoi.LowerChannel}, {singleRoi.UpperChannel}], Cont: [{contRoi.LowerChannel}, {contRoi.UpperChannel}]");
+                    }
+                    if (Math.Abs(contRoi.LeftBaselineCounts - singleRoi.LeftBaselineCounts) > 1e-4 ||
+                        Math.Abs(contRoi.RightBaselineCounts - singleRoi.RightBaselineCounts) > 1e-4)
+                    {
+                        throw new Exception($"Baseline count mismatch for {singleRoi.Label}! Single: ({singleRoi.LeftBaselineCounts}, {singleRoi.RightBaselineCounts}), Cont: ({contRoi.LeftBaselineCounts}, {contRoi.RightBaselineCounts})");
+                    }
+                    if (Math.Abs(contRoi.GrossCounts - singleRoi.GrossCounts) > 1e-4)
+                    {
+                        throw new Exception($"Gross counts mismatch for {singleRoi.Label}!");
+                    }
+                    if (Math.Abs(contRoi.NetCounts - singleRoi.NetCounts) > 1e-4)
+                    {
+                        throw new Exception($"Net counts mismatch for {singleRoi.Label}!");
+                    }
+                    if (Math.Abs(contRoi.CentroidEnergyKeV - singleRoi.CentroidEnergyKeV) > 1e-4)
+                    {
+                        throw new Exception($"Centroid mismatch for {singleRoi.Label}!");
+                    }
+                    if (Math.Abs(contRoi.FitAmplitude - singleRoi.FitAmplitude) > 1e-4 ||
+                        Math.Abs(contRoi.FitMeanEnergyKeV - singleRoi.FitMeanEnergyKeV) > 1e-4 ||
+                        Math.Abs(contRoi.FitSigmaKeV - singleRoi.FitSigmaKeV) > 1e-4)
+                    {
+                        throw new Exception($"Gaussian fit parameter mismatch for {singleRoi.Label}!");
+                    }
+                }
+                Console.WriteLine("   ✓ Peak Fits & Baselines Synchronization Passed: Dashed baselines, net areas, and Gaussian curve fits match identically.");
 
                 Console.WriteLine("\n[ALL TESTS PASSED SUCCESSFULLY]");
                 return;

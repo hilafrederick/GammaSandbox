@@ -2877,7 +2877,7 @@ namespace GammaSandbox.ViewModels
                 if (accumulate && CurrentSpectrum != null)
                 {
                     CurrentSpectrum.Accumulate(spectrum);
-                    UpdateRoiSeedingForCurrentMode();
+                    RecalculateRois();
                     spectrum = CurrentSpectrum;
                 }
                 else
@@ -2996,7 +2996,7 @@ namespace GammaSandbox.ViewModels
             var nuclide = CurrentSpectrum?.Nuclide ?? SelectedNuclide;
             if (CurrentSpectrum != null && nuclide != null)
             {
-                SeedRoisForNuclide(nuclide);
+                RecalculateRois();
                 StatusText = $"Continuous Acquisition Stopped ({CurrentSpectrum.Metadata.TotalEvents:N0} total events). Ready.";
                 SummaryText = $"✓ Continuous Acquisition Stopped: {CurrentSpectrum.Metadata.TotalEvents:N0} events ({CurrentSpectrum.TotalScoredEvents:N0} scored hits) " +
                               $"in {CurrentSpectrum.Metadata.ElapsedSeconds:F2}s simulation time ({Threads} threads, {CurrentSpectrum.LiveTimeSeconds:F1}s live time, {CurrentSpectrum.TotalCPS:F1} CPS)\n" +
@@ -3089,6 +3089,7 @@ namespace GammaSandbox.ViewModels
                     else
                     {
                         CurrentSpectrum.Accumulate(batchSpectrum);
+                        RecalculateRois();
                     }
 
                     var spec = CurrentSpectrum;
@@ -3147,7 +3148,7 @@ namespace GammaSandbox.ViewModels
                 if (CurrentSpectrum != null)
                 {
                     var nuclide = CurrentSpectrum.Nuclide ?? SelectedNuclide;
-                    SeedRoisForNuclide(nuclide);
+                    RecalculateRois();
                     StatusText = $"Continuous Acquisition Stopped ({CurrentSpectrum.Metadata.TotalEvents:N0} total events). Ready.";
                     SummaryText = $"✓ Continuous Acquisition Stopped: {CurrentSpectrum.Metadata.TotalEvents:N0} events ({CurrentSpectrum.TotalScoredEvents:N0} scored hits) " +
                                   $"in {CurrentSpectrum.Metadata.ElapsedSeconds:F2}s simulation time ({CurrentSpectrum.LiveTimeSeconds:F1}s live time, {CurrentSpectrum.TotalCPS:F1} CPS)\n" +
@@ -3423,78 +3424,41 @@ namespace GammaSandbox.ViewModels
             SpectrumDisplayOptionsChanged?.Invoke();
         }
 
-        public void SeedRoisForNuclide(NuclideDefinition? nuclide = null)
-        {
-            if (nuclide != null && SelectedEmissionMode == SourceEmissionMode.RadioactiveDecay && ActiveNuclides.Count <= 1)
-            {
-                nuclide.SynchronizeCollections();
-                if (nuclide.TargetLines.Count == 0) return;
-
-                _rois.Clear();
-                string[] palette = { "#38BDF8", "#F59E0B", "#10B981", "#A855F7", "#EC4899", "#06B6D4", "#F97316" };
-
-                double coeffA = _currentSpectrum?.CoeffA ?? _coeffA;
-                double coeffB = _currentSpectrum?.CoeffB ?? _coeffB;
-                double coeffC = _currentSpectrum?.CoeffC ?? _coeffC;
-                double maxEnergy = _currentSpectrum?.MaxEnergyKeV ?? MaxEnergyKeV;
-
-                int id = 1;
-                foreach (var line in nuclide.TargetLines)
-                {
-                    if (line.EnergyKeV <= 0 || line.EnergyKeV > maxEnergy) continue;
-
-                    double fwhm = McaSpectrum.CalculateFwhmKeV(line.EnergyKeV, coeffA, coeffB, coeffC);
-                    if (fwhm <= 0) fwhm = 0.075 * line.EnergyKeV;
-
-                    double deltaE = 1.25 * fwhm;
-                    double eMin = Math.Max(0.0, line.EnergyKeV - deltaE);
-                    double eMax = Math.Min(maxEnergy, line.EnergyKeV + deltaE);
-
-                    RoiRecord roi = (_currentSpectrum != null)
-                        ? _currentSpectrum.CalculateRoiByEnergy(eMin, eMax, _roiBackgroundWidthChannels)
-                        : new RoiRecord
-                        {
-                            LowerEnergyKeV = eMin,
-                            UpperEnergyKeV = eMax,
-                            CentroidEnergyKeV = line.EnergyKeV,
-                            FwhmKeV = fwhm,
-                            ResolutionPercent = (fwhm / line.EnergyKeV) * 100.0
-                        };
-
-                    roi.Id = id;
-                    roi.Label = !string.IsNullOrEmpty(line.Label) ? line.Label : $"{line.EnergyKeV:F1} keV";
-                    roi.ColorHex = palette[(id - 1) % palette.Length];
-                    _rois.Add(roi);
-                    id++;
-                }
-
-                OnPropertyChanged(nameof(HasRois));
-                SpectrumDisplayOptionsChanged?.Invoke();
-                return;
-            }
-
-            UpdateRoiSeedingForCurrentMode();
-        }
-
-        public void RefreshRois()
+        public void RecalculateRois()
         {
             if (_currentSpectrum == null) return;
             if (_rois.Count == 0)
             {
-                SeedRoisForNuclide(_currentSpectrum.Nuclide ?? SelectedNuclide);
+                UpdateRoiSeedingForCurrentMode();
                 return;
             }
 
             for (int i = 0; i < _rois.Count; i++)
             {
                 var old = _rois[i];
-                var updated = _currentSpectrum.CalculateRoiByEnergy(old.LowerEnergyKeV, old.UpperEnergyKeV, _roiBackgroundWidthChannels);
+                double low = old.NominalLowerEnergyKeV > 0 ? old.NominalLowerEnergyKeV : old.LowerEnergyKeV;
+                double high = old.NominalUpperEnergyKeV > 0 ? old.NominalUpperEnergyKeV : old.UpperEnergyKeV;
+                var updated = _currentSpectrum.CalculateRoiByEnergy(low, high, _roiBackgroundWidthChannels, useSmeared: true, snapToValleys: true);
                 updated.Id = old.Id;
                 updated.Label = old.Label;
                 updated.ColorHex = old.ColorHex;
+                updated.NominalLowerEnergyKeV = low;
+                updated.NominalUpperEnergyKeV = high;
                 _rois[i] = updated;
             }
+
             OnPropertyChanged(nameof(HasRois));
+            SpectrumDisplayOptionsChanged?.Invoke();
+        }
+
+        public void SeedRoisForNuclide(NuclideDefinition? nuclide = null)
+        {
+            UpdateRoiSeedingForCurrentMode();
+        }
+
+        public void RefreshRois()
+        {
+            RecalculateRois();
         }
 
         public string GenerateRoiReportCsv()

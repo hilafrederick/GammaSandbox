@@ -214,6 +214,21 @@ namespace GammaSandbox
 
             if (_plotStructureValid && _broadenedPlottable != null)
             {
+                lock (PlotControl.Plot.Sync)
+                {
+                    if (_viewModel.CurrentSpectrum != null)
+                    {
+                        double scale = _viewModel.ScaleToPhysicalCounts ? _viewModel.CurrentSpectrum.ScaleFactor : 1.0;
+                        double maxBroadened = 0.0;
+                        for (int i = 0; i < _plotYsSmeared.Length; i++)
+                        {
+                            if (_viewModel.ShowBroadenedSpectrum && _plotYsSmeared[i] > maxBroadened) maxBroadened = _plotYsSmeared[i];
+                            if (_viewModel.ShowConvolvedCurve && _plotYsConvolved[i] > maxBroadened) maxBroadened = _plotYsConvolved[i];
+                            if (_viewModel.ShowRawOverlay && _plotYsRaw[i] > maxBroadened) maxBroadened = _plotYsRaw[i];
+                        }
+                        RebuildRoiAndFitPlottables(_viewModel.CurrentSpectrum, scale, _viewModel.IsLogScale, maxBroadened, _viewModel.CurrentSpectrum.KeVPerChannel);
+                    }
+                }
                 UpdateSeriesVisibility();
             }
             else
@@ -385,6 +400,8 @@ namespace GammaSandbox
 
             ApplyAxisLimits(spectrum, maxBroadened, yUpper, isLog);
 
+            RebuildRoiAndFitPlottables(spectrum, scale, isLog, maxBroadened, deltaE);
+
             GuardAllPlottables();
         }
 
@@ -473,104 +490,7 @@ namespace GammaSandbox
             EnsurePlottableAxes(_broadenedPlottable);
 
             // 3. Shaded Quantitative ROI Spans, Background Trapezoids, and Gaussian Fit Overlays
-            _roiPlottables.Clear();
-            _gaussianFitPlottables.Clear();
-
-            foreach (var roi in _viewModel.Rois)
-            {
-                var roiColor = ScottPlot.Color.FromHex(roi.ColorHex);
-
-                // A. Semi-transparent ROI energy range span
-                var span = PlotControl.Plot.Add.HorizontalSpan(roi.LowerEnergyKeV, roi.UpperEnergyKeV);
-                span.FillStyle.Color = roiColor.WithAlpha(0.12f);
-                span.LineStyle.Color = roiColor.WithAlpha(0.50f);
-                span.LineStyle.Width = 1.0f;
-                span.IsVisible = _viewModel.ShowRoiWindows;
-                EnsurePlottableAxes(span);
-                _roiPlottables.Add(span);
-
-                // B. ANSI N42.14 Trapezoidal Linear Baseline
-                double yL = (roi.LeftBaselineCounts > 0 
-                    ? roi.LeftBaselineCounts 
-                    : (spectrum.SmearedCounts.Length > roi.LowerChannel ? spectrum.SmearedCounts[roi.LowerChannel] : 0.0)) * scale;
-                double yR = (roi.RightBaselineCounts > 0 
-                    ? roi.RightBaselineCounts 
-                    : (spectrum.SmearedCounts.Length > roi.UpperChannel ? spectrum.SmearedCounts[roi.UpperChannel] : 0.0)) * scale;
-                if (isLog)
-                {
-                    yL = yL > 0 ? Math.Log10(yL) : 0.0;
-                    yR = yR > 0 ? Math.Log10(yR) : 0.0;
-                }
-
-                // Shaded background trapezoid polygon underneath the baseline
-                var trapCoords = new ScottPlot.Coordinates[]
-                {
-                    new ScottPlot.Coordinates(roi.LowerEnergyKeV, 0.0),
-                    new ScottPlot.Coordinates(roi.LowerEnergyKeV, yL),
-                    new ScottPlot.Coordinates(roi.UpperEnergyKeV, yR),
-                    new ScottPlot.Coordinates(roi.UpperEnergyKeV, 0.0)
-                };
-                var trapPoly = new ScottPlot.Plottables.Polygon(trapCoords);
-                trapPoly.FillColor = roiColor.WithAlpha(0.08f);
-                trapPoly.LineColor = roiColor.WithAlpha(0.70f);
-                trapPoly.LinePattern = LinePattern.Dashed;
-                trapPoly.LineWidth = 1.2f;
-                trapPoly.IsVisible = _viewModel.ShowRoiWindows;
-                PlotControl.Plot.Add.Plottable(trapPoly);
-                EnsurePlottableAxes(trapPoly);
-                _roiPlottables.Add(trapPoly);
-
-                // C. Photopeak Gaussian Fit Curve
-                double netArea = scalePhysical ? roi.PhysicalNetCounts : roi.NetCounts;
-                if (netArea > 0 && roi.FwhmKeV > 0)
-                {
-                    double sigmaKeV = roi.FwhmKeV / 2.354820045;
-                    double peakHeight = (roi.NetCounts * scale) / (sigmaKeV * Math.Sqrt(2 * Math.PI)) * deltaE;
-
-                    int fitPts = 60;
-                    double[] fitXs = new double[fitPts];
-                    double[] fitYs = new double[fitPts];
-                    double eSpan = roi.UpperEnergyKeV - roi.LowerEnergyKeV;
-                    for (int p = 0; p < fitPts; p++)
-                    {
-                        double e = roi.LowerEnergyKeV + (p / (double)(fitPts - 1)) * eSpan;
-                        fitXs[p] = e;
-                        double frac = eSpan > 0 ? (e - roi.LowerEnergyKeV) / eSpan : 0.0;
-                        double baseLin = yL + frac * (yR - yL);
-                        double gVal = baseLin + peakHeight * Math.Exp(-0.5 * Math.Pow((e - roi.CentroidEnergyKeV) / sigmaKeV, 2));
-                        fitYs[p] = isLog ? (gVal > 0 ? Math.Log10(gVal) : 0.0) : gVal;
-                    }
-
-                    var fitLine = PlotControl.Plot.Add.ScatterLine(fitXs, fitYs);
-                    fitLine.Color = roiColor;
-                    fitLine.LineWidth = 2.0f;
-                    fitLine.LegendText = $"{roi.Label} Gaussian Fit";
-                    fitLine.IsVisible = _viewModel.ShowGaussianFits;
-                    EnsurePlottableAxes(fitLine);
-                    _gaussianFitPlottables.Add(fitLine);
-                }
-
-                // D. Centroid marker vertical line
-                var centroidLine = PlotControl.Plot.Add.VerticalLine(roi.CentroidEnergyKeV);
-                centroidLine.Color = roiColor.WithAlpha(0.85f);
-                centroidLine.LinePattern = LinePattern.Dotted;
-                centroidLine.LineWidth = 1.2f;
-                centroidLine.IsVisible = _viewModel.ShowRoiWindows;
-                EnsurePlottableAxes(centroidLine);
-                _roiPlottables.Add(centroidLine);
-
-                // E. ROI count label annotation
-                double yRoiText = isLog ? (maxBroadened > 0 ? maxBroadened * 0.90 : 0.9) : maxBroadened * 0.90;
-                string countLabel = scalePhysical ? $"{roi.PhysicalNetCounts:N0} cts" : $"{roi.NetCounts:N0} cts";
-                var roiTxt = PlotControl.Plot.Add.Text($"ROI {roi.Id}\n{countLabel}\n({roi.CentroidEnergyKeV:F1} keV)", roi.CentroidEnergyKeV, yRoiText);
-                roiTxt.LabelFontSize = 10f;
-                roiTxt.LabelFontColor = roiColor;
-                roiTxt.LabelBold = true;
-                roiTxt.LabelAlignment = Alignment.LowerCenter;
-                roiTxt.IsVisible = _viewModel.ShowRoiWindows;
-                EnsurePlottableAxes(roiTxt);
-                _roiPlottables.Add(roiTxt);
-            }
+            RebuildRoiAndFitPlottables(spectrum, scale, isLog, maxBroadened, deltaE);
 
 
             string sourceName = nuclide?.DisplayName ?? spectrum.Metadata.Source;
@@ -601,6 +521,147 @@ namespace GammaSandbox
             _lastConvolvedCurve = _viewModel.ShowConvolvedCurve;
             _lastBroadenedSpectrum = _viewModel.ShowBroadenedSpectrum;
             _plotStructureValid = true;
+        }
+
+        private void ClearRoiAndFitPlottables()
+        {
+            foreach (var p in _roiPlottables)
+            {
+                PlotControl.Plot.PlottableList.Remove(p);
+            }
+            _roiPlottables.Clear();
+
+            foreach (var p in _gaussianFitPlottables)
+            {
+                PlotControl.Plot.PlottableList.Remove(p);
+            }
+            _gaussianFitPlottables.Clear();
+        }
+
+        private void RebuildRoiAndFitPlottables(
+            McaSpectrum spectrum,
+            double scale,
+            bool isLog,
+            double maxBroadened,
+            double deltaE)
+        {
+            ClearRoiAndFitPlottables();
+
+            foreach (var roi in _viewModel.Rois)
+            {
+                var roiColor = ScottPlot.Color.FromHex(roi.ColorHex);
+
+                // A. Semi-transparent ROI energy range span
+                var span = PlotControl.Plot.Add.HorizontalSpan(roi.LowerEnergyKeV, roi.UpperEnergyKeV);
+                span.FillStyle.Color = roiColor.WithAlpha(0.12f);
+                span.LineStyle.Color = roiColor.WithAlpha(0.50f);
+                span.LineStyle.Width = 1.0f;
+                span.IsVisible = _viewModel.ShowRoiWindows;
+                EnsurePlottableAxes(span);
+                _roiPlottables.Add(span);
+
+                // B. ANSI N42.14 Trapezoidal Linear Baseline
+                double rawLeft = roi.LeftBaselineCounts > 0 
+                    ? roi.LeftBaselineCounts 
+                    : (spectrum.SmearedCounts.Length > roi.LowerChannel ? spectrum.SmearedCounts[roi.LowerChannel] : 0.0);
+                double rawRight = roi.RightBaselineCounts > 0 
+                    ? roi.RightBaselineCounts 
+                    : (spectrum.SmearedCounts.Length > roi.UpperChannel ? spectrum.SmearedCounts[roi.UpperChannel] : 0.0);
+
+                double yL_lin = rawLeft * scale;
+                double yR_lin = rawRight * scale;
+
+                double yL = isLog ? (yL_lin > 0 ? Math.Log10(yL_lin) : 0.0) : yL_lin;
+                double yR = isLog ? (yR_lin > 0 ? Math.Log10(yR_lin) : 0.0) : yR_lin;
+
+                // Shaded background trapezoid polygon underneath the baseline (transparent border)
+                var trapCoords = new ScottPlot.Coordinates[]
+                {
+                    new ScottPlot.Coordinates(roi.LowerEnergyKeV, 0.0),
+                    new ScottPlot.Coordinates(roi.LowerEnergyKeV, yL),
+                    new ScottPlot.Coordinates(roi.UpperEnergyKeV, yR),
+                    new ScottPlot.Coordinates(roi.UpperEnergyKeV, 0.0)
+                };
+                var trapPoly = new ScottPlot.Plottables.Polygon(trapCoords);
+                trapPoly.FillColor = roiColor.WithAlpha(0.08f);
+                trapPoly.LineColor = ScottPlot.Colors.Transparent;
+                trapPoly.LineWidth = 0f;
+                trapPoly.IsVisible = _viewModel.ShowRoiWindows;
+                PlotControl.Plot.Add.Plottable(trapPoly);
+                EnsurePlottableAxes(trapPoly);
+                _roiPlottables.Add(trapPoly);
+
+                // Dedicated dashed baseline line snapping from valley L to valley R
+                var baseLine = PlotControl.Plot.Add.ScatterLine(
+                    new double[] { roi.LowerEnergyKeV, roi.UpperEnergyKeV },
+                    new double[] { yL, yR }
+                );
+                baseLine.Color = roiColor.WithAlpha(0.85f);
+                baseLine.LinePattern = LinePattern.Dashed;
+                baseLine.LineWidth = 1.5f;
+                baseLine.IsVisible = _viewModel.ShowRoiWindows;
+                EnsurePlottableAxes(baseLine);
+                _roiPlottables.Add(baseLine);
+
+                // C. Photopeak Gaussian Fit Curve: y(E) = B(E)*scale + A*scale*exp(-0.5*((E - mu)/sigma)^2)
+                double fitAmp = roi.FitAmplitude;
+                double fitMean = roi.FitMeanEnergyKeV > 0 ? roi.FitMeanEnergyKeV : roi.CentroidEnergyKeV;
+                double fitSigma = roi.FitSigmaKeV > 0 ? roi.FitSigmaKeV : (roi.FwhmKeV > 0 ? roi.FwhmKeV / 2.354820045 : 0.0);
+
+                if (fitAmp <= 0 && roi.NetCounts > 0 && fitSigma > 0)
+                {
+                    fitAmp = roi.NetCounts / (fitSigma * Math.Sqrt(2 * Math.PI)) * deltaE;
+                }
+
+                if (fitAmp > 0 && fitSigma > 0 && roi.UpperEnergyKeV > roi.LowerEnergyKeV)
+                {
+                    int fitPts = 60;
+                    double[] fitXs = new double[fitPts];
+                    double[] fitYs = new double[fitPts];
+                    double eSpan = roi.UpperEnergyKeV - roi.LowerEnergyKeV;
+
+                    for (int p = 0; p < fitPts; p++)
+                    {
+                        double e = roi.LowerEnergyKeV + (p / (double)(fitPts - 1)) * eSpan;
+                        fitXs[p] = e;
+                        double frac = eSpan > 0 ? (e - roi.LowerEnergyKeV) / eSpan : 0.0;
+                        double bLin = yL_lin + frac * (yR_lin - yL_lin);
+                        double gLin = (fitAmp * scale) * Math.Exp(-0.5 * Math.Pow((e - fitMean) / fitSigma, 2));
+                        double totalLin = bLin + gLin;
+
+                        fitYs[p] = isLog ? (totalLin > 0 ? Math.Log10(totalLin) : 0.0) : totalLin;
+                    }
+
+                    var fitLine = PlotControl.Plot.Add.ScatterLine(fitXs, fitYs);
+                    fitLine.Color = roiColor;
+                    fitLine.LineWidth = 2.0f;
+                    fitLine.LegendText = $"{roi.Label} Gaussian Fit";
+                    fitLine.IsVisible = _viewModel.ShowGaussianFits;
+                    EnsurePlottableAxes(fitLine);
+                    _gaussianFitPlottables.Add(fitLine);
+                }
+
+                // D. Centroid marker vertical line
+                var centroidLine = PlotControl.Plot.Add.VerticalLine(roi.CentroidEnergyKeV);
+                centroidLine.Color = roiColor.WithAlpha(0.85f);
+                centroidLine.LinePattern = LinePattern.Dotted;
+                centroidLine.LineWidth = 1.2f;
+                centroidLine.IsVisible = _viewModel.ShowRoiWindows;
+                EnsurePlottableAxes(centroidLine);
+                _roiPlottables.Add(centroidLine);
+
+                // E. ROI count label annotation
+                double yRoiText = isLog ? (maxBroadened > 0 ? maxBroadened * 0.90 : 0.9) : maxBroadened * 0.90;
+                string countLabel = _viewModel.ScaleToPhysicalCounts ? $"{roi.PhysicalNetCounts:N0} cts" : $"{roi.NetCounts:N0} cts";
+                var roiTxt = PlotControl.Plot.Add.Text($"ROI {roi.Id}\n{countLabel}\n({roi.CentroidEnergyKeV:F1} keV)", roi.CentroidEnergyKeV, yRoiText);
+                roiTxt.LabelFontSize = 10f;
+                roiTxt.LabelFontColor = roiColor;
+                roiTxt.LabelBold = true;
+                roiTxt.LabelAlignment = Alignment.LowerCenter;
+                roiTxt.IsVisible = _viewModel.ShowRoiWindows;
+                EnsurePlottableAxes(roiTxt);
+                _roiPlottables.Add(roiTxt);
+            }
         }
 
         private void ApplyAxisLimits(McaSpectrum spectrum, double maxBroadened, double yUpper, bool isLog)

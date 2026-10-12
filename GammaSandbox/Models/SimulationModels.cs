@@ -1335,6 +1335,8 @@ namespace GammaSandbox.Models
         public int UpperChannel { get; set; }
         public double LowerEnergyKeV { get; set; }
         public double UpperEnergyKeV { get; set; }
+        public double NominalLowerEnergyKeV { get; set; }
+        public double NominalUpperEnergyKeV { get; set; }
 
         public double GrossCounts { get; set; }
         public double BackgroundCounts { get; set; }
@@ -1348,6 +1350,13 @@ namespace GammaSandbox.Models
         public double FwhmChannels { get; set; }
         public double FwhmKeV { get; set; }
         public double ResolutionPercent { get; set; }
+
+        public double FitAmplitude { get; set; }
+        public double FitMeanEnergyKeV { get; set; }
+        public double FitSigmaKeV { get; set; }
+        public double FitFwhmKeV => FitSigmaKeV * 2.354820045;
+        public double FitArea { get; set; }
+        public double FitChiSquare { get; set; }
 
         public double PhysicalNetCounts { get; set; }
         public double PhysicalNetUncertainty { get; set; }
@@ -1748,22 +1757,93 @@ namespace GammaSandbox.Models
             return result;
         }
 
-        public RoiRecord CalculateRoiByEnergy(double lowerKeV, double upperKeV, int bgWidth = 3, bool useSmeared = true)
+        public RoiRecord CalculateRoiByEnergy(double lowerKeV, double upperKeV, int bgWidth = 3, bool useSmeared = true, bool snapToValleys = true)
         {
             int chLow = (int)Math.Max(0, Math.Round(lowerKeV / KeVPerChannel));
             int chHigh = (int)Math.Min(Channels - 1, Math.Round(upperKeV / KeVPerChannel));
-            return CalculateRoi(chLow, chHigh, bgWidth, useSmeared);
+            var res = CalculateRoi(chLow, chHigh, bgWidth, useSmeared, snapToValleys);
+            res.NominalLowerEnergyKeV = lowerKeV;
+            res.NominalUpperEnergyKeV = upperKeV;
+            return res;
         }
 
-        public RoiRecord CalculateRoi(int lowerCh, int upperCh, int bgWidth = 3, bool useSmeared = true)
+        public RoiRecord CalculateRoi(int lowerCh, int upperCh, int bgWidth = 3, bool useSmeared = true, bool snapToValleys = true)
         {
             int n = Channels;
             int L = Math.Max(0, Math.Min(lowerCh, upperCh));
             int R = Math.Min(n - 1, Math.Max(lowerCh, upperCh));
+            long[] counts = useSmeared ? SmearedCounts : RawCounts;
+            if (counts == null || counts.Length == 0) return new RoiRecord();
+
+            if (snapToValleys && R > L + 4)
+            {
+                // 1. Locate peak maximum within nominal region
+                int peakCh = L;
+                long peakMax = counts[L];
+                for (int i = L + 1; i <= R; i++)
+                {
+                    if (counts[i] > peakMax)
+                    {
+                        peakMax = counts[i];
+                        peakCh = i;
+                    }
+                }
+
+                if (peakMax > 0)
+                {
+                    double peakE = (peakCh + 0.5) * KeVPerChannel;
+                    double expFwhm = CalculateFwhmKeV(peakE, CoeffA, CoeffB, CoeffC);
+                    if (expFwhm <= 0) expFwhm = 0.075 * peakE;
+                    double expFwhmCh = Math.Max(3.0, expFwhm / KeVPerChannel);
+
+                    // Smoothed 3-point moving average to suppress single-bin Poisson noise
+                    double Smooth(int idx)
+                    {
+                        if (idx <= 0) return counts[0];
+                        if (idx >= n - 1) return counts[n - 1];
+                        return (counts[idx - 1] + counts[idx] + counts[idx + 1]) / 3.0;
+                    }
+
+                    // Snap Left Valley: search left of peak
+                    int leftSearchStart = Math.Max(1, peakCh - (int)Math.Round(2.2 * expFwhmCh));
+                    int leftSearchEnd = Math.Max(leftSearchStart, peakCh - (int)Math.Round(0.75 * expFwhmCh));
+                    int bestL = L;
+                    double minLeftVal = double.MaxValue;
+                    for (int i = leftSearchStart; i <= leftSearchEnd; i++)
+                    {
+                        double val = Smooth(i);
+                        if (val < minLeftVal)
+                        {
+                            minLeftVal = val;
+                            bestL = i;
+                        }
+                    }
+
+                    // Snap Right Valley: search right of peak
+                    int rightSearchStart = Math.Min(n - 2, peakCh + (int)Math.Round(0.75 * expFwhmCh));
+                    int rightSearchEnd = Math.Min(n - 2, Math.Max(rightSearchStart, peakCh + (int)Math.Round(2.2 * expFwhmCh)));
+                    int bestR = R;
+                    double minRightVal = double.MaxValue;
+                    for (int i = rightSearchStart; i <= rightSearchEnd; i++)
+                    {
+                        double val = Smooth(i);
+                        if (val < minRightVal)
+                        {
+                            minRightVal = val;
+                            bestR = i;
+                        }
+                    }
+
+                    if (bestR > bestL + 2)
+                    {
+                        L = bestL;
+                        R = bestR;
+                    }
+                }
+            }
+
             int W = R - L + 1;
             int m = Math.Max(1, bgWidth);
-
-            long[] counts = useSmeared ? SmearedCounts : RawCounts;
 
             // 1. Gross counts in [L, R]
             double gross = 0;
@@ -1887,6 +1967,40 @@ namespace GammaSandbox.Models
             double fwhmKeV = fwhmCh * KeVPerChannel;
             double resPct = centroidEnergy > 0 ? (fwhmKeV / centroidEnergy) * 100.0 : 0.0;
 
+            // Gaussian Curve Fitting: y(E) = B(E) + A * exp(-0.5 * ((E - mu) / sigma)^2)
+            double fitAmplitude = 0.0;
+            double fitMeanKeV = centroidEnergy;
+            double fitSigmaKeV = Math.Max(0.5, (fwhmCh / 2.354820045) * KeVPerChannel);
+            double fitArea = 0.0;
+            double fitChiSq = 0.0;
+
+            if (sumNet > 0 && fitSigmaKeV > 0)
+            {
+                double sumNum = 0.0;
+                double sumDen = 0.0;
+                for (int i = L; i <= R; i++)
+                {
+                    double eCh = (i + 0.5) * KeVPerChannel;
+                    double g = Math.Exp(-0.5 * Math.Pow((eCh - fitMeanKeV) / fitSigmaKeV, 2));
+                    sumNum += netDist[i - L] * g;
+                    sumDen += g * g;
+                }
+                fitAmplitude = sumDen > 1e-9 ? sumNum / sumDen : (maxNet > 0 ? maxNet : 0.0);
+                fitArea = (fitAmplitude * fitSigmaKeV * Math.Sqrt(2.0 * Math.PI)) / KeVPerChannel;
+
+                for (int i = L; i <= R; i++)
+                {
+                    double eCh = (i + 0.5) * KeVPerChannel;
+                    double g = Math.Exp(-0.5 * Math.Pow((eCh - fitMeanKeV) / fitSigmaKeV, 2));
+                    double bi = (R > L)
+                        ? cLeftBar + ((double)(i - L) / (R - L)) * (cRightBar - cLeftBar)
+                        : cLeftBar;
+                    double model = bi + fitAmplitude * g;
+                    double diff = counts[i] - model;
+                    fitChiSq += (diff * diff) / Math.Max(1.0, counts[i]);
+                }
+            }
+
             // 8. Scaled physical metrics
             double physNet = net * ScaleFactor;
             double physSigma = sigmaN * ScaleFactor;
@@ -1898,6 +2012,8 @@ namespace GammaSandbox.Models
                 UpperChannel = R,
                 LowerEnergyKeV = L * KeVPerChannel,
                 UpperEnergyKeV = R * KeVPerChannel,
+                NominalLowerEnergyKeV = lowerCh * KeVPerChannel,
+                NominalUpperEnergyKeV = upperCh * KeVPerChannel,
                 GrossCounts = gross,
                 BackgroundCounts = background,
                 LeftBaselineCounts = cLeftBar,
@@ -1909,6 +2025,11 @@ namespace GammaSandbox.Models
                 FwhmChannels = fwhmCh,
                 FwhmKeV = fwhmKeV,
                 ResolutionPercent = resPct,
+                FitAmplitude = fitAmplitude,
+                FitMeanEnergyKeV = fitMeanKeV,
+                FitSigmaKeV = fitSigmaKeV,
+                FitArea = fitArea,
+                FitChiSquare = fitChiSq,
                 PhysicalNetCounts = physNet,
                 PhysicalNetUncertainty = physSigma,
                 NetCPS = netCPS
