@@ -164,6 +164,8 @@ namespace GammaSandbox.Views
             double lCryst = Math.Max(10.0, vm.DetectorLengthMm);
             double tRef = Math.Max(0.0, vm.ReflectorThicknessMm);
             double tCas = Math.Max(0.0, vm.CasingThicknessMm);
+            double tWin = vm.WindowThicknessMm > 0.0 ? vm.WindowThicknessMm : tCas;
+            double tLg = vm.IsScintillator ? Math.Max(0.0, vm.LightGuideThicknessMm) : 0.0;
             double standoff = Math.Max(0.0, vm.StandoffDistanceMm);
 
             // Well parameters
@@ -177,6 +179,7 @@ namespace GammaSandbox.Views
             double dCore = Math.Min(lCryst - 5.0, Math.Max(5.0, vm.CoaxialCoreDepthMm));
             double tOdl = Math.Max(0.0, vm.CoaxialOuterDeadLayerMm);
             double tIdl = Math.Max(0.0, vm.CoaxialInnerDeadLayerMm);
+            double rBullet = Math.Min(vm.CoaxialBulletRadiusMm, Math.Min(rCryst * 0.4, lCryst * 0.3));
 
             // Coordinate system:
             // Orientation: Z axis vertical.
@@ -211,7 +214,7 @@ namespace GammaSandbox.Views
             }
 
             double totalRadius = Math.Max(rCryst + tRef + tCas + (topology == "coaxial" ? 3.0 : 0.0), containerSpanR);
-            double totalLength = lCryst + 2 * (tRef + tCas) + (topology == "coaxial" ? 12.0 : 0.0);
+            double totalLength = lCryst + 2 * (tRef + tCas) + tLg + (topology == "coaxial" ? 12.0 : 0.0);
             double sourceSpan = inWell ? 0.0 : (standoff + containerSpanH);
 
             // Surrounding Environmental Enclosure calculations
@@ -222,10 +225,10 @@ namespace GammaSandbox.Views
             double tCu = isShield ? Math.Max(0.0, vm.EnvironmentCopperThicknessMm) : 0.0;
             double rCav = isShield ? Math.Max(totalRadius + 15.0, vm.EnvironmentCavityRadiusMm) : 0.0;
 
-            double zDetBot = -(lCryst / 2.0) - tRef - tCas;
-            if (topology == "coaxial") zDetBot = -(lCryst / 2.0) - 5.0;
+            double zDetBot = -(lCryst / 2.0) - tRef - tLg - tCas;
+            if (topology == "coaxial") zDetBot = -(lCryst / 2.0) - 5.0 - tCas;
 
-            double frontWindowZ = (lCryst / 2.0) + (topology == "coaxial" ? 3.0 : (tRef + tCas));
+            double frontWindowZ = (lCryst / 2.0) + (topology == "coaxial" ? (3.0 + tWin) : (tRef + tWin));
             double zSourceTop = frontWindowZ + standoff + (containerGeom == "cylinder_vial" ? vialHeight : (containerGeom == "marinelli" ? marHeight : 20.0));
 
             double zCavBot = Math.Min(-150.0, zDetBot - 25.0);
@@ -307,28 +310,48 @@ namespace GammaSandbox.Views
             double axisZBot = isShield ? zShieldBot - 10.0 : -totalLength / 2.0 - 15.0;
             context.DrawLine(axisPen, ToScreen(0, axisZTop), ToScreen(0, axisZBot));
 
-            // 3. Draw Geometry by Topology
-            if (topology == "well_type")
+            // 3. Draw Detector Assembly Geometry with Master Envelope 2D Transform (X, Z, Theta)
+            double detThetaRad = vm.DetectorTiltThetaDeg * Math.PI / 180.0;
+            Matrix detMatrix = Matrix.CreateTranslation(-cx, -cy)
+                             * Matrix.CreateRotation(detThetaRad)
+                             * Matrix.CreateTranslation(cx + vm.DetectorXMm * scale, cy - vm.DetectorZMm * scale);
+            using (context.PushTransform(detMatrix))
             {
-                DrawWellType(context, ToScreen, scale, rCryst, lCryst, tRef, tCas, rWell, dWell, tLiner,
-                    casingBrush, casingPen, reflectorBrush, reflectorPen, crystalBrush, crystalPen, cavityBrush);
-            }
-            else if (topology == "coaxial")
-            {
-                DrawCoaxial(context, ToScreen, scale, rCryst, lCryst, tCas, rCore, dCore, tOdl, tIdl,
-                    casingBrush, casingPen, crystalBrush, crystalPen, deadLayerBrush, deadLayerPen, cavityBrush);
-            }
-            else
-            {
-                DrawSolidCylinder(context, ToScreen, scale, rCryst, lCryst, tRef, tCas,
-                    casingBrush, casingPen, reflectorBrush, reflectorPen, crystalBrush, crystalPen);
+                if (topology == "well_type")
+                {
+                    DrawWellType(context, ToScreen, scale, rCryst, lCryst, tRef, tCas, tWin, tLg, rWell, dWell, tLiner,
+                        casingBrush, casingPen, reflectorBrush, reflectorPen, crystalBrush, crystalPen, cavityBrush);
+                }
+                else if (topology == "coaxial")
+                {
+                    DrawCoaxial(context, ToScreen, scale, rCryst, lCryst, tCas, tWin, rCore, dCore, tOdl, tIdl, rBullet,
+                        casingBrush, casingPen, crystalBrush, crystalPen, deadLayerBrush, deadLayerPen, cavityBrush);
+                }
+                else
+                {
+                    DrawSolidCylinder(context, ToScreen, scale, rCryst, lCryst, tRef, tCas, tWin, tLg,
+                        casingBrush, casingPen, reflectorBrush, reflectorPen, crystalBrush, crystalPen);
+                }
             }
 
-            // 4. Draw Radioactive Source & Container
-            DrawSource(context, ToScreen, scale, cx, cy, topology, inWell, rCryst, lCryst, tRef, tCas,
-                rWell, dWell, standoff, vm.SelectedNuclide.Name, vm.SourceDiskRadiusMm,
-                containerGeom, matrixMat, fillHeight, containerWall, vialRadius, vialHeight,
-                marRadius, marHeight, marWellDepth, marGap, sampleVolMl);
+            // 4. Draw Radioactive Source & Container with Source 2D Transform (X, Z, Theta)
+            double srcRefZ = inWell
+                ? (vm.DetectorZMm + (lCryst / 2.0) - dWell + Math.Max(0.5, standoff) + vm.SourceZMm)
+                : (vm.DetectorZMm + frontWindowZ + standoff + vm.SourceZMm);
+            Point srcPivot = ToScreen(0, srcRefZ - vm.DetectorZMm - vm.SourceZMm);
+            double srcShiftX = (vm.SourceXMm + (inWell ? vm.DetectorXMm : 0.0)) * scale;
+            double srcShiftY = -(vm.DetectorZMm + vm.SourceZMm) * scale;
+            double srcThetaRad = vm.SourceTiltThetaDeg * Math.PI / 180.0;
+            Matrix srcMatrix = Matrix.CreateTranslation(-srcPivot.X, -srcPivot.Y)
+                             * Matrix.CreateRotation(srcThetaRad)
+                             * Matrix.CreateTranslation(srcPivot.X + srcShiftX, srcPivot.Y + srcShiftY);
+            using (context.PushTransform(srcMatrix))
+            {
+                DrawSource(context, ToScreen, scale, cx, cy, topology, inWell, rCryst, lCryst, tRef, tCas,
+                    rWell, dWell, standoff, vm.SelectedNuclide.Name, vm.SourceDiskRadiusMm,
+                    containerGeom, matrixMat, fillHeight, containerWall, vialRadius, vialHeight,
+                    marRadius, marHeight, marWellDepth, marGap, sampleVolMl);
+            }
 
             // 5. Dimension Annotations & Callouts
             DrawAnnotations(context, ToScreen, scale, topology, inWell, rCryst, lCryst, tRef, tCas,
@@ -359,20 +382,36 @@ namespace GammaSandbox.Views
             double lCryst,
             double tRef,
             double tCas,
+            double tWin,
+            double tLg,
             IBrush casingBrush, IPen casingPen,
             IBrush reflectorBrush, IPen reflectorPen,
             IBrush crystalBrush, IPen crystalPen)
         {
             // Outer casing
-            if (tCas > 0.01)
+            if (tCas > 0.01 || tWin > 0.01)
             {
                 double rCan = rCryst + tRef + tCas;
-                double zTopCan = (lCryst / 2.0) + tRef + tCas;
-                double zBotCan = -(lCryst / 2.0) - tRef - tCas;
+                double zTopCan = (lCryst / 2.0) + tRef + tWin;
+                double zBotCan = -(lCryst / 2.0) - tRef - tLg - tCas;
                 var pTopLeft = toScreen(-rCan, zTopCan);
                 var pBotRight = toScreen(rCan, zBotCan);
                 context.FillRectangle(casingBrush, new Rect(pTopLeft, pBotRight), 3);
                 context.DrawRectangle(casingPen, new Rect(pTopLeft, pBotRight), 3);
+            }
+
+            // Rear Optical Glass Exit Window / Light Guide
+            if (tLg > 0.05)
+            {
+                double rLg = rCryst + tRef;
+                double zTopLg = -(lCryst / 2.0) - tRef;
+                double zBotLg = zTopLg - tLg;
+                var lgBrush = new SolidColorBrush(Color.Parse("#5538BDF8"));
+                var lgPen = new Pen(new SolidColorBrush(Color.Parse("#38BDF8")), 1.0);
+                var pLgTopLeft = toScreen(-rLg, zTopLg);
+                var pLgBotRight = toScreen(rLg, zBotLg);
+                context.FillRectangle(lgBrush, new Rect(pLgTopLeft, pLgBotRight), 1);
+                context.DrawRectangle(lgPen, new Rect(pLgTopLeft, pLgBotRight), 1);
             }
 
             // Reflector
@@ -402,6 +441,8 @@ namespace GammaSandbox.Views
             double lCryst,
             double tRef,
             double tCas,
+            double tWin,
+            double tLg,
             double rWell,
             double dWell,
             double tLiner,
@@ -411,20 +452,34 @@ namespace GammaSandbox.Views
             IBrush cavityBrush)
         {
             double rCut = rWell + tLiner + tRef;
-            double zFrontCan = (lCryst / 2.0) + tRef + tCas;
-            double zRearCan = -(lCryst / 2.0) - tRef - tCas;
+            double zFrontCan = (lCryst / 2.0) + tRef + tWin;
+            double zRearCan = -(lCryst / 2.0) - tRef - tLg - tCas;
             double zFrontCryst = lCryst / 2.0;
             double zRearCryst = -lCryst / 2.0;
             double zWellBot = zFrontCryst - dWell;
 
             // 1. Outer Casing Can
-            if (tCas > 0.01)
+            if (tCas > 0.01 || tWin > 0.01)
             {
                 double rCan = rCryst + tRef + tCas;
                 var pTopLeft = toScreen(-rCan, zFrontCan);
                 var pBotRight = toScreen(rCan, zRearCan);
                 context.FillRectangle(casingBrush, new Rect(pTopLeft, pBotRight), 3);
                 context.DrawRectangle(casingPen, new Rect(pTopLeft, pBotRight), 3);
+            }
+
+            // 1b. Rear Optical Glass Exit Window / Light Guide
+            if (tLg > 0.05)
+            {
+                double rLg = rCryst + tRef;
+                double zTopLg = zRearCryst - tRef;
+                double zBotLg = zTopLg - tLg;
+                var lgBrush = new SolidColorBrush(Color.Parse("#5538BDF8"));
+                var lgPen = new Pen(new SolidColorBrush(Color.Parse("#38BDF8")), 1.0);
+                var pLgTopLeft = toScreen(-rLg, zTopLg);
+                var pLgBotRight = toScreen(rLg, zBotLg);
+                context.FillRectangle(lgBrush, new Rect(pLgTopLeft, pLgBotRight), 1);
+                context.DrawRectangle(lgPen, new Rect(pLgTopLeft, pLgBotRight), 1);
             }
 
             // 2. Reflector
@@ -450,7 +505,7 @@ namespace GammaSandbox.Views
             context.FillRectangle(reflectorBrush, new Rect(pCutTopLeft, pCutBotRight));
             context.DrawRectangle(reflectorPen, new Rect(pCutTopLeft, pCutBotRight));
 
-            // 5. Aluminum Liner inside well
+            // 5. Liner inside well
             if (tLiner > 0.01)
             {
                 double rLiner = rWell + tLiner;
@@ -475,10 +530,12 @@ namespace GammaSandbox.Views
             double rCryst,
             double lCryst,
             double tCas,
+            double tWin,
             double rCore,
             double dCore,
             double tOdl,
             double tIdl,
+            double rBullet,
             IBrush casingBrush, IPen casingPen,
             IBrush crystalBrush, IPen crystalPen,
             IBrush deadLayerBrush, IPen deadLayerPen,
@@ -487,16 +544,21 @@ namespace GammaSandbox.Views
             double zFrontCryst = lCryst / 2.0;
             double zRearCryst = -lCryst / 2.0;
 
-            // 1. Cryostat Aluminum Endcap
-            if (tCas > 0.01)
+            // 1. Cryostat Aluminum Endcap & Entrance Window
+            if (tCas > 0.01 || tWin > 0.01)
             {
                 double rCryo = rCryst + 2.0 + tCas;
-                double zFrontCryo = zFrontCryst + 3.0 + tCas;
+                double zFrontCryo = zFrontCryst + 3.0 + tWin;
                 double zRearCryo = zRearCryst - 5.0 - tCas;
                 var pTopLeft = toScreen(-rCryo, zFrontCryo);
                 var pBotRight = toScreen(rCryo, zRearCryo);
                 context.FillRectangle(new SolidColorBrush(Color.Parse("#334155")), new Rect(pTopLeft, pBotRight), 3);
                 context.DrawRectangle(casingPen, new Rect(pTopLeft, pBotRight), 3);
+
+                // Entrance Window highlight at top face (Be / Carbon / Al)
+                var pWinTopLeft = toScreen(-rCryo, zFrontCryo);
+                var pWinBotRight = toScreen(rCryo, zFrontCryst + 3.0);
+                context.FillRectangle(new SolidColorBrush(Color.Parse("#0EA5E9")), new Rect(pWinTopLeft, pWinBotRight));
 
                 // Vacuum gap
                 double rVac = rCryst + 2.0;
@@ -507,20 +569,42 @@ namespace GammaSandbox.Views
                 context.FillRectangle(cavityBrush, new Rect(pVacTopLeft, pVacBotRight));
             }
 
-            // 2. Full Germanium Crystal (Outer Dead Layer as base)
-            var pGeTopLeft = toScreen(-rCryst, zFrontCryst);
-            var pGeBotRight = toScreen(rCryst, zRearCryst);
-            context.FillRectangle(deadLayerBrush, new Rect(pGeTopLeft, pGeBotRight));
-            context.DrawRectangle(deadLayerPen, new Rect(pGeTopLeft, pGeBotRight));
+            // Helper to draw a bulletized (beveled front edge) crystal polygon
+            void DrawBulletizedRect(double r, double zRear, double zFront, double bRad, IBrush fill, IPen pen)
+            {
+                if (bRad <= 0.1)
+                {
+                    var pTL = toScreen(-r, zFront);
+                    var pBR = toScreen(r, zRear);
+                    context.FillRectangle(fill, new Rect(pTL, pBR));
+                    context.DrawRectangle(pen, new Rect(pTL, pBR));
+                }
+                else
+                {
+                    double b = Math.Min(bRad, Math.Min(r * 0.45, (zFront - zRear) * 0.45));
+                    var geom = new StreamGeometry();
+                    using (var gctx = geom.Open())
+                    {
+                        gctx.BeginFigure(toScreen(-r, zRear), true);
+                        gctx.LineTo(toScreen(-r, zFront - b));
+                        gctx.LineTo(toScreen(-(r - b), zFront));
+                        gctx.LineTo(toScreen(r - b, zFront));
+                        gctx.LineTo(toScreen(r, zFront - b));
+                        gctx.LineTo(toScreen(r, zRear));
+                        gctx.EndFigure(true);
+                    }
+                    context.DrawGeometry(fill, pen, geom);
+                }
+            }
 
-            // 3. Active Germanium Region
+            // 2. Full Germanium Crystal (Outer Dead Layer as base, bulletized)
+            DrawBulletizedRect(rCryst, zRearCryst, zFrontCryst, rBullet, deadLayerBrush, deadLayerPen);
+
+            // 3. Active Germanium Region (bulletized)
             double rAct = rCryst - tOdl;
             double zFrontAct = zFrontCryst - tOdl;
             double zRearAct = zRearCryst + tOdl;
-            var pActTopLeft = toScreen(-rAct, zFrontAct);
-            var pActBotRight = toScreen(rAct, zRearAct);
-            context.FillRectangle(crystalBrush, new Rect(pActTopLeft, pActBotRight));
-            context.DrawRectangle(crystalPen, new Rect(pActTopLeft, pActBotRight));
+            DrawBulletizedRect(rAct, zRearAct, zFrontAct, Math.Max(0.0, rBullet - tOdl * 0.5), crystalBrush, crystalPen);
 
             // 4. Core Bore Hole (Cut from Rear / Bottom upwards)
             double zCoreTop = zRearCryst + dCore;
@@ -532,7 +616,7 @@ namespace GammaSandbox.Views
             context.FillRectangle(deadLayerBrush, new Rect(pIdlTopLeft, pIdlBotRight));
             context.DrawRectangle(deadLayerPen, new Rect(pIdlTopLeft, pIdlBotRight));
 
-            // Core Air Cavity
+            // Core Air/Vacuum Cavity
             var pCoreTopLeft = toScreen(-rCore, zCoreTop);
             var pCoreBotRight = toScreen(rCore, zRearCryst - 1.0);
             context.FillRectangle(cavityBrush, new Rect(pCoreTopLeft, pCoreBotRight));

@@ -37,6 +37,9 @@ namespace GammaSandbox.ViewModels
         private double _liveTimeSeconds = 60.0;
         private double _standoffDistanceMm = 10.0;
         private double _sourceDiskRadiusMm = 2.5;
+        private double _sourceXMm = 0.0;
+        private double _sourceYMm = 0.0;
+        private double _sourceZMm = 0.0;
         private double _sourceTiltThetaDeg = 0.0;
         private double _sourceAzimuthPhiDeg = 0.0;
         private bool _scaleToPhysicalCounts = false;
@@ -175,6 +178,12 @@ namespace GammaSandbox.ViewModels
         private double _detectorLengthMm = 76.2;
         private double _reflectorThicknessMm = 0.5;
         private double _casingThicknessMm = 0.8;
+        private double _windowThicknessMm = 0.8;
+        private string _windowMaterial = "G4_Al";
+        private double _lightGuideThicknessMm = 5.0;
+        private double _detectorXMm = 0.0;
+        private double _detectorYMm = 0.0;
+        private double _detectorZMm = 0.0;
         private double _detectorTiltThetaDeg = 0.0;
         private double _detectorAzimuthPhiDeg = 0.0;
 
@@ -182,12 +191,14 @@ namespace GammaSandbox.ViewModels
         private double _wellRadiusMm = 8.5;
         private double _wellDepthMm = 39.0;
         private double _wellLinerThicknessMm = 0.5;
+        private string _wellLinerMaterial = "G4_Al";
 
         // Closed-End Coaxial HPGe Dimensions
         private double _coaxialCoreRadiusMm = 5.0;
         private double _coaxialCoreDepthMm = 50.0;
         private double _coaxialOuterDeadLayerMm = 0.7;
         private double _coaxialInnerDeadLayerMm = 0.3;
+        private double _coaxialBulletRadiusMm = 5.0;
 
         // Source Placement
         private bool _sourceInWell = false;
@@ -300,6 +311,9 @@ namespace GammaSandbox.ViewModels
                 LengthMm = 76.2,
                 ReflectorThicknessMm = 0.5,
                 CasingThicknessMm = 0.8,
+                WindowThicknessMm = 0.8,
+                WindowMaterial = "G4_Al",
+                LightGuideThicknessMm = 5.0,
                 CoeffA = 0.0,
                 CoeffB = 0.05599,
                 CoeffC = 0.289452
@@ -314,6 +328,9 @@ namespace GammaSandbox.ViewModels
                 LengthMm = 50.8,
                 ReflectorThicknessMm = 0.5,
                 CasingThicknessMm = 0.8,
+                WindowThicknessMm = 0.8,
+                WindowMaterial = "G4_Al",
+                LightGuideThicknessMm = 5.0,
                 CoeffA = 0.0,
                 CoeffB = 0.05599,
                 CoeffC = 0.289452
@@ -328,11 +345,15 @@ namespace GammaSandbox.ViewModels
                 LengthMm = 76.2,
                 ReflectorThicknessMm = 0.5,
                 CasingThicknessMm = 0.8,
+                WindowThicknessMm = 0.8,
+                WindowMaterial = "G4_Al",
+                LightGuideThicknessMm = 5.0,
                 Well = new WellConfig
                 {
                     RadiusMm = 8.5,
                     DepthMm = 39.0,
-                    LinerThicknessMm = 0.5
+                    LinerThicknessMm = 0.5,
+                    LinerMaterial = "G4_Al"
                 },
                 CoeffA = 0.0,
                 CoeffB = 0.05599,
@@ -348,12 +369,16 @@ namespace GammaSandbox.ViewModels
                 LengthMm = 60.0,
                 ReflectorThicknessMm = 0.0,
                 CasingThicknessMm = 0.8,
+                WindowThicknessMm = 0.5,
+                WindowMaterial = "G4_Be",
+                LightGuideThicknessMm = 0.0,
                 Coaxial = new CoaxialConfig
                 {
                     CoreRadiusMm = 5.0,
                     CoreDepthMm = 50.0,
                     OuterDeadLayerMm = 0.7,
-                    InnerDeadLayerMm = 0.3
+                    InnerDeadLayerMm = 0.3,
+                    BulletRadiusMm = 5.0
                 },
                 CoeffA = 0.000579606,
                 CoeffB = 0.00077485,
@@ -369,6 +394,9 @@ namespace GammaSandbox.ViewModels
                 LengthMm = 25.4,
                 ReflectorThicknessMm = 0.5,
                 CasingThicknessMm = 0.8,
+                WindowThicknessMm = 0.8,
+                WindowMaterial = "G4_Al",
+                LightGuideThicknessMm = 5.0,
                 CoeffA = 0.000249693,
                 CoeffB = 0.025531295,
                 CoeffC = -0.083813733
@@ -383,6 +411,9 @@ namespace GammaSandbox.ViewModels
                 LengthMm = 50.8,
                 ReflectorThicknessMm = 0.5,
                 CasingThicknessMm = 0.8,
+                WindowThicknessMm = 0.8,
+                WindowMaterial = "G4_Al",
+                LightGuideThicknessMm = 5.0,
                 CoeffA = 3.29456e-7,
                 CoeffB = 0.00245,
                 CoeffC = 699.73183
@@ -397,6 +428,9 @@ namespace GammaSandbox.ViewModels
                 LengthMm = 76.2,
                 ReflectorThicknessMm = 0.5,
                 CasingThicknessMm = 0.8,
+                WindowThicknessMm = 0.8,
+                WindowMaterial = "G4_Al",
+                LightGuideThicknessMm = 5.0,
                 CoeffA = 0.0,
                 CoeffB = 0.05599,
                 CoeffC = 0.289452,
@@ -412,11 +446,15 @@ namespace GammaSandbox.ViewModels
                 LengthMm = 76.2,
                 ReflectorThicknessMm = 0.5,
                 CasingThicknessMm = 0.8,
+                WindowThicknessMm = 0.8,
+                WindowMaterial = "G4_Al",
+                LightGuideThicknessMm = 5.0,
                 Well = new WellConfig
                 {
                     RadiusMm = 8.5,
                     DepthMm = 39.0,
-                    LinerThicknessMm = 0.5
+                    LinerThicknessMm = 0.5,
+                    LinerMaterial = "G4_Al"
                 },
                 CoeffA = 0.0,
                 CoeffB = 0.05599,
@@ -433,17 +471,86 @@ namespace GammaSandbox.ViewModels
                 LengthMm = 60.0,
                 ReflectorThicknessMm = 0.0,
                 CasingThicknessMm = 0.8,
+                WindowThicknessMm = 0.5,
+                WindowMaterial = "G4_Be",
+                LightGuideThicknessMm = 0.0,
                 Coaxial = new CoaxialConfig
                 {
                     CoreRadiusMm = 5.0,
                     CoreDepthMm = 50.0,
                     OuterDeadLayerMm = 0.7,
-                    InnerDeadLayerMm = 0.3
+                    InnerDeadLayerMm = 0.3,
+                    BulletRadiusMm = 5.0
                 },
                 CoeffA = 0.000579606,
                 CoeffB = 0.00077485,
                 CoeffC = 0.814114194,
                 IsCustom = true
+            },
+            new DetectorPreset
+            {
+                Name = "2\"×2\" Well-Type NaI(Tl) Counter",
+                Topology = "well_type",
+                Material = "G4_SODIUM_IODIDE",
+                DensityGcm3 = 3.67,
+                RadiusMm = 25.4,
+                LengthMm = 50.8,
+                ReflectorThicknessMm = 0.5,
+                CasingThicknessMm = 0.8,
+                WindowThicknessMm = 0.8,
+                WindowMaterial = "G4_Al",
+                LightGuideThicknessMm = 5.0,
+                Well = new WellConfig
+                {
+                    RadiusMm = 8.0,
+                    DepthMm = 35.0,
+                    LinerThicknessMm = 0.5,
+                    LinerMaterial = "G4_Al"
+                },
+                CoeffA = 0.0,
+                CoeffB = 0.05599,
+                CoeffC = 0.289452
+            },
+            new DetectorPreset
+            {
+                Name = "HPGe Well Detector (65×70 mm)",
+                Topology = "well_type",
+                Material = "G4_Ge",
+                DensityGcm3 = 5.323,
+                RadiusMm = 32.5,
+                LengthMm = 70.0,
+                ReflectorThicknessMm = 0.0,
+                CasingThicknessMm = 0.8,
+                WindowThicknessMm = 0.5,
+                WindowMaterial = "G4_Be",
+                LightGuideThicknessMm = 0.0,
+                Well = new WellConfig
+                {
+                    RadiusMm = 8.0,
+                    DepthMm = 40.0,
+                    LinerThicknessMm = 0.5,
+                    LinerMaterial = "G4_Al"
+                },
+                CoeffA = 0.000579606,
+                CoeffB = 0.00077485,
+                CoeffC = 0.814114194
+            },
+            new DetectorPreset
+            {
+                Name = "CeBr3 (Cerium Bromide) Scintillator",
+                Topology = "solid_cylinder",
+                Material = "G4_CERIUM_BROMIDE",
+                DensityGcm3 = 5.10,
+                RadiusMm = 25.4,
+                LengthMm = 50.8,
+                ReflectorThicknessMm = 0.5,
+                CasingThicknessMm = 0.8,
+                WindowThicknessMm = 0.8,
+                WindowMaterial = "G4_Al",
+                LightGuideThicknessMm = 5.0,
+                CoeffA = 0.0002,
+                CoeffB = 0.032,
+                CoeffC = 0.05
             }
         };
 
@@ -587,11 +694,14 @@ namespace GammaSandbox.ViewModels
                 if (_selectedPresetIndex >= 0 && _selectedPresetIndex < Presets.Count)
                 {
                     var p = Presets[_selectedPresetIndex];
-                    if (p.Name.Contains("3\"x3\" NaI")) return "3\"×3\" NaI";
-                    if (p.Name.Contains("2\"x2\" NaI")) return "2\"×2\" NaI";
+                    if (p.Name.Contains("3\"×3\" NaI") || p.Name.Contains("3\"x3\" NaI")) return "3\"×3\" NaI";
+                    if (p.Name.Contains("2\"×2\" Well") || p.Name.Contains("2\"x2\" Well")) return "2\"×2\" Well NaI";
+                    if (p.Name.Contains("2\"×2\" NaI") || p.Name.Contains("2\"x2\" NaI")) return "2\"×2\" NaI";
+                    if (p.Name.Contains("HPGe Well")) return "HPGe Well";
                     if (p.Name.Contains("Well-Type NaI") || p.Name.Contains("Well")) return "3\"×3\" Well NaI";
                     if (p.Name.Contains("Coaxial HPGe") || p.Name.Contains("HPGe")) return "Coaxial HPGe";
                     if (p.Name.Contains("LaBr3") || p.Name.Contains("LaBr")) return "LaBr₃(Ce)";
+                    if (p.Name.Contains("CeBr3") || p.Name.Contains("CeBr")) return "CeBr₃";
                     if (p.Name.Contains("BGO")) return "BGO Scint";
                     if (p.IsCustom) return $"Custom ({_detectorMaterial})";
                     return p.Name.Split('(')[0].Trim();
@@ -691,6 +801,36 @@ namespace GammaSandbox.ViewModels
 
         public string McaSummaryBadge => $"FWHM {ResolutionPct662:F1}% @ 662 keV";
 
+        public IReadOnlyList<string> AvailableTopologies { get; } = new[]
+        {
+            "solid_cylinder",
+            "well_type",
+            "coaxial"
+        };
+
+        public IReadOnlyList<string> AvailableDetectorMaterials { get; } = new[]
+        {
+            "G4_SODIUM_IODIDE",
+            "G4_LANTHANUM_BROMIDE",
+            "G4_CERIUM_BROMIDE",
+            "G4_BGO",
+            "G4_Ge"
+        };
+
+        public IReadOnlyList<string> AvailableWindowMaterials { get; } = new[]
+        {
+            "G4_Al",
+            "G4_Be",
+            "G4_GRAPHITE"
+        };
+
+        public IReadOnlyList<string> AvailableWellLinerMaterials { get; } = new[]
+        {
+            "G4_Al",
+            "G4_POLYETHYLENE",
+            "G4_Be"
+        };
+
         public string Topology
         {
             get => _topology;
@@ -701,7 +841,9 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(IsSolidCylinder));
                     OnPropertyChanged(nameof(IsWellType));
                     OnPropertyChanged(nameof(IsCoaxial));
+                    OnPropertyChanged(nameof(IsScintillator));
                     OnPropertyChanged(nameof(CanBeInWell));
+                    OnPropertyChanged(nameof(StandoffLabelText));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
@@ -711,7 +853,9 @@ namespace GammaSandbox.ViewModels
         public bool IsSolidCylinder => _topology == "solid_cylinder";
         public bool IsWellType => _topology == "well_type";
         public bool IsCoaxial => _topology == "coaxial";
+        public bool IsScintillator => !_detectorMaterial.Contains("Ge", StringComparison.OrdinalIgnoreCase);
         public bool CanBeInWell => IsWellType && !IsMarinelli;
+        public string StandoffLabelText => (SourceInWell && IsWellType) ? "Well Floor Clearance (mm)" : "Axial Standoff Z (mm)";
 
         public double WellRadiusMm
         {
@@ -745,6 +889,19 @@ namespace GammaSandbox.ViewModels
             set
             {
                 if (SetField(ref _wellLinerThicknessMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public string WellLinerMaterial
+        {
+            get => _wellLinerMaterial;
+            set
+            {
+                if (SetField(ref _wellLinerMaterial, value))
                 {
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
@@ -804,6 +961,19 @@ namespace GammaSandbox.ViewModels
             }
         }
 
+        public double CoaxialBulletRadiusMm
+        {
+            get => _coaxialBulletRadiusMm;
+            set
+            {
+                if (SetField(ref _coaxialBulletRadiusMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
         public bool SourceInWell
         {
             get => _sourceInWell;
@@ -811,6 +981,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _sourceInWell, value))
                 {
+                    OnPropertyChanged(nameof(StandoffLabelText));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
@@ -824,6 +995,8 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _detectorMaterial, value))
                 {
+                    OnPropertyChanged(nameof(IsScintillator));
+                    OnPropertyChanged(nameof(DetectorSummaryBadge));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
@@ -888,6 +1061,84 @@ namespace GammaSandbox.ViewModels
             set
             {
                 if (SetField(ref _casingThicknessMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double WindowThicknessMm
+        {
+            get => _windowThicknessMm;
+            set
+            {
+                if (SetField(ref _windowThicknessMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public string WindowMaterial
+        {
+            get => _windowMaterial;
+            set
+            {
+                if (SetField(ref _windowMaterial, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double LightGuideThicknessMm
+        {
+            get => _lightGuideThicknessMm;
+            set
+            {
+                if (SetField(ref _lightGuideThicknessMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double DetectorXMm
+        {
+            get => _detectorXMm;
+            set
+            {
+                if (SetField(ref _detectorXMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double DetectorYMm
+        {
+            get => _detectorYMm;
+            set
+            {
+                if (SetField(ref _detectorYMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double DetectorZMm
+        {
+            get => _detectorZMm;
+            set
+            {
+                if (SetField(ref _detectorZMm, value))
                 {
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
@@ -1051,13 +1302,21 @@ namespace GammaSandbox.ViewModels
                 DetectorLengthMm = p.LengthMm;
                 ReflectorThicknessMm = p.ReflectorThicknessMm;
                 CasingThicknessMm = p.CasingThicknessMm;
+                WindowThicknessMm = p.WindowThicknessMm;
+                WindowMaterial = p.WindowMaterial;
+                LightGuideThicknessMm = p.LightGuideThicknessMm;
 
                 if (p.Topology == "well_type")
                 {
                     WellRadiusMm = p.Well.RadiusMm;
                     WellDepthMm = p.Well.DepthMm;
                     WellLinerThicknessMm = p.Well.LinerThicknessMm;
+                    WellLinerMaterial = p.Well.LinerMaterial;
                     SourceInWell = true;
+                    if (_standoffDistanceMm > p.Well.DepthMm - 5.0)
+                    {
+                        StandoffDistanceMm = 2.0;
+                    }
                 }
                 else
                 {
@@ -1070,6 +1329,7 @@ namespace GammaSandbox.ViewModels
                     CoaxialCoreDepthMm = p.Coaxial.CoreDepthMm;
                     CoaxialOuterDeadLayerMm = p.Coaxial.OuterDeadLayerMm;
                     CoaxialInnerDeadLayerMm = p.Coaxial.InnerDeadLayerMm;
+                    CoaxialBulletRadiusMm = p.Coaxial.BulletRadiusMm;
                 }
 
                 _coeffA = p.CoeffA;
@@ -2320,6 +2580,45 @@ namespace GammaSandbox.ViewModels
             }
         }
 
+        public double SourceXMm
+        {
+            get => _sourceXMm;
+            set
+            {
+                if (SetField(ref _sourceXMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double SourceYMm
+        {
+            get => _sourceYMm;
+            set
+            {
+                if (SetField(ref _sourceYMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double SourceZMm
+        {
+            get => _sourceZMm;
+            set
+            {
+                if (SetField(ref _sourceZMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
         public double SourceDiskRadiusMm
         {
             get => _sourceDiskRadiusMm;
@@ -3073,6 +3372,9 @@ namespace GammaSandbox.ViewModels
                 DiscreteLines = DiscreteLines.ToList(),
                 SpectrumBins = SpectrumBins.ToList(),
                 StandoffDistanceMm = StandoffDistanceMm,
+                SourceXMm = SourceXMm,
+                SourceYMm = SourceYMm,
+                SourceZMm = SourceZMm,
                 SourceDiskRadiusMm = SourceDiskRadiusMm,
                 SourceTiltThetaDeg = SourceTiltThetaDeg,
                 SourceAzimuthPhiDeg = SourceAzimuthPhiDeg,
@@ -3106,20 +3408,28 @@ namespace GammaSandbox.ViewModels
                 DetectorLengthMm = DetectorLengthMm,
                 ReflectorThicknessMm = ReflectorThicknessMm,
                 CasingThicknessMm = CasingThicknessMm,
+                WindowThicknessMm = WindowThicknessMm,
+                WindowMaterial = WindowMaterial,
+                LightGuideThicknessMm = LightGuideThicknessMm,
+                DetectorXMm = DetectorXMm,
+                DetectorYMm = DetectorYMm,
+                DetectorZMm = DetectorZMm,
                 DetectorTiltThetaDeg = DetectorTiltThetaDeg,
                 DetectorAzimuthPhiDeg = DetectorAzimuthPhiDeg,
                 Well = new WellConfig
                 {
                     RadiusMm = WellRadiusMm,
                     DepthMm = WellDepthMm,
-                    LinerThicknessMm = WellLinerThicknessMm
+                    LinerThicknessMm = WellLinerThicknessMm,
+                    LinerMaterial = WellLinerMaterial
                 },
                 Coaxial = new CoaxialConfig
                 {
                     CoreRadiusMm = CoaxialCoreRadiusMm,
                     CoreDepthMm = CoaxialCoreDepthMm,
                     OuterDeadLayerMm = CoaxialOuterDeadLayerMm,
-                    InnerDeadLayerMm = CoaxialInnerDeadLayerMm
+                    InnerDeadLayerMm = CoaxialInnerDeadLayerMm,
+                    BulletRadiusMm = CoaxialBulletRadiusMm
                 },
                 SourceInWell = SourceInWell && IsWellType,
                 Environment = CreateEnvironmentConfig(),

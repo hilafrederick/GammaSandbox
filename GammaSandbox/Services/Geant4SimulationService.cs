@@ -61,9 +61,9 @@ namespace GammaSandbox.Services
                 };
             }
 
-            // 3. Development project relative build (Search Debug, Release, and RelWithDebInfo up to 5 parent levels)
+            // 3. Development project relative build (Search Release, RelWithDebInfo, and Debug up to 5 parent levels)
             string currentBase = AppContext.BaseDirectory;
-            string[] candidateConfigs = new[] { "Debug", "Release", "RelWithDebInfo" };
+            string[] candidateConfigs = new[] { "Release", "RelWithDebInfo", "Debug" };
             for (int depth = 0; depth < 5; depth++)
             {
                 foreach (var cfg in candidateConfigs)
@@ -88,8 +88,8 @@ namespace GammaSandbox.Services
             // 4. Absolute development path fallbacks
             string[] absoluteKnownCandidates = new[]
             {
-                @"D:\dev-hub\avalonia\GammaSandbox\GammaSandbox\native\g4_worker_nai\build\Debug\g4_worker_nai.exe",
-                @"D:\dev-hub\avalonia\GammaSandbox\GammaSandbox\native\g4_worker_nai\build\Release\g4_worker_nai.exe"
+                @"D:\dev-hub\avalonia\GammaSandbox\GammaSandbox\native\g4_worker_nai\build\Release\g4_worker_nai.exe",
+                @"D:\dev-hub\avalonia\GammaSandbox\GammaSandbox\native\g4_worker_nai\build\Debug\g4_worker_nai.exe"
             };
             foreach (var absPath in absoluteKnownCandidates)
             {
@@ -136,6 +136,9 @@ namespace GammaSandbox.Services
                     in_well = config.SourceInWell,
                     disk_radius_mm = config.SourceDiskRadiusMm,
                     standoff_distance_mm = config.StandoffDistanceMm,
+                    x_mm = config.SourceXMm,
+                    y_mm = config.SourceYMm,
+                    z_mm = config.SourceZMm,
                     theta_deg = config.SourceTiltThetaDeg,
                     phi_deg = config.SourceAzimuthPhiDeg,
                     discrete_lines = lines,
@@ -176,6 +179,9 @@ namespace GammaSandbox.Services
                     in_well = config.SourceInWell,
                     disk_radius_mm = config.SourceDiskRadiusMm,
                     standoff_distance_mm = config.StandoffDistanceMm,
+                    x_mm = config.SourceXMm,
+                    y_mm = config.SourceYMm,
+                    z_mm = config.SourceZMm,
                     theta_deg = config.SourceTiltThetaDeg,
                     phi_deg = config.SourceAzimuthPhiDeg,
                     spectrum_bins = bins,
@@ -252,6 +258,9 @@ namespace GammaSandbox.Services
                     in_well = config.SourceInWell,
                     disk_radius_mm = config.SourceDiskRadiusMm,
                     standoff_distance_mm = config.StandoffDistanceMm,
+                    x_mm = config.SourceXMm,
+                    y_mm = config.SourceYMm,
+                    z_mm = config.SourceZMm,
                     theta_deg = config.SourceTiltThetaDeg,
                     phi_deg = config.SourceAzimuthPhiDeg,
                     nuclides = nuclidesArray,
@@ -299,20 +308,28 @@ namespace GammaSandbox.Services
                     length_mm = config.DetectorLengthMm,
                     reflector_thickness_mm = config.ReflectorThicknessMm,
                     casing_thickness_mm = config.CasingThicknessMm,
+                    window_thickness_mm = config.WindowThicknessMm >= 0.0 ? config.WindowThicknessMm : config.CasingThicknessMm,
+                    window_material = config.WindowMaterial,
+                    light_guide_thickness_mm = config.LightGuideThicknessMm,
+                    x_mm = config.DetectorXMm,
+                    y_mm = config.DetectorYMm,
+                    z_mm = config.DetectorZMm,
                     theta_deg = config.DetectorTiltThetaDeg,
                     phi_deg = config.DetectorAzimuthPhiDeg,
                     well = new
                     {
                         radius_mm = config.Well.RadiusMm,
                         depth_mm = config.Well.DepthMm,
-                        liner_thickness_mm = config.Well.LinerThicknessMm
+                        liner_thickness_mm = config.Well.LinerThicknessMm,
+                        liner_material = config.Well.LinerMaterial
                     },
                     coaxial = new
                     {
                         core_radius_mm = config.Coaxial.CoreRadiusMm,
                         core_depth_mm = config.Coaxial.CoreDepthMm,
                         outer_dead_layer_mm = config.Coaxial.OuterDeadLayerMm,
-                        inner_dead_layer_mm = config.Coaxial.InnerDeadLayerMm
+                        inner_dead_layer_mm = config.Coaxial.InnerDeadLayerMm,
+                        bullet_radius_mm = config.Coaxial.BulletRadiusMm
                     }
                 },
                 source = sourceObj,

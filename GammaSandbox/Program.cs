@@ -1929,6 +1929,117 @@ namespace GammaSandbox
                 }
                 Console.WriteLine("   ✓ Cross-Mode Equivalence Confirmed: RawCounts_A[i] == RawCounts_B[i] and SmearedCounts_A[i] == SmearedCounts_B[i] across all channels.");
 
+                // 25. Expanded 3D Detector Topologies, Well-Type 4pi Efficiency, and Spatial (X, Y, Z) Offset Verification
+                Console.WriteLine("\n[IPC Test 25: 3D Master Assembly Envelope, Well-Type 4π Efficiency & Spatial (X,Y,Z) Offsets]");
+
+                // 25a. Verify Well-Type NaI (3"x3" and 2"x2") & HPGe Well high geometric efficiency (>70%)
+                var wellVm = new ViewModels.MainViewModel();
+                wellVm.SelectedEmissionMode = Models.SourceEmissionMode.DiscreteLines;
+                wellVm.DiscreteLines.Clear();
+                wellVm.DiscreteLines.Add(new Models.DiscreteLineItem(122.06, 1.0, "Co-57 122 keV"));
+                wellVm.TotalEvents = 25_000;
+                wellVm.Seed = 777;
+
+                // 3"x3" Well-Type NaI (Preset 2)
+                wellVm.SelectedPresetIndex = 2;
+                wellVm.SourceInWell = true;
+                wellVm.StandoffDistanceMm = 2.0;
+                wellVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                double effWell3x3 = (double)wellVm.CurrentSpectrum!.TotalScoredEvents / wellVm.CurrentSpectrum.TotalSimulatedHistories * 100.0;
+                Console.WriteLine($" - 3\"×3\" Well-Type NaI (In-Well, z_clear=2mm): Scored {wellVm.CurrentSpectrum.TotalScoredEvents:N0} / 25,000 ({effWell3x3:F2}% geometric/detection efficiency)");
+                if (effWell3x3 < 70.0)
+                {
+                    throw new Exception($"Expected 3\"×3\" Well-Type NaI in-well efficiency > 70%, got {effWell3x3:F2}%!");
+                }
+
+                // 2"x2" Well-Type NaI (Preset 9)
+                wellVm.SelectedPresetIndex = 9;
+                wellVm.SourceInWell = true;
+                wellVm.StandoffDistanceMm = 2.0;
+                wellVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                double effWell2x2 = (double)wellVm.CurrentSpectrum!.TotalScoredEvents / wellVm.CurrentSpectrum.TotalSimulatedHistories * 100.0;
+                Console.WriteLine($" - 2\"×2\" Well-Type NaI (In-Well, z_clear=2mm): Scored {wellVm.CurrentSpectrum.TotalScoredEvents:N0} / 25,000 ({effWell2x2:F2}% geometric/detection efficiency)");
+                if (effWell2x2 < 70.0)
+                {
+                    throw new Exception($"Expected 2\"×2\" Well-Type NaI in-well efficiency > 70%, got {effWell2x2:F2}%!");
+                }
+
+                // HPGe Well Detector (Preset 10)
+                wellVm.SelectedPresetIndex = 10;
+                wellVm.SourceInWell = true;
+                wellVm.StandoffDistanceMm = 2.0;
+                wellVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                double effWellHpge = (double)wellVm.CurrentSpectrum!.TotalScoredEvents / wellVm.CurrentSpectrum.TotalSimulatedHistories * 100.0;
+                Console.WriteLine($" - HPGe Well Detector (In-Well, z_clear=2mm):  Scored {wellVm.CurrentSpectrum.TotalScoredEvents:N0} / 25,000 ({effWellHpge:F2}% geometric/detection efficiency)");
+                if (effWellHpge < 70.0)
+                {
+                    throw new Exception($"Expected HPGe Well Detector in-well efficiency > 70%, got {effWellHpge:F2}%!");
+                }
+
+                // 25b. Verify Coaxial HPGe (bulletized + Be window) and CeBr3 Scintillator (Preset 11)
+                wellVm.SelectedPresetIndex = 3; // Closed-End Coaxial HPGe
+                wellVm.StandoffDistanceMm = 10.0;
+                wellVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                Console.WriteLine($" - Bulletized Coaxial HPGe (Be Window):       Scored {wellVm.CurrentSpectrum!.TotalScoredEvents:N0} / 25,000 hits");
+                if (wellVm.CurrentSpectrum.TotalScoredEvents <= 0)
+                {
+                    throw new Exception("Expected non-zero hits for Bulletized Coaxial HPGe!");
+                }
+
+                wellVm.SelectedPresetIndex = 11; // CeBr3 Scintillator
+                wellVm.StandoffDistanceMm = 10.0;
+                wellVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                Console.WriteLine($" - CeBr3 Scintillator (with Rear Light Guide): Scored {wellVm.CurrentSpectrum!.TotalScoredEvents:N0} / 25,000 hits");
+                if (wellVm.CurrentSpectrum.TotalScoredEvents <= 0)
+                {
+                    throw new Exception("Expected non-zero hits for CeBr3 Scintillator!");
+                }
+
+                // 25c. Verify (X, Y, Z) Spatial Translation Offsets alter hit rates predictably
+                var spatialVm = new ViewModels.MainViewModel();
+                spatialVm.SelectedPresetIndex = 0; // 3"x3" NaI(Tl)
+                spatialVm.StandoffDistanceMm = 10.0;
+                spatialVm.TotalEvents = 40_000;
+                spatialVm.Seed = 12345;
+
+                // Baseline on-axis (0, 0, 0)
+                spatialVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                long hitsBaseline = spatialVm.CurrentSpectrum!.TotalScoredEvents;
+
+                // Shift Source laterally by X = +65 mm
+                spatialVm.SourceXMm = 65.0;
+                spatialVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                long hitsSourceShiftedX = spatialVm.CurrentSpectrum!.TotalScoredEvents;
+
+                // Shift Detector Master Envelope by the same X = +65 mm (co-aligned at X=65 mm!)
+                spatialVm.DetectorXMm = 65.0;
+                spatialVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                long hitsCoAlignedX = spatialVm.CurrentSpectrum!.TotalScoredEvents;
+
+                // Shift Source axially by Z = +90 mm (farther away)
+                spatialVm.DetectorXMm = 0.0;
+                spatialVm.SourceXMm = 0.0;
+                spatialVm.SourceZMm = 90.0;
+                spatialVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
+                long hitsAxialFar = spatialVm.CurrentSpectrum!.TotalScoredEvents;
+
+                Console.WriteLine($" - Spatial Offset Hit Rates (40k events): Baseline(0,0,0)={hitsBaseline:N0}, SourceX(+65mm)={hitsSourceShiftedX:N0}, CoAligned(DetX=+65,SrcX=+65)={hitsCoAlignedX:N0}, SourceZ(+90mm)={hitsAxialFar:N0}");
+
+                if (hitsSourceShiftedX >= hitsBaseline * 0.65)
+                {
+                    throw new Exception($"Expected lateral offset SourceX=+65mm ({hitsSourceShiftedX}) to significantly reduce hits vs baseline ({hitsBaseline})!");
+                }
+                if (hitsAxialFar >= hitsBaseline * 0.35)
+                {
+                    throw new Exception($"Expected axial offset SourceZ=+90mm ({hitsAxialFar}) to follow inverse-square reduction vs baseline ({hitsBaseline})!");
+                }
+                double coAlignedDiffPct = Math.Abs(hitsCoAlignedX - hitsBaseline) / (double)hitsBaseline * 100.0;
+                if (coAlignedDiffPct > 5.0)
+                {
+                    throw new Exception($"Expected co-aligned DetectorX=+65mm & SourceX=+65mm ({hitsCoAlignedX}) to match baseline ({hitsBaseline}) within statistical tolerance, got {coAlignedDiffPct:F2}% diff!");
+                }
+                Console.WriteLine("   ✓ 3D Spatial Transformations (Master Envelope & Source X,Y,Z) and Well-Type 4π Efficiency Verified.");
+
                 Console.WriteLine("\n[ALL TESTS PASSED SUCCESSFULLY]");
                 return;
             }

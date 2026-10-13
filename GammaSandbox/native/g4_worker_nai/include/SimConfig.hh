@@ -10,6 +10,7 @@ struct WellConfig {
     double radius_mm = 8.0;
     double depth_mm = 40.0;
     double liner_thickness_mm = 0.5;
+    std::string liner_material = "G4_Al"; // "G4_Al", "G4_POLYETHYLENE", "G4_PLEXIGLASS", "G4_Be"
 };
 
 struct CoaxialConfig {
@@ -17,6 +18,7 @@ struct CoaxialConfig {
     double core_depth_mm = 50.0;
     double outer_dead_layer_mm = 0.7;
     double inner_dead_layer_mm = 0.3;
+    double bullet_radius_mm = 5.0;
 };
 
 struct DetectorConfig {
@@ -27,6 +29,12 @@ struct DetectorConfig {
     double length_mm = 76.2;
     double reflector_thickness_mm = 0.5;
     double casing_thickness_mm = 0.8;
+    double window_thickness_mm = -1.0; // -1 means default to casing_thickness_mm unless explicitly set
+    std::string window_material = "G4_Al"; // "G4_Al", "G4_Be", "G4_GRAPHITE" (Carbon Composite)
+    double light_guide_thickness_mm = 5.0; // Rear optical glass exit window / light guide for scintillators
+    double x_mm = 0.0;
+    double y_mm = 0.0;
+    double z_mm = 0.0;
     double theta_deg = 0.0;
     double phi_deg = 0.0;
     WellConfig well;
@@ -125,6 +133,9 @@ struct SourceConfig {
     std::vector<SpectrumBin> spectrum_bins;
     double standoff_distance_mm = 1.0;
     double mono_energy_kev = 1332.5;
+    double x_mm = 0.0;
+    double y_mm = 0.0;
+    double z_mm = 0.0;
     double theta_deg = 0.0;
     double phi_deg = 0.0;
 
@@ -240,6 +251,15 @@ struct SimConfig {
                 if (det.has("length_mm")) detector.length_mm = det["length_mm"].get_double(detector.length_mm);
                 if (det.has("reflector_thickness_mm")) detector.reflector_thickness_mm = det["reflector_thickness_mm"].get_double(detector.reflector_thickness_mm);
                 if (det.has("casing_thickness_mm")) detector.casing_thickness_mm = det["casing_thickness_mm"].get_double(detector.casing_thickness_mm);
+                if (det.has("window_thickness_mm")) detector.window_thickness_mm = det["window_thickness_mm"].get_double(detector.window_thickness_mm);
+                if (det.has("window_material")) detector.window_material = det["window_material"].get_string(detector.window_material);
+                if (det.has("light_guide_thickness_mm")) detector.light_guide_thickness_mm = det["light_guide_thickness_mm"].get_double(detector.light_guide_thickness_mm);
+                if (det.has("x_mm")) detector.x_mm = det["x_mm"].get_double(detector.x_mm);
+                else if (det.has("x")) detector.x_mm = det["x"].get_double(detector.x_mm);
+                if (det.has("y_mm")) detector.y_mm = det["y_mm"].get_double(detector.y_mm);
+                else if (det.has("y")) detector.y_mm = det["y"].get_double(detector.y_mm);
+                if (det.has("z_mm")) detector.z_mm = det["z_mm"].get_double(detector.z_mm);
+                else if (det.has("z")) detector.z_mm = det["z"].get_double(detector.z_mm);
                 if (det.has("theta_deg")) detector.theta_deg = det["theta_deg"].get_double(detector.theta_deg);
                 else if (det.has("theta")) detector.theta_deg = det["theta"].get_double(detector.theta_deg);
                 else if (det.has("tilt_deg")) detector.theta_deg = det["tilt_deg"].get_double(detector.theta_deg);
@@ -247,11 +267,16 @@ struct SimConfig {
                 else if (det.has("phi")) detector.phi_deg = det["phi"].get_double(detector.phi_deg);
                 else if (det.has("azimuth_deg")) detector.phi_deg = det["azimuth_deg"].get_double(detector.phi_deg);
 
+                if (detector.window_thickness_mm < 0.0) {
+                    detector.window_thickness_mm = detector.casing_thickness_mm;
+                }
+
                 if (det.has("well")) {
                     auto w = det["well"];
                     if (w.has("radius_mm")) detector.well.radius_mm = w["radius_mm"].get_double(detector.well.radius_mm);
                     if (w.has("depth_mm")) detector.well.depth_mm = w["depth_mm"].get_double(detector.well.depth_mm);
                     if (w.has("liner_thickness_mm")) detector.well.liner_thickness_mm = w["liner_thickness_mm"].get_double(detector.well.liner_thickness_mm);
+                    if (w.has("liner_material")) detector.well.liner_material = w["liner_material"].get_string(detector.well.liner_material);
                 }
 
                 if (det.has("coaxial")) {
@@ -260,6 +285,7 @@ struct SimConfig {
                     if (cx.has("core_depth_mm")) detector.coaxial.core_depth_mm = cx["core_depth_mm"].get_double(detector.coaxial.core_depth_mm);
                     if (cx.has("outer_dead_layer_mm")) detector.coaxial.outer_dead_layer_mm = cx["outer_dead_layer_mm"].get_double(detector.coaxial.outer_dead_layer_mm);
                     if (cx.has("inner_dead_layer_mm")) detector.coaxial.inner_dead_layer_mm = cx["inner_dead_layer_mm"].get_double(detector.coaxial.inner_dead_layer_mm);
+                    if (cx.has("bullet_radius_mm")) detector.coaxial.bullet_radius_mm = cx["bullet_radius_mm"].get_double(detector.coaxial.bullet_radius_mm);
                 }
             }
 
@@ -279,6 +305,12 @@ struct SimConfig {
                 if (src.has("disk_radius_mm")) source.disk_radius_mm = src["disk_radius_mm"].get_double(source.disk_radius_mm);
                 if (src.has("standoff_distance_mm")) source.standoff_distance_mm = src["standoff_distance_mm"].get_double(source.standoff_distance_mm);
                 if (src.has("energy_kev")) source.mono_energy_kev = src["energy_kev"].get_double(source.mono_energy_kev);
+                if (src.has("x_mm")) source.x_mm = src["x_mm"].get_double(source.x_mm);
+                else if (src.has("x")) source.x_mm = src["x"].get_double(source.x_mm);
+                if (src.has("y_mm")) source.y_mm = src["y_mm"].get_double(source.y_mm);
+                else if (src.has("y")) source.y_mm = src["y"].get_double(source.y_mm);
+                if (src.has("z_mm")) source.z_mm = src["z_mm"].get_double(source.z_mm);
+                else if (src.has("z_offset_mm")) source.z_mm = src["z_offset_mm"].get_double(source.z_mm);
                 if (src.has("theta_deg")) source.theta_deg = src["theta_deg"].get_double(source.theta_deg);
                 else if (src.has("theta")) source.theta_deg = src["theta"].get_double(source.theta_deg);
                 else if (src.has("tilt_deg")) source.theta_deg = src["tilt_deg"].get_double(source.theta_deg);

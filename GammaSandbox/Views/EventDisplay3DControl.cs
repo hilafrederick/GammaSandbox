@@ -368,6 +368,8 @@ namespace GammaSandbox.Views
             double lCryst = vm != null ? Math.Max(10.0, vm.DetectorLengthMm) : 76.2;
             double tRef = vm != null ? Math.Max(0.0, vm.ReflectorThicknessMm) : 0.5;
             double tCas = vm != null ? Math.Max(0.0, vm.CasingThicknessMm) : 0.8;
+            double tWin = vm != null ? (vm.WindowThicknessMm > 0.0 ? vm.WindowThicknessMm : tCas) : 0.8;
+            double tLg = (vm != null && vm.IsScintillator) ? Math.Max(0.0, vm.LightGuideThicknessMm) : 0.0;
             double standoff = vm != null ? Math.Max(0.0, vm.StandoffDistanceMm) : 10.0;
             string topology = vm?.Topology ?? "solid_cylinder";
             bool isWell = topology == "well_type" || (vm?.IsWellType ?? false);
@@ -377,19 +379,23 @@ namespace GammaSandbox.Views
             double rCore = vm != null ? Math.Min(rCryst - 3.0, Math.Max(2.0, vm.CoaxialCoreRadiusMm)) : 5.0;
             double dCore = vm != null ? Math.Min(lCryst - 5.0, Math.Max(5.0, vm.CoaxialCoreDepthMm)) : 50.0;
 
+            float detX = (float)(vm?.DetectorXMm ?? 0.0);
+            float detY = (float)(vm?.DetectorYMm ?? 0.0);
+            float detZ = (float)(vm?.DetectorZMm ?? 0.0);
+
             // Compute vertical center for camera target
             bool inWell = vm != null && isWell && vm.SourceInWell;
             double bottomGap = Math.Max(0.5, standoff);
-            double frontWindowZ = (lCryst / 2.0) + (isCoax ? 3.0 : (tRef + tCas));
-            double sourceZ = frontWindowZ + standoff;
+            double frontWindowZ = (lCryst / 2.0) + (isCoax ? (3.0 + tWin) : (tRef + tWin));
+            double sourceZ = detZ + frontWindowZ + standoff + (vm?.SourceZMm ?? 0.0);
             if (inWell)
             {
-                double zCavBot = frontWindowZ - dWell;
-                double zContBase = zCavBot + bottomGap;
+                double zCavBot = detZ + (lCryst / 2.0) - dWell;
+                double zContBase = zCavBot + bottomGap + (vm?.SourceZMm ?? 0.0);
                 double hCont = (vm?.SourceGeometry == "cylinder_vial") ? Math.Max(5.0, vm?.VialHeightMm ?? 20.0) : 2.0;
                 sourceZ = zContBase + hCont / 2.0;
             }
-            float zCenter = (float)((0.0 + sourceZ) / 2.0);
+            float zCenter = (float)((detZ + sourceZ) / 2.0);
 
             // Build camera projection
             var cam = BuildCamera(w, h, zCenter);
@@ -397,7 +403,7 @@ namespace GammaSandbox.Views
             // 2. Spatial Ground Grid Floor
             if (ShowGridFloor)
             {
-                RenderGridFloor(context, cam, (float)(-lCryst / 2.0 - 25.0));
+                RenderGridFloor(context, cam, (float)(detZ - lCryst / 2.0 - tLg - 25.0));
             }
 
             // 3. Facet Generation for all 3D Volumetric Shapes
@@ -409,25 +415,35 @@ namespace GammaSandbox.Views
             Matrix4x4 detRotMatrix = (Math.Abs(thetaDet) > 1e-4f || Math.Abs(phiDet) > 1e-4f)
                 ? Matrix4x4.CreateRotationY(thetaDet) * Matrix4x4.CreateRotationZ(phiDet)
                 : Matrix4x4.Identity;
+            Matrix4x4 detTransform = detRotMatrix * Matrix4x4.CreateTranslation(detX, detY, detZ);
 
-            // --- A. Outer Housing / Casing (Frosted subtle gray) ---
+            // --- A. Outer Housing / Casing & Rear Optical Light Guide ---
             if (ShowHousing)
             {
                 var casingColor = Color.FromArgb(20, 148, 163, 184); // Frosted subtle gray
-                float rCas = (float)(rCryst + tRef + tCas);
-                float zCasBot = (float)(-lCryst / 2.0 - tRef - tCas);
-                float zCasTop = (float)(lCryst / 2.0 + (isCoax ? 3.0 : (tRef + tCas)));
-                AddCylinderFacets(backFacets, frontFacets, cam, rCas, zCasBot, zCasTop, casingColor, null, true, true, 28, detRotMatrix);
+                float rCas = (float)(rCryst + (isCoax ? 2.0 : tRef) + tCas);
+                float zCasBot = (float)(-lCryst / 2.0 - (isCoax ? 5.0 : (tRef + tLg)) - tCas);
+                float zCasTop = (float)(lCryst / 2.0 + (isCoax ? (3.0 + tWin) : (tRef + tWin)));
+                AddCylinderFacets(backFacets, frontFacets, cam, rCas, zCasBot, zCasTop, casingColor, null, true, true, 28, detTransform);
+
+                if (tLg > 0.05 && !isCoax)
+                {
+                    var lgColor = Color.FromArgb(32, 56, 189, 248); // Optical glass exit window / light guide
+                    float rLg = (float)(rCryst + tRef);
+                    float zLgTop = (float)(-lCryst / 2.0 - tRef);
+                    float zLgBot = (float)(zLgTop - tLg);
+                    AddCylinderFacets(backFacets, frontFacets, cam, rLg, zLgBot, zLgTop, lgColor, null, true, true, 24, detTransform);
+                }
             }
 
-            // --- B. Active Detector Crystal (Translucent Colored Scintillator) ---
+            // --- B. Active Detector Crystal (Translucent Colored Scintillator / HPGe) ---
             if (ShowCrystal)
             {
                 var (crystalColor, _) = GetCrystalTheme(vm);
                 float r = (float)rCryst;
                 float zBot = (float)(-lCryst / 2.0);
                 float zTop = (float)(lCryst / 2.0);
-                AddCylinderFacets(backFacets, frontFacets, cam, r, zBot, zTop, crystalColor, null, !isWell, true, 32, detRotMatrix);
+                AddCylinderFacets(backFacets, frontFacets, cam, r, zBot, zTop, crystalColor, null, !isWell, true, 32, detTransform);
 
                 // Well-Type Counter Cavity (Hole in top)
                 if (isWell)
@@ -435,7 +451,7 @@ namespace GammaSandbox.Views
                     float rw = (float)rWell;
                     float zwBot = (float)(zTop - dWell);
                     var wellColor = Color.FromArgb(30, 251, 191, 36); // Subtle amber well interior
-                    AddCylinderFacets(backFacets, frontFacets, cam, rw, zwBot, zTop, wellColor, null, false, true, 24, detRotMatrix);
+                    AddCylinderFacets(backFacets, frontFacets, cam, rw, zwBot, zTop, wellColor, null, false, true, 24, detTransform);
                 }
 
                 // Coaxial HPGe Core Bore (Hole in bottom)
@@ -444,7 +460,7 @@ namespace GammaSandbox.Views
                     float rc = (float)rCore;
                     float zcTop = (float)(zBot + dCore);
                     var coaxColor = Color.FromArgb(30, 192, 132, 252); // Subtle violet core bore
-                    AddCylinderFacets(backFacets, frontFacets, cam, rc, zBot, zcTop, coaxColor, null, true, false, 24, detRotMatrix);
+                    AddCylinderFacets(backFacets, frontFacets, cam, rc, zBot, zcTop, coaxColor, null, true, false, 24, detTransform);
                 }
             }
 
@@ -452,9 +468,19 @@ namespace GammaSandbox.Views
             if (ShowSource && vm != null)
             {
                 string geom = vm.SourceGeometry;
+                float thetaSrc = (float)(vm.SourceTiltThetaDeg * Math.PI / 180.0);
+                float phiSrc = (float)(vm.SourceAzimuthPhiDeg * Math.PI / 180.0);
+                Matrix4x4 srcRotMatrix = (Math.Abs(thetaSrc) > 1e-4f || Math.Abs(phiSrc) > 1e-4f)
+                    ? Matrix4x4.CreateRotationY(thetaSrc) * Matrix4x4.CreateRotationZ(phiSrc)
+                    : Matrix4x4.Identity;
+
+                float srcX = (float)(vm.SourceXMm + (inWell ? detX : 0.0));
+                float srcY = (float)(vm.SourceYMm + (inWell ? detY : 0.0));
+                float srcZOffset = (float)vm.SourceZMm;
+
                 if (geom == "cylinder_vial")
                 {
-                    float zBase = (float)(inWell ? (frontWindowZ - dWell + bottomGap) : (frontWindowZ + standoff));
+                    float zBase = (float)(inWell ? (detZ + (lCryst / 2.0) - dWell + bottomGap + srcZOffset) : (detZ + frontWindowZ + standoff + srcZOffset));
                     float hVial = (float)Math.Max(5.0, vm.VialHeightMm);
                     float rVial = (float)Math.Max(2.0, vm.VialOuterRadiusMm);
                     if (inWell && rVial >= (float)rWell)
@@ -462,26 +488,28 @@ namespace GammaSandbox.Views
                         rVial = Math.Max(2.0f, (float)rWell - 0.5f);
                     }
                     float hFill = (float)Math.Min(hVial, Math.Max(1.0, vm.MatrixFillHeightMm));
+                    Matrix4x4 vialTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + hVial * 0.5f);
 
                     // Outer Vial Wall
                     var vialColor = Color.FromArgb(25, 16, 185, 129); // Faint emerald glass
-                    AddCylinderFacets(backFacets, frontFacets, cam, rVial, zBase, zBase + hVial, vialColor, null, true, true, 24);
+                    AddCylinderFacets(backFacets, frontFacets, cam, rVial, -hVial * 0.5f, hVial * 0.5f, vialColor, null, true, true, 24, vialTransform);
 
                     // Liquid Matrix Fill
                     var liquidColor = Color.FromArgb(35, 56, 189, 248); // Translucent Water Blue
-                    AddCylinderFacets(backFacets, frontFacets, cam, rVial * 0.94f, zBase, zBase + hFill, liquidColor, null, true, true, 24);
+                    AddCylinderFacets(backFacets, frontFacets, cam, rVial * 0.94f, -hVial * 0.5f, -hVial * 0.5f + hFill, liquidColor, null, true, true, 24, vialTransform);
                 }
                 else if (geom == "marinelli")
                 {
-                    float zBase = (float)(frontWindowZ - vm.MarinelliWellDepthMm + standoff);
+                    float zBase = (float)(detZ + frontWindowZ - vm.MarinelliWellDepthMm + standoff + srcZOffset);
                     float hMar = (float)Math.Max(10.0, vm.MarinelliTotalHeightMm);
                     float rMar = (float)Math.Max(10.0, vm.MarinelliOuterRadiusMm);
-                    float rWellMar = (float)(vm.DetectorRadiusMm + vm.ReflectorThicknessMm + vm.CasingThicknessMm + vm.MarinelliAnnularGapMm);
+                    float rWellMar = (float)(vm.DetectorRadiusMm + (isCoax ? 2.0 : vm.ReflectorThicknessMm) + vm.CasingThicknessMm + vm.MarinelliAnnularGapMm);
                     float hWellMar = (float)vm.MarinelliWellDepthMm;
+                    Matrix4x4 marTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + hMar * 0.5f);
 
                     var marColor = Color.FromArgb(30, 129, 140, 248); // Translucent indigo
-                    AddCylinderFacets(backFacets, frontFacets, cam, rMar, zBase, zBase + hMar, marColor, null, true, true, 28);
-                    AddCylinderFacets(backFacets, frontFacets, cam, rWellMar, zBase, zBase + hWellMar, marColor, null, false, true, 24);
+                    AddCylinderFacets(backFacets, frontFacets, cam, rMar, -hMar * 0.5f, hMar * 0.5f, marColor, null, true, true, 28, marTransform);
+                    AddCylinderFacets(backFacets, frontFacets, cam, rWellMar, -hMar * 0.5f, -hMar * 0.5f + hWellMar, marColor, null, false, true, 24, marTransform);
                 }
             }
 
@@ -598,11 +626,20 @@ namespace GammaSandbox.Views
             // 7. Draw Crisp Geometric Perimeter Contours & Silhouettes
             if (ShowHousing)
             {
-                float rCas = (float)(rCryst + tRef + tCas);
-                float zCasBot = (float)(-lCryst / 2.0 - tRef - tCas);
-                float zCasTop = (float)(lCryst / 2.0 + (isCoax ? 3.0 : (tRef + tCas)));
+                float rCas = (float)(rCryst + (isCoax ? 2.0 : tRef) + tCas);
+                float zCasBot = (float)(-lCryst / 2.0 - (isCoax ? 5.0 : (tRef + tLg)) - tCas);
+                float zCasTop = (float)(lCryst / 2.0 + (isCoax ? (3.0 + tWin) : (tRef + tWin)));
                 var casingPen = new Pen(new SolidColorBrush(Color.FromArgb(120, 148, 163, 184)), 1.2, dashStyle: DashStyle.Dash);
-                DrawCylinderContours(context, cam, rCas, zCasBot, zCasTop, casingPen, detRotMatrix);
+                DrawCylinderContours(context, cam, rCas, zCasBot, zCasTop, casingPen, detTransform);
+
+                if (tLg > 0.05 && !isCoax)
+                {
+                    var lgPen = new Pen(new SolidColorBrush(Color.FromArgb(140, 56, 189, 248)), 1.2);
+                    float rLg = (float)(rCryst + tRef);
+                    float zLgTop = (float)(-lCryst / 2.0 - tRef);
+                    float zLgBot = (float)(zLgTop - tLg);
+                    DrawCylinderContours(context, cam, rLg, zLgBot, zLgTop, lgPen, detTransform);
+                }
             }
 
             if (ShowCrystal)
@@ -611,21 +648,29 @@ namespace GammaSandbox.Views
                 float r = (float)rCryst;
                 float zBot = (float)(-lCryst / 2.0);
                 float zTop = (float)(lCryst / 2.0);
-                DrawCylinderContours(context, cam, r, zBot, zTop, crystalPen, detRotMatrix);
+                DrawCylinderContours(context, cam, r, zBot, zTop, crystalPen, detTransform);
 
                 if (isWell)
                 {
                     var wellPen = new Pen(new SolidColorBrush(Color.Parse("#F59E0B")), 1.6);
                     float rw = (float)rWell;
                     float zwBot = (float)(zTop - dWell);
-                    DrawCylinderContours(context, cam, rw, zwBot, zTop, wellPen, detRotMatrix);
+                    DrawCylinderContours(context, cam, rw, zwBot, zTop, wellPen, detTransform);
                 }
                 if (isCoax)
                 {
                     var coaxPen = new Pen(new SolidColorBrush(Color.Parse("#A855F7")), 1.6);
                     float rc = (float)rCore;
                     float zcTop = (float)(zBot + dCore);
-                    DrawCylinderContours(context, cam, rc, zBot, zcTop, coaxPen, detRotMatrix);
+                    DrawCylinderContours(context, cam, rc, zBot, zcTop, coaxPen, detTransform);
+
+                    double rBullet = Math.Min(vm?.CoaxialBulletRadiusMm ?? 5.0, Math.Min(rCryst * 0.4, lCryst * 0.3));
+                    if (rBullet > 0.5)
+                    {
+                        var bulletPen = new Pen(new SolidColorBrush(Color.FromArgb(160, 192, 132, 252)), 1.2, dashStyle: DashStyle.Dash);
+                        Draw3DCircle(context, cam, new Vector3(0, 0, zTop), (float)(rCryst - rBullet), bulletPen, transform: detTransform);
+                        Draw3DCircle(context, cam, new Vector3(0, 0, (float)(zTop - rBullet)), (float)rCryst, bulletPen, transform: detTransform);
+                    }
                 }
             }
 
@@ -720,6 +765,13 @@ namespace GammaSandbox.Views
                 // LaBr3 Crystal: Translucent Emerald
                 var fill = Color.FromArgb(40, 16, 185, 129);
                 var pen = new Pen(new SolidColorBrush(Color.Parse("#059669")), 1.8);
+                return (fill, pen);
+            }
+            else if (mat.Contains("CEBR") || mat.Contains("CERIUM"))
+            {
+                // CeBr3 Crystal: Translucent Sky Blue
+                var fill = Color.FromArgb(40, 14, 165, 233);
+                var pen = new Pen(new SolidColorBrush(Color.Parse("#0284C7")), 1.8);
                 return (fill, pen);
             }
             else if (mat.Contains("BGO"))
@@ -1249,23 +1301,30 @@ namespace GammaSandbox.Views
             double rWell = Math.Min(vm.DetectorRadiusMm - 2.0, Math.Max(2.0, vm.WellRadiusMm));
             double bottomGap = Math.Max(0.5, standoff);
 
+            float detX = (float)vm.DetectorXMm;
+            float detY = (float)vm.DetectorYMm;
+            float detZ = (float)vm.DetectorZMm;
+            float srcX = (float)(vm.SourceXMm + (inWell ? detX : 0.0));
+            float srcY = (float)(vm.SourceYMm + (inWell ? detY : 0.0));
+            float srcZOffset = (float)vm.SourceZMm;
+
+            float thetaSrc = (float)(vm.SourceTiltThetaDeg * Math.PI / 180.0);
+            float phiSrc = (float)(vm.SourceAzimuthPhiDeg * Math.PI / 180.0);
+            Matrix4x4 srcRotMatrix = (Math.Abs(thetaSrc) > 1e-4f || Math.Abs(phiSrc) > 1e-4f)
+                ? Matrix4x4.CreateRotationY(thetaSrc) * Matrix4x4.CreateRotationZ(phiSrc)
+                : Matrix4x4.Identity;
+
             if (geom == "point_disk")
             {
-                float zDisk = (float)(inWell ? (frontWindowZ - dWell + bottomGap) : (frontWindowZ + standoff));
+                float zDisk = (float)(inWell ? (detZ + (vm.DetectorLengthMm / 2.0) - dWell + bottomGap + srcZOffset) : (detZ + frontWindowZ + standoff + srcZOffset));
                 float rDisk = (float)Math.Max(1.0, vm.SourceDiskRadiusMm);
                 if (inWell && rDisk >= (float)rWell)
                 {
                     rDisk = Math.Max(1.0f, (float)rWell - 0.5f);
                 }
 
-                float thetaSrc = (float)((vm?.SourceTiltThetaDeg ?? 0.0) * Math.PI / 180.0);
-                float phiSrc = (float)((vm?.SourceAzimuthPhiDeg ?? 0.0) * Math.PI / 180.0);
-                Matrix4x4 srcRotMatrix = (Math.Abs(thetaSrc) > 1e-4f || Math.Abs(phiSrc) > 1e-4f)
-                    ? Matrix4x4.CreateRotationY(thetaSrc) * Matrix4x4.CreateRotationZ(phiSrc)
-                    : Matrix4x4.Identity;
-
                 var diskPen = new Pen(new SolidColorBrush(Color.Parse("#EF4444")), 2.0); // Red 500
-                var diskCenter = new Vector3(0, 0, zDisk);
+                var diskCenter = new Vector3(srcX, srcY, zDisk);
 
                 Point? firstPt = null;
                 Point? prevPt = null;
@@ -1302,14 +1361,14 @@ namespace GammaSandbox.Views
                 }
 
                 // Center origin marker
-                if (cam.Project(new Vector3(0, 0, zDisk), out Point pCenter, out _))
+                if (cam.Project(diskCenter, out Point pCenter, out _))
                 {
                     context.DrawEllipse(new SolidColorBrush(Color.Parse("#F87171")), null, pCenter, 4, 4);
                 }
             }
             else if (geom == "cylinder_vial")
             {
-                float zBase = (float)(inWell ? (frontWindowZ - dWell + bottomGap) : (frontWindowZ + standoff));
+                float zBase = (float)(inWell ? (detZ + (vm.DetectorLengthMm / 2.0) - dWell + bottomGap + srcZOffset) : (detZ + frontWindowZ + standoff + srcZOffset));
                 float hVial = (float)Math.Max(5.0, vm.VialHeightMm);
                 float rVial = (float)Math.Max(2.0, vm.VialOuterRadiusMm);
                 if (inWell && rVial >= (float)rWell)
@@ -1317,25 +1376,27 @@ namespace GammaSandbox.Views
                     rVial = Math.Max(2.0f, (float)rWell - 0.5f);
                 }
                 float hFill = (float)Math.Min(hVial, Math.Max(1.0, vm.MatrixFillHeightMm));
+                Matrix4x4 vialTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + hVial * 0.5f);
 
                 var vialPen = new Pen(new SolidColorBrush(Color.Parse("#10B981")), 1.6); // Emerald 500
-                DrawCylinderContours(context, cam, rVial, zBase, zBase + hVial, vialPen);
+                DrawCylinderContours(context, cam, rVial, -hVial * 0.5f, hVial * 0.5f, vialPen, vialTransform);
 
                 // Liquid matrix fill level
                 var fillPen = new Pen(new SolidColorBrush(Color.FromArgb(180, 52, 211, 153)), 1.4, dashStyle: DashStyle.Dash);
-                Draw3DCircle(context, cam, new Vector3(0, 0, zBase + hFill), rVial * 0.94f, fillPen);
+                Draw3DCircle(context, cam, new Vector3(0, 0, -hVial * 0.5f + hFill), rVial * 0.94f, fillPen, transform: vialTransform);
             }
             else if (geom == "marinelli")
             {
-                float zBase = (float)(frontWindowZ - vm.MarinelliWellDepthMm + standoff);
+                float zBase = (float)(detZ + frontWindowZ - vm.MarinelliWellDepthMm + standoff + srcZOffset);
                 float hMar = (float)Math.Max(10.0, vm.MarinelliTotalHeightMm);
                 float rMar = (float)Math.Max(10.0, vm.MarinelliOuterRadiusMm);
-                float rWellMar = (float)(vm.DetectorRadiusMm + vm.ReflectorThicknessMm + vm.CasingThicknessMm + vm.MarinelliAnnularGapMm);
+                float rWellMar = (float)(vm.DetectorRadiusMm + (vm.IsCoaxial ? 2.0 : vm.ReflectorThicknessMm) + vm.CasingThicknessMm + vm.MarinelliAnnularGapMm);
                 float hWellMar = (float)vm.MarinelliWellDepthMm;
+                Matrix4x4 marTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + hMar * 0.5f);
 
                 var marPen = new Pen(new SolidColorBrush(Color.Parse("#818CF8")), 1.6); // Indigo 400
-                DrawCylinderContours(context, cam, rMar, zBase, zBase + hMar, marPen);
-                DrawCylinderContours(context, cam, rWellMar, zBase, zBase + hWellMar, marPen);
+                DrawCylinderContours(context, cam, rMar, -hMar * 0.5f, hMar * 0.5f, marPen, marTransform);
+                DrawCylinderContours(context, cam, rWellMar, -hMar * 0.5f, -hMar * 0.5f + hWellMar, marPen, marTransform);
             }
         }
 

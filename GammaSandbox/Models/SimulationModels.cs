@@ -11,6 +11,7 @@ namespace GammaSandbox.Models
         public double RadiusMm { get; set; } = 8.0;
         public double DepthMm { get; set; } = 40.0;
         public double LinerThicknessMm { get; set; } = 0.5;
+        public string LinerMaterial { get; set; } = "G4_Al";
     }
 
     public class CoaxialConfig
@@ -19,6 +20,7 @@ namespace GammaSandbox.Models
         public double CoreDepthMm { get; set; } = 50.0;
         public double OuterDeadLayerMm { get; set; } = 0.7;
         public double InnerDeadLayerMm { get; set; } = 0.3;
+        public double BulletRadiusMm { get; set; } = 5.0;
     }
 
     public class SourceMatrixConfig
@@ -300,6 +302,9 @@ namespace GammaSandbox.Models
         public double LengthMm { get; set; } = 76.2;
         public double ReflectorThicknessMm { get; set; } = 0.5;
         public double CasingThicknessMm { get; set; } = 0.8;
+        public double WindowThicknessMm { get; set; } = -1.0;
+        public string WindowMaterial { get; set; } = "G4_Al";
+        public double LightGuideThicknessMm { get; set; } = 5.0;
         public WellConfig Well { get; set; } = new();
         public CoaxialConfig Coaxial { get; set; } = new();
 
@@ -311,9 +316,11 @@ namespace GammaSandbox.Models
         public bool IsCustom { get; set; } = false;
         public string BadgeText => Topology switch
         {
-            "well_type" => "Well 4π",
+            "well_type" => Material != null && Material.Contains("Ge") ? "HPGe Well" : "Well 4π",
             "coaxial" => "HPGe",
-            _ => Material != null && Material.Contains("BGO") ? "BGO" : (Material != null && Material.Contains("LaBr") ? "LaBr₃" : "NaI(Tl)")
+            _ => Material != null && Material.Contains("BGO") ? "BGO"
+               : (Material != null && (Material.Contains("LaBr") || Material.Contains("LANTHANUM")) ? "LaBr₃"
+               : (Material != null && (Material.Contains("CeBr") || Material.Contains("CERIUM")) ? "CeBr₃" : "NaI(Tl)"))
         };
 
         public double CalculateFwhmKeV(double energyKeV = 661.657) => McaSpectrum.CalculateFwhmKeV(energyKeV, CoeffA, CoeffB, CoeffC);
@@ -1438,7 +1445,10 @@ namespace GammaSandbox.Models
         public double StandoffDistanceMm { get; set; } = 10.0;
         public double SourceDiskRadiusMm { get; set; } = 2.5;
 
-        // Source Orientation / Angular Transformations (theta: polar tilt, phi: azimuth in deg)
+        // Source Spatial Offsets & Angular Transformations (X, Y, Z in mm; theta: polar tilt, phi: azimuth in deg)
+        public double SourceXMm { get; set; } = 0.0;
+        public double SourceYMm { get; set; } = 0.0;
+        public double SourceZMm { get; set; } = 0.0;
         public double SourceTiltThetaDeg { get; set; } = 0.0;
         public double SourceAzimuthPhiDeg { get; set; } = 0.0;
         public double SourceThetaDeg { get => SourceTiltThetaDeg; set => SourceTiltThetaDeg = value; }
@@ -1465,11 +1475,17 @@ namespace GammaSandbox.Models
         public double DetectorLengthMm { get; set; } = 76.2;
         public double ReflectorThicknessMm { get; set; } = 0.5;
         public double CasingThicknessMm { get; set; } = 0.8;
+        public double WindowThicknessMm { get; set; } = -1.0;
+        public string WindowMaterial { get; set; } = "G4_Al";
+        public double LightGuideThicknessMm { get; set; } = 5.0;
         public WellConfig Well { get; set; } = new();
         public CoaxialConfig Coaxial { get; set; } = new();
         public bool SourceInWell { get; set; } = false;
 
-        // Detector Orientation / Angular Transformations (theta: polar tilt, phi: azimuth in deg)
+        // Detector Spatial Offsets & Angular Transformations (X, Y, Z in mm; theta: polar tilt, phi: azimuth in deg)
+        public double DetectorXMm { get; set; } = 0.0;
+        public double DetectorYMm { get; set; } = 0.0;
+        public double DetectorZMm { get; set; } = 0.0;
         public double DetectorTiltThetaDeg { get; set; } = 0.0;
         public double DetectorAzimuthPhiDeg { get; set; } = 0.0;
         public double DetectorThetaDeg { get => DetectorTiltThetaDeg; set => DetectorTiltThetaDeg = value; }

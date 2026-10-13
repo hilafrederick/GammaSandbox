@@ -4,12 +4,15 @@
 #include "G4NistManager.hh"
 #include "G4Box.hh"
 #include "G4Tubs.hh"
+#include "G4Polycone.hh"
 #include "G4SubtractionSolid.hh"
 #include "G4LogicalVolume.hh"
 #include "G4PVPlacement.hh"
+#include "G4Transform3D.hh"
 #include "G4SystemOfUnits.hh"
 #include "G4PhysicalConstants.hh"
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 
 DetectorConstruction::DetectorConstruction(const DetectorConfig& config, 
@@ -23,6 +26,8 @@ DetectorConstruction::DetectorConstruction(const DetectorConfig& config,
   fCrystalHeight(config.length_mm * mm),
   fReflectorThickness(std::max(0.0, config.reflector_thickness_mm) * mm),
   fAlThickness(std::max(0.0, config.casing_thickness_mm) * mm),
+  fWindowThickness((config.window_thickness_mm >= 0.0 ? config.window_thickness_mm : std::max(0.0, config.casing_thickness_mm)) * mm),
+  fLightGuideThickness(std::max(0.0, config.light_guide_thickness_mm) * mm),
   fSourceRadius((sourceConfig.disk_radius_mm > 0.0 ? sourceConfig.disk_radius_mm : 2.5) * mm)
 {
 }
@@ -32,21 +37,45 @@ void DetectorConstruction::DefineMaterials()
     auto nist = G4NistManager::Instance();
 
     nist->FindOrBuildMaterial("G4_AIR");
-    nist->FindOrBuildMaterial("G4_Galactic");
+    fVacuumMaterial   = nist->FindOrBuildMaterial("G4_Galactic");
     fAlMaterial       = nist->FindOrBuildMaterial("G4_Al");
+    fBeMaterial       = nist->FindOrBuildMaterial("G4_Be");
+    fCarbonMaterial   = nist->FindOrBuildMaterial("G4_GRAPHITE");
+    fGlassMaterial    = nist->FindOrBuildMaterial("G4_Pyrex_Glass");
     fPbMaterial       = nist->FindOrBuildMaterial("G4_Pb");
     fCuMaterial       = nist->FindOrBuildMaterial("G4_Cu");
     fSnMaterial       = nist->FindOrBuildMaterial("G4_Sn");
     fConcreteMaterial = nist->FindOrBuildMaterial("G4_CONCRETE");
     nist->FindOrBuildMaterial("G4_PLEXIGLASS");
+    nist->FindOrBuildMaterial("G4_TEFLON");
     nist->FindOrBuildMaterial("G4_Co");
 
-    // Magnesium Oxide (MgO) Reflector
-    auto elMg = nist->FindOrBuildElement("Mg");
-    auto elO  = nist->FindOrBuildElement("O");
-    auto matMgO = new G4Material("MgO_Reflector", 2.00 * g/cm3, 2);
-    matMgO->AddElement(elMg, 1);
-    matMgO->AddElement(elO,  1);
+    if (!fBeMaterial) {
+        auto elBe = nist->FindOrBuildElement("Be");
+        fBeMaterial = new G4Material("Window_Be", 1.848 * g/cm3, 1);
+        fBeMaterial->AddElement(elBe, 1.0);
+    }
+    if (!fCarbonMaterial) {
+        auto elC = nist->FindOrBuildElement("C");
+        fCarbonMaterial = new G4Material("Carbon_Composite", 1.70 * g/cm3, 1);
+        fCarbonMaterial->AddElement(elC, 1.0);
+    }
+    if (!fGlassMaterial) {
+        auto elSi = nist->FindOrBuildElement("Si");
+        auto elO  = nist->FindOrBuildElement("O");
+        fGlassMaterial = new G4Material("Optical_Glass", 2.23 * g/cm3, 2);
+        fGlassMaterial->AddElement(elSi, 1);
+        fGlassMaterial->AddElement(elO,  2);
+    }
+
+    // Magnesium Oxide (MgO) Diffuse Reflector
+    if (!G4Material::GetMaterial("MgO_Reflector", false)) {
+        auto elMg = nist->FindOrBuildElement("Mg");
+        auto elO  = nist->FindOrBuildElement("O");
+        auto matMgO = new G4Material("MgO_Reflector", 2.00 * g/cm3, 2);
+        matMgO->AddElement(elMg, 1);
+        matMgO->AddElement(elO,  1);
+    }
 
     // Active detector material resolution
     std::string matName = fConfig.material;
@@ -86,6 +115,15 @@ void DetectorConstruction::DefineMaterials()
             matLaBr3->AddElement(elCe, 0.005);
             fDetectorMaterial = matLaBr3;
         }
+    }
+    else if (matName == "G4_CERIUM_BROMIDE" || matName == "CeBr3") {
+        auto elCe = nist->FindOrBuildElement("Ce");
+        auto elBr = nist->FindOrBuildElement("Br");
+        if (density <= 0.0) density = 5.10 * (g/cm3);
+        auto matCeBr3 = new G4Material("CeBr3_Mat", density, 2);
+        matCeBr3->AddElement(elCe, 1);
+        matCeBr3->AddElement(elBr, 3);
+        fDetectorMaterial = matCeBr3;
     }
     else if (matName == "G4_BGO" || matName == "BGO" || matName == "Bi4Ge3O12") {
         fDetectorMaterial = nist->FindOrBuildMaterial("G4_BGO");
@@ -155,12 +193,30 @@ void DetectorConstruction::DefineMaterials()
     }
 }
 
+G4Material* DetectorConstruction::ResolveStructuralMaterial(const std::string& matName) const
+{
+    if (matName == "G4_Be" || matName == "Be" || matName == "Beryllium" || matName == "beryllium") {
+        return fBeMaterial ? fBeMaterial : fAlMaterial;
+    }
+    if (matName == "G4_GRAPHITE" || matName == "Carbon" || matName == "carbon" || matName == "CarbonComposite") {
+        return fCarbonMaterial ? fCarbonMaterial : fAlMaterial;
+    }
+    if (matName == "G4_POLYETHYLENE" || matName == "Plastic" || matName == "plastic" || matName == "PE") {
+        return fContainerMaterial ? fContainerMaterial : fAlMaterial;
+    }
+    if (matName == "G4_PLEXIGLASS" || matName == "PMMA" || matName == "Acrylic") {
+        auto pmma = G4NistManager::Instance()->FindOrBuildMaterial("G4_PLEXIGLASS");
+        return pmma ? pmma : fContainerMaterial;
+    }
+    return fAlMaterial;
+}
+
 G4double DetectorConstruction::GetFrontWindowZ() const
 {
     if (fConfig.topology == "coaxial") {
-        return (fCrystalHeight / 2.0) + 3.0 * mm + fAlThickness;
+        return (fCrystalHeight / 2.0) + 3.0 * mm + fWindowThickness;
     }
-    return (fCrystalHeight / 2.0) + fReflectorThickness + fAlThickness;
+    return (fCrystalHeight / 2.0) + fReflectorThickness + fWindowThickness;
 }
 
 G4double DetectorConstruction::GetSourceZPosition(G4double standoffMm, bool inWell) const
@@ -168,9 +224,9 @@ G4double DetectorConstruction::GetSourceZPosition(G4double standoffMm, bool inWe
     if (fConfig.topology == "well_type" && inWell) {
         G4double dWell = std::min(fCrystalHeight - 5.0 * mm, std::max(2.0 * mm, fConfig.well.depth_mm * mm));
         G4double wellBottomZ = (fCrystalHeight / 2.0) - dWell;
-        return wellBottomZ + standoffMm;
+        return (fConfig.z_mm * mm) + wellBottomZ + standoffMm + (fSourceConfig.z_mm * mm);
     }
-    return GetFrontWindowZ() + standoffMm;
+    return GetFrontWindowZ() + standoffMm + (fSourceConfig.z_mm * mm);
 }
 
 G4double DetectorConstruction::GetSourceMaxRadius(bool inWell) const
@@ -180,6 +236,20 @@ G4double DetectorConstruction::GetSourceMaxRadius(bool inWell) const
         return std::max(0.5 * mm, std::min(fSourceRadius, rWell - 0.5 * mm));
     }
     return fSourceRadius;
+}
+
+G4VPhysicalVolume* DetectorConstruction::PlaceMasterEnvelope(G4LogicalVolume* envelopeLog, G4LogicalVolume* logicWorld, G4double zEnvMid)
+{
+    fEnvelopeVolume = envelopeLog;
+    G4ThreeVector detOffset(fConfig.x_mm * mm, fConfig.y_mm * mm, fConfig.z_mm * mm);
+    G4ThreeVector envLocalCenter(0.0, 0.0, zEnvMid);
+    if (fDetRot) {
+        G4ThreeVector envWorldPos = detOffset + ((*fDetRot) * envLocalCenter);
+        return new G4PVPlacement(G4Transform3D(*fDetRot, envWorldPos), envelopeLog, "DetectorEnvelope_Phys",
+                                 logicWorld, false, 0, false);
+    }
+    return new G4PVPlacement(nullptr, detOffset + envLocalCenter, envelopeLog, "DetectorEnvelope_Phys",
+                             logicWorld, false, 0, false);
 }
 
 G4VPhysicalVolume* DetectorConstruction::Construct()
@@ -199,25 +269,32 @@ G4VPhysicalVolume* DetectorConstruction::ConstructGeometry()
     }
 
     auto nist = G4NistManager::Instance();
-    G4Material* mediumMat = nullptr;
     if (fEnvConfig.atmosphere == "vacuum" || fEnvConfig.atmosphere == "void") {
-        mediumMat = nist->FindOrBuildMaterial("G4_Galactic");
+        fMediumMaterial = nist->FindOrBuildMaterial("G4_Galactic");
     } else {
-        mediumMat = nist->FindOrBuildMaterial("G4_AIR");
+        fMediumMaterial = nist->FindOrBuildMaterial("G4_AIR");
     }
-    if (!mediumMat) mediumMat = nist->FindOrBuildMaterial("G4_AIR");
+    if (!fMediumMaterial) fMediumMaterial = nist->FindOrBuildMaterial("G4_AIR");
 
-    G4double worldHalfXYZ = 25.0 * cm;
+    G4double maxOffset = std::max({
+        std::abs(fConfig.x_mm) * mm,
+        std::abs(fConfig.y_mm) * mm,
+        std::abs(fConfig.z_mm) * mm,
+        std::abs(fSourceConfig.x_mm) * mm,
+        std::abs(fSourceConfig.y_mm) * mm,
+        std::abs(fSourceConfig.z_mm + fSourceConfig.standoff_distance_mm) * mm
+    });
+    G4double worldHalfXYZ = std::max(25.0 * cm, maxOffset + 25.0 * cm);
     if (fEnvConfig.preset == "counting_room" || fEnvConfig.preset == "lab_bench") {
         G4double dRoom = std::max(1.0 * m, fEnvConfig.room_distance_m * m);
         G4double tWall = std::max(50.0 * mm, fEnvConfig.wall_thickness_mm * mm);
-        worldHalfXYZ = dRoom + tWall + 50.0 * cm;
+        worldHalfXYZ = std::max(worldHalfXYZ, dRoom + tWall + 50.0 * cm);
     } else if (fEnvConfig.preset != "bare") {
-        worldHalfXYZ = 60.0 * cm;
+        worldHalfXYZ = std::max(worldHalfXYZ, 60.0 * cm);
     }
 
     auto solidWorld = new G4Box("World_Solid", worldHalfXYZ, worldHalfXYZ, worldHalfXYZ);
-    auto logicWorld = new G4LogicalVolume(solidWorld, mediumMat, "World_Log");
+    auto logicWorld = new G4LogicalVolume(solidWorld, fMediumMaterial, "World_Log");
     auto physWorld  = new G4PVPlacement(nullptr, G4ThreeVector(), logicWorld, "World_Phys",
                                         nullptr, false, 0, false);
 
@@ -244,47 +321,89 @@ G4VPhysicalVolume* DetectorConstruction::ConstructGeometry()
 
 G4VPhysicalVolume* DetectorConstruction::ConstructSolidCylinderGeometry(G4LogicalVolume* logicWorld)
 {
-    auto nist = G4NistManager::Instance();
-    auto alMat  = nist->FindOrBuildMaterial("G4_Al");
     auto mgoMat = G4Material::GetMaterial("MgO_Reflector");
+    auto winMat = ResolveStructuralMaterial(fConfig.window_material);
 
-    G4LogicalVolume* parentVolume = logicWorld;
+    G4double rCrystal = fCrystalRadius;
+    G4double hCrystal = fCrystalHeight;
+    G4double tRef     = fReflectorThickness;
+    G4double tAl      = fAlThickness;
+    G4double tWin     = fWindowThickness;
+    G4double tLG      = (tAl > 0.001 * mm || tRef > 0.001 * mm) ? fLightGuideThickness : 0.0;
 
-    if (fAlThickness > 0.001 * mm) {
-        G4double alRadius = fCrystalRadius + fReflectorThickness + fAlThickness;
-        G4double alHalfZ  = (fCrystalHeight + 2.0 * fReflectorThickness + 2.0 * fAlThickness) / 2.0;
-        auto solidAl = new G4Tubs("AlCasing_Solid", 0.0, alRadius, alHalfZ, 0.0, 360.0 * deg);
-        auto logicAl = new G4LogicalVolume(solidAl, alMat, "AlCasing_Log");
-        new G4PVPlacement(fDetRot, G4ThreeVector(0, 0, 0), logicAl, "AlCasing_Phys",
-                          logicWorld, false, 0, false);
-        parentVolume = logicAl;
-    }
+    G4double zRearInner = -hCrystal / 2.0 - (tLG > 0.001 * mm ? tLG : tRef);
+    G4double zBotLocal  = zRearInner - tAl;
+    G4double zTopLocal  = +hCrystal / 2.0 + tRef + tWin;
+    G4double hEnv       = zTopLocal - zBotLocal;
+    G4double zEnvMid    = 0.5 * (zBotLocal + zTopLocal);
+    G4double rEnv       = rCrystal + tRef + tAl;
 
-    if (fReflectorThickness > 0.001 * mm) {
-        G4double refRadius = fCrystalRadius + fReflectorThickness;
-        G4double refHalfZ  = (fCrystalHeight + 2.0 * fReflectorThickness) / 2.0;
-        auto solidRef = new G4Tubs("Reflector_Solid", 0.0, refRadius, refHalfZ, 0.0, 360.0 * deg);
-        auto logicRef = new G4LogicalVolume(solidRef, mgoMat, "Reflector_Log");
-        G4RotationMatrix* rotToUse = (parentVolume == logicWorld) ? fDetRot : nullptr;
-        new G4PVPlacement(rotToUse, G4ThreeVector(0, 0, 0), logicRef, "Reflector_Phys",
-                          parentVolume, false, 0, false);
-        parentVolume = logicRef;
-    }
+    // Master Assembly Envelope Volume
+    auto solidEnv = new G4Tubs("DetectorEnvelope_Solid", 0.0, rEnv, hEnv / 2.0, 0.0, 360.0 * deg);
+    auto logicEnv = new G4LogicalVolume(solidEnv, fMediumMaterial, "DetectorEnvelope_Log");
+    PlaceMasterEnvelope(logicEnv, logicWorld, zEnvMid);
 
-    auto solidCrystal = new G4Tubs("Crystal_Solid", 0.0, fCrystalRadius, fCrystalHeight / 2.0, 0.0, 360.0 * deg);
+    auto placeInEnv = [&](G4LogicalVolume* lVol, const G4String& name, G4double zLocal) {
+        return new G4PVPlacement(nullptr, G4ThreeVector(0.0, 0.0, zLocal - zEnvMid), lVol, name,
+                                 logicEnv, false, 0, false);
+    };
+
+    // 1. Active cylindrical scintillator crystal
+    auto solidCrystal = new G4Tubs("Crystal_Solid", 0.0, rCrystal, hCrystal / 2.0, 0.0, 360.0 * deg);
     fCrystalVolume    = new G4LogicalVolume(solidCrystal, fDetectorMaterial, "Crystal_Log");
-    G4RotationMatrix* rotToUse = (parentVolume == logicWorld) ? fDetRot : nullptr;
-    new G4PVPlacement(rotToUse, G4ThreeVector(0, 0, 0), fCrystalVolume, "Crystal_Phys",
-                      parentVolume, false, 0, false);
+    placeInEnv(fCrystalVolume, "Crystal_Phys", 0.0);
 
-    return nullptr;
+    // 2. Diffuse reflector layer (MgO) around side mantle and front face
+    if (tRef > 0.001 * mm) {
+        auto sRefMantle = new G4Tubs("RefMantle_Solid", rCrystal, rCrystal + tRef, hCrystal / 2.0, 0.0, 360.0 * deg);
+        auto lRefMantle = new G4LogicalVolume(sRefMantle, mgoMat, "RefMantle_Log");
+        placeInEnv(lRefMantle, "RefMantle_Phys", 0.0);
+
+        auto sRefFront = new G4Tubs("RefFront_Solid", 0.0, rCrystal + tRef, tRef / 2.0, 0.0, 360.0 * deg);
+        auto lRefFront = new G4LogicalVolume(sRefFront, mgoMat, "RefFront_Log");
+        placeInEnv(lRefFront, "RefFront_Phys", +hCrystal / 2.0 + tRef / 2.0);
+    }
+
+    // 3. Rear optical glass exit window / light guide (or rear reflector if light guide is disabled)
+    if (tLG > 0.001 * mm && fGlassMaterial) {
+        auto sLightGuide = new G4Tubs("LightGuide_Solid", 0.0, rCrystal + tRef, tLG / 2.0, 0.0, 360.0 * deg);
+        auto lLightGuide = new G4LogicalVolume(sLightGuide, fGlassMaterial, "LightGuide_Log");
+        placeInEnv(lLightGuide, "LightGuide_Phys", -hCrystal / 2.0 - tLG / 2.0);
+    } else if (tRef > 0.001 * mm) {
+        auto sRefRear = new G4Tubs("RefRear_Solid", 0.0, rCrystal + tRef, tRef / 2.0, 0.0, 360.0 * deg);
+        auto lRefRear = new G4LogicalVolume(sRefRear, mgoMat, "RefRear_Log");
+        placeInEnv(lRefRear, "RefRear_Phys", -hCrystal / 2.0 - tRef / 2.0);
+    }
+
+    // 4. Hermetic outer aluminum casing mantle & rear backplate
+    if (tAl > 0.001 * mm) {
+        G4double rAlInner = rCrystal + tRef;
+        G4double hAlMantle = (+hCrystal / 2.0 + tRef) - zRearInner;
+        G4double zAlMantleMid = 0.5 * (zRearInner + (+hCrystal / 2.0 + tRef));
+        auto sAlMantle = new G4Tubs("AlMantle_Solid", rAlInner, rAlInner + tAl, hAlMantle / 2.0, 0.0, 360.0 * deg);
+        auto lAlMantle = new G4LogicalVolume(sAlMantle, fAlMaterial, "AlMantle_Log");
+        placeInEnv(lAlMantle, "AlMantle_Phys", zAlMantleMid);
+
+        auto sAlBack = new G4Tubs("AlBackplate_Solid", 0.0, rAlInner + tAl, tAl / 2.0, 0.0, 360.0 * deg);
+        auto lAlBack = new G4LogicalVolume(sAlBack, fAlMaterial, "AlBackplate_Log");
+        placeInEnv(lAlBack, "AlBackplate_Phys", zRearInner - tAl / 2.0);
+    }
+
+    // 5. Entrance window at front face
+    if (tWin > 0.001 * mm) {
+        auto sWin = new G4Tubs("EntranceWindow_Solid", 0.0, rEnv, tWin / 2.0, 0.0, 360.0 * deg);
+        auto lWin = new G4LogicalVolume(sWin, winMat, "EntranceWindow_Log");
+        placeInEnv(lWin, "EntranceWindow_Phys", +hCrystal / 2.0 + tRef + tWin / 2.0);
+    }
+
+    return fEnvelopeVolume ? nullptr : nullptr;
 }
 
 G4VPhysicalVolume* DetectorConstruction::ConstructWellTypeGeometry(G4LogicalVolume* logicWorld)
 {
-    auto nist = G4NistManager::Instance();
-    auto alMat  = nist->FindOrBuildMaterial("G4_Al");
-    auto mgoMat = G4Material::GetMaterial("MgO_Reflector");
+    auto mgoMat   = G4Material::GetMaterial("MgO_Reflector");
+    auto winMat   = ResolveStructuralMaterial(fConfig.window_material);
+    auto linerMat = ResolveStructuralMaterial(fConfig.well.liner_material);
 
     G4double rCrystal = fCrystalRadius;
     G4double hCrystal = fCrystalHeight;
@@ -293,6 +412,31 @@ G4VPhysicalVolume* DetectorConstruction::ConstructWellTypeGeometry(G4LogicalVolu
     G4double tLiner   = std::max(0.0, fConfig.well.liner_thickness_mm) * mm;
     G4double tRef     = fReflectorThickness;
     G4double tAl      = fAlThickness;
+    G4double tWin     = fWindowThickness;
+    G4double tLG      = (tRef > 0.001 * mm) ? fLightGuideThickness : 0.0;
+
+    G4double zRearInner = -hCrystal / 2.0 - (tLG > 0.001 * mm ? tLG : tRef);
+    G4double zBotLocal  = zRearInner - tAl;
+    G4double zTopLocal  = +hCrystal / 2.0 + tRef + tWin;
+    G4double hEnv       = zTopLocal - zBotLocal;
+    G4double zEnvMid    = 0.5 * (zBotLocal + zTopLocal);
+    G4double rEnv       = rCrystal + tRef + tAl;
+    G4double wellBotZ   = (hCrystal / 2.0) - dWell;
+
+    // Master Assembly Envelope Volume (with open well bore subtracted so external/inserted sample containers never overlap)
+    auto solidEnvBase = new G4Tubs("DetectorEnvelope_Base", 0.0, rEnv, hEnv / 2.0, 0.0, 360.0 * deg);
+    G4double boreLen = (zTopLocal - wellBotZ) + 1.0 * mm;
+    G4double boreCenterInEnv = (wellBotZ + boreLen / 2.0) - zEnvMid;
+    auto solidBoreCut = new G4Tubs("DetectorEnvelope_WellBoreCut", 0.0, rWell, boreLen / 2.0, 0.0, 360.0 * deg);
+    auto solidEnv = new G4SubtractionSolid("DetectorEnvelope_Solid", solidEnvBase, solidBoreCut,
+                                           nullptr, G4ThreeVector(0.0, 0.0, boreCenterInEnv));
+    auto logicEnv = new G4LogicalVolume(solidEnv, fMediumMaterial, "DetectorEnvelope_Log");
+    PlaceMasterEnvelope(logicEnv, logicWorld, zEnvMid);
+
+    auto placeInEnv = [&](G4LogicalVolume* lVol, const G4String& name, G4double zLocal) {
+        return new G4PVPlacement(nullptr, G4ThreeVector(0.0, 0.0, zLocal - zEnvMid), lVol, name,
+                                 logicEnv, false, 0, false);
+    };
 
     // Cut hole in crystal accommodates well cavity + liner + reflector
     G4double rCut     = std::min(rCrystal - 1.0 * mm, rWell + tLiner + tRef);
@@ -306,78 +450,77 @@ G4VPhysicalVolume* DetectorConstruction::ConstructWellTypeGeometry(G4LogicalVolu
     auto solidCut  = new G4Tubs("Crystal_Cut", 0.0, rCut, cutHalfZ, 0.0, 360.0 * deg);
     auto solidCrystal = new G4SubtractionSolid("Crystal_Well_Solid", solidBase, solidCut, nullptr, G4ThreeVector(0, 0, cutCenterZ));
     fCrystalVolume = new G4LogicalVolume(solidCrystal, fDetectorMaterial, "Crystal_Log");
-
-    auto placeInWorld = [&](G4LogicalVolume* lVol, const G4String& name, const G4ThreeVector& localPos) {
-        G4ThreeVector pos = fDetRot ? ((*fDetRot) * localPos) : localPos;
-        return new G4PVPlacement(fDetRot, pos, lVol, name, logicWorld, false, 0, false);
-    };
-
-    placeInWorld(fCrystalVolume, "Crystal_Phys", G4ThreeVector(0, 0, 0));
+    placeInEnv(fCrystalVolume, "Crystal_Phys", 0.0);
 
     // 1. Reflector layers
     if (tRef > 0.001 * mm) {
         // Outer mantle tube
         auto sRefMantle = new G4Tubs("RefMantle_Solid", rCrystal, rCrystal + tRef, hCrystal / 2.0, 0.0, 360.0 * deg);
         auto lRefMantle = new G4LogicalVolume(sRefMantle, mgoMat, "RefMantle_Log");
-        placeInWorld(lRefMantle, "RefMantle_Phys", G4ThreeVector(0, 0, 0));
-
-        // Bottom reflector disk
-        auto sRefBot = new G4Tubs("RefBot_Solid", 0.0, rCrystal + tRef, tRef / 2.0, 0.0, 360.0 * deg);
-        auto lRefBot = new G4LogicalVolume(sRefBot, mgoMat, "RefBot_Log");
-        placeInWorld(lRefBot, "RefBot_Phys", G4ThreeVector(0, 0, -hCrystal / 2.0 - tRef / 2.0));
+        placeInEnv(lRefMantle, "RefMantle_Phys", 0.0);
 
         // Front shoulder reflector ring
         auto sRefTop = new G4Tubs("RefTop_Solid", rCut, rCrystal + tRef, tRef / 2.0, 0.0, 360.0 * deg);
         auto lRefTop = new G4LogicalVolume(sRefTop, mgoMat, "RefTop_Log");
-        placeInWorld(lRefTop, "RefTop_Phys", G4ThreeVector(0, 0, +hCrystal / 2.0 + tRef / 2.0));
+        placeInEnv(lRefTop, "RefTop_Phys", +hCrystal / 2.0 + tRef / 2.0);
 
         // Well bottom reflector disk
         G4double wellCutBotZ = (hCrystal / 2.0) - dCut;
         auto sRefWellBot = new G4Tubs("RefWellBot_Solid", 0.0, rCut, tRef / 2.0, 0.0, 360.0 * deg);
         auto lRefWellBot = new G4LogicalVolume(sRefWellBot, mgoMat, "RefWellBot_Log");
-        placeInWorld(lRefWellBot, "RefWellBot_Phys", G4ThreeVector(0, 0, wellCutBotZ + tRef / 2.0));
+        placeInEnv(lRefWellBot, "RefWellBot_Phys", wellCutBotZ + tRef / 2.0);
 
         // Well mantle reflector tube
         G4double refTubeLen = dWell + tLiner;
         G4double refTubeCenterZ = (hCrystal / 2.0) - (refTubeLen / 2.0);
         auto sRefWellMantle = new G4Tubs("RefWellMantle_Solid", rWell + tLiner, rCut, refTubeLen / 2.0, 0.0, 360.0 * deg);
         auto lRefWellMantle = new G4LogicalVolume(sRefWellMantle, mgoMat, "RefWellMantle_Log");
-        placeInWorld(lRefWellMantle, "RefWellMantle_Phys", G4ThreeVector(0, 0, refTubeCenterZ));
+        placeInEnv(lRefWellMantle, "RefWellMantle_Phys", refTubeCenterZ);
     }
 
-    // 2. Aluminum casing & well liner
+    // 2. Rear optical glass exit window / light guide (or bottom reflector disk)
+    if (tLG > 0.001 * mm && fGlassMaterial) {
+        auto sLightGuide = new G4Tubs("LightGuide_Solid", 0.0, rCrystal + tRef, tLG / 2.0, 0.0, 360.0 * deg);
+        auto lLightGuide = new G4LogicalVolume(sLightGuide, fGlassMaterial, "LightGuide_Log");
+        placeInEnv(lLightGuide, "LightGuide_Phys", -hCrystal / 2.0 - tLG / 2.0);
+    } else if (tRef > 0.001 * mm) {
+        auto sRefBot = new G4Tubs("RefBot_Solid", 0.0, rCrystal + tRef, tRef / 2.0, 0.0, 360.0 * deg);
+        auto lRefBot = new G4LogicalVolume(sRefBot, mgoMat, "RefBot_Log");
+        placeInEnv(lRefBot, "RefBot_Phys", -hCrystal / 2.0 - tRef / 2.0);
+    }
+
+    // 3. Aluminum casing & front shoulder entrance window
     if (tAl > 0.001 * mm) {
         G4double rAlMantle = rCrystal + tRef;
-        // Outer casing mantle tube
-        auto sAlMantle = new G4Tubs("AlMantle_Solid", rAlMantle, rAlMantle + tAl, (hCrystal + 2.0 * tRef) / 2.0, 0.0, 360.0 * deg);
-        auto lAlMantle = new G4LogicalVolume(sAlMantle, alMat, "AlMantle_Log");
-        placeInWorld(lAlMantle, "AlMantle_Phys", G4ThreeVector(0, 0, 0));
+        G4double hAlMantle = (+hCrystal / 2.0 + tRef) - zRearInner;
+        G4double zAlMantleMid = 0.5 * (zRearInner + (+hCrystal / 2.0 + tRef));
+        auto sAlMantle = new G4Tubs("AlMantle_Solid", rAlMantle, rAlMantle + tAl, hAlMantle / 2.0, 0.0, 360.0 * deg);
+        auto lAlMantle = new G4LogicalVolume(sAlMantle, fAlMaterial, "AlMantle_Log");
+        placeInEnv(lAlMantle, "AlMantle_Phys", zAlMantleMid);
 
-        // Bottom casing disk
         auto sAlBot = new G4Tubs("AlBot_Solid", 0.0, rAlMantle + tAl, tAl / 2.0, 0.0, 360.0 * deg);
-        auto lAlBot = new G4LogicalVolume(sAlBot, alMat, "AlBot_Log");
-        placeInWorld(lAlBot, "AlBot_Phys", G4ThreeVector(0, 0, -hCrystal / 2.0 - tRef - tAl / 2.0));
-
-        // Front casing shoulder ring
-        auto sAlTop = new G4Tubs("AlTop_Solid", rWell + tLiner, rAlMantle + tAl, tAl / 2.0, 0.0, 360.0 * deg);
-        auto lAlTop = new G4LogicalVolume(sAlTop, alMat, "AlTop_Log");
-        placeInWorld(lAlTop, "AlTop_Phys", G4ThreeVector(0, 0, +hCrystal / 2.0 + tRef + tAl / 2.0));
+        auto lAlBot = new G4LogicalVolume(sAlBot, fAlMaterial, "AlBot_Log");
+        placeInEnv(lAlBot, "AlBot_Phys", zRearInner - tAl / 2.0);
     }
 
-    // 3. Well liner
-    if (tLiner > 0.001 * mm) {
-        G4double wellBotZ = (hCrystal / 2.0) - dWell;
-        // Liner bottom disk
-        auto sLinerBot = new G4Tubs("LinerBot_Solid", 0.0, rWell + tLiner, tLiner / 2.0, 0.0, 360.0 * deg);
-        auto lLinerBot = new G4LogicalVolume(sLinerBot, alMat, "LinerBot_Log");
-        placeInWorld(lLinerBot, "LinerBot_Phys", G4ThreeVector(0, 0, wellBotZ - tLiner / 2.0));
+    if (tWin > 0.001 * mm) {
+        G4double rAlMantle = rCrystal + tRef;
+        auto sAlTop = new G4Tubs("AlTop_Solid", rWell + tLiner, rAlMantle + tAl, tWin / 2.0, 0.0, 360.0 * deg);
+        auto lAlTop = new G4LogicalVolume(sAlTop, winMat, "AlTop_Log");
+        placeInEnv(lAlTop, "AlTop_Phys", +hCrystal / 2.0 + tRef + tWin / 2.0);
+    }
 
-        // Liner cylindrical tube extending to front casing face
-        G4double linerLen = dWell + tRef + tAl;
+    // 4. Protective inner well liner (Aluminum, Plastic/PE, or Beryllium sleeve)
+    if (tLiner > 0.001 * mm) {
+        auto sLinerBot = new G4Tubs("LinerBot_Solid", 0.0, rWell + tLiner, tLiner / 2.0, 0.0, 360.0 * deg);
+        auto lLinerBot = new G4LogicalVolume(sLinerBot, linerMat, "LinerBot_Log");
+        placeInEnv(lLinerBot, "LinerBot_Phys", wellBotZ - tLiner / 2.0);
+
+        G4double linerLen = dWell + tRef + tWin;
         G4double linerCenterZ = wellBotZ + linerLen / 2.0;
         auto sLinerTube = new G4Tubs("LinerTube_Solid", rWell, rWell + tLiner, linerLen / 2.0, 0.0, 360.0 * deg);
-        auto lLinerTube = new G4LogicalVolume(sLinerTube, alMat, "LinerTube_Log");
-        placeInWorld(lLinerTube, "LinerTube_Phys", G4ThreeVector(0, 0, linerCenterZ));
+        auto lLinerTube = new G4LogicalVolume(sLinerTube, linerMat, "LinerTube_Log");
+        placeInEnv(lLinerTube, "LinerTube_Phys", linerCenterZ);
     }
 
     return nullptr;
@@ -385,8 +528,7 @@ G4VPhysicalVolume* DetectorConstruction::ConstructWellTypeGeometry(G4LogicalVolu
 
 G4VPhysicalVolume* DetectorConstruction::ConstructCoaxialGeometry(G4LogicalVolume* logicWorld)
 {
-    auto nist = G4NistManager::Instance();
-    auto alMat = nist->FindOrBuildMaterial("G4_Al");
+    auto winMat = ResolveStructuralMaterial(fConfig.window_material);
 
     G4double rCrystal = fCrystalRadius;
     G4double lCrystal = fCrystalHeight;
@@ -394,78 +536,118 @@ G4VPhysicalVolume* DetectorConstruction::ConstructCoaxialGeometry(G4LogicalVolum
     G4double dCore    = std::min(lCrystal - 5.0 * mm, std::max(2.0 * mm, fConfig.coaxial.core_depth_mm * mm));
     G4double tOdl     = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
     G4double tIdl     = std::max(0.0, fConfig.coaxial.inner_dead_layer_mm) * mm;
-    G4double tAl      = fAlThickness;
+    G4double rBullet  = std::clamp(fConfig.coaxial.bullet_radius_mm * mm, 0.0,
+                                   std::min(rCrystal - rCore - 2.0 * mm, lCrystal / 3.0));
+    G4double tAl      = std::max(0.1 * mm, fAlThickness);
+    G4double tWin     = std::max(0.1 * mm, fWindowThickness);
 
-    // Active volume boundaries
+    // Cryostat vacuum gap & outer dimensions in local crystal-centered frame
+    G4double cryoSideGap    = 2.0 * mm;
+    G4double cryoFrontGap   = 3.0 * mm;
+    G4double cryoRearGap    = 5.0 * mm;
+    G4double rCryoVac       = rCrystal + cryoSideGap;
+    G4double rEnv           = rCryoVac + tAl;
+    G4double zVacBotLocal   = -lCrystal / 2.0 - cryoRearGap;
+    G4double zVacTopLocal   = +lCrystal / 2.0 + cryoFrontGap;
+    G4double zBotLocal      = zVacBotLocal - tAl;
+    G4double zTopLocal      = zVacTopLocal + tWin;
+    G4double hEnv           = zTopLocal - zBotLocal;
+    G4double zEnvMid        = 0.5 * (zBotLocal + zTopLocal);
+
+    // Master Assembly Envelope Volume
+    auto solidEnv = new G4Tubs("DetectorEnvelope_Solid", 0.0, rEnv, hEnv / 2.0, 0.0, 360.0 * deg);
+    auto logicEnv = new G4LogicalVolume(solidEnv, fMediumMaterial, "DetectorEnvelope_Log");
+    PlaceMasterEnvelope(logicEnv, logicWorld, zEnvMid);
+
+    auto placeInEnv = [&](G4LogicalVolume* lVol, const G4String& name, G4double zLocal) {
+        return new G4PVPlacement(nullptr, G4ThreeVector(0.0, 0.0, zLocal - zEnvMid), lVol, name,
+                                 logicEnv, false, 0, false);
+    };
+
+    // 1. Cryostat Outer Housing Mantle & Rear Plate (Aluminum)
+    G4double hVac = zVacTopLocal - zVacBotLocal;
+    G4double zVacMidLocal = 0.5 * (zVacBotLocal + zVacTopLocal);
+    auto sCryoMantle = new G4Tubs("CryoMantle_Solid", rCryoVac, rEnv, hVac / 2.0, 0.0, 360.0 * deg);
+    auto lCryoMantle = new G4LogicalVolume(sCryoMantle, fAlMaterial, "CryoMantle_Log");
+    placeInEnv(lCryoMantle, "CryoMantle_Phys", zVacMidLocal);
+
+    auto sCryoRear = new G4Tubs("CryoRear_Solid", 0.0, rEnv, tAl / 2.0, 0.0, 360.0 * deg);
+    auto lCryoRear = new G4LogicalVolume(sCryoRear, fAlMaterial, "CryoRear_Log");
+    placeInEnv(lCryoRear, "CryoRear_Phys", zVacBotLocal - tAl / 2.0);
+
+    // 2. Thin Entrance Window (Beryllium, Carbon Composite, or Aluminum)
+    auto sCryoFront = new G4Tubs("CryoFront_Solid", 0.0, rEnv, tWin / 2.0, 0.0, 360.0 * deg);
+    auto lCryoFront = new G4LogicalVolume(sCryoFront, winMat, "CryoFront_Log");
+    placeInEnv(lCryoFront, "CryoFront_Phys", zVacTopLocal + tWin / 2.0);
+
+    // 3. Cryostat Vacuum Cup (G4_Galactic) containing the bulletized HPGe crystal assembly
+    auto sCryoVac = new G4Tubs("CryoVacuum_Solid", 0.0, rCryoVac, hVac / 2.0, 0.0, 360.0 * deg);
+    auto lCryoVac = new G4LogicalVolume(sCryoVac, fVacuumMaterial, "CryoVacuum_Log");
+    placeInEnv(lCryoVac, "CryoVacuum_Phys", zVacMidLocal);
+
+    // Helper to build a bulletized (chamfered/rounded front edge) solid cylinder via G4Polycone
+    auto makeBulletSolid = [](const G4String& name, G4double rMax, G4double zBot, G4double zTop, G4double rBul) -> G4VSolid* {
+        if (rBul <= 0.1 * mm) {
+            return new G4Tubs(name, 0.0, rMax, 0.5 * (zTop - zBot), 0.0, 360.0 * deg);
+        }
+        const int nArc = 5;
+        const int nPlanes = 2 + nArc;
+        std::vector<G4double> zPlanes(nPlanes);
+        std::vector<G4double> rInner(nPlanes, 0.0);
+        std::vector<G4double> rOuter(nPlanes);
+
+        zPlanes[0] = zBot;
+        rOuter[0]  = rMax;
+
+        zPlanes[1] = zTop - rBul;
+        rOuter[1]  = rMax;
+
+        for (int i = 1; i <= nArc; ++i) {
+            double alpha = (0.5 * pi) * (static_cast<double>(i) / nArc);
+            zPlanes[1 + i] = (zTop - rBul) + rBul * std::sin(alpha);
+            rOuter[1 + i]  = (rMax - rBul) + rBul * std::cos(alpha);
+        }
+        return new G4Polycone(name, 0.0, 360.0 * deg, nPlanes, zPlanes.data(), rInner.data(), rOuter.data());
+    };
+
+    // 4. Outer Germanium Crystal Shell (DeadLayer_Log) with Central Coaxial Borehole subtracted
+    G4VSolid* sOuterBase = makeBulletSolid("HPGe_Outer_Base", rCrystal, -lCrystal / 2.0, +lCrystal / 2.0, rBullet);
+    G4double delta = 1.0 * mm;
+    G4double boreHalfZ = (dCore + delta) / 2.0;
+    G4double boreCenterZ = -lCrystal / 2.0 + (dCore / 2.0) - (delta / 2.0);
+    auto sBoreCut = new G4Tubs("HPGe_Borehole_Cut", 0.0, rCore, boreHalfZ, 0.0, 360.0 * deg);
+    auto sCrystalShell = new G4SubtractionSolid("HPGe_CrystalShell_Solid", sOuterBase, sBoreCut,
+                                                nullptr, G4ThreeVector(0.0, 0.0, boreCenterZ));
+
+    // Active volume boundaries inset by outer dead layer (tOdl) and inner borehole dead layer (tIdl)
     G4double rAct      = std::max(1.0 * mm, rCrystal - tOdl);
     G4double zRearAct  = -lCrystal / 2.0 + tOdl;
     G4double zFrontAct = +lCrystal / 2.0 - tOdl;
-    G4double lAct      = zFrontAct - zRearAct;
+    G4double rBulletAct = std::clamp(rBullet, 0.0, std::max(0.0, rAct - rCore - tIdl - 1.0 * mm));
 
-    // Core cut inside active volume
-    G4double rCutAct   = std::min(rAct - 1.0 * mm, rCore + tIdl);
-    G4double dCutAct   = std::min(lAct - 2.0 * mm, dCore + tIdl - tOdl);
-    G4double delta     = 1.0 * mm;
-    G4double cutHalfZ  = (dCutAct + delta) / 2.0;
-    G4double cutCenterZ = -lAct / 2.0 + (dCutAct / 2.0) - (delta / 2.0);
+    G4double rCutAct    = std::min(rAct - 1.0 * mm, rCore + tIdl);
+    G4double zTopCutAct = std::min(zFrontAct - 1.0 * mm, -lCrystal / 2.0 + dCore + tIdl);
+    G4double lenCutAct  = std::max(1.0 * mm, zTopCutAct - zRearAct);
+    G4double cutHalfZ   = (lenCutAct + delta) / 2.0;
+    G4double cutCenterZ = zRearAct + (lenCutAct / 2.0) - (delta / 2.0);
 
-    // Active HPGe Subtraction Solid
-    auto solidBaseAct = new G4Tubs("HPGe_Active_Base", 0.0, rAct, lAct / 2.0, 0.0, 360.0 * deg);
-    auto solidCutAct  = new G4Tubs("HPGe_Active_Cut", 0.0, rCutAct, cutHalfZ, 0.0, 360.0 * deg);
-    auto solidActive  = new G4SubtractionSolid("HPGe_Active_Solid", solidBaseAct, solidCutAct, nullptr, G4ThreeVector(0, 0, cutCenterZ));
-    fCrystalVolume    = new G4LogicalVolume(solidActive, fDetectorMaterial, "Crystal_Log");
+    G4VSolid* sActiveBase = makeBulletSolid("HPGe_Active_Base", rAct, zRearAct, zFrontAct, rBulletAct);
+    auto sActiveCut = new G4Tubs("HPGe_Active_Cut", 0.0, rCutAct, cutHalfZ, 0.0, 360.0 * deg);
+    auto solidActive = new G4SubtractionSolid("HPGe_Active_Solid", sActiveBase, sActiveCut,
+                                              nullptr, G4ThreeVector(0.0, 0.0, cutCenterZ));
+    fCrystalVolume = new G4LogicalVolume(solidActive, fDetectorMaterial, "Crystal_Log");
 
-    auto placeInWorld = [&](G4LogicalVolume* lVol, const G4String& name, const G4ThreeVector& localPos) {
-        G4ThreeVector pos = fDetRot ? ((*fDetRot) * localPos) : localPos;
-        return new G4PVPlacement(fDetRot, pos, lVol, name, logicWorld, false, 0, false);
-    };
-
-    placeInWorld(fCrystalVolume, "Crystal_Phys", G4ThreeVector(0, 0, 0));
-
-    // Passive Dead Layers (made of same Germanium material, ignored by SteppingAction)
-    if (tOdl > 0.001 * mm) {
-        // Outer mantle dead layer
-        auto sOdlMantle = new G4Tubs("OdlMantle_Solid", rAct, rCrystal, lAct / 2.0, 0.0, 360.0 * deg);
-        auto lOdlMantle = new G4LogicalVolume(sOdlMantle, fDetectorMaterial, "DeadLayer_Log");
-        placeInWorld(lOdlMantle, "OdlMantle_Phys", G4ThreeVector(0, 0, 0));
-
-        // Front dead layer cap
-        auto sFdl = new G4Tubs("FrontDeadLayer_Solid", 0.0, rCrystal, tOdl / 2.0, 0.0, 360.0 * deg);
-        auto lFdl = new G4LogicalVolume(sFdl, fDetectorMaterial, "DeadLayer_Log");
-        placeInWorld(lFdl, "FrontDeadLayer_Phys", G4ThreeVector(0, 0, +lCrystal / 2.0 - tOdl / 2.0));
-
-        // Rear dead layer plate
-        auto sRdl = new G4Tubs("RearDeadLayer_Solid", rCore, rCrystal, tOdl / 2.0, 0.0, 360.0 * deg);
-        auto lRdl = new G4LogicalVolume(sRdl, fDetectorMaterial, "DeadLayer_Log");
-        placeInWorld(lRdl, "RearDeadLayer_Phys", G4ThreeVector(0, 0, -lCrystal / 2.0 + tOdl / 2.0));
-    }
-
-    if (tIdl > 0.001 * mm) {
-        // Inner core dead layer mantle
-        G4double idlMantleLen = dCore - tOdl;
-        G4double idlMantleCenterZ = -lCrystal / 2.0 + tOdl + idlMantleLen / 2.0;
-        auto sIdlMantle = new G4Tubs("IdlMantle_Solid", rCore, rCutAct, idlMantleLen / 2.0, 0.0, 360.0 * deg);
-        auto lIdlMantle = new G4LogicalVolume(sIdlMantle, fDetectorMaterial, "DeadLayer_Log");
-        placeInWorld(lIdlMantle, "IdlMantle_Phys", G4ThreeVector(0, 0, idlMantleCenterZ));
-
-        // Inner core dead layer top cap
-        auto sIdlCap = new G4Tubs("IdlCap_Solid", 0.0, rCutAct, tIdl / 2.0, 0.0, 360.0 * deg);
-        auto lIdlCap = new G4LogicalVolume(sIdlCap, fDetectorMaterial, "DeadLayer_Log");
-        placeInWorld(lIdlCap, "IdlCap_Phys", G4ThreeVector(0, 0, -lCrystal / 2.0 + dCore + tIdl / 2.0));
-    }
-
-    // Cryostat / Endcap (Aluminum housing with vacuum stand-off)
-    if (tAl > 0.001 * mm) {
-        G4double cryoInnerR = rCrystal + 2.0 * mm;
-        G4double cryoHalfZ  = (lCrystal + 10.0 * mm) / 2.0;
-        auto sCryoMantle = new G4Tubs("CryoMantle_Solid", cryoInnerR, cryoInnerR + tAl, cryoHalfZ, 0.0, 360.0 * deg);
-        auto lCryoMantle = new G4LogicalVolume(sCryoMantle, alMat, "CryoMantle_Log");
-        placeInWorld(lCryoMantle, "CryoMantle_Phys", G4ThreeVector(0, 0, 0));
-
-        // Entrance window
-        auto sCryoFront = new G4Tubs("CryoFront_Solid", 0.0, cryoInnerR + tAl, tAl / 2.0, 0.0, 360.0 * deg);
-        auto lCryoFront = new G4LogicalVolume(sCryoFront, alMat, "CryoFront_Log");
-        placeInWorld(lCryoFront, "CryoFront_Phys", G4ThreeVector(0, 0, +lCrystal / 2.0 + 3.0 * mm + tAl / 2.0));
+    if (tOdl > 0.001 * mm || tIdl > 0.001 * mm) {
+        // Place passive Germanium shell (outer lithium contact + inner boron implant dead layers) in CryoVacuum_Log,
+        // and place active Crystal_Log as its daughter
+        auto lDeadLayerShell = new G4LogicalVolume(sCrystalShell, fDetectorMaterial, "DeadLayer_Log");
+        new G4PVPlacement(nullptr, G4ThreeVector(0.0, 0.0, -zVacMidLocal), lDeadLayerShell, "DeadLayer_Phys",
+                          lCryoVac, false, 0, false);
+        new G4PVPlacement(nullptr, G4ThreeVector(0.0, 0.0, 0.0), fCrystalVolume, "Crystal_Phys",
+                          lDeadLayerShell, false, 0, false);
+    } else {
+        new G4PVPlacement(nullptr, G4ThreeVector(0.0, 0.0, -zVacMidLocal), fCrystalVolume, "Crystal_Phys",
+                          lCryoVac, false, 0, false);
     }
 
     return nullptr;
@@ -481,10 +663,14 @@ void DetectorConstruction::ConstructVialGeometry(G4LogicalVolume* logicWorld)
     G4double hVial = std::max(2.0 * tWall + 2.0 * mm, fSourceConfig.vial.height_mm * mm);
 
     G4double zVialBot = 0.0;
+    G4double baseX = fSourceConfig.x_mm * mm;
+    G4double baseY = fSourceConfig.y_mm * mm;
     if (fConfig.topology == "well_type" && fSourceConfig.in_well) {
         G4double dWell = std::min(fCrystalHeight - 5.0 * mm, std::max(2.0 * mm, fConfig.well.depth_mm * mm));
         G4double wellBotZ = (fCrystalHeight / 2.0) - dWell;
-        zVialBot = wellBotZ + standoff;
+        zVialBot = (fConfig.z_mm * mm) + wellBotZ + standoff + (fSourceConfig.z_mm * mm);
+        baseX += fConfig.x_mm * mm;
+        baseY += fConfig.y_mm * mm;
 
         G4double rWell = std::max(1.0 * mm, fConfig.well.radius_mm * mm);
         // Ensure vial fits inside well cavity
@@ -492,15 +678,26 @@ void DetectorConstruction::ConstructVialGeometry(G4LogicalVolume* logicWorld)
             rVialOut = std::max(tWall + 0.5 * mm, rWell - 0.2 * mm);
         }
     } else {
-        zVialBot = GetFrontWindowZ() + standoff;
+        zVialBot = GetFrontWindowZ() + standoff + (fSourceConfig.z_mm * mm);
     }
 
     // Outer vial container
     G4double zVialCenter = zVialBot + hVial / 2.0;
     auto sVialOuter = new G4Tubs("VialOuter_Solid", 0.0, rVialOut, hVial / 2.0, 0.0, 360.0 * deg);
     auto lVialOuter = new G4LogicalVolume(sVialOuter, fContainerMaterial, "VialOuter_Log");
-    new G4PVPlacement(nullptr, G4ThreeVector(0, 0, zVialCenter), lVialOuter, "VialOuter_Phys",
-                      logicWorld, false, 0, false);
+
+    G4ThreeVector vialWorldCenter(baseX, baseY, zVialCenter);
+    bool hasSrcRot = (std::abs(fSourceConfig.theta_deg) > 1e-4 || std::abs(fSourceConfig.phi_deg) > 1e-4);
+    if (hasSrcRot) {
+        G4RotationMatrix rotSrc;
+        rotSrc.rotateY(fSourceConfig.theta_deg * deg);
+        rotSrc.rotateZ(fSourceConfig.phi_deg * deg);
+        new G4PVPlacement(G4Transform3D(rotSrc, vialWorldCenter), lVialOuter, "VialOuter_Phys",
+                          logicWorld, false, 0, false);
+    } else {
+        new G4PVPlacement(nullptr, vialWorldCenter, lVialOuter, "VialOuter_Phys",
+                          logicWorld, false, 0, false);
+    }
 
     // Inner sample matrix
     G4double rMatrix = rVialOut - tWall;
@@ -518,6 +715,7 @@ void DetectorConstruction::ConstructVialGeometry(G4LogicalVolume* logicWorld)
     fMatrixBounds.r_matrix = rMatrix;
     fMatrixBounds.z_bot = zVialBot + tWall;
     fMatrixBounds.z_top = fMatrixBounds.z_bot + hMatrix;
+    fMatrixBounds.z_center = zVialCenter;
     fMatrixBounds.h_fill = hMatrix;
     fMatrixBounds.v_total = pi * (rMatrix * rMatrix) * hMatrix;
 }
@@ -540,10 +738,29 @@ void DetectorConstruction::ConstructMarinelliGeometry(G4LogicalVolume* logicWorl
     G4double dWell = std::max(10.0 * mm, fSourceConfig.marinelli.well_depth_mm * mm);
     G4double hTotal = std::max(dWell + 15.0 * mm, fSourceConfig.marinelli.total_height_mm * mm);
 
-    G4double zFront = GetFrontWindowZ();
+    G4double zFront = GetFrontWindowZ() + (fSourceConfig.z_mm * mm);
     G4double zCavCeil = zFront + standoff;
     G4double zMarBot = zCavCeil - dWell;
     G4double zMarTop = zMarBot + hTotal;
+    G4double zMarCenter = 0.5 * (zMarBot + zMarTop);
+
+    G4ThreeVector marOffset(fSourceConfig.x_mm * mm, fSourceConfig.y_mm * mm, 0.0);
+    bool hasSrcRot = (std::abs(fSourceConfig.theta_deg) > 1e-4 || std::abs(fSourceConfig.phi_deg) > 1e-4);
+    G4RotationMatrix rotSrc;
+    if (hasSrcRot) {
+        rotSrc.rotateY(fSourceConfig.theta_deg * deg);
+        rotSrc.rotateZ(fSourceConfig.phi_deg * deg);
+    }
+
+    auto placeMarPart = [&](G4LogicalVolume* lVol, const G4String& name, G4double zPartCenter) {
+        if (hasSrcRot) {
+            G4ThreeVector rel(0.0, 0.0, zPartCenter - zMarCenter);
+            G4ThreeVector worldPos = G4ThreeVector(marOffset.x(), marOffset.y(), zMarCenter) + (rotSrc * rel);
+            return new G4PVPlacement(G4Transform3D(rotSrc, worldPos), lVol, name, logicWorld, false, 0, false);
+        }
+        return new G4PVPlacement(nullptr, G4ThreeVector(marOffset.x(), marOffset.y(), zPartCenter), lVol, name,
+                                 logicWorld, false, 0, false);
+    };
 
     // 1. Annular inner wall (facing detector): [rCav, rCav + tWall] from zMarBot + tWall to zCavCeil
     G4double lenInnerWall = zCavCeil - (zMarBot + tWall);
@@ -551,21 +768,18 @@ void DetectorConstruction::ConstructMarinelliGeometry(G4LogicalVolume* logicWorl
         G4double zInnerCenter = (zMarBot + tWall + zCavCeil) / 2.0;
         auto sInnerWall = new G4Tubs("MarInnerWall_Solid", rCav, rCav + tWall, lenInnerWall / 2.0, 0.0, 360.0 * deg);
         auto lInnerWall = new G4LogicalVolume(sInnerWall, fContainerMaterial, "MarInnerWall_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, zInnerCenter), lInnerWall, "MarInnerWall_Phys",
-                          logicWorld, false, 0, false);
+        placeMarPart(lInnerWall, "MarInnerWall_Phys", zInnerCenter);
     }
 
     // 2. Cavity ceiling plate: [0, rCav + tWall] from zCavCeil to zCavCeil + tWall
     auto sCeilPlate = new G4Tubs("MarCeilPlate_Solid", 0.0, rCav + tWall, tWall / 2.0, 0.0, 360.0 * deg);
     auto lCeilPlate = new G4LogicalVolume(sCeilPlate, fContainerMaterial, "MarCeilPlate_Log");
-    new G4PVPlacement(nullptr, G4ThreeVector(0, 0, zCavCeil + tWall / 2.0), lCeilPlate, "MarCeilPlate_Phys",
-                      logicWorld, false, 0, false);
+    placeMarPart(lCeilPlate, "MarCeilPlate_Phys", zCavCeil + tWall / 2.0);
 
     // 3. Beaker bottom plate: [rCav, rMarOuter] from zMarBot to zMarBot + tWall
     auto sBotPlate = new G4Tubs("MarBotPlate_Solid", rCav, rMarOuter, tWall / 2.0, 0.0, 360.0 * deg);
     auto lBotPlate = new G4LogicalVolume(sBotPlate, fContainerMaterial, "MarBotPlate_Log");
-    new G4PVPlacement(nullptr, G4ThreeVector(0, 0, zMarBot + tWall / 2.0), lBotPlate, "MarBotPlate_Phys",
-                      logicWorld, false, 0, false);
+    placeMarPart(lBotPlate, "MarBotPlate_Phys", zMarBot + tWall / 2.0);
 
     // 4. Beaker outer wall: [rMarOuter - tWall, rMarOuter] from zMarBot + tWall to zMarTop - tWall
     G4double lenOuterWall = (zMarTop - tWall) - (zMarBot + tWall);
@@ -573,15 +787,13 @@ void DetectorConstruction::ConstructMarinelliGeometry(G4LogicalVolume* logicWorl
         G4double zOuterCenter = (zMarBot + tWall + zMarTop - tWall) / 2.0;
         auto sOuterWall = new G4Tubs("MarOuterWall_Solid", rMarOuter - tWall, rMarOuter, lenOuterWall / 2.0, 0.0, 360.0 * deg);
         auto lOuterWall = new G4LogicalVolume(sOuterWall, fContainerMaterial, "MarOuterWall_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, zOuterCenter), lOuterWall, "MarOuterWall_Phys",
-                          logicWorld, false, 0, false);
+        placeMarPart(lOuterWall, "MarOuterWall_Phys", zOuterCenter);
     }
 
     // 5. Beaker top lid: [0, rMarOuter] from zMarTop - tWall to zMarTop
     auto sTopLid = new G4Tubs("MarTopLid_Solid", 0.0, rMarOuter, tWall / 2.0, 0.0, 360.0 * deg);
     auto lTopLid = new G4LogicalVolume(sTopLid, fContainerMaterial, "MarTopLid_Log");
-    new G4PVPlacement(nullptr, G4ThreeVector(0, 0, zMarTop - tWall / 2.0), lTopLid, "MarTopLid_Phys",
-                      logicWorld, false, 0, false);
+    placeMarPart(lTopLid, "MarTopLid_Phys", zMarTop - tWall / 2.0);
 
     // Sample Matrix Fill:
     G4double rAnnIn = rCav + tWall;
@@ -610,16 +822,14 @@ void DetectorConstruction::ConstructMarinelliGeometry(G4LogicalVolume* logicWorl
     if (hAnnMat > 0.0) {
         auto sAnnMat = new G4Tubs("MarAnnMat_Solid", rAnnIn, rAnnOut, hAnnMat / 2.0, 0.0, 360.0 * deg);
         auto lAnnMat = new G4LogicalVolume(sAnnMat, fMatrixMaterial, "MarAnnMat_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, zAnnBot + hAnnMat / 2.0), lAnnMat, "MarAnnMat_Phys",
-                          logicWorld, false, 0, false);
+        placeMarPart(lAnnMat, "MarAnnMat_Phys", zAnnBot + hAnnMat / 2.0);
     }
 
     // Top matrix placement
     if (hTopMat > 0.0) {
         auto sTopMat = new G4Tubs("MarTopMat_Solid", 0.0, rAnnOut, hTopMat / 2.0, 0.0, 360.0 * deg);
         auto lTopMat = new G4LogicalVolume(sTopMat, fMatrixMaterial, "MarTopMat_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, zTopBot + hTopMat / 2.0), lTopMat, "MarTopMat_Phys",
-                          logicWorld, false, 0, false);
+        placeMarPart(lTopMat, "MarTopMat_Phys", zTopBot + hTopMat / 2.0);
     }
 
     // Sampling bounds
@@ -634,6 +844,7 @@ void DetectorConstruction::ConstructMarinelliGeometry(G4LogicalVolume* logicWorl
     fMatrixBounds.z_top_top = zTopBot + hTopMat;
     fMatrixBounds.v_top = pi * (rAnnOut * rAnnOut) * hTopMat;
 
+    fMatrixBounds.z_mar_center = zMarCenter;
     fMatrixBounds.v_total = fMatrixBounds.v_ann + fMatrixBounds.v_top;
 }
 

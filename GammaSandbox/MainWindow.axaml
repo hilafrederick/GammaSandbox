@@ -462,10 +462,16 @@
                                 <TextBlock Text="{Binding ContainerInfoText}" FontSize="11" TextWrapping="Wrap" Opacity="0.9"/>
                             </Border>
 
-                            <!-- 1. Point / Check Disk: Show only Standoff Distance and Disk Radius -->
+                            <!-- Well Cavity Placement Toggle (Point/Disk or Vial) -->
+                            <CheckBox IsVisible="{Binding CanBeInWell}" 
+                                      Content="Place Sample Inside Well Cavity (4π Geometry)" 
+                                      IsChecked="{Binding SourceInWell, Mode=TwoWay}"
+                                      FontSize="11" FontWeight="SemiBold"/>
+
+                            <!-- 1. Point / Check Disk: Show Standoff Distance / Well Clearance and Disk Radius -->
                             <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsPointDisk}">
                                 <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
-                                    <TextBlock Text="Stand-off Distance (mm):" FontSize="11" Opacity="0.8"/>
+                                    <TextBlock Text="{Binding StandoffLabelText}" FontSize="11" Opacity="0.8"/>
                                     <TextBox Text="{Binding StandoffDistanceMm, Mode=TwoWay}"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
@@ -479,27 +485,23 @@
                                 <Grid ColumnDefinitions="*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
                                         <TextBlock Text="Vial Diameter (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding VialDiameterMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomContainerPreset}"/>
+                                        <TextBox Text="{Binding VialDiameterMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
                                         <TextBlock Text="Vial Height (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding VialHeightMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomContainerPreset}"/>
+                                        <TextBox Text="{Binding VialHeightMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
                                 <Grid ColumnDefinitions="*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
                                         <TextBlock Text="Fill Volume (mL):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding VialFillVolumeMl, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomContainerPreset}"/>
+                                        <TextBox Text="{Binding VialFillVolumeMl, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
-                                        <TextBlock Text="Stand-off Distance (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBlock Text="{Binding StandoffLabelText}" FontSize="10.5" Opacity="0.8"/>
                                         <TextBox Text="{Binding StandoffDistanceMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
-                                <CheckBox IsVisible="{Binding CanBeInWell}" 
-                                          Content="Place Sample Inside Well Cavity (4π)" 
-                                          IsChecked="{Binding SourceInWell, Mode=TwoWay}"
-                                          FontSize="11" FontWeight="SemiBold"/>
                             </StackPanel>
 
                             <!-- 3. Marinelli Beaker: Show Beaker Volume and Matrix Density -->
@@ -507,14 +509,30 @@
                                 <Grid ColumnDefinitions="*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
                                         <TextBlock Text="Beaker Volume (mL):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding MarinelliVolumeMl, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomContainerPreset}"/>
+                                        <TextBox Text="{Binding MarinelliVolumeMl, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
                                         <TextBlock Text="Matrix Density (g/cm³):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding MatrixDensityGcm3, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomContainerPreset}"/>
+                                        <TextBox Text="{Binding MatrixDensityGcm3, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
+
+                            <!-- Source 3D Spatial Offsets (Transverse X, Y & Axial Z Offset) -->
+                            <Grid ColumnDefinitions="*,*,*">
+                                <StackPanel Grid.Column="0" Margin="0,0,3,0" Spacing="2">
+                                    <TextBlock Text="Source X (mm):" FontSize="10.5" Opacity="0.8"/>
+                                    <TextBox Text="{Binding SourceXMm, Mode=TwoWay}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="3,0,3,0" Spacing="2">
+                                    <TextBlock Text="Source Y (mm):" FontSize="10.5" Opacity="0.8"/>
+                                    <TextBox Text="{Binding SourceYMm, Mode=TwoWay}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Margin="3,0,0,0" Spacing="2">
+                                    <TextBlock Text="Source ΔZ (mm):" FontSize="10.5" Opacity="0.8"/>
+                                    <TextBox Text="{Binding SourceZMm, Mode=TwoWay}"/>
+                                </StackPanel>
+                            </Grid>
 
                             <!-- Source Orientation (Tilt θ & Azimuth φ) -->
                             <Grid ColumnDefinitions="*,*">
@@ -566,73 +584,95 @@
                                     </ComboBox>
                                 </StackPanel>
 
-                                <!-- Geometry Dimensions (Radius & Length) -->
+                                <!-- Detector Topology & Crystal Material -->
                                 <Grid ColumnDefinitions="*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
-                                        <TextBlock Text="Radius (mm):" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding DetectorRadiusMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                        <TextBlock Text="Topology:" FontSize="11" Opacity="0.8"/>
+                                        <ComboBox ItemsSource="{Binding AvailableTopologies}"
+                                                  SelectedItem="{Binding Topology, Mode=TwoWay}"
+                                                  HorizontalAlignment="Stretch"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
-                                        <TextBlock Text="Length (mm):" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding DetectorLengthMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                        <TextBlock Text="Crystal Material:" FontSize="11" Opacity="0.8"/>
+                                        <ComboBox ItemsSource="{Binding AvailableDetectorMaterials}"
+                                                  SelectedItem="{Binding DetectorMaterial, Mode=TwoWay}"
+                                                  HorizontalAlignment="Stretch"/>
                                     </StackPanel>
                                 </Grid>
 
-                                <!-- Material & Density -->
-                                <Grid ColumnDefinitions="*,*">
-                                    <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
-                                        <TextBlock Text="Material:" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding DetectorMaterial, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                <!-- Geometry Dimensions (Radius, Length, Density) -->
+                                <Grid ColumnDefinitions="*,*,*">
+                                    <StackPanel Grid.Column="0" Margin="0,0,3,0" Spacing="3">
+                                        <TextBlock Text="Radius (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding DetectorRadiusMm, Mode=TwoWay}"/>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
-                                        <TextBlock Text="Density (g/cm³):" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding DetectorDensityGcm3, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                    <StackPanel Grid.Column="1" Margin="3,0,3,0" Spacing="3">
+                                        <TextBlock Text="Length (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding DetectorLengthMm, Mode=TwoWay}"/>
                                     </StackPanel>
-                                </Grid>
-
-                                <!-- Housing Layers -->
-                                <Grid ColumnDefinitions="*,*">
-                                    <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
-                                        <TextBlock Text="Reflector (mm):" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding ReflectorThicknessMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
-                                        <TextBlock Text="Casing (mm):" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding CasingThicknessMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                    <StackPanel Grid.Column="2" Margin="3,0,0,0" Spacing="3">
+                                        <TextBlock Text="ρ (g/cm³):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding DetectorDensityGcm3, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
 
-                                <!-- Detector Orientation (Tilt θ & Azimuth φ) -->
-                                <Grid ColumnDefinitions="*,*">
-                                    <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
-                                        <TextBlock Text="Detector Tilt θ (deg):" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding DetectorTiltThetaDeg, Mode=TwoWay}"/>
+                                <!-- Hermetic Casing & Entrance Window -->
+                                <Grid ColumnDefinitions="*,*,*">
+                                    <StackPanel Grid.Column="0" Margin="0,0,3,0" Spacing="3">
+                                        <TextBlock Text="Casing (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding CasingThicknessMm, Mode=TwoWay}"/>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
-                                        <TextBlock Text="Detector Azimuth φ (deg):" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding DetectorAzimuthPhiDeg, Mode=TwoWay}"/>
+                                    <StackPanel Grid.Column="1" Margin="3,0,3,0" Spacing="3">
+                                        <TextBlock Text="Window (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding WindowThicknessMm, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="3,0,0,0" Spacing="3">
+                                        <TextBlock Text="Window Mat:" FontSize="10.5" Opacity="0.8"/>
+                                        <ComboBox ItemsSource="{Binding AvailableWindowMaterials}"
+                                                  SelectedItem="{Binding WindowMaterial, Mode=TwoWay}"
+                                                  HorizontalAlignment="Stretch"/>
                                     </StackPanel>
                                 </Grid>
 
-                                <!-- Well Counter Specific Parameters -->
+                                <!-- Scintillator Optical Layers (Reflector & Rear Glass Exit Window / Light Guide) -->
+                                <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsScintillator}">
+                                    <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
+                                        <TextBlock Text="MgO Reflector (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding ReflectorThicknessMm, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
+                                        <TextBlock Text="Rear Light Guide (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding LightGuideThicknessMm, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Well Counter Specific Parameters (NaI & HPGe Well) -->
                                 <StackPanel Spacing="6" IsVisible="{Binding IsWellType}">
                                     <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="8" CornerRadius="6">
                                         <StackPanel Spacing="6">
-                                            <TextBlock Text="Well Cavity &amp; Liner (Scintillator)" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource SystemAccentColor}"/>
+                                            <TextBlock Text="Well Cavity &amp; Protective Liner" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource SystemAccentColor}"/>
                                             <Grid ColumnDefinitions="*,*">
                                                 <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="2">
                                                     <TextBlock Text="Well Radius (mm):" FontSize="10.5" Opacity="0.8"/>
-                                                    <TextBox Text="{Binding WellRadiusMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                                    <TextBox Text="{Binding WellRadiusMm, Mode=TwoWay}"/>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1" Margin="4,0,0,0" Spacing="2">
                                                     <TextBlock Text="Well Depth (mm):" FontSize="10.5" Opacity="0.8"/>
-                                                    <TextBox Text="{Binding WellDepthMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                                    <TextBox Text="{Binding WellDepthMm, Mode=TwoWay}"/>
                                                 </StackPanel>
                                             </Grid>
-                                            <StackPanel Spacing="2">
-                                                <TextBlock Text="Al Liner (mm):" FontSize="10.5" Opacity="0.8"/>
-                                                <TextBox Text="{Binding WellLinerThicknessMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
-                                            </StackPanel>
+                                            <Grid ColumnDefinitions="*,*">
+                                                <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="2">
+                                                    <TextBlock Text="Liner Thickness (mm):" FontSize="10.5" Opacity="0.8"/>
+                                                    <TextBox Text="{Binding WellLinerThicknessMm, Mode=TwoWay}"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Margin="4,0,0,0" Spacing="2">
+                                                    <TextBlock Text="Liner Material:" FontSize="10.5" Opacity="0.8"/>
+                                                    <ComboBox ItemsSource="{Binding AvailableWellLinerMaterials}"
+                                                              SelectedItem="{Binding WellLinerMaterial, Mode=TwoWay}"
+                                                              HorizontalAlignment="Stretch"/>
+                                                </StackPanel>
+                                            </Grid>
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>
@@ -641,30 +681,64 @@
                                 <StackPanel Spacing="6" IsVisible="{Binding IsCoaxial}">
                                     <Border Background="{DynamicResource SystemChromeMediumColor}" Padding="8" CornerRadius="6">
                                         <StackPanel Spacing="6">
-                                            <TextBlock Text="Coaxial Core Bore &amp; Dead Layers" FontWeight="SemiBold" FontSize="11.5" Foreground="#A78BFA"/>
+                                            <TextBlock Text="Coaxial Core Bore, Dead Layers &amp; Bulletization" FontWeight="SemiBold" FontSize="11.5" Foreground="#A78BFA"/>
                                             <Grid ColumnDefinitions="*,*">
                                                 <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="2">
                                                     <TextBlock Text="Core Radius (mm):" FontSize="10.5" Opacity="0.8"/>
-                                                    <TextBox Text="{Binding CoaxialCoreRadiusMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                                    <TextBox Text="{Binding CoaxialCoreRadiusMm, Mode=TwoWay}"/>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1" Margin="4,0,0,0" Spacing="2">
                                                     <TextBlock Text="Core Depth (mm):" FontSize="10.5" Opacity="0.8"/>
-                                                    <TextBox Text="{Binding CoaxialCoreDepthMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                                    <TextBox Text="{Binding CoaxialCoreDepthMm, Mode=TwoWay}"/>
                                                 </StackPanel>
                                             </Grid>
-                                            <Grid ColumnDefinitions="*,*">
-                                                <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="2">
-                                                    <TextBlock Text="Outer Dead Layer (mm):" FontSize="10.5" Opacity="0.8"/>
-                                                    <TextBox Text="{Binding CoaxialOuterDeadLayerMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                            <Grid ColumnDefinitions="*,*,*">
+                                                <StackPanel Grid.Column="0" Margin="0,0,3,0" Spacing="2">
+                                                    <TextBlock Text="Outer Dead (mm):" FontSize="10" Opacity="0.8"/>
+                                                    <TextBox Text="{Binding CoaxialOuterDeadLayerMm, Mode=TwoWay}"/>
                                                 </StackPanel>
-                                                <StackPanel Grid.Column="1" Margin="4,0,0,0" Spacing="2">
-                                                    <TextBlock Text="Inner Dead Layer (mm):" FontSize="10.5" Opacity="0.8"/>
-                                                    <TextBox Text="{Binding CoaxialInnerDeadLayerMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomPreset}"/>
+                                                <StackPanel Grid.Column="1" Margin="3,0,3,0" Spacing="2">
+                                                    <TextBlock Text="Inner Dead (mm):" FontSize="10" Opacity="0.8"/>
+                                                    <TextBox Text="{Binding CoaxialInnerDeadLayerMm, Mode=TwoWay}"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Margin="3,0,0,0" Spacing="2">
+                                                    <TextBlock Text="Bullet R (mm):" FontSize="10" Opacity="0.8"/>
+                                                    <TextBox Text="{Binding CoaxialBulletRadiusMm, Mode=TwoWay}"/>
                                                 </StackPanel>
                                             </Grid>
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>
+
+                                <!-- Master Envelope 3D Spatial Offsets (Lateral X, Y & Vertical Z) -->
+                                <Border Height="1" Background="#CBD5E1" Margin="0,2,0,0"/>
+                                <TextBlock Text="📐 Master Assembly Spatial Placement" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource SystemAccentColor}"/>
+                                <Grid ColumnDefinitions="*,*,*">
+                                    <StackPanel Grid.Column="0" Margin="0,0,3,0" Spacing="2">
+                                        <TextBlock Text="Det X (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding DetectorXMm, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="3,0,3,0" Spacing="2">
+                                        <TextBlock Text="Det Y (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding DetectorYMm, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="3,0,0,0" Spacing="2">
+                                        <TextBlock Text="Det Z (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding DetectorZMm, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Detector Orientation (Tilt θ & Azimuth φ) -->
+                                <Grid ColumnDefinitions="*,*">
+                                    <StackPanel Grid.Column="0" Margin="0,0,5,0" Spacing="3">
+                                        <TextBlock Text="Detector Tilt θ (deg):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding DetectorTiltThetaDeg, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="5,0,0,0" Spacing="3">
+                                        <TextBlock Text="Detector Azimuth φ (deg):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding DetectorAzimuthPhiDeg, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
 
                                 <!-- Energy Resolution Broadening Model -->
                                 <Border Height="1" Background="#CBD5E1" Margin="0,4,0,2"/>

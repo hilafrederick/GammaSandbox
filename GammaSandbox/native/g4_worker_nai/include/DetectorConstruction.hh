@@ -16,6 +16,7 @@ struct MatrixSamplingBounds {
     double r_matrix = 0.0;
     double z_bot = 0.0;
     double z_top = 0.0;
+    double z_center = 0.0;
     double h_fill = 0.0;
 
     // marinelli:
@@ -30,6 +31,7 @@ struct MatrixSamplingBounds {
     double z_top_top = 0.0;
     double v_top = 0.0;
 
+    double z_mar_center = 0.0;
     double v_total = 0.0;
 };
 
@@ -43,6 +45,7 @@ public:
     G4VPhysicalVolume* Construct() override;
 
     const G4LogicalVolume* GetCrystalVolume() const { return fCrystalVolume; }
+    const G4LogicalVolume* GetEnvelopeVolume() const { return fEnvelopeVolume; }
     G4double GetSourceRadius() const { return fSourceRadius; }
     G4double GetFrontWindowZ() const;
     G4double GetSourceZPosition(G4double standoffMm, bool inWell) const;
@@ -57,7 +60,9 @@ public:
 
 private:
     void DefineMaterials();
+    G4Material* ResolveStructuralMaterial(const std::string& matName) const;
     G4VPhysicalVolume* ConstructGeometry();
+    G4VPhysicalVolume* PlaceMasterEnvelope(G4LogicalVolume* envelopeLog, G4LogicalVolume* logicWorld, G4double zEnvMid);
 
     G4VPhysicalVolume* ConstructSolidCylinderGeometry(G4LogicalVolume* logicWorld);
     G4VPhysicalVolume* ConstructWellTypeGeometry(G4LogicalVolume* logicWorld);
@@ -74,7 +79,9 @@ private:
     SourceConfig fSourceConfig;
     EnvironmentConfig fEnvConfig;
     G4LogicalVolume* fCrystalVolume{nullptr};
+    G4LogicalVolume* fEnvelopeVolume{nullptr};
     G4Material* fDetectorMaterial{nullptr};
+    G4Material* fMediumMaterial{nullptr};
     G4Material* fMatrixMaterial{nullptr};
     G4Material* fContainerMaterial{nullptr};
     G4Material* fPbMaterial{nullptr};
@@ -82,12 +89,18 @@ private:
     G4Material* fCuMaterial{nullptr};
     G4Material* fConcreteMaterial{nullptr};
     G4Material* fAlMaterial{nullptr};
+    G4Material* fBeMaterial{nullptr};
+    G4Material* fCarbonMaterial{nullptr};
+    G4Material* fGlassMaterial{nullptr};
+    G4Material* fVacuumMaterial{nullptr};
     MatrixSamplingBounds fMatrixBounds;
 
     G4double fCrystalRadius;
     G4double fCrystalHeight;
     G4double fReflectorThickness;
     G4double fAlThickness;
+    G4double fWindowThickness;
+    G4double fLightGuideThickness;
     G4double fSourceRadius;
     G4RotationMatrix* fDetRot{nullptr};
 };

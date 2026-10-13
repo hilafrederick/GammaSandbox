@@ -169,43 +169,54 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
         rotSrc.rotateZ(fConfig.source.phi_deg * deg);
     }
 
+    G4double srcX = fConfig.source.x_mm * mm;
+    G4double srcY = fConfig.source.y_mm * mm;
+    if (fDetector && fDetector->IsWellType() && fConfig.source.in_well) {
+        srcX += fDetector->GetConfig().x_mm * mm;
+        srcY += fDetector->GetConfig().y_mm * mm;
+    }
+
     if (bounds.geometry == "cylinder_vial") {
         G4double r   = bounds.r_matrix * std::sqrt(G4UniformRand());
         G4double phi = twopi * G4UniformRand();
         G4double z   = bounds.z_bot + G4UniformRand() * (bounds.z_top - bounds.z_bot);
-        pos.set(r * std::cos(phi), r * std::sin(phi), z);
+        G4ThreeVector localVial(r * std::cos(phi), r * std::sin(phi), z - bounds.z_center);
+        if (hasSrcRot) localVial = rotSrc * localVial;
+        pos.set(srcX + localVial.x(), srcY + localVial.y(), bounds.z_center + localVial.z());
     }
     else if (bounds.geometry == "marinelli") {
         if (bounds.v_total > 0.0) {
             double roll = G4UniformRand() * bounds.v_total;
+            G4double r = 0.0, phi = 0.0, z = 0.0;
             if (roll < bounds.v_ann && bounds.v_ann > 0.0) {
                 // Annular mantle
                 G4double r2  = bounds.r_ann_in * bounds.r_ann_in +
                                G4UniformRand() * (bounds.r_ann_out * bounds.r_ann_out - bounds.r_ann_in * bounds.r_ann_in);
-                G4double r   = std::sqrt(r2);
-                G4double phi = twopi * G4UniformRand();
-                G4double z   = bounds.z_ann_bot + G4UniformRand() * (bounds.z_ann_top - bounds.z_ann_bot);
-                pos.set(r * std::cos(phi), r * std::sin(phi), z);
+                r   = std::sqrt(r2);
+                phi = twopi * G4UniformRand();
+                z   = bounds.z_ann_bot + G4UniformRand() * (bounds.z_ann_top - bounds.z_ann_bot);
             } else {
                 // Top volume
-                G4double r   = bounds.r_top * std::sqrt(G4UniformRand());
-                G4double phi = twopi * G4UniformRand();
-                G4double z   = bounds.z_top_bot + G4UniformRand() * (bounds.z_top_top - bounds.z_top_bot);
-                pos.set(r * std::cos(phi), r * std::sin(phi), z);
+                r   = bounds.r_top * std::sqrt(G4UniformRand());
+                phi = twopi * G4UniformRand();
+                z   = bounds.z_top_bot + G4UniformRand() * (bounds.z_top_top - bounds.z_top_bot);
             }
+            G4ThreeVector localMar(r * std::cos(phi), r * std::sin(phi), z - bounds.z_mar_center);
+            if (hasSrcRot) localMar = rotSrc * localMar;
+            pos.set(srcX + localMar.x(), srcY + localMar.y(), bounds.z_mar_center + localMar.z());
         } else {
-            pos.set(0, 0, fDetector ? fDetector->GetFrontWindowZ() + 1.0 * mm : 40.0 * mm);
+            pos.set(srcX, srcY, fDetector ? fDetector->GetFrontWindowZ() + 1.0 * mm : 40.0 * mm);
         }
     }
     else {
         // Uniform disc sampling (point_disk)
-        G4double standoff = (fConfig.source.standoff_distance_mm > 0.0) 
+        G4double standoff = (fConfig.source.standoff_distance_mm >= 0.0) 
                             ? (fConfig.source.standoff_distance_mm * mm) 
                             : (1.0 * mm);
 
         G4double sourceZ = fDetector 
                            ? fDetector->GetSourceZPosition(standoff, fConfig.source.in_well) 
-                           : (38.9 * mm + standoff);
+                           : (38.9 * mm + standoff + fConfig.source.z_mm * mm);
 
         G4double maxRadius = fDetector 
                              ? fDetector->GetSourceMaxRadius(fConfig.source.in_well) 
@@ -215,7 +226,7 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
         G4double phi   = twopi * G4UniformRand();
         G4ThreeVector diskLocal(r * std::cos(phi), r * std::sin(phi), 0.0);
         if (hasSrcRot) diskLocal = rotSrc * diskLocal;
-        pos.set(diskLocal.x(), diskLocal.y(), sourceZ + diskLocal.z());
+        pos.set(srcX + diskLocal.x(), srcY + diskLocal.y(), sourceZ + diskLocal.z());
     }
 
     if (fConfig.source.source_mode == "radioactive_decay") {
