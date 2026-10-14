@@ -950,7 +950,11 @@ namespace GammaSandbox
                 envVm.EnvironmentTinThicknessMm = 2.0;
                 envVm.EnvironmentCopperThicknessMm = 1.5;
                 if (!envVm.IsShieldEnclosure || !envVm.HasLinerLayers) throw new Exception("Custom shield with thickness > 0 should be shield enclosure with liners!");
-                Console.WriteLine($"   * Custom Shielding Configured: {envVm.EnvironmentInfoText}");
+                // Switch preset back to Bare / Floating in Air (index 0)
+                envVm.SelectedEnvironmentPresetIndex = 0;
+                if (envVm.IsShieldEnclosure || envVm.IsCountingRoom || envVm.EnvironmentLeadThicknessMm != 0.0)
+                    throw new Exception("Bare preset should have 0 lead thickness and IsShieldEnclosure == false!");
+                Console.WriteLine($"   * Switched to Preset 0 (Bare): IsShield={envVm.IsShieldEnclosure}, Lead={envVm.EnvironmentLeadThicknessMm}mm");
 
                 // Toggle ShowShieldEnclosure
                 envVm.ShowShieldEnclosure = false;

@@ -15,6 +15,7 @@ flowchart LR
         Plot["ScottPlot 5 MCA Display\n(Smeared, Raw, Convolved & Gaussian Fits)"]
         View2D["2D Cross-Section Schematic\n(DetectorSchematicControl)"]
         View3D["3D Event & Geometry Viewport\n(EventDisplay3DControl)"]
+        Logs["Worker Diagnostic Logs\n(Live stdout/stderr & Thread Progress)"]
         Svc["Geant4SimulationService\n(Async Process & IPC Manager)"]
     end
 
@@ -26,7 +27,7 @@ flowchart LR
 
     subgraph G4["Headless Native C++ Worker (g4_worker_nai.exe)"]
         MT["G4MTRunManager\n(Multi-Threaded Event Loop)"]
-        Det["DetectorConstruction\n(NaI, LaBr3, BGO, Well, Coaxial HPGe, Shielding)"]
+        Det["DetectorConstruction\n(NaI, LaBr3, CeBr3, BGO, Well, Bulletized HPGe, Shielding)"]
         Gen["PrimaryGeneratorAction\n(Isotopes, Cascades, Cocktails, Volumetric Sampling)"]
         Step["Stepping / Tracking / Event Actions\n(Active Crystal Scoring & 3D Trajectory Capture)"]
     end
@@ -35,6 +36,7 @@ flowchart LR
     VM --> View2D
     VM --> View3D
     VM --> Svc
+    Svc --> Logs
     Svc --> Cfg
     Svc <--> Rndm
     Cfg --> MT
@@ -64,15 +66,17 @@ flowchart LR
 ---
 
 ### 2. Parameterized Detector Topologies & Orientation
-GammaSandbox supports three core detector topologies with full material, housing, and angular customization:
+GammaSandbox supports three core detector topologies with full material, housing, light guide, and spatial/angular customization:
 
 | Topology | Preset Examples | Key Physical & Geometric Features |
 | :--- | :--- | :--- |
-| **Solid Cylinder** (`solid_cylinder`) | `3"×3" NaI(Tl)`, `2"×2" NaI(Tl)`, `1.5"×1.5" LaBr₃(Ce)`, `2"×2" BGO`, `Plastic (BC-408)` | Cylindrical crystal ($R, L$) enclosed in an $\text{MgO}$ optical reflector and outer $\text{Al}$ protective housing. |
-| **Well-Type Counter** (`well_type`) | `3"×3" Well-Type NaI(Tl)` | Re-entrant central blind cavity (`WellRadius`, `WellDepth`) with inner $\text{Al}$ well liner. Supports placing point or vial sources directly inside the well for near-$4\pi$ geometric efficiency and enhanced True Coincidence Summing (TCS). |
-| **Closed-End Coaxial HPGe** (`coaxial`) | `Coaxial HPGe (60×60 mm)` | High-purity $\text{Ge}$ crystal ($\rho = 5.323\text{ g/cm}^3$) with rear central borehole (`CoreRadius`, `CoreDepth`), outer $n^+$ lithium-diffused dead layer, and inner $p^+$ boron-implanted contact dead layer. Energy deposited inside dead layers is excluded from active charge collection. |
+| **Solid Cylinder** (`solid_cylinder`) | `3"×3" NaI(Tl)`, `2"×2" NaI(Tl)`, `1"×1" LaBr₃(Ce)`, `2"×2" BGO`, `1"×2" CeBr₃` | Cylindrical crystal ($R, L$) enclosed in a diffuse $\text{MgO}$ optical reflector, outer $\text{Al}$ protective housing, rear $\text{Pyrex}$ optical glass light guide (`LightGuideThicknessMm = 5.0 mm`), and configurable entrance window materials (`WindowMaterial`: $\text{Al}$, $\text{Be}$, or Carbon Composite). |
+| **Well-Type Counter** (`well_type`) | `3"×3" Well NaI(Tl)`, `2"×2" Well NaI(Tl)`, `HPGe Well (65×70 mm)` | Re-entrant central blind cavity (`WellRadius`, `WellDepth`) with inner $\text{Al}$ well liner. Supports placing point, disk, or vial/tube sources directly inside the well for near-$4\pi$ geometric efficiency (>70% detection efficiency) and enhanced True Coincidence Summing (TCS). |
+| **Closed-End Coaxial HPGe** (`coaxial`) | `Coaxial HPGe (60×60 mm)` | High-purity $\text{Ge}$ crystal ($\rho = 5.323\text{ g/cm}^3$) with bulletized front corner radius (`BulletRadiusMm = 5.0 mm`), thin Beryllium entrance window (`G4_Be`, $0.5\text{ mm}$), cryostat vacuum cup, rear central borehole (`CoreRadius`, `CoreDepth`), outer $n^+$ lithium-diffused dead layer ($0.7\text{ mm}$), and inner $p^+$ boron-implanted contact dead layer ($0.3\text{ mm}$). Energy deposited inside dead layers is excluded from active charge collection. |
 
-- **3D Angular Transformations**: Both the detector assembly (`G4PVPlacement`) and primary source emission vectors support polar tilt angle $\theta \in [0^\circ, 180^\circ]$ and azimuthal angle $\phi \in [0^\circ, 360^\circ]$.
+- **3D Master Assembly Envelope & Transformations**:
+  - **Cartesian Spatial Translations**: Both the detector master assembly envelope and primary source support independent $(X, Y, Z)$ translation offsets (`DetectorXMm`, `DetectorYMm`, `DetectorZMm`, `SourceXMm`, `SourceYMm`, `SourceZMm`, `StandoffDistanceMm`).
+  - **Angular Orientations**: Both detector assembly (`G4PVPlacement`) and primary source emission vectors support polar tilt angle $\theta \in [0^\circ, 180^\circ]$ and azimuthal angle $\phi \in [0^\circ, 360^\circ]$.
 
 ---
 
@@ -80,9 +84,10 @@ GammaSandbox supports three core detector topologies with full material, housing
 Sources can be configured in three distinct emission modes:
 
 1. **Radioactive Decay Mode (`data/radionuclides.json`)**:
-   - Built-in validated nuclear decay data for **13 standard isotopes**:
-     - **Calibration & Reference**: **Cs-137** ($661.7\text{ keV}$ + Ba K X-rays), **Co-60** ($1173.2, 1332.5\text{ keV}$ cascade), **Na-22** ($511.0\text{ keV }\beta^+ + 1274.5\text{ keV}$), **Am-241** ($59.5\text{ keV} + 26.3\text{ keV} + \text{Np L X-rays}$), **Ba-133** ($31\text{–}383.8\text{ keV}$ multi-line), **Eu-152** ($40.1\text{–}1408.0\text{ keV}$ 11-line cascade), **Co-57** ($122.1, 136.5\text{ keV}$), **Mn-54** ($834.8\text{ keV}$), **Zn-65** ($511.0\text{ keV }\beta^+ + 1115.5\text{ keV}$).
-     - **Environmental, Industrial & Medical**: **K-40** ($1460.8\text{ keV}$), **Ra-226** (in secular equilibrium with **Pb-214** and **Bi-214** daughters from $186.2\text{ keV}$ to $2204.2\text{ keV}$), **Cs-134** ($563.2\text{–}1365.2\text{ keV}$ cascade), **I-131** ($80.2\text{–}722.9\text{ keV}$).
+   - Built-in validated nuclear decay data for **21 radionuclides and natural decay series**:
+     - **Calibration & Reference**: **Cs-137** ($661.7\text{ keV}$ + Ba K X-rays), **Co-60** ($1173.2, 1332.5\text{ keV}$ cascade), **Na-22** ($511.0\text{ keV }\beta^+ + 1274.5\text{ keV}$), **Am-241** ($59.5\text{ keV} + 26.3\text{ keV} + \text{Np L X-rays}$), **Cd-109** ($88.0\text{ keV} + \text{Ag K X-rays}$), **Ba-133** ($31\text{–}383.8\text{ keV}$ multi-line), **Eu-152** ($40.1\text{–}1408.0\text{ keV}$ 11-line cascade), **Co-57** ($122.1, 136.5\text{ keV}$), **Mn-54** ($834.8\text{ keV}$).
+     - **Natural Decay Chains & Environmental Progeny**: **K-40** ($1460.8\text{ keV}$), **Ra-226** ($186.2\text{ keV}$ + progeny), **U-238 Series** (secular equilibrium progeny including **Pb-214** and **Bi-214** from $295.2\text{ keV}$ to $1764.5\text{ keV}$), **Th-232 Series** (secular equilibrium progeny including **Ac-228**, **Pb-212**, **Tl-208** up to $2614.5\text{ keV}$).
+     - **Isomers, Fission & Medical**: **In-116m** (metastable isomer at $127.3\text{ keV}$ emitting $1293.6, 1097.3, 416.9, 138.3\text{ keV}$), **Cs-134** ($563.2\text{–}1365.2\text{ keV}$ cascade), **I-131** ($80.2\text{–}722.9\text{ keV}$).
    - **True Coincidence Summing (TCS)**: Isotopes with `isCascade: true` emit correlated cascade photons simultaneously within the same Geant4 event, physically reproducing sum peaks (e.g., $2505.7\text{ keV}$ in Co-60 or $1785.5\text{ keV}$ in Na-22) as a function of solid angle.
    - **Multi-Nuclide Cocktails & Decay Kinetics**: Combine multiple radionuclides with independent initial activities $A_0$, cooling time $t_{\text{cool}}$, and acquisition live time $T_{\text{live}}$:
      $$A(t_{\text{cool}}) = A_0 e^{-\lambda t_{\text{cool}}}, \qquad N_{\text{decays}} = \int_{t_{\text{cool}}}^{t_{\text{cool}} + T_{\text{live}}} A(t)\,\text{d}t = \frac{A(t_{\text{cool}})}{\lambda}\left(1 - e^{-\lambda T_{\text{live}}}\right)$$
@@ -133,11 +138,11 @@ Sources can be configured in three distinct emission modes:
 
 ---
 
-### 7. Interactive 2D Schematic & 3D Event Display
+### 7. Interactive 2D Schematic, 3D Event Display & Diagnostics
 - **2D Engineering Cross-Section (`DetectorSchematicControl`)**:
-  - Live vector schematic showing crystal topology (solid, well cavity, coaxial borehole and dead layers), reflector/casing layers, source container and matrix fill level, graded-Z shielding liners, and angular tilt indicators.
+  - Live vector schematic showing crystal topology (solid, well cavity, coaxial borehole, inner/outer dead layers, bulletization radius), reflector/casing/window layers, rear optical light guide, source container and matrix fill level, graded-Z shielding liners, optical table, and spatial translation / angular tilt indicators.
 - **3D Particle Trajectory & Geometry Viewport (`EventDisplay3DControl`)**:
-  - Built in pure C# using perspective 3D-to-2D projection (`System.Numerics.Matrix4x4` and `Vector3`) directly onto Avalonia's `DrawingContext`—no heavy external 3D engine or GPU driver dependencies.
+  - Built in pure C# using perspective 3D-to-2D projection (`System.Numerics.Matrix4x4` and `Vector3`) directly onto Avalonia's `DrawingContext`—synchronized with matching local-to-world transform matrices and without heavy external 3D engine or GPU driver dependencies.
   - **Interactive Camera**: Left-drag to orbit, right-drag to pan, mouse wheel to zoom, double-click to reset, plus one-click **Isometric**, **Top (XY)**, **Side (XZ)**, and **Front (YZ)** presets.
   - **Particle Color Coding & Hit Scaling**:
     - **Gamma ($\gamma$)**: Emerald Green (`#10B981`)
@@ -146,6 +151,8 @@ Sources can be configured in three distinct emission modes:
     - **Alpha ($\alpha$)**: Amber (`#F59E0B`)
     - **Energy Deposition Hits**: Glowing interaction markers scaled by $\sqrt{E_{\text{dep}}}$.
   - **Event Scrubbing**: Overlay all recorded events or step through individual primary histories (`◀ Prev`, `Next ▶`) with optional filtering for detector-interacting events.
+- **Live Worker Diagnostics & Logs Viewport (`Worker Logs` Tab)**:
+  - Real-time diagnostic console in `MainWindow` streaming stdout and stderr from child Geant4 processes, providing full traceability into geometry construction logs, multi-threaded event loop rates, CLI invocation parameters, and physics list initialization.
 
 ---
 
@@ -155,11 +162,15 @@ Sources can be configured in three distinct emission modes:
 GammaSandbox/
 ├── GammaSandbox.slnx                         # Visual Studio Solution
 ├── README.md                                 # Project Documentation
+├── LICENSE                                   # MIT License
+├── installer.iss                             # Inno Setup 6 64-bit Windows Installer Script
+├── package_all.bat                           # Automated Build & Packaging Pipeline (Portable Zip & Installer)
 └── GammaSandbox/                             # Main Application Project (.NET 10 / Avalonia 11)
     ├── GammaSandbox.csproj                   # C# Project & NuGet Dependencies
+    ├── app.manifest                          # Windows DPI & OS Compatibility Manifest
     ├── App.axaml / App.axaml.cs              # Avalonia Application Bootstrapper
     ├── MainWindow.axaml / .cs                # Main Window, ScottPlot MCA Chart & Keyboard Shortcuts
-    ├── Program.cs                            # Application Entry Point & 24-Test IPC Verification Suite
+    ├── Program.cs                            # Application Entry Point & 25-Test IPC Verification Suite
     ├── Models/
     │   └── SimulationModels.cs               # Physics Config, McaSpectrum, ROI, Preset & Trajectory Models
     ├── Services/
@@ -171,7 +182,7 @@ GammaSandbox/
     │   ├── DetectorSchematicControl.cs       # 2D Engineering Cross-Section Schematic Canvas
     │   └── EventDisplay3DControl.cs          # 3D Perspective Geometry & Particle Trajectory Viewport
     ├── data/
-    │   └── radionuclides.json                # Standard Radionuclide Decay & Cascade Library
+    │   └── radionuclides.json                # 21-Radionuclide Decay, Progeny & Cascade Library
     └── native/
         └── g4_worker_nai/                    # Headless Native C++ Geant4 Monte Carlo Worker
             ├── CMakeLists.txt                # CMake Build Configuration
@@ -190,6 +201,7 @@ GammaSandbox/
 - **CMake** (v3.20+)
 - **Visual Studio 2022 / 2026 (MSVC C++17)**
 - **Geant4** (v11.2+, built with Multi-Threading enabled in Release configuration)
+- *(Optional)* **Inno Setup 6** (for compiling the standalone installer)
 
 ### 1. Build the Native Geant4 Worker
 ```cmd
@@ -205,18 +217,28 @@ dotnet build
 dotnet run
 ```
 
+### 3. Automated Packaging (Portable Zip & Windows Installer)
+GammaSandbox includes a complete automated packaging script:
+```cmd
+package_all.bat 1.0.0
+```
+This compiles the native worker, publishes the .NET 10 desktop app, stages required Geant4 datasets, and produces:
+- `dist\GammaSandbox_Portable_win-x64.zip` (standalone portable distribution with bundled worker and data)
+- `dist\GammaSandbox_Setup_win-x64.exe` (Inno Setup 6 64-bit installer)
+
 ### Keyboard Shortcuts
 | Shortcut | Action |
 | :--- | :--- |
 | **`F5`** | Run Batch Simulation (or accumulate onto existing spectrum) |
 | **`F6`** | Toggle Continuous Live Acquisition Mode |
 | **`Esc`** | Stop active Batch, Continuous, or 3D Trajectory simulation |
+| **`+` / `-`** | Zoom in / Zoom out MCA horizontal energy axis |
 
 ---
 
 ## 🧪 Automated Physics & IPC Verification Suite
 
-GammaSandbox includes a comprehensive 24-stage automated verification suite in `Program.cs` that validates the native Geant4 worker, JSON IPC serialization, detector topologies, shielding physics, resolution broadening, and deterministic PRNG continuity:
+GammaSandbox includes a comprehensive 25-stage automated verification suite in `Program.cs` that validates the native Geant4 worker, JSON IPC serialization, detector topologies, shielding physics, resolution broadening, and deterministic PRNG continuity:
 
 ```cmd
 dotnet run --project GammaSandbox\GammaSandbox.csproj -- --test-ipc
@@ -226,8 +248,12 @@ dotnet run --project GammaSandbox\GammaSandbox.csproj -- --test-ipc
 - **Tests 1–8**: End-to-end IPC, volumetric vial/Marinelli self-attenuation, Well-Type $4\pi$ efficiency & Co-60 True Coincidence Summing ($2505.7\text{ keV}$), Coaxial HPGe dead layers, LaBr₃(Ce) & BGO high-$Z$ photofraction, Lead Castle X-ray fluorescence ($75\text{ keV}$) & Graded-Z ($\text{Pb/Sn/Cu}$) suppression, and Air vs. Vacuum low-energy transmission.
 - **Tests 9–13**: Multi-nuclide decay kinetics, custom discrete lines, Bremsstrahlung histogram sampling, event-by-event Poisson resolution sampling vs. analytical convolution, and Continuous Mode peak convergence.
 - **Tests 14–19**: Deterministic seed traceability, additive linearity, 10-batch double-convolution audit, 200k Continuous vs. Monolithic convergence, ROI Gaussian curve fitting, and producer-consumer playback pacing.
-- **Tests 20–22**: Configurable MCA gain/channel bin width ($\Delta E$), 3D source/detector polar ($\theta$) and azimuthal ($\phi$) rotations, and expanded 13-isotope library validation (including **Eu-152** multi-line cascades).
+- **Tests 20–22**: Configurable MCA gain/channel bin width ($\Delta E$), 3D source/detector polar ($\theta$) and azimuthal ($\phi$) rotations, and expanded 21-radionuclide library validation (including **Eu-152** multi-line cascades).
 - **Tests 23–24**: **Linear Additivity & Cross-Mode Equivalence Benchmarks** confirming `0 / 2048` raw and smeared channel discrepancies between a monolithic `150,000`-history run, a `100,000 + 50,000` split discrete run, and a `100,000` Continuous Mode run followed by a `50,000` Single Mode run.
+- **Test 25**: **3D Master Assembly Envelope, Well-Type $4\pi$ Efficiency & Spatial ($X,Y,Z$) Offsets**:
+  - Validates near-$4\pi$ geometric efficiency (>70% detection efficiency) for in-well Co-57 in $3"\times 3"$ and $2"\times 2"$ NaI well counters as well as HPGe Well counter ($65\times 70\text{ mm}$).
+  - Validates bulletized coaxial HPGe with Beryllium entrance window and CeBr₃ scintillator with rear light guide.
+  - Validates physical response to Cartesian translation offsets: lateral translation ($X=+65\text{ mm}$ hit reduction), co-aligned master assembly tracking ($X_{\text{det}} = X_{\text{src}} = +65\text{ mm}$ preserving baseline within statistical tolerance), and axial inverse-square distance falloff ($Z=+90\text{ mm}$).
 
 ---
 

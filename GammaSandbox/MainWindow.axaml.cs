@@ -905,6 +905,40 @@ namespace GammaSandbox
             // Do not intercept if typing inside an editable TextBox or ComboBox
             if (e.Source is TextBox || e.Source is AutoCompleteBox) return;
 
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            {
+                if (e.Key == Key.OemComma)
+                {
+                    _ = OpenExperimentSetupDialogAsync(0);
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.D1 || e.Key == Key.NumPad1)
+                {
+                    _ = OpenExperimentSetupDialogAsync(0);
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.D2 || e.Key == Key.NumPad2)
+                {
+                    _ = OpenExperimentSetupDialogAsync(1);
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.D3 || e.Key == Key.NumPad3)
+                {
+                    _ = OpenExperimentSetupDialogAsync(2);
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.D4 || e.Key == Key.NumPad4)
+                {
+                    _ = OpenExperimentSetupDialogAsync(3);
+                    e.Handled = true;
+                    return;
+                }
+            }
+
             if (e.Key == Key.F5)
             {
                 if (_viewModel.CanRun)
@@ -1204,12 +1238,136 @@ namespace GammaSandbox
             Close();
         }
 
+        private void OnHistories10kClicked(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.TotalEvents = 10_000;
+        }
+
+        private void OnHistories50kClicked(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.TotalEvents = 50_000;
+        }
+
+        private void OnHistories100kClicked(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.TotalEvents = 100_000;
+        }
+
+        private void OnSelectNuclideMenuItemClicked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem item && item.Tag is string id)
+            {
+                var n = System.Linq.Enumerable.FirstOrDefault(_viewModel.Nuclides, x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase));
+                if (n != null)
+                {
+                    _viewModel.SelectedNuclide = n;
+                }
+            }
+        }
+
+        private void OnSelectCocktailPresetMenuItemClicked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem item && item.Tag is string tagStr && int.TryParse(tagStr, out int idx))
+            {
+                if (idx >= 0 && idx < _viewModel.CocktailPresets.Count)
+                {
+                    _viewModel.SelectedCocktailPresetIndex = idx;
+                    _viewModel.StatusText = $"Applied Cocktail Preset: {_viewModel.CocktailPresets[idx].Name}";
+                }
+            }
+        }
+
+        private void OnSelectSourceGeometryMenuItemClicked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem item && item.Tag is string tag)
+            {
+                if (tag == "well")
+                {
+                    _viewModel.SourceInWell = !_viewModel.SourceInWell;
+                }
+                else if (int.TryParse(tag, out int idx))
+                {
+                    _viewModel.SelectedSourceGeometryIndex = idx;
+                }
+            }
+        }
+
+        private void OnSelectEnvironmentPresetMenuItemClicked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem item && item.Tag != null)
+            {
+                string tagStr = item.Tag.ToString() ?? "";
+
+                // 1. Match by EnvironmentPreset.Id (e.g. "bare", "lead_shield", "graded_shield", "counting_room", "custom")
+                for (int i = 0; i < _viewModel.EnvironmentPresets.Count; i++)
+                {
+                    if (string.Equals(_viewModel.EnvironmentPresets[i].Id, tagStr, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _viewModel.SelectedEnvironmentPresetIndex = i;
+                        _viewModel.StatusText = $"Applied Environment Preset: {_viewModel.EnvironmentPresets[i].Name}";
+                        if (_viewModel.EnvironmentPresets[i].IsCustom)
+                        {
+                            _ = OpenExperimentSetupDialogAsync(2);
+                        }
+                        return;
+                    }
+                }
+
+                // 2. Fallback to integer index
+                if (int.TryParse(tagStr, out int idx) && idx >= 0 && idx < _viewModel.EnvironmentPresets.Count)
+                {
+                    _viewModel.SelectedEnvironmentPresetIndex = idx;
+                    _viewModel.StatusText = $"Applied Environment Preset: {_viewModel.EnvironmentPresets[idx].Name}";
+                    if (_viewModel.EnvironmentPresets[idx].IsCustom)
+                    {
+                        _ = OpenExperimentSetupDialogAsync(2);
+                    }
+                }
+            }
+        }
+
+        private void OnSelectAtmosphereMenuItemClicked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem item && item.Tag is string tagStr && int.TryParse(tagStr, out int idx))
+            {
+                _viewModel.SelectedAtmosphereIndex = idx;
+                _viewModel.StatusText = $"Atmosphere set to: {_viewModel.AtmosphereDisplayName}";
+            }
+        }
+
+        private Views.ExperimentSetupDialog? _setupDialog;
+
+        private async Task OpenExperimentSetupDialogAsync(int tabIndex = 0)
+        {
+            if (_setupDialog != null)
+            {
+                _setupDialog.SelectedTabIndex = tabIndex;
+                _setupDialog.Activate();
+                return;
+            }
+            _setupDialog = new Views.ExperimentSetupDialog(_viewModel, tabIndex);
+            _setupDialog.Closed += (_, _) => _setupDialog = null;
+            await _setupDialog.ShowDialog(this);
+        }
+
+        private void OnOpenSetupDialogClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(0);
+        private void OnOpenSourceSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(0);
+        private void OnOpenDetectorSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(1);
+        private void OnOpenEnvironmentSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(2);
+        private void OnOpenAcquisitionSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(3);
+        private void OnSourceOffsetsClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(0);
+        private void OnDetectorOffsetsClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(1);
+
         private void OnSelectDetectorPresetMenuItemClicked(object? sender, RoutedEventArgs e)
         {
             if (sender is MenuItem item && item.Tag is string tagStr && int.TryParse(tagStr, out int idx))
             {
-                _viewModel.SelectedPresetIndex = idx;
-                _viewModel.IsDetectorExpanded = true;
+                if (idx >= 0 && idx < _viewModel.DetectorPresets.Count)
+                {
+                    _viewModel.SelectedPresetIndex = idx;
+                    _viewModel.IsDetectorExpanded = true;
+                    _viewModel.StatusText = $"Applied Detector Preset: {_viewModel.DetectorPresets[idx].Name}";
+                }
             }
         }
 
@@ -1228,7 +1386,7 @@ namespace GammaSandbox
                 $"Evaluated Photopeak Broadening:\n" +
                 $"• Cs-137 (661.7 keV): {_viewModel.FwhmKeV662:F1} keV ({_viewModel.ResolutionPct662:F2}%)\n" +
                 $"• Co-60 (1332.5 keV): {McaSpectrum.CalculateFwhmKeV(1332.5, _viewModel.CoeffA, _viewModel.CoeffB, _viewModel.CoeffC):F1} keV\n\n" +
-                $"Coefficients can be directly calibrated in accordion card '2. Detector Assembly'.");
+                $"Coefficients can be directly calibrated in Experiment Setup (Ctrl+, → Detector Assembly).");
         }
 
         private async void OnPhysicsSettingsClicked(object? sender, RoutedEventArgs e)

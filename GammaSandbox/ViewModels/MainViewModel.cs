@@ -1791,8 +1791,10 @@ namespace GammaSandbox.ViewModels
             get => _selectedEnvironmentPresetIndex;
             set
             {
-                if (value >= 0 && value < EnvironmentPresets.Count && SetField(ref _selectedEnvironmentPresetIndex, value))
+                if (value >= 0 && value < EnvironmentPresets.Count)
                 {
+                    _selectedEnvironmentPresetIndex = value;
+                    OnPropertyChanged();
                     ApplyEnvironmentPreset(EnvironmentPresets[value]);
                     OnPropertyChanged(nameof(ShieldingSummaryBadge));
                     OnPropertyChanged(nameof(EnvironmentBadgeText));
@@ -2072,6 +2074,20 @@ namespace GammaSandbox.ViewModels
                 if (_selectedNuclideIndex >= 0 && _selectedNuclideIndex < Nuclides.Count)
                     return Nuclides[_selectedNuclideIndex];
                 return Nuclides[0];
+            }
+            set
+            {
+                if (value != null)
+                {
+                    for (int i = 0; i < Nuclides.Count; i++)
+                    {
+                        if (string.Equals(Nuclides[i].Id, value.Id, StringComparison.OrdinalIgnoreCase))
+                        {
+                            SelectedNuclideIndex = i;
+                            break;
+                        }
+                    }
+                }
             }
         }
 
@@ -2763,8 +2779,30 @@ namespace GammaSandbox.ViewModels
                 if (SetField(ref _totalEvents, value))
                 {
                     OnPropertyChanged(nameof(AcquisitionSummaryBadge));
+                    OnPropertyChanged(nameof(TotalEventsDecimal));
                 }
             }
+        }
+
+        public decimal TotalEventsDecimal
+        {
+            get => (decimal)_totalEvents;
+            set => TotalEvents = (long)Math.Max(1, Math.Min(1_000_000_000, value));
+        }
+
+        public string LiveHistoriesSimulatedText => _currentSpectrum != null ? $"{_currentSpectrum.Metadata.TotalEvents:N0}" : "0";
+        public string LiveScoredHitsText => _currentSpectrum != null ? $"{_currentSpectrum.TotalScoredEvents:N0}" : "0";
+        public string LiveCpsText => _currentSpectrum != null ? $"{_currentSpectrum.TotalCPS:F1}" : "0.0";
+        public string LiveAcquisitionBadgeText => _currentSpectrum != null
+            ? $"{_currentSpectrum.Metadata.TotalEvents:N0} evts  •  {_currentSpectrum.TotalScoredEvents:N0} hits  •  {_currentSpectrum.TotalCPS:F1} CPS"
+            : "0 evts  •  0 hits  •  0.0 CPS";
+
+        public void NotifyLiveAcquisitionProperties()
+        {
+            OnPropertyChanged(nameof(LiveHistoriesSimulatedText));
+            OnPropertyChanged(nameof(LiveScoredHitsText));
+            OnPropertyChanged(nameof(LiveCpsText));
+            OnPropertyChanged(nameof(LiveAcquisitionBadgeText));
         }
 
         private long _continuousTargetEvents = 0;
@@ -3058,6 +3096,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(CanClear));
                     OnPropertyChanged(nameof(CanAdjustResolution));
                     NotifyCalculatedActivityProperties();
+                    NotifyLiveAcquisitionProperties();
                 }
             }
         }
@@ -4001,6 +4040,7 @@ namespace GammaSandbox.ViewModels
                 var spec = CurrentSpectrum;
                 var nuclide = spec.Nuclide ?? SelectedNuclide;
                 StatusText = $"Acquiring live... Total Events: {spec.Metadata.TotalEvents:N0} | Hits: {spec.TotalScoredEvents:N0} | Rate: {spec.TotalCPS:F1} CPS | Live Time: {spec.LiveTimeSeconds:F1} s";
+                NotifyLiveAcquisitionProperties();
                 SummaryText = $"Acquiring live pulses in Continuous Mode ({Threads} CPU threads)...\n" +
                               $"• Total Events: {spec.Metadata.TotalEvents:N0} • Scored Hits: {spec.TotalScoredEvents:N0} ({spec.AbsoluteEfficiencyPct:F2}% eff)\n" +
                               $"• Live Time: {spec.LiveTimeSeconds:F1} s • Count Rate: {spec.TotalCPS:F1} CPS\n" +

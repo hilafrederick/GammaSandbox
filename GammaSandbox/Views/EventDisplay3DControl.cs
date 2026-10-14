@@ -561,6 +561,14 @@ namespace GammaSandbox.Views
                     float curZBot = zCavBot;
                     float curZTop = zCavTop;
 
+                    // 0. Inner Cavity / Interior Void Boundary for Standard Lead Castle
+                    // Renders a subtle translucent inner surface when no Cu/Sn liners are present
+                    if (tCu <= 0.01f && tSn <= 0.01f)
+                    {
+                        var cavityColor = Color.FromArgb(20, 100, 116, 139); // Subtle translucent slate inner cavity surface
+                        AddCylinderFacets(backFacets, frontFacets, cam, rCav, zCavBot, zCavTop, cavityColor, null, true, true, 28);
+                    }
+
                     // 1. Innermost Liner: Copper (Cu) - Translucent Bronze/Orange
                     if (tCu > 0.01f)
                     {
@@ -721,6 +729,29 @@ namespace GammaSandbox.Views
                     float zPbBot = zCavBot - visCu - visSn - tPb;
                     float zPbTop = zCavTop + visCu + visSn + tPb;
 
+                    // 1. Inner Cavity / Interior Void Wireframe Contours
+                    if (tCu <= 0.01f && tSn <= 0.01f)
+                    {
+                        // Standard Lead Castle: Render clear dashed contours for the internal void boundary
+                        var cavityPen = new Pen(new SolidColorBrush(Color.FromArgb(145, 148, 163, 184)), 1.2, dashStyle: DashStyle.Dash);
+                        DrawCylinderContours(context, cam, rCav, zCavBot, zCavTop, cavityPen);
+                    }
+                    else
+                    {
+                        // Graded Shielding: Render inner liner contours
+                        if (tCu > 0.01f)
+                        {
+                            var cuPen = new Pen(new SolidColorBrush(Color.FromArgb(140, 217, 119, 6)), 1.2, dashStyle: DashStyle.Dash);
+                            DrawCylinderContours(context, cam, rCav + visCu, zCavBot - visCu, zCavTop + visCu, cuPen);
+                        }
+                        if (tSn > 0.01f)
+                        {
+                            var snPen = new Pen(new SolidColorBrush(Color.FromArgb(130, 203, 213, 225)), 1.2, dashStyle: DashStyle.Dash);
+                            DrawCylinderContours(context, cam, rCav + visCu + visSn, zCavBot - visCu - visSn, zCavTop + visCu + visSn, snPen);
+                        }
+                    }
+
+                    // 2. Outermost Lead Shell Contours
                     var leadPen = new Pen(new SolidColorBrush(Color.FromArgb(90, 100, 116, 139)), 1.2, dashStyle: DashStyle.Dash);
                     DrawCylinderContours(context, cam, rPbOut, zPbBot, zPbTop, leadPen);
                 }
