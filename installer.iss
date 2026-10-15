@@ -43,6 +43,7 @@ PrivilegesRequired=admin
 WizardStyle=modern
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}
+SetupIconFile=assets\gammasandbox_logo.ico
 CloseApplications=yes
 
 [Languages]

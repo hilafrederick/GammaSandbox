@@ -287,7 +287,7 @@ namespace GammaSandbox.Views
             public bool Project(Vector3 worldPoint, out Point screenPoint, out float depth)
             {
                 var clip = Vector4.Transform(new Vector4(worldPoint, 1.0f), ViewProj);
-                if (clip.W <= 0.001f)
+                if (!IsFinite(clip) || clip.W <= 0.0f || clip.Z < 0.0f || clip.Z > clip.W)
                 {
                     screenPoint = default;
                     depth = float.PositiveInfinity;
@@ -304,6 +304,56 @@ namespace GammaSandbox.Views
                 depth = ndcZ;
                 return true;
             }
+
+            public bool ProjectSegment(Vector3 start, Vector3 end, out Point screenStart, out Point screenEnd)
+            {
+                screenStart = screenEnd = default;
+                var a = Vector4.Transform(new Vector4(start, 1.0f), ViewProj);
+                var b = Vector4.Transform(new Vector4(end, 1.0f), ViewProj);
+                if (!IsFinite(a) || !IsFinite(b)) return false;
+
+                // Clip in homogeneous space BEFORE dividing by W. Projecting endpoints
+                // independently lets tracks near the camera plane explode to huge coordinates.
+                // System.Numerics uses -W <= X,Y <= W and 0 <= Z <= W.
+                double enter = 0.0, exit = 1.0;
+                if (!ClipPlane((double)a.X + a.W, (double)b.X + b.W, ref enter, ref exit) ||
+                    !ClipPlane((double)a.W - a.X, (double)b.W - b.X, ref enter, ref exit) ||
+                    !ClipPlane((double)a.Y + a.W, (double)b.Y + b.W, ref enter, ref exit) ||
+                    !ClipPlane((double)a.W - a.Y, (double)b.W - b.Y, ref enter, ref exit) ||
+                    !ClipPlane(a.Z, b.Z, ref enter, ref exit) ||
+                    !ClipPlane((double)a.W - a.Z, (double)b.W - b.Z, ref enter, ref exit))
+                    return false;
+
+                return ProjectClipped(a, b, enter, out screenStart) &&
+                       ProjectClipped(a, b, exit, out screenEnd);
+            }
+
+            private static bool ClipPlane(double a, double b, ref double enter, ref double exit)
+            {
+                if (a < 0.0 && b < 0.0) return false;
+                if (a < 0.0) enter = Math.Max(enter, a / (a - b));
+                else if (b < 0.0) exit = Math.Min(exit, a / (a - b));
+                return enter <= exit;
+            }
+
+            private bool ProjectClipped(Vector4 a, Vector4 b, double t, out Point point)
+            {
+                point = default;
+                double w = a.W + ((double)b.W - a.W) * t;
+                if (w <= 0.0) return false;
+                double x = (a.X + ((double)b.X - a.X) * t) / w;
+                double y = (a.Y + ((double)b.Y - a.Y) * t) / w;
+                // Clamp only roundoff at a clipped viewport boundary.
+                point = new Point((Math.Clamp(x, -1.0, 1.0) + 1.0) * 0.5 * Width,
+                    (1.0 - Math.Clamp(y, -1.0, 1.0)) * 0.5 * Height);
+                return true;
+            }
+
+            private static bool IsFinite(Vector4 v) =>
+                float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z) && float.IsFinite(v.W);
+
+            public bool IsOnScreen(Point point) =>
+                point.X >= 0.0 && point.X <= Width && point.Y >= 0.0 && point.Y <= Height;
         }
 
         private CameraProjection BuildCamera(double width, double height, float zCenter)
@@ -356,6 +406,8 @@ namespace GammaSandbox.Views
             double w = bounds.Width;
             double h = bounds.Height;
             if (w < 40 || h < 40) return;
+
+            using var viewportClip = context.PushClip(new Rect(0, 0, w, h));
 
             // 1. Dark high-tech sci-fi canvas background
             var bgBrush = new SolidColorBrush(Color.Parse("#080D1A")); // Midnight Deep Slate
@@ -1565,38 +1617,42 @@ namespace GammaSandbox.Views
                         _ => defaultPen
                     };
 
-                    Point? prevScreen = null;
-                    for (int s = 0; s < trk.Steps.Count; s++)
+                    // Batch a track into filled, bounded shapes instead of submitting
+                    // thousands of near-zero-length GPU line strokes during rotation.
+                    var trackGeometry = new StreamGeometry();
+                    using (var trackContext = trackGeometry.Open())
                     {
-                        var stp = trk.Steps[s];
-                        var pt3D = new Vector3((float)stp.X, (float)stp.Y, (float)stp.Z);
-
-                        if (cam.Project(pt3D, out Point currScreen, out _))
+                        trackContext.SetFillRule(FillRule.NonZero);
+                        Vector3? prevWorld = null;
+                        for (int s = 0; s < trk.Steps.Count; s++)
                         {
-                            if (prevScreen.HasValue)
-                            {
-                                context.DrawLine(pen, prevScreen.Value, currScreen);
-                            }
+                            var stp = trk.Steps[s];
+                            var pt3D = new Vector3((float)stp.X, (float)stp.Y, (float)stp.Z);
 
-                            // Collect and decimate energy deposition hits (screen cell: 6x6 pixels)
-                            if (showHits && stp.EdepKeV >= 0.1)
+                            if (prevWorld.HasValue && cam.ProjectSegment(prevWorld.Value, pt3D,
+                                out Point segmentStart, out Point segmentEnd))
                             {
-                                int cellX = (int)(currScreen.X / 6.0);
-                                int cellY = (int)(currScreen.Y / 6.0);
-                                long cellKey = ((long)cellX << 32) | (uint)cellY;
-                                if (!hitCells!.TryGetValue(cellKey, out var existing) || stp.EdepKeV > existing.EdepKeV)
+                                ParticleTrackGeometry.Append(trackContext, segmentStart, segmentEnd, pen.Thickness);
+                            }
+                            prevWorld = pt3D;
+
+                            if (cam.Project(pt3D, out Point currScreen, out _) && cam.IsOnScreen(currScreen))
+                            {
+                                // Collect and decimate energy deposition hits (screen cell: 6x6 pixels)
+                                if (showHits && stp.EdepKeV >= 0.1)
                                 {
-                                    hitCells[cellKey] = (currScreen, stp.EdepKeV);
+                                    int cellX = (int)(currScreen.X / 6.0);
+                                    int cellY = (int)(currScreen.Y / 6.0);
+                                    long cellKey = ((long)cellX << 32) | (uint)cellY;
+                                    if (!hitCells!.TryGetValue(cellKey, out var existing) || stp.EdepKeV > existing.EdepKeV)
+                                    {
+                                        hitCells[cellKey] = (currScreen, stp.EdepKeV);
+                                    }
                                 }
                             }
-
-                            prevScreen = currScreen;
-                        }
-                        else
-                        {
-                            prevScreen = null;
                         }
                     }
+                    context.DrawGeometry(pen.Brush, null, trackGeometry);
                 }
             }
 
@@ -1641,7 +1697,7 @@ namespace GammaSandbox.Views
                             trk.Particle.EndsWith("_nu") || trk.Particle.Contains("neutrino")) continue;
                         var stp0 = trk.Steps[0];
                         var pt3D = new Vector3((float)stp0.X, (float)stp0.Y, (float)stp0.Z);
-                        if (cam.Project(pt3D, out Point srcPt, out _))
+                        if (cam.Project(pt3D, out Point srcPt, out _) && cam.IsOnScreen(srcPt))
                         {
                             int cellX = (int)(srcPt.X / 4.0);
                             int cellY = (int)(srcPt.Y / 4.0);

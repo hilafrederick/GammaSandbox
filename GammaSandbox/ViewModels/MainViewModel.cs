@@ -3941,9 +3941,9 @@ namespace GammaSandbox.ViewModels
                 double multiplier = PlaybackRateMultiplier;
                 if (multiplier >= 500.0) // "Uncapped"
                 {
-                    int backlog = _incomingBatchQueue.Count;
-                    double drainFraction = backlog >= 3 ? 0.06 : (backlog >= 2 ? 0.04 : 0.03);
-                    hitsToDrain = Math.Max(1, (int)Math.Ceiling(totalHits * drainFraction));
+                    // No artificial pulse pacing: consume the ready batch this tick.
+                    // The worker's production speed and display updates bound throughput.
+                    hitsToDrain = remainingHits;
                 }
                 else // Physical rate with multiplier (0.5x, 1.0x, 2.0x, 5.0x, 10.0x, etc.)
                 {
