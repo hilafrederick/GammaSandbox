@@ -28,13 +28,23 @@ namespace GammaSandbox.Services
 
         public event Action<double, double>? ProgressChanged; // percent, elapsedSeconds
         public event Action<bool>? InitializationChanged;
+        public event Action<EngineWarmupStatus>? WarmupStatusChanged;
         public event Action<string>? LogReceived;
 
         private readonly EngineWarmup _warmup;
+        private volatile bool _hasCompletedInitialization;
+        public bool HasCompletedInitialization => _hasCompletedInitialization;
 
         public Geant4SimulationService()
         {
             _warmup = new EngineWarmup(WarmUpCoreAsync);
+            _warmup.StatusChanged += OnWarmupStatusChanged;
+        }
+
+        private void OnWarmupStatusChanged(EngineWarmupStatus status)
+        {
+            if (status.State == EngineWarmupState.Ready) _hasCompletedInitialization = true;
+            WarmupStatusChanged?.Invoke(status);
         }
 
         public void StartBackgroundWarmup() => _ = _warmup.Start();
@@ -157,8 +167,10 @@ namespace GammaSandbox.Services
                 cancellationToken.ThrowIfCancellationRequested();
                 // Process.Start can itself stall on a cold DLL load or virus scan.
                 // Keep discovery, serialization, and process launch off the UI thread.
-                return await Task.Run(() => RunSimulationCoreAsync(config, cancellationToken), cancellationToken)
+                var result = await Task.Run(() => RunSimulationCoreAsync(config, cancellationToken), cancellationToken)
                     .ConfigureAwait(false);
+                _hasCompletedInitialization = true;
+                return result;
             }
             finally { InitializationChanged?.Invoke(false); }
         }

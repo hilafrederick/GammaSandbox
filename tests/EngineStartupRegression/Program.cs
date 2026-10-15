@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -46,7 +47,10 @@ internal static class Program
             catch (OperationCanceledException) { cancelled.SetResult(); }
             await cleanup.Task;
         });
+        var states = new ConcurrentQueue<EngineWarmupStatus>();
+        Watch(warmup, states.Enqueue);
         var completion = Start(warmup);
+        Require(states.Single().State == EngineWarmupState.Warming, "Warm-up did not announce startup immediately");
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Require(ReferenceEquals(completion, Start(warmup)) && starts == 1, "Loaded started duplicate warm-ups");
         var foreground = Stop(warmup);
@@ -55,6 +59,8 @@ internal static class Program
         Require(!foreground.IsCompleted && !secondForeground.IsCompleted, "Foreground did not wait for worker cleanup");
         cleanup.SetResult();
         await Task.WhenAll(foreground, secondForeground).WaitAsync(TimeSpan.FromSeconds(5));
+        Require(states.Select(s => s.State).SequenceEqual(new[] { EngineWarmupState.Warming, EngineWarmupState.Cancelled }),
+            "Cancelled warm-up reported the wrong lifecycle");
         await Start(warmup);
         Require(starts == 1, "Warm-up restarted after foreground work");
 
@@ -63,8 +69,18 @@ internal static class Program
         await Start(beforeLoaded);
         Require(starts == 1, "Warm-up started after an earlier foreground request");
         var failed = CreateWarmup(_ => throw new IOException("Expected missing engine"));
+        var failures = new ConcurrentQueue<EngineWarmupStatus>();
+        Watch(failed, failures.Enqueue);
         await Start(failed);
         await Stop(failed); // An optional startup failure must never fail a user request.
+        Require(failures.Last().State == EngineWarmupState.Failed && failures.Last().Error == "Expected missing engine",
+            "Warm-up hid its failure reason");
+        var succeeded = CreateWarmup(_ => Task.CompletedTask);
+        var success = new ConcurrentQueue<EngineWarmupStatus>();
+        Watch(succeeded, success.Enqueue);
+        await Start(succeeded);
+        Require(success.Select(s => s.State).SequenceEqual(new[] { EngineWarmupState.Warming, EngineWarmupState.Ready }),
+            "Warm-up did not announce completion");
         Console.WriteLine("Passed non-blocking start, duplicate Loaded, cancellation ordering, early foreground, and warm-up failure checks.");
     }
 
@@ -76,10 +92,15 @@ internal static class Program
             try
             {
                 AppBuilder.Configure<GammaSandbox.App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
+                CheckFirstUseMessages();
                 foreach (string mode in new[] { "IsRunning", "IsTracingTrajectories", "IsContinuousAcquiring" })
                 {
                     var vm = new MainViewModel();
+                    Invoke(vm, "OnWarmupStatusChanged", new EngineWarmupStatus(EngineWarmupState.Warming));
+                    Require(vm.IsEngineWarmingUp && vm.IsStatusBusy && vm.IsStatusIndeterminate && vm.CanRun && vm.CanTraceTrajectories,
+                        "Warm-up feedback disabled user controls or omitted busy state");
                     typeof(MainViewModel).GetProperty(mode)!.SetValue(vm, true);
+                    Require(!vm.IsEngineWarmingUp, $"{mode}: warm-up indicator did not yield to user run");
                     if (mode == "IsContinuousAcquiring") vm.IsContinuousInitializing = true;
                     Invoke(vm, "OnEngineInitializationChanged", true);
                     Require(vm.IsSimulationBusy && vm.IsEngineInitializing && vm.StatusText.Contains("physics tables"),
@@ -93,19 +114,36 @@ internal static class Program
                     Require(!vm.IsEngineInitializing, $"{mode}: failure/cancellation did not reset busy state");
                     typeof(MainViewModel).GetProperty(mode)!.SetValue(vm, false);
                     vm.StatusText = "Completed";
+                    Invoke(vm, "OnWarmupStatusChanged", new EngineWarmupStatus(EngineWarmupState.Ready));
                     Invoke(vm, "OnProgressChanged", 100.0, 1.0);
                     Dispatcher.UIThread.RunJobs();
                     Require(!vm.IsSimulationBusy && vm.StatusText == "Completed", "Late progress overwrote final status");
                 }
                 var window = new GammaSandbox.MainWindow();
                 var windowVm = (MainViewModel)window.DataContext!;
-                windowVm.IsTracingTrajectories = true;
-                Invoke(windowVm, "OnEngineInitializationChanged", true);
                 var bar = window.FindControl<ProgressBar>("EngineStatusProgress")!;
                 var label = window.FindControl<TextBlock>("EngineStatusText")!;
+                Invoke(windowVm, "OnWarmupStatusChanged", new EngineWarmupStatus(EngineWarmupState.Warming));
+                Require(bar.IsVisible && bar.IsIndeterminate && label.Text!.Contains("Warming up"),
+                    "Actual window does not show background warm-up");
+                var content = (Control)window.Content!;
+                content.Measure(new Size(1400, 840));
+                content.Arrange(new Rect(0, 0, 1400, 840));
+                using (var warmupImage = new RenderTargetBitmap(new PixelSize(1400, 840), new Vector(96, 96)))
+                {
+                    warmupImage.Render(content);
+                    warmupImage.Save(Path.Combine(AppContext.BaseDirectory, "warming-up.png"));
+                }
+                Invoke(windowVm, "OnWarmupStatusChanged", new EngineWarmupStatus(EngineWarmupState.Ready));
+                Require(!bar.IsVisible && !bar.IsIndeterminate && label.Text!.Contains("completed"),
+                    "Actual window did not show successful warm-up");
+                Invoke(windowVm, "OnWarmupStatusChanged", new EngineWarmupStatus(EngineWarmupState.Failed, "Expected data-table error"));
+                Require(!bar.IsVisible && label.Text!.Contains("failed") && windowVm.LogOutput.Contains("Expected data-table error"),
+                    "Actual window did not show warm-up failure or its diagnostic log");
+                windowVm.IsTracingTrajectories = true;
+                Invoke(windowVm, "OnEngineInitializationChanged", true);
                 Require(bar.IsVisible && bar.IsIndeterminate && label.Text!.Contains("physics tables"),
                     "Actual window bindings do not expose initialization feedback");
-                var content = (Control)window.Content!;
                 content.Measure(new Size(1400, 840));
                 content.Arrange(new Rect(0, 0, 1400, 840));
                 using var image = new RenderTargetBitmap(new PixelSize(1400, 840), new Vector(96, 96));
@@ -179,6 +217,9 @@ internal static class Program
             var result = await service.RunSimulationAsync(new SimulationConfig { TotalEvents = 1, Threads = 1 })
                 .WaitAsync(TimeSpan.FromSeconds(60));
             Require(result.Metadata.TotalEvents == 1 && !initializing && progress > 0, "Foreground run/progress failed");
+            Require(service.HasCompletedInitialization &&
+                !((string)typeof(MainViewModel).GetProperty("EngineInitializationStatus", PrivateInstance)!.GetValue(vm)!).Contains("First use"),
+                "Successful foreground run did not remove the first-use note");
             Require(warmupTask.IsCompleted, "Foreground did not join warm-up");
             Require((await File.ReadAllBytesAsync(checkpoint)).SequenceEqual(sentinel), "Run without checkpoint paths changed user checkpoint");
             Require(Directory.GetDirectories(Path.GetTempPath(), "GammaSandbox-warmup-*").All(oldDirectories.Contains),
@@ -202,6 +243,37 @@ internal static class Program
         }
     }
 
+    private static void CheckFirstUseMessages()
+    {
+        foreach (string mode in new[] { "IsRunning", "IsTracingTrajectories", "IsContinuousAcquiring" })
+        {
+            var vm = new MainViewModel();
+            var service = (Geant4SimulationService)typeof(MainViewModel).GetField("_simulationService", PrivateInstance)!.GetValue(vm)!;
+            typeof(MainViewModel).GetProperty(mode)!.SetValue(vm, true);
+            if (mode == "IsContinuousAcquiring") vm.IsContinuousInitializing = true;
+            Invoke(vm, "OnEngineInitializationChanged", true);
+            Require(vm.StatusText.Contains("First use"), $"{mode}: cold startup lost its first-use note");
+            foreach (var state in new[] { EngineWarmupState.Failed, EngineWarmupState.Cancelled })
+            {
+                Invoke(service, "OnWarmupStatusChanged", new EngineWarmupStatus(state, "Expected test failure"));
+                Invoke(vm, "OnEngineInitializationChanged", true);
+                Require(!service.HasCompletedInitialization && vm.StatusText.Contains("First use"),
+                    $"{mode}: failed/cancelled warm-up incorrectly marked the engine ready");
+            }
+            // Even a late warm-up success, whose status text is suppressed during
+            // a user run, must update readiness for subsequent initialization.
+            Invoke(service, "OnWarmupStatusChanged", new EngineWarmupStatus(EngineWarmupState.Ready));
+            Invoke(vm, "OnEngineInitializationChanged", true);
+            Require(vm.StatusText == "Initializing Geant4 engine & physics tables...",
+                $"{mode}: successful warm-up did not remove the first-use note");
+            typeof(MainViewModel).GetProperty(mode)!.SetValue(vm, false);
+            typeof(MainViewModel).GetProperty(mode)!.SetValue(vm, true);
+            Invoke(vm, "OnEngineInitializationChanged", true);
+            Require(!vm.StatusText.Contains("First use"), $"{mode}: later run restored the first-use note");
+        }
+        Console.WriteLine("Passed cold/retry/warmed/repeated-run message checks in all three modes.");
+    }
+
     private static HashSet<int> WorkerIds()
     {
         var ids = new HashSet<int>();
@@ -213,6 +285,8 @@ internal static class Program
     }
     private static object CreateWarmup(Func<CancellationToken, Task> run) =>
         Activator.CreateInstance(WarmupType, PrivateInstance, null, new object[] { run }, null)!;
+    private static void Watch(object warmup, Action<EngineWarmupStatus> handler) =>
+        WarmupType.GetEvent("StatusChanged", PrivateInstance)!.GetAddMethod(true)!.Invoke(warmup, new object[] { handler });
     private static Task Start(object warmup) => (Task)Invoke(warmup, "Start")!;
     private static Task Stop(object warmup) => (Task)Invoke(warmup, "StopAsync")!;
     private static object? Invoke(object target, string method, params object[] args) =>

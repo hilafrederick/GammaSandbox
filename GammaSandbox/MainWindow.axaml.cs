@@ -10,6 +10,7 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using GammaSandbox.Models;
+using GammaSandbox.Services;
 using GammaSandbox.ViewModels;
 using ScottPlot;
 
@@ -101,6 +102,7 @@ namespace GammaSandbox
         public MainWindow()
         {
             InitializeComponent();
+            WindowSettingsService.Manage(this);
             _viewModel = new MainViewModel();
             DataContext = _viewModel;
 

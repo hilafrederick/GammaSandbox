@@ -582,6 +582,7 @@ namespace GammaSandbox.ViewModels
             _simulationService = new Geant4SimulationService();
             _simulationService.ProgressChanged += OnProgressChanged;
             _simulationService.InitializationChanged += OnEngineInitializationChanged;
+            _simulationService.WarmupStatusChanged += OnWarmupStatusChanged;
             _simulationService.LogReceived += OnLogReceived;
 
             ApplyPreset(0);
@@ -2867,7 +2868,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _isRunning, value))
                 {
-                    OnPropertyChanged(nameof(IsSimulationBusy));
+                    NotifySimulationBusyChanged();
                     OnPropertyChanged(nameof(CanRun));
                     OnPropertyChanged(nameof(CanEditParameters));
                     OnPropertyChanged(nameof(CanContinue));
@@ -2885,7 +2886,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _isContinuousAcquiring, value))
                 {
-                    OnPropertyChanged(nameof(IsSimulationBusy));
+                    NotifySimulationBusyChanged();
                     OnPropertyChanged(nameof(CanRun));
                     OnPropertyChanged(nameof(CanEditParameters));
                     OnPropertyChanged(nameof(CanContinue));
@@ -2922,7 +2923,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _isTracingTrajectories, value))
                 {
-                    OnPropertyChanged(nameof(IsSimulationBusy));
+                    NotifySimulationBusyChanged();
                     OnPropertyChanged(nameof(CanRun));
                     OnPropertyChanged(nameof(CanEditParameters));
                     OnPropertyChanged(nameof(CanContinue));
@@ -2937,12 +2938,48 @@ namespace GammaSandbox.ViewModels
         public bool IsEngineInitializing
         {
             get => _isEngineInitializing;
-            private set => SetField(ref _isEngineInitializing, value);
+            private set
+            {
+                if (SetField(ref _isEngineInitializing, value))
+                    OnPropertyChanged(nameof(IsStatusIndeterminate));
+            }
         }
 
+        private bool _isEngineWarmingUp;
+        private bool _warmupFeedbackSuppressed;
+        public bool IsEngineWarmingUp
+        {
+            get => _isEngineWarmingUp;
+            private set
+            {
+                if (SetField(ref _isEngineWarmingUp, value))
+                {
+                    OnPropertyChanged(nameof(IsStatusBusy));
+                    OnPropertyChanged(nameof(IsStatusIndeterminate));
+                }
+            }
+        }
+
+        public bool IsStatusBusy => IsSimulationBusy || IsEngineWarmingUp;
+        public bool IsStatusIndeterminate => IsEngineInitializing || IsEngineWarmingUp;
         public bool IsSimulationBusy => IsRunning || IsContinuousAcquiring || IsTracingTrajectories;
-        private const string EngineInitializationStatus =
-            "Initializing Geant4 engine & physics tables... First use may take longer.";
+
+        private void NotifySimulationBusyChanged()
+        {
+            if (IsSimulationBusy)
+            {
+                // Queued warm-up notifications must never overwrite a user's run,
+                // including its final status after it has already completed.
+                _warmupFeedbackSuppressed = true;
+                IsEngineWarmingUp = false;
+            }
+            OnPropertyChanged(nameof(IsSimulationBusy));
+            OnPropertyChanged(nameof(IsStatusBusy));
+            OnPropertyChanged(nameof(IsStatusIndeterminate));
+        }
+        private string EngineInitializationStatus =>
+            "Initializing Geant4 engine & physics tables..." +
+            (_simulationService.HasCompletedInitialization ? string.Empty : " First use may take longer.");
 
         public void StartEngineWarmup() => _simulationService.StartBackgroundWarmup();
         public Task StopEngineWarmupAsync() => _simulationService.StopBackgroundWarmupAsync();
@@ -4747,6 +4784,27 @@ namespace GammaSandbox.ViewModels
             }
 
             return sb.ToString();
+        }
+
+        private void OnWarmupStatusChanged(EngineWarmupStatus status)
+        {
+            void Apply()
+            {
+                if (status.State == EngineWarmupState.Failed)
+                    AppendLog($"[EngineWarmup] Failed: {status.Error}");
+                if (_warmupFeedbackSuppressed) return;
+
+                IsEngineWarmingUp = status.State == EngineWarmupState.Warming;
+                StatusText = status.State switch
+                {
+                    EngineWarmupState.Warming => "Warming up Geant4 engine & physics tables in the background... You can start a simulation at any time.",
+                    EngineWarmupState.Ready => "Engine warm-up completed. Ready to simulate.",
+                    EngineWarmupState.Cancelled => "Engine warm-up cancelled. Ready to simulate.",
+                    _ => "Engine warm-up failed. You can still try a simulation; see Worker Logs."
+                };
+            }
+            if (Dispatcher.UIThread.CheckAccess()) Apply();
+            else Dispatcher.UIThread.Post(Apply);
         }
 
         private void OnEngineInitializationChanged(bool initializing)

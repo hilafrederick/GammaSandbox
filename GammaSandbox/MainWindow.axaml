@@ -240,8 +240,8 @@
             <Grid ColumnDefinitions="Auto,*">
                 <ProgressBar x:Name="EngineStatusProgress" Width="100" Height="6" Margin="0,0,12,0" VerticalAlignment="Center"
                              Minimum="0" Maximum="100" Value="{Binding ProgressValue}"
-                             IsIndeterminate="{Binding IsEngineInitializing}"
-                             IsVisible="{Binding IsSimulationBusy}"/>
+                             IsIndeterminate="{Binding IsStatusIndeterminate}"
+                             IsVisible="{Binding IsStatusBusy}"/>
                 <TextBlock x:Name="EngineStatusText" Grid.Column="1" Text="{Binding StatusText}" FontSize="11.5"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                            ToolTip.Tip="{Binding StatusText}"/>
