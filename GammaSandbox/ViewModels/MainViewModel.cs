@@ -581,6 +581,7 @@ namespace GammaSandbox.ViewModels
 
             _simulationService = new Geant4SimulationService();
             _simulationService.ProgressChanged += OnProgressChanged;
+            _simulationService.InitializationChanged += OnEngineInitializationChanged;
             _simulationService.LogReceived += OnLogReceived;
 
             ApplyPreset(0);
@@ -2866,6 +2867,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _isRunning, value))
                 {
+                    OnPropertyChanged(nameof(IsSimulationBusy));
                     OnPropertyChanged(nameof(CanRun));
                     OnPropertyChanged(nameof(CanEditParameters));
                     OnPropertyChanged(nameof(CanContinue));
@@ -2883,6 +2885,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _isContinuousAcquiring, value))
                 {
+                    OnPropertyChanged(nameof(IsSimulationBusy));
                     OnPropertyChanged(nameof(CanRun));
                     OnPropertyChanged(nameof(CanEditParameters));
                     OnPropertyChanged(nameof(CanContinue));
@@ -2903,6 +2906,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _isContinuousInitializing, value))
                 {
+                    if (!value) IsEngineInitializing = false;
                     OnPropertyChanged(nameof(ContinuousButtonText));
                     OnPropertyChanged(nameof(ContinuousButtonBackground));
                     OnPropertyChanged(nameof(ContinuousButtonToolTip));
@@ -2918,6 +2922,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _isTracingTrajectories, value))
                 {
+                    OnPropertyChanged(nameof(IsSimulationBusy));
                     OnPropertyChanged(nameof(CanRun));
                     OnPropertyChanged(nameof(CanEditParameters));
                     OnPropertyChanged(nameof(CanContinue));
@@ -2927,6 +2932,20 @@ namespace GammaSandbox.ViewModels
                 }
             }
         }
+
+        private bool _isEngineInitializing;
+        public bool IsEngineInitializing
+        {
+            get => _isEngineInitializing;
+            private set => SetField(ref _isEngineInitializing, value);
+        }
+
+        public bool IsSimulationBusy => IsRunning || IsContinuousAcquiring || IsTracingTrajectories;
+        private const string EngineInitializationStatus =
+            "Initializing Geant4 engine & physics tables... First use may take longer.";
+
+        public void StartEngineWarmup() => _simulationService.StartBackgroundWarmup();
+        public Task StopEngineWarmupAsync() => _simulationService.StopBackgroundWarmupAsync();
 
         public int HistoriesToTrace
         {
@@ -3498,7 +3517,8 @@ namespace GammaSandbox.ViewModels
 
             try
             {
-                StatusText = $"Tracing {HistoriesToTrace} 3D particle histories in Geant4 ({traceThreads} threads)...";
+                IsEngineInitializing = true;
+                StatusText = EngineInitializationStatus;
                 ProgressValue = 0.0;
 
                 var result = await _simulationService.RunSimulationAsync(config, _trajectoryCts.Token);
@@ -3524,6 +3544,7 @@ namespace GammaSandbox.ViewModels
             }
             finally
             {
+                IsEngineInitializing = false;
                 IsTracingTrajectories = false;
                 _trajectoryCts?.Dispose();
                 _trajectoryCts = null;
@@ -3585,7 +3606,7 @@ namespace GammaSandbox.ViewModels
 
         public async Task RunSimulationAsync(bool? isContinue = null)
         {
-            if (IsRunning || IsContinuousAcquiring) return;
+            if (IsRunning || IsContinuousAcquiring || IsTracingTrajectories) return;
 
             bool isEmptySpectrum = CurrentSpectrum == null || CurrentSpectrum.TotalSimulatedHistories == 0;
             bool accumulate = isContinue ?? (!isEmptySpectrum && !IsSpectrumStale);
@@ -3598,7 +3619,8 @@ namespace GammaSandbox.ViewModels
 
             IsRunning = true;
             ProgressValue = 0.0;
-            StatusText = accumulate ? "Continuing simulation..." : "Initializing Geant4 worker...";
+            IsEngineInitializing = true;
+            StatusText = EngineInitializationStatus;
             LogOutput = string.Empty;
             _cts = new CancellationTokenSource();
 
@@ -3734,6 +3756,7 @@ namespace GammaSandbox.ViewModels
             }
             finally
             {
+                IsEngineInitializing = false;
                 IsRunning = false;
                 _cts?.Dispose();
                 _cts = null;
@@ -4288,9 +4311,8 @@ namespace GammaSandbox.ViewModels
             }
 
             ProgressValue = 0.0;
-            StatusText = canReuseExisting 
-                ? $"Resuming Continuous Monte Carlo Acquisition ({Threads} CPU threads)..." 
-                : "Pre-buffering Monte Carlo physics stream (50,000 histories)...";
+            IsEngineInitializing = true;
+            StatusText = EngineInitializationStatus;
             LogOutput = string.Empty;
 
             lock (_continuousSyncLock)
@@ -4727,10 +4749,24 @@ namespace GammaSandbox.ViewModels
             return sb.ToString();
         }
 
+        private void OnEngineInitializationChanged(bool initializing)
+        {
+            void Apply()
+            {
+                if (!IsSimulationBusy || (IsContinuousAcquiring && !IsContinuousInitializing)) return;
+                IsEngineInitializing = initializing;
+                if (initializing) StatusText = EngineInitializationStatus;
+            }
+            if (Dispatcher.UIThread.CheckAccess()) Apply();
+            else Dispatcher.UIThread.Post(Apply);
+        }
+
         private void OnProgressChanged(double percent, double elapsedSec)
         {
             Dispatcher.UIThread.Post(() =>
             {
+                if (!IsSimulationBusy) return;
+                IsEngineInitializing = false;
                 ProgressValue = percent;
                 if (IsContinuousInitializing)
                 {

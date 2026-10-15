@@ -27,7 +27,47 @@ namespace GammaSandbox.Services
         public long Seed { get; set; } = 42;
 
         public event Action<double, double>? ProgressChanged; // percent, elapsedSeconds
+        public event Action<bool>? InitializationChanged;
         public event Action<string>? LogReceived;
+
+        private readonly EngineWarmup _warmup;
+
+        public Geant4SimulationService()
+        {
+            _warmup = new EngineWarmup(WarmUpCoreAsync);
+        }
+
+        public void StartBackgroundWarmup() => _ = _warmup.Start();
+        public Task StopBackgroundWarmupAsync() => _warmup.StopAsync();
+
+        private async Task WarmUpCoreAsync(CancellationToken cancellationToken)
+        {
+            // Never derive this config from the UI or use its random-engine checkpoint.
+            var directory = Directory.CreateTempSubdirectory("GammaSandbox-warmup-");
+            try
+            {
+                var config = new SimulationConfig
+                {
+                    TotalEvents = 1,
+                    Threads = 1,
+                    Source = "Co-60",
+                    Seed = 42,
+                    OutputPath = Path.Combine(directory.FullName, "spectrum.json"),
+                    SaveEngineStatusPath = null,
+                    RestoreEngineStatusPath = null,
+                    RecordTrajectories = false
+                };
+                // The result and progress belong only to this disposable warm-up.
+                var isolatedService = new Geant4SimulationService();
+                await isolatedService.RunSimulationCoreAsync(config, cancellationToken, directory.FullName).ConfigureAwait(false);
+            }
+            finally
+            {
+                try { directory.Delete(recursive: true); }
+                catch (IOException ex) { Debug.WriteLine($"[EngineWarmup] Cleanup: {ex.Message}"); }
+                catch (UnauthorizedAccessException ex) { Debug.WriteLine($"[EngineWarmup] Cleanup: {ex.Message}"); }
+            }
+        }
 
         public EngineEnvironment DiscoverEngine()
         {
@@ -110,10 +150,27 @@ namespace GammaSandbox.Services
 
         public async Task<McaSpectrum> RunSimulationAsync(SimulationConfig config, CancellationToken cancellationToken = default)
         {
+            InitializationChanged?.Invoke(true);
+            try
+            {
+                await _warmup.StopAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                // Process.Start can itself stall on a cold DLL load or virus scan.
+                // Keep discovery, serialization, and process launch off the UI thread.
+                return await Task.Run(() => RunSimulationCoreAsync(config, cancellationToken), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            finally { InitializationChanged?.Invoke(false); }
+        }
+
+        private async Task<McaSpectrum> RunSimulationCoreAsync(SimulationConfig config,
+            CancellationToken cancellationToken, string? warmupDirectory = null)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             var engine = DiscoverEngine();
             string workerExe = engine.WorkerExePath;
             string outputJson = config.OutputPath ?? Path.Combine(Path.GetTempPath(), $"g4_spec_{Guid.NewGuid():N}.json");
-            string configJson = Path.Combine(Path.GetTempPath(), $"g4_config_{Guid.NewGuid():N}.json");
+            string configJson = Path.Combine(warmupDirectory ?? Path.GetTempPath(), $"g4_config_{Guid.NewGuid():N}.json");
 
             var nuclide = config.Nuclide ?? RadionuclideLibrary.GetById(config.Source ?? "Cs137");
 
@@ -370,7 +427,7 @@ namespace GammaSandbox.Services
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 CreateNoWindow = true,
-                WorkingDirectory = engine.EngineDir
+                WorkingDirectory = warmupDirectory ?? engine.EngineDir
             };
 
             psi.ArgumentList.Add("--config");
@@ -425,6 +482,7 @@ namespace GammaSandbox.Services
             LogReceived?.Invoke($"[Geant4Service] Launching with config: {configJson}");
 
             using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
+            bool receivedProgress = false;
 
             process.OutputDataReceived += (s, e) =>
             {
@@ -437,7 +495,15 @@ namespace GammaSandbox.Services
                         double.TryParse(parts[1], NumberStyles.Any, CultureInfo.InvariantCulture, out double pct) &&
                         double.TryParse(parts[2], NumberStyles.Any, CultureInfo.InvariantCulture, out double elapsed))
                     {
-                        ProgressChanged?.Invoke(pct, elapsed);
+                        if (warmupDirectory == null)
+                        {
+                            if (!receivedProgress)
+                            {
+                                receivedProgress = true;
+                                InitializationChanged?.Invoke(false);
+                            }
+                            ProgressChanged?.Invoke(pct, elapsed);
+                        }
                         return;
                     }
                 }
@@ -453,9 +519,17 @@ namespace GammaSandbox.Services
                 }
             };
 
+            cancellationToken.ThrowIfCancellationRequested();
             if (!process.Start())
             {
                 throw new InvalidOperationException("Failed to start Geant4 worker process.");
+            }
+
+            if (warmupDirectory != null)
+            {
+                try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
+                catch (InvalidOperationException) { /* Already finished. */ }
+                catch (System.ComponentModel.Win32Exception ex) { Debug.WriteLine($"[EngineWarmup] Priority: {ex.Message}"); }
             }
 
             process.BeginOutputReadLine();
@@ -468,7 +542,6 @@ namespace GammaSandbox.Services
                     if (!process.HasExited)
                     {
                         process.Kill(entireProcessTree: true);
-                        process.WaitForExit(500);
                     }
                 }
                 catch { /* Process already exited */ }
@@ -480,7 +553,9 @@ namespace GammaSandbox.Services
             }
             catch (OperationCanceledException)
             {
-                // Immediate termination without waiting for stdout or stderr streams to flush
+                // Do not let a foreground request overlap a still-exiting warm-up worker.
+                if (!process.HasExited) process.Kill(entireProcessTree: true);
+                await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
                 try { File.Delete(configJson); } catch { }
                 throw;
             }

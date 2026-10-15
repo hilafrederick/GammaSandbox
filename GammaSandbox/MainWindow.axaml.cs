@@ -104,6 +104,9 @@ namespace GammaSandbox
             _viewModel = new MainViewModel();
             DataContext = _viewModel;
 
+            Loaded += (_, _) => _viewModel.StartEngineWarmup();
+            Closed += async (_, _) => await _viewModel.StopEngineWarmupAsync();
+
             _viewModel.SpectrumUpdated += OnSpectrumUpdated;
             _viewModel.SpectrumDisplayOptionsChanged += OnSpectrumDisplayOptionsChanged;
             _viewModel.RoiSelected += OnRoiSelected;
