@@ -2,36 +2,57 @@
 setlocal EnableDelayedExpansion
 
 :: ============================================================================
-:: GammaSandbox Automated Build & Packaging Pipeline
+:: GammaSandbox Automated Release & Packaging Pipeline
+:: Layout:
+::   build/build-release.bat  - Automated one-click release script
+::   build/InnoSetup.iss      - Inno Setup 6 64-bit installer definition
 :: Targets:
-::   1. Windows Portable Distribution (dist\GammaSandbox_Portable_win-x64 & .zip)
-::   2. Windows Installer (dist\GammaSandbox_Setup_win-x64.exe via Inno Setup)
+::   dist\<App>-v<Version>-Portable.zip
+::   dist\<App>-v<Version>-Setup.exe
 :: ============================================================================
 
-set "ROOT_DIR=%~dp0"
-if "%ROOT_DIR:~-1%"=="\" set "ROOT_DIR=%ROOT_DIR:~0,-1%"
+:: ----------------------------------------------------------------------------
+:: STEP 0: Execution Agnostic Path Anchoring & Version Initialization
+:: ----------------------------------------------------------------------------
+set "BUILD_DIR=%~dp0"
+if "%BUILD_DIR:~-1%"=="\" set "BUILD_DIR=%BUILD_DIR:~0,-1%"
+for %%I in ("%BUILD_DIR%\..") do set "ROOT_DIR=%%~fI"
 cd /d "%ROOT_DIR%"
 
-set "APP_VERSION=1.0.0"
-if not "%~1"=="" (
-    set "APP_VERSION=%~1"
-)
+set "APP_NAME=GammaSandbox"
+set "DEFAULT_VERSION=1.0.0"
+set "APP_VERSION=%DEFAULT_VERSION%"
 
+set "CSPROJ_PATH=%ROOT_DIR%\GammaSandbox\GammaSandbox.csproj"
+set "ISS_PATH=%BUILD_DIR%\InnoSetup.iss"
 set "DIST_DIR=%ROOT_DIR%\dist"
 set "STAGING_DIR=%DIST_DIR%\staging"
-set "PORTABLE_DIR=%DIST_DIR%\GammaSandbox_Portable_win-x64"
 set "ENGINE_STAGING_DIR=%STAGING_DIR%\engine"
 set "ENGINE_DATA_STAGING_DIR=%ENGINE_STAGING_DIR%\data"
 set "GEANT4_DIR=C:\Custom\Geant4"
 set "NATIVE_WORKER_DIR=%ROOT_DIR%\GammaSandbox\native\g4_worker_nai"
 set "NATIVE_WORKER_EXE=%NATIVE_WORKER_DIR%\build\Release\g4_worker_nai.exe"
-set "CSPROJ_PATH=%ROOT_DIR%\GammaSandbox\GammaSandbox.csproj"
-set "ISS_PATH=%ROOT_DIR%\installer.iss"
+
+:: Dynamic Versioning: read argument override or extract from GammaSandbox.csproj
+if not "%~1"=="" (
+    set "APP_VERSION=%~1"
+) else (
+    if exist "%CSPROJ_PATH%" (
+        for /f "usebackq delims=" %%v in (`powershell -NoProfile -Command "(Select-Xml -Path '%CSPROJ_PATH%' -XPath '//Version').Node.InnerText" 2^>nul`) do (
+            if not "%%v"=="" set "APP_VERSION=%%v"
+        )
+    )
+)
+
+set "PORTABLE_ZIP=%DIST_DIR%\%APP_NAME%-v%APP_VERSION%-Portable.zip"
+set "SETUP_EXE=%DIST_DIR%\%APP_NAME%-v%APP_VERSION%-Setup.exe"
+set "OUTPUT_SETUP_BASE=%APP_NAME%-v%APP_VERSION%-Setup"
 
 echo ============================================================================
-echo   GammaSandbox Packaging Pipeline v%APP_VERSION%
+echo   %APP_NAME% Automated Release Pipeline v%APP_VERSION%
 echo   Solution Root : %ROOT_DIR%
-echo   Output Root   : %DIST_DIR%
+echo   Build Scripts : %BUILD_DIR%
+echo   Deliverables  : %DIST_DIR%
 echo ============================================================================
 echo.
 
@@ -52,7 +73,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-:: 1.2 Verify .NET 10 SDK
+:: 1.2 Verify .NET SDK
 echo  - Checking .NET SDK...
 where dotnet >nul 2>&1
 if errorlevel 1 (
@@ -91,22 +112,23 @@ if errorlevel 1 (
     )
 )
 
-:: 1.4 Verify Inno Setup Compiler (iscc.exe)
+:: 1.4 Detect Inno Setup Compiler (ISCC.exe)
 echo  - Checking Inno Setup compiler...
 set "ISCC_CMD="
 where iscc.exe >nul 2>&1
 if not errorlevel 1 set "ISCC_CMD=iscc.exe"
+if "%ISCC_CMD%"=="" if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" set "ISCC_CMD=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
+if "%ISCC_CMD%"=="" if exist "%ProgramFiles%\Inno Setup 6\ISCC.exe" set "ISCC_CMD=%ProgramFiles%\Inno Setup 6\ISCC.exe"
+if "%ISCC_CMD%"=="" if exist "%ProgramFiles(x86)%\Inno Setup 5\ISCC.exe" set "ISCC_CMD=%ProgramFiles(x86)%\Inno Setup 5\ISCC.exe"
+if "%ISCC_CMD%"=="" if exist "%ProgramFiles%\Inno Setup 5\ISCC.exe" set "ISCC_CMD=%ProgramFiles%\Inno Setup 5\ISCC.exe"
 if "%ISCC_CMD%"=="" if exist "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" set "ISCC_CMD=C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
 if "%ISCC_CMD%"=="" if exist "C:\Program Files\Inno Setup 6\ISCC.exe" set "ISCC_CMD=C:\Program Files\Inno Setup 6\ISCC.exe"
-if "%ISCC_CMD%"=="" if exist "C:\Program Files (x86)\Inno Setup 5\ISCC.exe" set "ISCC_CMD=C:\Program Files (x86)\Inno Setup 5\ISCC.exe"
-if "%ISCC_CMD%"=="" if exist "C:\Program Files\Inno Setup 5\ISCC.exe" set "ISCC_CMD=C:\Program Files\Inno Setup 5\ISCC.exe"
 
-if "%ISCC_CMD%"=="" (
-    echo [ERROR] Inno Setup compiler ISCC.exe not found!
-    echo Please install Inno Setup 6: https://jrsoftware.org/isdl.php or add ISCC.exe to PATH.
-    exit /b 1
+if defined ISCC_CMD (
+    echo    Found Inno Setup Compiler: "%ISCC_CMD%"
+) else (
+    echo    [NOTICE] Inno Setup compiler ISCC.exe not found. Setup executable generation will be skipped.
 )
-echo    Found Inno Setup Compiler: "%ISCC_CMD%"
 echo    Prerequisites verified successfully.
 echo.
 
@@ -134,37 +156,58 @@ echo [SUCCESS] Native worker binary verified at: %NATIVE_WORKER_EXE%
 echo.
 
 :: ----------------------------------------------------------------------------
-:: STEP 3: Publish C# Avalonia Application
+:: STEP 3: Clean Slate (Wipe & Recreate dist/ and staging/)
 :: ----------------------------------------------------------------------------
-echo [STEP 3/6] Publishing C# Avalonia Application (.NET 10 self-contained win-x64)...
+echo [STEP 3/6] Preparing clean release workspace...
+if exist "%DIST_DIR%" (
+    echo  - Wiping previous dist directory...
+    rmdir /s /q "%DIST_DIR%" 2>nul
+)
+if exist "%DIST_DIR%" (
+    del /f /q /s "%DIST_DIR%\*" 2>nul
+    for /d %%p in ("%DIST_DIR%\*") do rmdir /s /q "%%p" 2>nul
+)
+mkdir "%DIST_DIR%"
+mkdir "%STAGING_DIR%"
+echo [SUCCESS] Clean slate prepared at: %DIST_DIR%
+echo.
+
+:: ----------------------------------------------------------------------------
+:: STEP 4: Publish C# Avalonia Application & Assemble Staging Layout
+:: ----------------------------------------------------------------------------
+echo [STEP 4/6] Publishing C# Avalonia Application (.NET 10 win-x64)...
 if not exist "%CSPROJ_PATH%" (
     echo [ERROR] Project file not found: %CSPROJ_PATH%
     exit /b 1
 )
 
-if not exist "%DIST_DIR%" mkdir "%DIST_DIR%"
-if not exist "%STAGING_DIR%" mkdir "%STAGING_DIR%"
-
-dotnet publish "%CSPROJ_PATH%" -c Release -r win-x64 --self-contained true -o "%STAGING_DIR%"
+:: Enforce English-Only Resources: pass SatelliteResourceLanguages=en-US
+dotnet publish "%CSPROJ_PATH%" -c Release -r win-x64 --self-contained true -p:SatelliteResourceLanguages=en-US -o "%STAGING_DIR%"
 if errorlevel 1 (
     echo [ERROR] dotnet publish failed!
     exit /b 1
 )
-echo [SUCCESS] .NET publish completed into: %STAGING_DIR%
-echo.
 
-:: ----------------------------------------------------------------------------
-:: STEP 4: Assembly & Structure Layout
-:: ----------------------------------------------------------------------------
-echo [STEP 4/6] Assembling distribution payload...
+:: Additional purge step for any satellite resource folders
+echo  - Enforcing English-only satellite resources (purging localized folders)...
+for /d %%D in ("%STAGING_DIR%\*") do (
+    if exist "%%D\*resources.dll" (
+        set "FOLDERNAME=%%~nxD"
+        if /i not "!FOLDERNAME!"=="en" if /i not "!FOLDERNAME!"=="en-US" (
+            echo    Purging satellite directory: %%~nxD
+            rmdir /s /q "%%D"
+        )
+    )
+)
 
-:: 4.1 Native engine executable and runtime DLLs
+echo  - Assembling distribution payload into staging...
 if not exist "%ENGINE_STAGING_DIR%" mkdir "%ENGINE_STAGING_DIR%"
 
-echo  - Copying g4_worker_nai.exe...
+:: 4.1 Native engine executable and runtime DLLs
+echo    * Copying g4_worker_nai.exe...
 copy /Y "%NATIVE_WORKER_EXE%" "%ENGINE_STAGING_DIR%\" >nul
 
-echo  - Copying Geant4 unmanaged runtime DLLs...
+echo    * Copying Geant4 unmanaged runtime DLLs...
 copy /Y "%GEANT4_DIR%\install\bin\G4*.dll" "%ENGINE_STAGING_DIR%\" >nul
 copy /Y "%GEANT4_DIR%\install\bin\msvcp140*.dll" "%ENGINE_STAGING_DIR%\" >nul
 copy /Y "%GEANT4_DIR%\install\bin\vcruntime140*.dll" "%ENGINE_STAGING_DIR%\" >nul
@@ -172,7 +215,7 @@ copy /Y "%GEANT4_DIR%\install\bin\concrt140*.dll" "%ENGINE_STAGING_DIR%\" >nul
 
 :: 4.2 Minimal Geant4 Datasets (EMLOW, ENSDFSTATE, PhotonEvaporation, RadioactiveDecay)
 if not exist "%ENGINE_DATA_STAGING_DIR%" mkdir "%ENGINE_DATA_STAGING_DIR%"
-echo  - Syncing minimal Geant4 datasets to engine\data...
+echo    * Syncing minimal Geant4 datasets to engine\data...
 for %%d in (G4EMLOW8.8 G4ENSDFSTATE3.0 PhotonEvaporation6.1.2 RadioactiveDecay6.1.2) do (
     if exist "%GEANT4_DIR%\install\share\Geant4\data\%%d" (
         robocopy "%GEANT4_DIR%\install\share\Geant4\data\%%d" "%ENGINE_DATA_STAGING_DIR%\%%d" /E /NFL /NDL /NJH /NJS /nc /ns /np
@@ -188,70 +231,55 @@ for %%d in (G4EMLOW8.8 G4ENSDFSTATE3.0 PhotonEvaporation6.1.2 RadioactiveDecay6.
 :: 4.3 Essential data files
 if not exist "%STAGING_DIR%\data" mkdir "%STAGING_DIR%\data"
 if exist "%ROOT_DIR%\GammaSandbox\data\radionuclides.json" (
-    echo  - Copying data\radionuclides.json...
+    echo    * Copying data\radionuclides.json...
     copy /Y "%ROOT_DIR%\GammaSandbox\data\radionuclides.json" "%STAGING_DIR%\data\" >nul
 )
 
 :: 4.4 Documentation and License
 if exist "%ROOT_DIR%\README.md" (
-    echo  - Bundling README.md...
+    echo    * Bundling README.md...
     copy /Y "%ROOT_DIR%\README.md" "%STAGING_DIR%\" >nul
 )
 if exist "%ROOT_DIR%\LICENSE" (
-    echo  - Bundling LICENSE...
+    echo    * Bundling LICENSE...
     copy /Y "%ROOT_DIR%\LICENSE" "%STAGING_DIR%\" >nul
 )
-echo [SUCCESS] Staging layout successfully prepared.
+echo [SUCCESS] Staging layout successfully assembled.
 echo.
 
 :: ----------------------------------------------------------------------------
-:: STEP 5: Generate Portable Distribution
+:: STEP 5: Create Portable ZIP Deliverable
 :: ----------------------------------------------------------------------------
-echo [STEP 5/6] Generating Portable Distribution...
-if not exist "%PORTABLE_DIR%" mkdir "%PORTABLE_DIR%"
-
-echo  - Mirroring staged files to portable directory: %PORTABLE_DIR%
-robocopy "%STAGING_DIR%" "%PORTABLE_DIR%" /MIR /NFL /NDL /NJH /NJS /nc /ns /np
-if !errorlevel! GEQ 8 (
-    echo [ERROR] Failed to mirror staged payload into portable directory!
-    exit /b 1
-)
-
-echo  - Compressing portable distribution into ZIP...
-set "ZIP_TARGET=%DIST_DIR%\GammaSandbox_Portable_win-x64.zip"
-
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference = 'Stop'; Write-Host '   Creating ZIP archive: %ZIP_TARGET%...'; Compress-Archive -Path '%PORTABLE_DIR%' -DestinationPath '%ZIP_TARGET%' -CompressionLevel Fastest -Force; Write-Host '   ZIP archive created successfully.'"
+echo [STEP 5/6] Creating Portable ZIP deliverable (%PORTABLE_ZIP%)...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference = 'Stop'; Write-Host '  Compressing staging payload...'; Compress-Archive -Path '%STAGING_DIR%\*' -DestinationPath '%PORTABLE_ZIP%' -CompressionLevel Fastest -Force; Write-Host '  Portable archive generated successfully.'"
 if errorlevel 1 (
-    echo [ERROR] ZIP compression failed!
+    echo [ERROR] Failed to create portable ZIP archive!
     exit /b 1
 )
-echo [SUCCESS] Portable distribution generated:
-echo   - Directory: %PORTABLE_DIR%
-echo   - Archive  : %ZIP_TARGET%
+echo [SUCCESS] Portable deliverable ready: %PORTABLE_ZIP%
 echo.
 
 :: ----------------------------------------------------------------------------
-:: STEP 6: Build Installer
+:: STEP 6: Compile Inno Setup Windows Installer & Final Cleanup
 :: ----------------------------------------------------------------------------
-echo [STEP 6/6] Compiling Windows Installer via Inno Setup...
-if not exist "%ISS_PATH%" (
-    echo [ERROR] Inno Setup script not found: %ISS_PATH%
-    exit /b 1
+echo [STEP 6/6] Generating Windows Installer and finalizing deliverables...
+if defined ISCC_CMD (
+    if not exist "%ISS_PATH%" (
+        echo [ERROR] Inno Setup script not found at: %ISS_PATH%
+        exit /b 1
+    )
+    echo  - Compiling installer with Inno Setup: %ISS_PATH%
+    "%ISCC_CMD%" /Qp /DMyAppName="%APP_NAME%" /DMyAppVersion="%APP_VERSION%" /DSourceDir="%STAGING_DIR%" /DOutputDir="%DIST_DIR%" /DOutputBaseFilename="%OUTPUT_SETUP_BASE%" "%ISS_PATH%"
+    if errorlevel 1 (
+        echo [ERROR] Inno Setup compilation failed!
+        exit /b 1
+    )
+    echo [SUCCESS] Setup installer generated: %SETUP_EXE%
+) else (
+    echo  - Skipping installer compilation [Inno Setup not detected].
 )
 
-set "SETUP_TARGET=%DIST_DIR%\GammaSandbox_Setup_win-x64.exe"
-
-"%ISCC_CMD%" /Qp /DMyAppVersion="%APP_VERSION%" /DSourceDir="%STAGING_DIR%" /DOutputDir="%DIST_DIR%" /DOutputBaseFilename="GammaSandbox_Setup_win-x64" "%ISS_PATH%"
-if errorlevel 1 (
-    echo [ERROR] Inno Setup compilation failed!
-    exit /b 1
-)
-
-echo [SUCCESS] Windows Installer generated:
-echo   - Installer: %SETUP_TARGET%
-echo.
-
-:: Clean up temporary staging directory
+:: Cleanup staging directory
 if exist "%STAGING_DIR%" (
     echo  - Cleaning up temporary staging directory...
     rmdir /s /q "%STAGING_DIR%"
@@ -260,12 +288,13 @@ if exist "%STAGING_DIR%" (
 :: ----------------------------------------------------------------------------
 :: Build Summary
 :: ----------------------------------------------------------------------------
+echo.
 echo ============================================================================
-echo   BUILD AND PACKAGING COMPLETE!
+echo   RELEASE PACKAGING COMPLETE!
 echo ============================================================================
-echo   1. Portable Folder   : %PORTABLE_DIR%
-echo   2. Portable ZIP      : %ZIP_TARGET%
-echo   3. Installer Setup   : %SETUP_TARGET%
+echo   Output Folder : %DIST_DIR%
+if exist "%PORTABLE_ZIP%" echo   [1] Portable ZIP : %PORTABLE_ZIP%
+if exist "%SETUP_EXE%"    echo   [2] Setup EXE    : %SETUP_EXE%
 echo ============================================================================
 
 endlocal

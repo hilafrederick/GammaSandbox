@@ -34,9 +34,10 @@ GammaSandbox.csproj.nuget.*
 
 # --------------------------------------------------------------------
 # Native C++ / CMake / MSVC Build Outputs (g4_worker_nai)
-# --------------------------------------------------------------------
-build/
-**/build/
+# Exclude native CMake build outputs while keeping /build/ automation scripts tracked
+GammaSandbox/native/**/build/
+!/build/
+!/build/**
 CMakeFiles/
 **/CMakeFiles/
 CMakeCache.txt
@@ -62,6 +63,8 @@ cmake_install.cmake
 # --------------------------------------------------------------------
 dist/
 **/dist/
+staging/
+**/staging/
 publish/
 **/publish/
 [Pp]ackages/

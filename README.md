@@ -89,8 +89,11 @@ Sources can be configured in three distinct emission modes:
      - **Natural Decay Chains & Environmental Progeny**: **K-40** ($1460.8\text{ keV}$), **Ra-226** ($186.2\text{ keV}$ + progeny), **U-238 Series** (secular equilibrium progeny including **Pb-214** and **Bi-214** from $295.2\text{ keV}$ to $1764.5\text{ keV}$), **Th-232 Series** (secular equilibrium progeny including **Ac-228**, **Pb-212**, **Tl-208** up to $2614.5\text{ keV}$).
      - **Isomers, Fission & Medical**: **In-116m** (metastable isomer at $127.3\text{ keV}$ emitting $1293.6, 1097.3, 416.9, 138.3\text{ keV}$), **Cs-134** ($563.2\text{–}1365.2\text{ keV}$ cascade), **I-131** ($80.2\text{–}722.9\text{ keV}$).
    - **True Coincidence Summing (TCS)**: Isotopes with `isCascade: true` emit correlated cascade photons simultaneously within the same Geant4 event, physically reproducing sum peaks (e.g., $2505.7\text{ keV}$ in Co-60 or $1785.5\text{ keV}$ in Na-22) as a function of solid angle.
-   - **Multi-Nuclide Cocktails & Decay Kinetics**: Combine multiple radionuclides with independent initial activities $A_0$, cooling time $t_{\text{cool}}$, and acquisition live time $T_{\text{live}}$:
-     $$A(t_{\text{cool}}) = A_0 e^{-\lambda t_{\text{cool}}}, \qquad N_{\text{decays}} = \int_{t_{\text{cool}}}^{t_{\text{cool}} + T_{\text{live}}} A(t)\,\text{d}t = \frac{A(t_{\text{cool}})}{\lambda}\left(1 - e^{-\lambda T_{\text{live}}}\right)$$
+   - **Multi-Nuclide Cocktails & Decay Kinetics**: Cooling sets each isotope's activity at acquisition start. Activity then decreases with simulated acquisition time, and the native worker updates isotope selection for every primary history. Mixture proportions therefore evolve during both batch and continuous acquisition:
+     $$A_i(t)=A_{i,0}e^{-\lambda_i t},\qquad N(t)=\sum_i\frac{A_{i,0}}{\lambda_i}\left(1-e^{-\lambda_i t}\right)$$
+     The shared clock inverts this integrated exposure to obtain time from cumulative histories. Native selection uses each isotope's integrated contribution across the next one-history interval, independent of worker batch boundaries. Photon-only modes retain $T=N/R$.
+   - **Acquisition model boundaries**: The clock uses mean exponential activities, not sampled radioactive waiting times or stochastic atom populations. Independent source inventories deplete; Geant4 still transports the emissions and daughters inside each primary event, but the acquisition clock does not model daughter buildup feeding a separate source inventory. Whole-history increments quantize requested durations. Continuous acquisition remains open when less than one mean history remains and can be stopped normally.
+   - **Physical playback**: Worker pulses retain their history order. Playback advances through the integrated acquisition time, including intervals with no detector hits. Playback speed and computer wall time do not change source physics. Current isotope activities and decay fractions appear in Acquisition Setup and exports.
 2. **Custom Discrete Gamma Lines Mode**:
    - Define arbitrary monoenergetic or multi-line photon sources with custom energies ($\text{keV}$) and relative intensities, including presets for calibration ladders and annihilation benchmarks.
 3. **Continuous Histogram Spectrum Mode**:
@@ -115,7 +118,7 @@ Sources can be configured in three distinct emission modes:
 
 ### 5. MCA Calibration, Resolution Broadening & Live Streaming
 - **Configurable MCA Gain & Bin Width**:
-  - Choose between `512`, `1024`, `2048`, and `4096` ADC channels and full-scale energy ranges (`1000`, `2000`, `3000 keV`) with a live readout of energy bin width:
+  - Choose common ADC channel presets or enter any integer from `64` to `32768` and full-scale energy ranges (`1000`, `2000`, `3000 keV`) with a live readout of energy bin width:
     $$\Delta E = \frac{E_{\text{max}}}{N_{\text{channels}}} \quad (\text{keV/channel})$$
 - **Decoupled Three-Parameter Energy Resolution Model**:
   - Raw Geant4 energy deposition histograms (`RawCounts`) are preserved alongside stochastic event-by-event Gaussian-broadened spectra (`SmearedCounts`) and smooth analytical convolution curves (`ConvolvedCounts`) using:
@@ -129,10 +132,10 @@ Sources can be configured in three distinct emission modes:
 
 ### 6. Quantitative ROI Spectrometry & Peak Fitting
 - **Automated & Custom Regions of Interest (ROIs)**:
-  - Automatically seeds ROI windows around active radionuclide or discrete line photopeaks, or allows adding custom `[E_start, E_end]` windows with configurable continuum baseline widths.
+  - After acquisition, automatically seeds ROI windows around active radionuclide or discrete line photopeaks, or allows adding custom `[E_start, E_end]` windows with configurable continuum baseline widths. The ROI table stays empty on launch and after clearing the spectrum.
 - **Spectroscopic Metrics**:
   - **Gross Counts ($G$)**, **Trapezoidal Background ($B$)** (with automatic local valley snapping), and **Net Peak Area ($N = G - B$)** with propagated Poisson uncertainty ($\pm \sigma_N$).
-  - **Energy-Weighted Centroid ($E_c$)**, **Interpolated FWHM ($\text{keV}$)**, **Resolution ($\%$)**, and **Physical Net CPS** scaled by source activity and live time.
+  - **Energy-Weighted Centroid ($E_c$)**, **Interpolated FWHM ($\text{keV}$)**, **Resolution ($\%$)**, and **Physical Net CPS** calculated from raw integer counts and cumulative effective live time. One history represents one decay or primary emission; effective live time follows the integrated decaying-source exposure, or cumulative histories divided by the configured emission rate (photons/s) for discrete lines and continuous bins. Batch runs add linked +Histories or +Time increments. Continuous acquisition streams without a history or time limit until Stop or Esc.
   - Visual overlays on the ScottPlot MCA chart for shaded net peak areas, dashed linear background baselines, and analytical Gaussian fit curves.
 - **CSV Export**: Export full multi-column spectra (`Channel`, `Energy_keV`, `Raw_Counts`, `Smeared_Counts`, `Convolved_Counts`, `Physical_Counts`, `Physical_CPS`) and quantitative ROI summary tables.
 
@@ -163,8 +166,12 @@ GammaSandbox/
 ├── GammaSandbox.slnx                         # Visual Studio Solution
 ├── README.md                                 # Project Documentation
 ├── LICENSE                                   # MIT License
-├── installer.iss                             # Inno Setup 6 64-bit Windows Installer Script
-├── package_all.bat                           # Automated Build & Packaging Pipeline (Portable Zip & Installer)
+├── build/                                    # Packaging & Build Automation Scripts
+│   ├── InnoSetup.iss                         # Inno Setup 6 64-bit Windows Installer Script
+│   └── build-release.bat                     # Automated Release & Packaging Script
+├── dist/                                     # Output folder for user deliverables (git-ignored)
+│   ├── GammaSandbox-v1.0.0-Portable.zip
+│   └── GammaSandbox-v1.0.0-Setup.exe
 └── GammaSandbox/                             # Main Application Project (.NET 10 / Avalonia 11)
     ├── GammaSandbox.csproj                   # C# Project & NuGet Dependencies
     ├── app.manifest                          # Windows DPI & OS Compatibility Manifest
@@ -218,13 +225,13 @@ dotnet run
 ```
 
 ### 3. Automated Packaging (Portable Zip & Windows Installer)
-GammaSandbox includes a complete automated packaging script:
+GammaSandbox includes a standardized one-click release and packaging script:
 ```cmd
-package_all.bat 1.0.0
+build\build-release.bat 1.0.0
 ```
-This compiles the native worker, publishes the .NET 10 desktop app, stages required Geant4 datasets, and produces:
-- `dist\GammaSandbox_Portable_win-x64.zip` (standalone portable distribution with bundled worker and data)
-- `dist\GammaSandbox_Setup_win-x64.exe` (Inno Setup 6 64-bit installer)
+This compiles the native worker, publishes the .NET 10 desktop app, enforces English-only satellite resources, stages required Geant4 datasets, and produces final deliverables in `dist/`:
+- `dist\GammaSandbox-v1.0.0-Portable.zip` (standalone portable distribution with bundled worker and data)
+- `dist\GammaSandbox-v1.0.0-Setup.exe` (Inno Setup 6 64-bit installer)
 
 ### Keyboard Shortcuts
 | Shortcut | Action |
@@ -244,6 +251,18 @@ GammaSandbox includes a comprehensive 25-stage automated verification suite in `
 dotnet run --project GammaSandbox\GammaSandbox.csproj -- --test-ipc
 ```
 
+Focused regression projects cover acquisition physics, streaming playback, engine startup, and rendering:
+
+```cmd
+dotnet run --project tests\DecayAcquisitionRegression
+dotnet run --project tests\PhysicalAcquisitionRegression
+dotnet run --project tests\SpectrumPlaybackRegression
+dotnet run --project tests\EngineStartupRegression
+dotnet run --project tests\ProjectionRegression
+```
+
+Add `-- --native` to the physical acquisition regression command to exercise one-history runs, custom channels, and linked batch increments and free-running continuous acquisition against the Geant4 worker in all three source modes.
+
 **Validated Benchmarks Include:**
 - **Tests 1–8**: End-to-end IPC, volumetric vial/Marinelli self-attenuation, Well-Type $4\pi$ efficiency & Co-60 True Coincidence Summing ($2505.7\text{ keV}$), Coaxial HPGe dead layers, LaBr₃(Ce) & BGO high-$Z$ photofraction, Lead Castle X-ray fluorescence ($75\text{ keV}$) & Graded-Z ($\text{Pb/Sn/Cu}$) suppression, and Air vs. Vacuum low-energy transmission.
 - **Tests 9–13**: Multi-nuclide decay kinetics, custom discrete lines, Bremsstrahlung histogram sampling, event-by-event Poisson resolution sampling vs. analytical convolution, and Continuous Mode peak convergence.
@@ -259,3 +278,5 @@ dotnet run --project GammaSandbox\GammaSandbox.csproj -- --test-ipc
 
 ## 📜 License
 Licensed under the MIT License.
+
+Decay-specific native checks can be run with `dotnet run --project tests\DecayAcquisitionRegression -- --native`. Rebuild `GammaSandbox/native/g4_worker_nai` after native source changes; older worker protocols are rejected rather than silently using a fixed activity.

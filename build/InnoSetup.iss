@@ -1,5 +1,6 @@
 ; =====================================================================
 ; Inno Setup 6 Script for GammaSandbox (x64)
+; Location: build/InnoSetup.iss
 ; =====================================================================
 
 #define MyAppName "GammaSandbox"
@@ -11,15 +12,15 @@
 #endif
 
 #ifndef SourceDir
-  #define SourceDir "dist\staging"
+  #define SourceDir "..\dist\staging"
 #endif
 
 #ifndef OutputDir
-  #define OutputDir "dist"
+  #define OutputDir "..\dist"
 #endif
 
 #ifndef OutputBaseFilename
-  #define OutputBaseFilename "GammaSandbox_Setup_win-x64"
+  #define OutputBaseFilename MyAppName + "-v" + MyAppVersion + "-Setup"
 #endif
 
 [Setup]
@@ -32,7 +33,7 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
-LicenseFile=LICENSE
+LicenseFile=..\LICENSE
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseFilename}
 Compression=lzma2/fast
@@ -43,7 +44,7 @@ PrivilegesRequired=admin
 WizardStyle=modern
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\{#MyAppExeName}
-SetupIconFile=assets\gammasandbox_logo.ico
+SetupIconFile=..\assets\gammasandbox_logo.ico
 CloseApplications=yes
 
 [Languages]
@@ -56,9 +57,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
+Name: "{autoprograms}\{#MyAppName}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"
 Name: "{autoprograms}\{#MyAppName}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon; IconFilename: "{app}\{#MyAppExeName}"
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
