@@ -282,6 +282,55 @@ internal static class Program
                 Require(!windowVm.IsContinuousAcquiring && escape.Handled, "Esc did not stop continuous streaming while editing a field");
                 Require(runButton.IsVisible && continuousButton.IsVisible && !stopButton.IsVisible,
                     "Stopped acquisition did not restore idle action buttons");
+
+                var mainTabs = window.FindControl<TabControl>("MainTabControl")!;
+                var traceButton = window.FindControl<Button>("TraceButton")!;
+                var appendTracksButton = window.FindControl<Button>("AppendTracksButton")!;
+                var stopTrajectoryButton = window.FindControl<Button>("StopTrajectoryButton")!;
+                var trajectoryBadge = window.FindControl<Border>("TrajectoryStatusBadge")!;
+                var eventDisplay3D = window.FindControl<GammaSandbox.Views.EventDisplay3DControl>("EventDisplay3D")!;
+
+                Require(traceButton.Content?.ToString()?.Contains("Trace 3D Histories (F5)") == true &&
+                    ToolTip.GetTip(traceButton)?.ToString()?.Contains("Trace 3D Histories (F5)") == true,
+                    "Trace button label and tooltip must indicate 'Trace 3D Histories (F5)'");
+                Require(trajectoryBadge.Classes.Contains("HeaderBadge"),
+                    "3D trajectory status must use Border.HeaderBadge styling");
+                Require(traceButton.IsVisible && appendTracksButton.IsVisible && !stopTrajectoryButton.IsVisible,
+                    "Idle 3D action bar must show Trace and Append buttons and hide Stop");
+
+                var mcaTabContent = (Control)((TabItem)mainTabs.Items[0]!).Content!;
+                mcaTabContent.DataContext = windowVm;
+                mcaTabContent.Measure(new Size(1400, 840));
+                mcaTabContent.Arrange(new Rect(0, 0, 1400, 840));
+                double mcaCanvasTop = chartOverlay.Bounds.Top;
+
+                var view3dTabContent = (Control)((TabItem)mainTabs.Items[1]!).Content!;
+                view3dTabContent.DataContext = windowVm;
+                view3dTabContent.Measure(new Size(1400, 840));
+                view3dTabContent.Arrange(new Rect(0, 0, 1400, 840));
+                double view3dCanvasTop = eventDisplay3D.Bounds.Top;
+                Require(mcaCanvasTop > 0 && Math.Abs(mcaCanvasTop - view3dCanvasTop) < 1e-6,
+                    $"Switching tabs shifted main canvas vertically (MCA top={mcaCanvasTop}, 3D top={view3dCanvasTop})");
+
+                using (var tab3dImage = new RenderTargetBitmap(new PixelSize(1400, 840), new Vector(96, 96)))
+                {
+                    tab3dImage.Render(view3dTabContent);
+                    tab3dImage.Save(Path.Combine(AppContext.BaseDirectory, "tab-3d.png"));
+                }
+
+                windowVm.IsTracingTrajectories = true;
+                Dispatcher.UIThread.RunJobs();
+                Require(!traceButton.IsVisible && !appendTracksButton.IsVisible && stopTrajectoryButton.IsVisible && stopTrajectoryButton.IsEnabled,
+                    "3D trajectory tracing must hide Trace and Append buttons and show Stop in their place");
+                var escape3d = new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.Escape, Source = new TextBox() };
+                Invoke(window, "OnWindowKeyDown", null!, escape3d);
+                Require(!windowVm.IsTracingTrajectories && escape3d.Handled,
+                    "Esc did not stop active 3D trajectory tracing");
+                Require(traceButton.IsVisible && appendTracksButton.IsVisible && !stopTrajectoryButton.IsVisible,
+                    "Stopping 3D trajectory tracing did not restore Trace and Append buttons");
+                mainTabs.SelectedIndex = 0;
+                Dispatcher.UIThread.RunJobs();
+
                 var setupVm = new MainViewModel { SelectedEmissionMode = SourceEmissionMode.DiscreteLines,
                     EffectiveEmissionRate = 10000, BatchLiveTimeSeconds = 1.5 };
                 var timeInput = window.FindControl<NumericUpDown>("BatchIncrementInput")!;

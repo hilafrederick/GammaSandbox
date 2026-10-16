@@ -906,6 +906,20 @@ namespace GammaSandbox
                 e.Handled = true;
                 return;
             }
+            if (e.Key == Key.F5)
+            {
+                if (MainTabControl.SelectedIndex == 0 && _viewModel.CanRun)
+                {
+                    _ = _viewModel.RunSimulationAsync();
+                    e.Handled = true;
+                }
+                else if (MainTabControl.SelectedIndex == 1 && _viewModel.CanTraceTrajectories)
+                {
+                    _ = _viewModel.RunTrajectorySimulationAsync(append: false);
+                    e.Handled = true;
+                }
+                return;
+            }
             // Do not intercept if typing inside an editable TextBox or ComboBox
             if (e.Source is TextBox || e.Source is AutoCompleteBox) return;
 
@@ -943,15 +957,7 @@ namespace GammaSandbox
                 }
             }
 
-            if (e.Key == Key.F5)
-            {
-                if (_viewModel.CanRun)
-                {
-                    _ = _viewModel.RunSimulationAsync();
-                    e.Handled = true;
-                }
-            }
-            else if (e.Key == Key.F6)
+            if (e.Key == Key.F6)
             {
                 if (!_viewModel.IsRunning)
                 {
@@ -961,7 +967,7 @@ namespace GammaSandbox
             }
             else if (e.Key == Key.Escape)
             {
-                if (_viewModel.IsRunning)
+                if (_viewModel.IsRunning || _viewModel.IsContinuousAcquiring || _viewModel.IsTracingTrajectories)
                 {
                     _viewModel.StopSimulation();
                     e.Handled = true;

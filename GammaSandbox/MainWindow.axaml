@@ -101,19 +101,22 @@
             <Setter Property="BorderBrush" Value="#CBD5E1"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="Height" Value="42"/>
         </Style>
 
         <!-- Summary Badge / Pill Styling -->
         <Style Selector="Border.HeaderBadge, Border.status-badge">
             <Setter Property="Background" Value="#EFF6FF"/>
-            <Setter Property="BorderBrush" Value="#BFDBFE"/>
+            <Setter Property="BorderBrush" Value="#93C5FD"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="10"/>
-            <Setter Property="Padding" Value="8,2"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="10,4"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style Selector="Border.HeaderBadge > TextBlock, Border.status-badge > TextBlock">
-            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontSize" Value="10.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="#1D4ED8"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
@@ -250,7 +253,7 @@
         </Border>
 
         <!-- Central View Workspace Tabs: Spans 100% Client Width -->
-        <TabControl Margin="8,4,8,8" FontFamily="Segoe UI Emoji, Segoe UI, -apple-system, sans-serif">
+        <TabControl x:Name="MainTabControl" Margin="8,4,8,8" FontFamily="Segoe UI Emoji, Segoe UI, -apple-system, sans-serif">
             <TabControl.Styles>
                 <Style Selector="TabItem">
                     <Setter Property="FontSize" Value="13"/>
@@ -263,16 +266,16 @@
             <TabItem Header="📊 MCA Spectrum (Interactive)">
                 <Grid RowDefinitions="Auto,Auto,3*,6,2*" Margin="4,6,4,4">
                     <!-- Row 0: Dedicated Tab-Local Action Bar directly above ScottPlot chart -->
-                    <Border Grid.Row="0" Classes="ActionBar" Margin="0,0,0,6" Padding="8,6" Background="{DynamicResource CardBackground}">
+                    <Border Grid.Row="0" Classes="ActionBar" Margin="0,0,0,6" Padding="8,6" Height="42" Background="{DynamicResource CardBackground}">
                         <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto">
                             <!-- 1. Monte Carlo Histories with Presets -->
                             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,0,12,0">
                                 <ComboBox x:Name="BatchIncrementModeSelector" ItemsSource="{Binding BatchIncrementModes}"
                                           SelectedIndex="{Binding BatchIncrementModeIndex, Mode=TwoWay}"
-                                          Width="145" Height="28" FontSize="11" IsEnabled="{Binding CanEditParameters}"/>
+                                          Width="145" Height="28" MinHeight="28" FontSize="11" IsEnabled="{Binding CanEditParameters}"/>
                                 <NumericUpDown x:Name="BatchIncrementInput" Value="{Binding BatchIncrementValue, Mode=TwoWay}"
                                                Minimum="0" Maximum="1000000000000000" Increment="{Binding BatchIncrementStep}"
-                                               FormatString="{Binding BatchIncrementFormat}" Width="180" MinWidth="180" Height="28" FontSize="11"
+                                               FormatString="{Binding BatchIncrementFormat}" Width="180" MinWidth="180" Height="28" MinHeight="28" FontSize="11"
                                                HorizontalAlignment="Left"
                                                VerticalAlignment="Center" VerticalContentAlignment="Center"
                                                IsEnabled="{Binding CanEditParameters}"
@@ -322,7 +325,7 @@
                                 <TextBlock Text="Rate:" VerticalAlignment="Center" FontSize="11" Opacity="0.8"/>
                                 <ComboBox ItemsSource="{Binding PlaybackRates}"
                                           SelectedItem="{Binding SelectedPlaybackRate}"
-                                          Width="125" Height="28" FontSize="11"
+                                          Width="125" Height="28" MinHeight="28" FontSize="11"
                                           IsEnabled="{Binding !IsRunning}"
                                           ToolTip.Tip="Live MCA Streaming Playback Speed"/>
                             </StackPanel>
@@ -334,7 +337,7 @@
                                          IsVisible="{Binding IsSimulationBusy}"/>
 
                             <!-- 5. Live Acquisition Status Badge -->
-                            <Border Grid.Column="5" Classes="status-badge" VerticalAlignment="Center" Padding="10,4" Background="#EFF6FF" BorderBrush="#93C5FD" BorderThickness="1" CornerRadius="12">
+                            <Border Grid.Column="5" Classes="HeaderBadge status-badge" VerticalAlignment="Center" Padding="10,4" Background="#EFF6FF" BorderBrush="#93C5FD" BorderThickness="1" CornerRadius="12">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <StackPanel Orientation="Horizontal" Spacing="3">
                                         <TextBlock Text="Histories:" FontSize="10.5" Opacity="0.7"/>
@@ -356,7 +359,7 @@
                     </Border>
 
                     <!-- Row 1: Series Visibility Strip Directly Above Canvas -->
-                    <Border Grid.Row="1" Margin="0,0,0,6" Padding="10,5" 
+                    <Border Grid.Row="1" Margin="0,0,0,6" Padding="10,5" Height="42"
                             Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
                         <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto">
                             <CheckBox Grid.Column="0" 
@@ -528,115 +531,121 @@
 
             <!-- Tab 2: 3D Particle Trajectory & Geometry Viewport -->
             <TabItem Header="🌐 3D Event Display &amp; Geometry">
-                <Grid RowDefinitions="Auto,*" Margin="4,8,4,4">
-                    <!-- 3D Viewport Toolbar -->
-                    <Border Grid.Row="0" Margin="0,0,0,8" Padding="10,7" 
-                            Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
-                        <Grid RowDefinitions="Auto,Auto" RowSpacing="7">
-                            <!-- Row 0: Dedicated Trajectory Simulation Run Controls -->
-                            <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*">
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,0">
-                                    <TextBlock Text="Histories to Trace:" VerticalAlignment="Center" FontSize="11.5" FontWeight="SemiBold"/>
-                                    <TextBox Text="{Binding HistoriesToTraceInput, Mode=TwoWay}" 
-                                             Width="125" 
-                                             Padding="6,3" 
-                                             FontSize="11.5" 
-                                             VerticalAlignment="Center" 
-                                             VerticalContentAlignment="Center" 
-                                             HorizontalContentAlignment="Center"
-                                             IsEnabled="{Binding CanTraceTrajectories}" 
-                                             ToolTip.Tip="Number of primary particle histories to simulate (supports integer or exponential notation, e.g. 25, 100, 1.12E3, 1.114E+3)"/>
-                                </StackPanel>
+                <Grid RowDefinitions="Auto,Auto,*" Margin="4,6,4,4">
+                    <!-- Row 0: Dedicated Trajectory Simulation Run Action Bar -->
+                    <Border Grid.Row="0" Classes="ActionBar" Margin="0,0,0,6" Padding="8,6" Height="42" Background="{DynamicResource CardBackground}">
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="Histories to Trace:" VerticalAlignment="Center" FontSize="11.5" FontWeight="SemiBold"/>
+                                <TextBox x:Name="HistoriesToTraceInputBox"
+                                         Text="{Binding HistoriesToTraceInput, Mode=TwoWay}" 
+                                         Width="125" Height="28" MinHeight="28"
+                                         Padding="6,3" 
+                                         FontSize="11.5" 
+                                         VerticalAlignment="Center" 
+                                         VerticalContentAlignment="Center" 
+                                         HorizontalContentAlignment="Center"
+                                         IsEnabled="{Binding CanTraceTrajectories}" 
+                                         ToolTip.Tip="Number of primary particle histories to simulate (supports integer or exponential notation, e.g. 25, 100, 1.12E3, 1.114E+3)"/>
+                            </StackPanel>
 
-                                <Button Grid.Column="1" Content="🎲 Trace 3D Histories" 
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <Button x:Name="TraceButton"
+                                        Content="🎲 Trace 3D Histories (F5)" 
                                         Padding="12,5" FontSize="11" FontWeight="Bold"
                                         Background="#2563EB" Foreground="White"
                                         Click="OnTraceTracksClicked" 
                                         IsEnabled="{Binding CanTraceTrajectories}"
-                                        ToolTip.Tip="Run simulation batch and render fresh tracks to 3D view (replaces existing tracks)"
-                                        Margin="0,0,6,0"/>
+                                        IsVisible="{Binding !IsTracingTrajectories}"
+                                        ToolTip.Tip="Trace 3D Histories (F5) — Run simulation batch and render fresh tracks to 3D view (replaces existing tracks)"/>
 
-                                <Button Grid.Column="2" Content="➕ Append Tracks" 
+                                <Button x:Name="AppendTracksButton"
+                                        Content="➕ Append Tracks" 
                                         Padding="10,5" FontSize="11" FontWeight="SemiBold"
                                         Background="#0D9488" Foreground="White"
                                         Click="OnAppendTracksClicked" 
                                         IsEnabled="{Binding CanTraceTrajectories}"
-                                        ToolTip.Tip="Run another simulation batch and append tracks to active 3D view"
-                                        Margin="0,0,6,0"/>
+                                        IsVisible="{Binding !IsTracingTrajectories}"
+                                        ToolTip.Tip="Run another simulation batch and append tracks to active 3D view"/>
 
-                                <Button Grid.Column="3" Content="🗑 Clear Tracks" 
-                                        Padding="8,4" FontSize="11"
+                                <Button x:Name="StopTrajectoryButton"
+                                        Content="⏹ Stop" 
+                                        Padding="10,5" FontSize="11" FontWeight="Bold"
+                                        Background="#DC2626" Foreground="White"
+                                        Click="OnStopTrajectoryClicked" 
+                                        IsEnabled="{Binding IsTracingTrajectories}"
+                                        IsVisible="{Binding IsTracingTrajectories}"
+                                        ToolTip.Tip="Halt active 3D trajectory simulation [Esc]"/>
+
+                                <Button x:Name="ClearTracksButton"
+                                        Content="🗑 Clear Tracks" 
+                                        Padding="8,5" FontSize="11"
                                         Click="OnClearTracksClicked" 
                                         IsEnabled="{Binding HasTrajectories}"
-                                        ToolTip.Tip="Clear all recorded trajectories (preserves detector geometry)"
-                                        Margin="0,0,8,0"/>
+                                        ToolTip.Tip="Clear all recorded trajectories (preserves detector geometry)"/>
+                            </StackPanel>
 
-                                <Button Grid.Column="4" Content="⏹ Stop" 
-                                        Padding="10,4" FontSize="11" FontWeight="SemiBold"
-                                        Background="#EF4444" Foreground="White"
-                                        Click="OnStopTrajectoryClicked" 
-                                        IsVisible="{Binding IsTracingTrajectories}"
-                                        ToolTip.Tip="Halt active 3D trajectory simulation"/>
+                            <TextBlock Grid.Column="2" Text="{Binding StatusText}" MaxWidth="360"
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}"
+                                       IsVisible="{Binding IsTracingTrajectories}"
+                                       VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" 
+                                       Foreground="{DynamicResource SystemAccentColor}" Margin="0,0,12,0"/>
 
-                                <TextBlock Grid.Column="5" Text="{Binding StatusText}" MaxWidth="360"
-                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}"
-                                           IsVisible="{Binding IsTracingTrajectories}"
-                                           VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" 
-                                           Foreground="{DynamicResource SystemAccentColor}" Margin="8,0,0,0"/>
+                            <Border x:Name="TrajectoryStatusBadge" Grid.Column="4" Classes="HeaderBadge status-badge" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="10,4" Background="#EFF6FF" BorderBrush="#93C5FD" BorderThickness="1" CornerRadius="12">
+                                <TextBlock Text="{Binding TrajectorySummaryText}" ToolTip.Tip="{Binding TrajectorySummaryText}"/>
+                            </Border>
+                        </Grid>
+                    </Border>
 
-                                <TextBlock Grid.Column="6" Text="{Binding TrajectorySummaryText}" 
-                                           VerticalAlignment="Center" HorizontalAlignment="Right"
-                                           FontSize="11" Opacity="0.75" TextTrimming="CharacterEllipsis"/>
-                            </Grid>
+                    <!-- Row 1: Event Scrubbing, Filters & Camera Navigation Strip -->
+                    <Border Grid.Row="1" Margin="0,0,0,6" Padding="10,5" Height="42"
+                            Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
+                            <!-- Event Selection / Scrubbing -->
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="Event:" VerticalAlignment="Center" FontSize="11.5" FontWeight="SemiBold"/>
+                                <Button Content="◀ Prev" Padding="6,3" FontSize="11" Click="OnPrevEventClicked" ToolTip.Tip="Previous event"/>
+                                <ComboBox ItemsSource="{Binding Trajectories}" 
+                                          SelectedItem="{Binding SelectedTrajectoryEvent, Mode=TwoWay}"
+                                          Width="240" Height="28" MinHeight="28" FontSize="11">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="models:EventTrajectory">
+                                            <TextBlock Text="{Binding DisplayName}" FontSize="11"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <Button Content="Next ▶" Padding="6,3" FontSize="11" Click="OnNextEventClicked" ToolTip.Tip="Next event"/>
+                            </StackPanel>
 
-                            <!-- Row 1: Event Scrubbing, Filters & Camera Navigation -->
-                            <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,*,Auto">
-                                <!-- Event Selection / Scrubbing -->
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,0">
-                                    <TextBlock Text="Event:" VerticalAlignment="Center" FontSize="11.5" FontWeight="SemiBold"/>
-                                    <Button Content="◀ Prev" Padding="6,3" FontSize="11" Click="OnPrevEventClicked" ToolTip.Tip="Previous event"/>
-                                    <ComboBox ItemsSource="{Binding Trajectories}" 
-                                              SelectedItem="{Binding SelectedTrajectoryEvent, Mode=TwoWay}"
-                                              Width="240" FontSize="11">
-                                        <ComboBox.ItemTemplate>
-                                            <DataTemplate x:DataType="models:EventTrajectory">
-                                                <TextBlock Text="{Binding DisplayName}" FontSize="11"/>
-                                            </DataTemplate>
-                                        </ComboBox.ItemTemplate>
-                                    </ComboBox>
-                                    <Button Content="Next ▶" Padding="6,3" FontSize="11" Click="OnNextEventClicked" ToolTip.Tip="Next event"/>
-                                </StackPanel>
+                            <!-- Filter Checkbox -->
+                            <CheckBox Grid.Column="1" 
+                                      Content="Interacting Only" 
+                                      IsChecked="{Binding FilterInteractingOnly, Mode=TwoWay}"
+                                      Margin="0,0,10,0"
+                                      FontSize="11.5"
+                                      ToolTip.Tip="Filter events that deposited energy in the detector"/>
 
-                                <!-- Filter Checkbox -->
-                                <CheckBox Grid.Column="1" 
-                                          Content="Interacting Only" 
-                                          IsChecked="{Binding FilterInteractingOnly, Mode=TwoWay}"
-                                          Margin="0,0,10,0"
-                                          FontSize="11.5"
-                                          ToolTip.Tip="Filter events that deposited energy in the detector"/>
+                            <!-- Show Shield Enclosure Checkbox -->
+                            <CheckBox Grid.Column="2" 
+                                      Content="Show Shield Enclosure" 
+                                      IsChecked="{Binding ShowShieldEnclosure, Mode=TwoWay}"
+                                      Margin="0,0,10,0"
+                                      FontSize="11.5"
+                                      ToolTip.Tip="Toggle 3D visualization of surrounding shield walls, graded liners, or counting bench"/>
 
-                                <!-- Show Shield Enclosure Checkbox -->
-                                <CheckBox Grid.Column="2" 
-                                          Content="Show Shield Enclosure" 
-                                          IsChecked="{Binding ShowShieldEnclosure, Mode=TwoWay}"
-                                          Margin="0,0,10,0"
-                                          FontSize="11.5"
-                                          ToolTip.Tip="Toggle 3D visualization of surrounding shield walls, graded liners, or counting bench"/>
-
-                                <!-- Camera Preset Buttons -->
-                                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                    <Button Content="Isometric" Padding="7,4" FontSize="11" Click="On3DIsometricClicked"/>
-                                    <Button Content="Top (XY)" Padding="7,4" FontSize="11" Click="On3DTopClicked"/>
-                                    <Button Content="Side (XZ)" Padding="7,4" FontSize="11" Click="On3DSideClicked"/>
-                                    <Button Content="Front (YZ)" Padding="7,4" FontSize="11" Click="On3DFrontClicked"/>
-                                    <Button Content="🔍 Reset View" Padding="7,4" FontSize="11" Click="On3DResetClicked"/>
-                                </StackPanel>
-                            </Grid>
+                            <!-- Camera Preset Buttons -->
+                            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                <Button Content="Isometric" Padding="7,4" FontSize="11" Click="On3DIsometricClicked"/>
+                                <Button Content="Top (XY)" Padding="7,4" FontSize="11" Click="On3DTopClicked"/>
+                                <Button Content="Side (XZ)" Padding="7,4" FontSize="11" Click="On3DSideClicked"/>
+                                <Button Content="Front (YZ)" Padding="7,4" FontSize="11" Click="On3DFrontClicked"/>
+                                <Button Content="🔍 Reset View" Padding="7,4" FontSize="11" Click="On3DResetClicked"/>
+                            </StackPanel>
                         </Grid>
                     </Border>
 
                     <!-- Interactive 3D Perspective Control -->
-                    <views:EventDisplay3DControl Grid.Row="1" x:Name="EventDisplay3D" 
+                    <views:EventDisplay3DControl Grid.Row="2" x:Name="EventDisplay3D" 
                                                 HorizontalAlignment="Stretch" 
                                                 VerticalAlignment="Stretch"/>
                 </Grid>

@@ -3545,11 +3545,15 @@ namespace GammaSandbox.ViewModels
 
         public void StopTrajectorySimulation()
         {
-            if (IsTracingTrajectories && _trajectoryCts != null)
+            if (!IsTracingTrajectories && _trajectoryCts == null) return;
+            if (_trajectoryCts == null)
             {
-                StatusText = "Stopping 3D trajectory simulation...";
-                _trajectoryCancellationTask = _trajectoryCts.CancelAsync();
+                IsTracingTrajectories = false;
+                return;
             }
+            if (_trajectoryCts.IsCancellationRequested) return;
+            StatusText = "Stopping 3D trajectory simulation...";
+            _trajectoryCancellationTask = _trajectoryCts.CancelAsync();
         }
 
         public SimulationConfig CreateSimulationConfig(
@@ -4452,7 +4456,7 @@ namespace GammaSandbox.ViewModels
                 if (!_cts.IsCancellationRequested)
                     _batchCancellationTask = _cts.CancelAsync();
             }
-            if (IsTracingTrajectories && _trajectoryCts != null)
+            if (IsTracingTrajectories)
             {
                 StopTrajectorySimulation();
             }
