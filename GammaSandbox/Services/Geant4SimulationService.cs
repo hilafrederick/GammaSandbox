@@ -186,6 +186,11 @@ namespace GammaSandbox.Services
 
             var nuclide = config.Nuclide ?? RadionuclideLibrary.GetById(config.Source ?? "Cs137");
 
+            var clock = config.AcquisitionClock ?? AcquisitionClock.Create(config.EmissionMode, nuclide,
+                config.ActivityKBq, config.CoolingTimeSeconds, config.EffectiveEmissionRate, config.NuclideMixture);
+            if (config.AcquisitionHistoryOffset < 0 || config.TotalEvents < 1 ||
+                config.TotalEvents > clock.MaximumHistories - config.AcquisitionHistoryOffset)
+                throw new InvalidOperationException("The requested batch exceeds the remaining source inventory. Reduce +Histories or +Time.");
             object sourceObj;
             if (config.EmissionMode == SourceEmissionMode.DiscreteLines)
             {
@@ -198,6 +203,7 @@ namespace GammaSandbox.Services
                 sourceObj = new
                 {
                     source_mode = "discrete_lines",
+                    record_pulses = config.RecordPulses,
                     geometry = config.SourceGeometry,
                     type = "discrete",
                     isotope = nuclide.Name,
@@ -241,6 +247,7 @@ namespace GammaSandbox.Services
                 sourceObj = new
                 {
                     source_mode = "histogram_spectrum",
+                    record_pulses = config.RecordPulses,
                     geometry = config.SourceGeometry,
                     type = "discrete",
                     isotope = "Continuum",
@@ -277,7 +284,7 @@ namespace GammaSandbox.Services
             }
             else // SourceEmissionMode.RadioactiveDecay
             {
-                var activeNuclides = config.NuclideMixture?.Where(n => n.IsEnabled).ToList() ?? new List<SourceNuclideItem>();
+                var activeNuclides = config.NuclideMixture?.Where(n => n.IsEnabled && n.CurrentActivityKBq > 0).ToList() ?? new List<SourceNuclideItem>();
                 object nuclidesArray;
                 if (activeNuclides.Count > 0)
                 {
@@ -289,9 +296,9 @@ namespace GammaSandbox.Services
                         a = n.Nuclide.A,
                         isomer_level = n.Nuclide.IsomerLevel,
                         isomer_energy_kev = n.Nuclide.IsomerEnergyKeV,
-                        activity_kBq = n.CurrentActivityKBq > 0 ? n.CurrentActivityKBq : n.ActivityKBq,
-                        weight = n.ExpectedDecays > 0 ? n.ExpectedDecays : (n.CurrentActivityKBq > 0 ? n.CurrentActivityKBq : n.ActivityKBq),
-                        half_life_s = n.Nuclide.HalfLifeSeconds
+                        activity_kBq = n.CurrentActivityKBq,
+                        weight = n.CurrentActivityKBq,
+                        half_life_s = double.IsFinite(n.Nuclide.HalfLifeSeconds) ? n.Nuclide.HalfLifeSeconds : 0
                     }).ToArray();
                 }
                 else
@@ -306,9 +313,9 @@ namespace GammaSandbox.Services
                             a = nuclide.A,
                             isomer_level = nuclide.IsomerLevel,
                             isomer_energy_kev = nuclide.IsomerEnergyKeV,
-                            activity_kBq = config.ActivityKBq,
-                            weight = config.ActivityKBq,
-                            half_life_s = nuclide.HalfLifeSeconds
+                            activity_kBq = clock.InitialRate / 1000,
+                            weight = clock.InitialRate / 1000,
+                            half_life_s = double.IsFinite(nuclide.HalfLifeSeconds) ? nuclide.HalfLifeSeconds : 0
                         }
                     };
                 }
@@ -316,6 +323,9 @@ namespace GammaSandbox.Services
                 sourceObj = new
                 {
                     source_mode = "radioactive_decay",
+                    record_pulses = config.RecordPulses,
+                    evolve_activity = true,
+                    acquisition_history_offset = config.AcquisitionHistoryOffset,
                     geometry = config.SourceGeometry,
                     type = "ion",
                     isotope = nuclide.Name,
@@ -553,7 +563,9 @@ namespace GammaSandbox.Services
                 {
                     if (!process.HasExited)
                     {
-                        process.Kill(entireProcessTree: true);
+                        // The worker uses threads and launches no child processes.
+                        // Avoid enumerating every process on Windows for each Stop.
+                        process.Kill();
                     }
                 }
                 catch { /* Process already exited */ }
@@ -561,12 +573,13 @@ namespace GammaSandbox.Services
 
             try
             {
-                await process.WaitForExitAsync(cancellationToken);
+                await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
                 // Do not let a foreground request overlap a still-exiting warm-up worker.
-                if (!process.HasExited) process.Kill(entireProcessTree: true);
+                try { if (!process.HasExited) process.Kill(); }
+                catch (InvalidOperationException) { /* Cancellation callback already killed it. */ }
                 await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
                 try { File.Delete(configJson); } catch { }
                 throw;
@@ -596,15 +609,17 @@ namespace GammaSandbox.Services
             }
 
             LogReceived?.Invoke($"[Geant4Service] Deserializing raw spectrum results from: {outputJson}");
-            string jsonContent = await File.ReadAllTextAsync(outputJson, cancellationToken);
-
             var options = new JsonSerializerOptions
             {
                 PropertyNameCaseInsensitive = true
             };
 
-            var simResult = JsonSerializer.Deserialize<SimulationResult>(jsonContent, options)
-                ?? throw new JsonException("Failed to deserialize simulation JSON output.");
+            SimulationResult simResult;
+            await using (var outputStream = File.OpenRead(outputJson))
+            {
+                simResult = await JsonSerializer.DeserializeAsync<SimulationResult>(outputStream, options, cancellationToken)
+                    .ConfigureAwait(false) ?? throw new JsonException("Failed to deserialize simulation JSON output.");
+            }
 
             // Cleanup temp file if generated automatically
             if (config.OutputPath == null)
@@ -614,7 +629,10 @@ namespace GammaSandbox.Services
 
             LogReceived?.Invoke($"[Geant4Service] Simulation complete! Scored {simResult.Metadata.ScoredEvents} events. Applying empirical resolution convolution (a={config.ResolutionCoeffA:G4}, b={config.ResolutionCoeffB:G4}, c={config.ResolutionCoeffC:G4}) in C#...");
 
-            return new McaSpectrum(
+            if (simResult.Metadata.AcquisitionClockVersion != 1 || (config.RecordPulses && simResult.Pulses == null))
+                throw new InvalidOperationException("The native worker does not support decay-aware acquisition. Rebuild or update g4_worker_nai.");
+            cancellationToken.ThrowIfCancellationRequested();
+            var spectrum = new McaSpectrum(
                 simResult, 
                 config.ResolutionCoeffA, 
                 config.ResolutionCoeffB, 
@@ -628,7 +646,10 @@ namespace GammaSandbox.Services
                 config.NuclideMixture,
                 config.DiscreteLines,
                 config.SpectrumBins,
-                (int)(seedToUse & 0x7FFFFFFF));
+                (int)(seedToUse & 0x7FFFFFFF),
+                config.EffectiveEmissionRate, clock, config.AcquisitionHistoryOffset, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            return spectrum;
         }
 
         private static void ConfigureGeant4Environment(System.Collections.Generic.IDictionary<string, string?> env, EngineEnvironment engine)

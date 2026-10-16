@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Text.Json.Serialization;
+using System.Threading;
 
 namespace GammaSandbox.Models
 {
@@ -1424,6 +1425,9 @@ namespace GammaSandbox.Models
     public class SimulationConfig
     {
         public long TotalEvents { get; set; } = 100_000;
+        public long AcquisitionHistoryOffset { get; set; }
+        public AcquisitionClock? AcquisitionClock { get; set; }
+        public bool RecordPulses { get; set; }
         public int Threads { get; set; } = Math.Max(1, (int)Math.Floor(System.Environment.ProcessorCount * 0.80));
         public int Channels { get; set; } = 2048;
         public double MaxEnergyKeV { get; set; } = 3000.0;
@@ -1442,6 +1446,7 @@ namespace GammaSandbox.Models
         public double ActivityKBq { get; set; } = 37.0; // 37 kBq = 1.0 uCi
         public double CoolingTimeSeconds { get; set; } = 0.0;
         public double LiveTimeSeconds { get; set; } = 60.0;
+        public double EffectiveEmissionRate { get; set; } = 10_000.0;
         public double StandoffDistanceMm { get; set; } = 10.0;
         public double SourceDiskRadiusMm { get; set; } = 2.5;
 
@@ -1504,6 +1509,11 @@ namespace GammaSandbox.Models
 
     public class SpectrumMetadata
     {
+        [JsonPropertyName("primaryNuclideHistories")]
+        public Dictionary<string, long> PrimaryNuclideHistories { get; set; } = new();
+
+        [JsonPropertyName("acquisitionClockVersion")]
+        public int AcquisitionClockVersion { get; set; }
         [JsonPropertyName("totalEvents")]
         public long TotalEvents { get; set; }
 
@@ -1540,6 +1550,9 @@ namespace GammaSandbox.Models
 
     public class SimulationResult
     {
+        [JsonPropertyName("pulses")]
+        public int[][]? Pulses { get; set; }
+
         [JsonPropertyName("metadata")]
         public SpectrumMetadata Metadata { get; set; } = new();
 
@@ -1632,19 +1645,24 @@ namespace GammaSandbox.Models
         // Analytical activity & measurement parameters
         public double ActivityKBq { get; }
         public double CoolingTimeSeconds { get; }
-        public double LiveTimeSeconds { get; }
+        public AcquisitionClock Clock { get; }
+        public long AcquisitionHistoryOffset { get; }
+        public int[][]? Pulses { get; }
+        public double LiveTimeSeconds => Clock.Duration(AcquisitionHistoryOffset, TotalSimulatedHistories);
+        public double InitialEmissionRate => Clock.InitialRate;
+        public double EffectiveEmissionRate => Clock.RateAtHistories(AcquisitionHistoryOffset + TotalSimulatedHistories);
         public double StandoffDistanceMm { get; }
 
-        public double ExpectedDecays { get; private set; }
-        public double CurrentActivityKBq { get; private set; }
-        public double ScaleFactor { get; set; }
+        public double ExpectedDecays => TotalSimulatedHistories;
+        public double CurrentActivityKBq => EmissionMode == SourceEmissionMode.RadioactiveDecay ? EffectiveEmissionRate / 1000 : 0;
+
 
         public int Channels => Metadata.Channels;
         public double MaxEnergyKeV => Metadata.MaxEnergyKeV;
         public double KeVPerChannel => (Metadata.Channels > 0 && Metadata.MaxEnergyKeV > 0) ? (Metadata.MaxEnergyKeV / Metadata.Channels) : (Metadata.KeVPerChannel > 0 ? Metadata.KeVPerChannel : 1.0);
         public long TotalScoredEvents => Metadata.ScoredEvents;
 
-        public double TotalPhysicalCounts => TotalScoredEvents * ScaleFactor;
+        public double TotalPhysicalCounts => TotalScoredEvents;
         public double TotalCPS => LiveTimeSeconds > 0 ? TotalPhysicalCounts / LiveTimeSeconds : 0.0;
         public double AbsoluteEfficiencyPct => Metadata.TotalEvents > 0 ? (double)TotalScoredEvents / Metadata.TotalEvents * 100.0 : 0.0;
         public long TotalSimulatedHistories => Metadata.TotalEvents;
@@ -1664,7 +1682,11 @@ namespace GammaSandbox.Models
             List<SourceNuclideItem>? nuclideMixture = null,
             List<DiscreteLineItem>? discreteLines = null,
             List<SpectrumBinItem>? spectrumBins = null,
-            int? samplingSeed = null)
+            int? samplingSeed = null,
+            double effectiveEmissionRate = 10_000.0,
+            AcquisitionClock? acquisitionClock = null,
+            long acquisitionHistoryOffset = 0,
+            CancellationToken cancellationToken = default)
         {
             Metadata = result.Metadata;
             if (Metadata.Channels > 0 && Metadata.MaxEnergyKeV > 0 && (Metadata.KeVPerChannel <= 0 || double.IsNaN(Metadata.KeVPerChannel)))
@@ -1677,7 +1699,7 @@ namespace GammaSandbox.Models
             CoeffC = coeffC;
             BaseSeed = samplingSeed.HasValue ? (int)(samplingSeed.Value & 0x7FFFFFFF) : 42;
             _samplingSeed = BaseSeed;
-            ConvolvedCounts = ConvolveResolution(RawCounts, KeVPerChannel, coeffA, coeffB, coeffC);
+            ConvolvedCounts = ConvolveResolution(RawCounts, KeVPerChannel, coeffA, coeffB, coeffC, cancellationToken);
 
             if (result.EdepSmeared != null && result.EdepSmeared.Length == RawCounts.Length && result.EdepSmeared.Length > 0 && result.EdepSmeared.Any(c => c > 0))
             {
@@ -1685,55 +1707,24 @@ namespace GammaSandbox.Models
             }
             else
             {
-                SmearedCounts = SampleResolution(RawCounts, KeVPerChannel, coeffA, coeffB, coeffC, BaseSeed);
+                SmearedCounts = SampleResolution(RawCounts, KeVPerChannel, coeffA, coeffB, coeffC, BaseSeed, cancellationToken: cancellationToken);
             }
             Nuclide = nuclide ?? RadionuclideLibrary.GetById(Metadata.Source);
             Trajectories = result.Trajectories;
 
             ActivityKBq = activityKBq;
             CoolingTimeSeconds = coolingTimeSeconds;
-            LiveTimeSeconds = liveTimeSeconds;
             StandoffDistanceMm = standoffDistanceMm;
             EmissionMode = emissionMode;
             NuclideMixture = nuclideMixture;
             DiscreteLines = discreteLines;
             SpectrumBins = spectrumBins;
 
-            long simEvents = Metadata.TotalEvents > 0 ? Metadata.TotalEvents : 1;
+            Clock = acquisitionClock ?? AcquisitionClock.Create(emissionMode, Nuclide, activityKBq, coolingTimeSeconds, effectiveEmissionRate, nuclideMixture);
+            AcquisitionHistoryOffset = acquisitionHistoryOffset;
+            Pulses = result.Pulses;
+            _ = Clock.TimeAtHistories(AcquisitionHistoryOffset + (double)TotalSimulatedHistories);
 
-            if (emissionMode == SourceEmissionMode.RadioactiveDecay)
-            {
-                if (nuclideMixture != null && nuclideMixture.Count > 0)
-                {
-                    var enabledNuclides = nuclideMixture.Where(n => n.IsEnabled).ToList();
-                    if (enabledNuclides.Count > 0)
-                    {
-                        ExpectedDecays = enabledNuclides.Sum(n => n.ExpectedDecays);
-                        CurrentActivityKBq = enabledNuclides.Sum(n => n.CurrentActivityKBq);
-                        ScaleFactor = ExpectedDecays > 0 ? ExpectedDecays / simEvents : 1.0;
-                    }
-                    else
-                    {
-                        ExpectedDecays = 0.0;
-                        CurrentActivityKBq = 0.0;
-                        ScaleFactor = 1.0;
-                    }
-                }
-                else
-                {
-                    double halfLife = Nuclide?.HalfLifeSeconds ?? double.PositiveInfinity;
-                    double activityBq = activityKBq * 1000.0;
-                    ExpectedDecays = NuclideDefinition.CalculateExpectedDecays(activityBq, halfLife, coolingTimeSeconds, liveTimeSeconds);
-                    CurrentActivityKBq = NuclideDefinition.CalculateActivityAtTime(activityBq, halfLife, coolingTimeSeconds) / 1000.0;
-                    ScaleFactor = ExpectedDecays > 0 ? ExpectedDecays / simEvents : 1.0;
-                }
-            }
-            else
-            {
-                CurrentActivityKBq = activityKBq;
-                ExpectedDecays = simEvents;
-                ScaleFactor = 1.0;
-            }
         }
 
         public McaSpectrum(
@@ -1757,9 +1748,15 @@ namespace GammaSandbox.Models
         {
         }
 
-        public void Accumulate(McaSpectrum additional)
+        public void Accumulate(McaSpectrum additional, bool updateConvolution = true)
         {
             if (additional == null) return;
+            if (Channels != additional.Channels || MaxEnergyKeV != additional.MaxEnergyKeV ||
+                !Clock.SameSource(additional.Clock))
+                throw new ArgumentException("Accumulated spectra must use the same calibration and initial source profile.", nameof(additional));
+            if (additional.Metadata.AcquisitionClockVersion == 1 && additional.AcquisitionHistoryOffset != AcquisitionHistoryOffset + TotalSimulatedHistories)
+                throw new ArgumentException("The batch must continue at the acquisition's current history offset.", nameof(additional));
+            _ = Clock.TimeAtHistories(AcquisitionHistoryOffset + (double)TotalSimulatedHistories + additional.TotalSimulatedHistories);
             int len = Math.Min(RawCounts.Length, additional.RawCounts.Length);
 
             long[] incomingSmeared = SampleResolution(
@@ -1776,12 +1773,12 @@ namespace GammaSandbox.Models
                 RawCounts[i] += additional.RawCounts[i];
                 SmearedCounts[i] += incomingSmeared[i];
             }
+            foreach (var item in additional.Metadata.PrimaryNuclideHistories)
+                Metadata.PrimaryNuclideHistories[item.Key] = Metadata.PrimaryNuclideHistories.GetValueOrDefault(item.Key) + item.Value;
             Metadata.TotalEvents += additional.Metadata.TotalEvents;
             Metadata.ScoredEvents += additional.Metadata.ScoredEvents;
             Metadata.ElapsedSeconds += additional.Metadata.ElapsedSeconds;
 
-            long simEvents = Metadata.TotalEvents > 0 ? Metadata.TotalEvents : 1;
-            ScaleFactor = ExpectedDecays > 0 ? ExpectedDecays / simEvents : 1.0;
 
             if (additional.Trajectories != null && additional.Trajectories.Count > 0)
             {
@@ -1808,8 +1805,9 @@ namespace GammaSandbox.Models
                 }
             }
 
-            ConvolvedCounts = ConvolveResolution(RawCounts, KeVPerChannel, CoeffA, CoeffB, CoeffC);
-            if (FractionalConvolvedCounts != null)
+            if (updateConvolution)
+                ConvolvedCounts = ConvolveResolution(RawCounts, KeVPerChannel, CoeffA, CoeffB, CoeffC);
+            if (updateConvolution && FractionalConvolvedCounts != null)
             {
                 for (int i = 0; i < len; i++)
                 {
@@ -1876,7 +1874,8 @@ namespace GammaSandbox.Models
             double b, 
             double c, 
             int? seed = null,
-            long[]? existingOffset = null)
+            long[]? existingOffset = null,
+            CancellationToken cancellationToken = default)
         {
             int n = rawCounts.Length;
             if (n == 0 || keVPerChannel <= 0.0) return Array.Empty<long>();
@@ -1896,6 +1895,7 @@ namespace GammaSandbox.Models
 
             for (int i = 0; i < n; i++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 long count = rawCounts[i];
                 if (count <= 0) continue;
 
@@ -1929,11 +1929,13 @@ namespace GammaSandbox.Models
 
                 for (long k = 0; k < offset; k++)
                 {
+                    if ((k & 1023) == 0) cancellationToken.ThrowIfCancellationRequested();
                     NextGaussian();
                 }
 
                 for (long k = 0; k < count; k++)
                 {
+                    if ((k & 1023) == 0) cancellationToken.ThrowIfCancellationRequested();
                     double z = NextGaussian();
                     int j = (int)Math.Round(i + sigmaCh * z);
                     if (j < 0) j = 0;
@@ -1967,7 +1969,7 @@ namespace GammaSandbox.Models
             return ConvolveResolution(rawCounts, keVPerChannel, 0.0, b, 0.0);
         }
 
-        public static long[] ConvolveResolution(long[] rawCounts, double keVPerChannel, double a, double b, double c)
+        public static long[] ConvolveResolution(long[] rawCounts, double keVPerChannel, double a, double b, double c, CancellationToken cancellationToken = default)
         {
             int n = rawCounts.Length;
             if (n == 0 || keVPerChannel <= 0.0) return Array.Empty<long>();
@@ -1977,6 +1979,7 @@ namespace GammaSandbox.Models
 
             for (int i = 0; i < n; i++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 long count = rawCounts[i];
                 if (count <= 0) continue;
 
@@ -2284,9 +2287,9 @@ namespace GammaSandbox.Models
                 }
             }
 
-            // 8. Scaled physical metrics
-            double physNet = net * ScaleFactor;
-            double physSigma = sigmaN * ScaleFactor;
+            // 8. Physical counts retain the integer-count Poisson uncertainty.
+            double physNet = net;
+            double physSigma = sigmaN;
             double netCPS = LiveTimeSeconds > 0 ? physNet / LiveTimeSeconds : 0.0;
 
             return new RoiRecord

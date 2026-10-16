@@ -37,8 +37,7 @@ namespace GammaSandbox
                 var spectrum = service.RunSimulationAsync(config).GetAwaiter().GetResult();
                 Console.WriteLine($"[IPC Test 1: Co-60] Succeeded! Total Events: {spectrum.Metadata.TotalEvents:N0}, Scored: {spectrum.TotalScoredEvents:N0}, Elapsed: {spectrum.Metadata.ElapsedSeconds:F2}s, Channels: {spectrum.Channels}");
                 Console.WriteLine($" - Expected Decays (37 kBq, 60s): {spectrum.ExpectedDecays:N0}");
-                Console.WriteLine($" - Scale Factor: {spectrum.ScaleFactor:E4}");
-                Console.WriteLine($" - Scaled Physical Counts: {spectrum.TotalPhysicalCounts:N0} ({spectrum.TotalCPS:N1} CPS)");
+                Console.WriteLine($" - Physical Counts: {spectrum.TotalPhysicalCounts:N0} ({spectrum.TotalCPS:N1} CPS)");
 
                 // 2. Test Mode B: In-116m Radioactive Ion Decay
                 Console.WriteLine("\n[IPC Test 2: In-116m Ion Decay] Executing In-116m (Z=49, A=116, isomer 1)...");
@@ -58,7 +57,7 @@ namespace GammaSandbox
                 Console.WriteLine($"[IPC Test 2: In-116m] Succeeded! Scored: {in116Spectrum.TotalScoredEvents:N0} events");
                 Console.WriteLine($" - Half-life: {in116Nuclide.HalfLifeDisplay}");
                 Console.WriteLine($" - Activity at 30 min cooling: {in116Spectrum.CurrentActivityKBq:N2} kBq (Initial: 50.0 kBq)");
-                Console.WriteLine($" - Expected Decays: {in116Spectrum.ExpectedDecays:N0}, Scaled Counts: {in116Spectrum.TotalPhysicalCounts:N0} ({in116Spectrum.TotalCPS:N1} CPS)");
+                Console.WriteLine($" - Expected Decays: {in116Spectrum.ExpectedDecays:N0}, Counts: {in116Spectrum.TotalPhysicalCounts:N0} ({in116Spectrum.TotalCPS:N1} CPS)");
 
                 int ch417 = (int)Math.Round(416.9 / in116Spectrum.KeVPerChannel);
                 int ch1097 = (int)Math.Round(1097.3 / in116Spectrum.KeVPerChannel);
@@ -71,6 +70,8 @@ namespace GammaSandbox
                 var in116Vm = new ViewModels.MainViewModel();
                 int inIdx = in116Vm.Nuclides.ToList().FindIndex(n => n.Id.Equals("In116m", StringComparison.OrdinalIgnoreCase) || n.Id.Equals("In-116m", StringComparison.OrdinalIgnoreCase));
                 if (inIdx >= 0) in116Vm.SelectedNuclideIndex = inIdx;
+                typeof(ViewModels.MainViewModel).GetProperty("CurrentSpectrum")!.SetValue(in116Vm, in116Spectrum);
+                in116Vm.UpdateRoiSeedingForCurrentMode();
                 Console.WriteLine($" - In-116m ViewModel Seeded ROIs: {in116Vm.Rois.Count} target line(s)");
                 foreach (var r in in116Vm.Rois)
                 {
@@ -489,15 +490,19 @@ namespace GammaSandbox
                 // Container presets
                 toggleVm.SelectedContainerPresetIndex = 0; // Point / Disk
                 if (toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 0 should be read-only standard preset!");
-                toggleVm.SelectedContainerPresetIndex = 1; // 20 mL Vial
+                toggleVm.SelectedSourceGeometryIndex = 1;
+                toggleVm.SelectedContainerPresetIndex = 0; // 20 mL Vial
                 if (toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 1 should be read-only standard preset!");
-                toggleVm.SelectedContainerPresetIndex = 3; // 500 mL Marinelli
+                toggleVm.SelectedSourceGeometryIndex = 2;
+                toggleVm.SelectedContainerPresetIndex = 0; // 500 mL Marinelli
                 if (toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 3 should be read-only standard preset!");
-                toggleVm.SelectedContainerPresetIndex = 6; // Custom Cylindrical Vial
+                toggleVm.SelectedSourceGeometryIndex = 1;
+                toggleVm.SelectedContainerPresetIndex = toggleVm.ContainerPresets.Count - 1; // Custom Cylindrical Vial
                 if (!toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 6 should be editable custom preset!");
-                toggleVm.SelectedContainerPresetIndex = 7; // Custom Marinelli Beaker
+                toggleVm.SelectedSourceGeometryIndex = 2;
+                toggleVm.SelectedContainerPresetIndex = toggleVm.ContainerPresets.Count - 1; // Custom Marinelli Beaker
                 if (!toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 7 should be editable custom preset!");
-                toggleVm.SelectedContainerPresetIndex = 4; // Marinelli Soil
+                toggleVm.SelectedContainerPresetIndex = 1; // Marinelli Soil
                 if (toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 4 should be read-only standard preset!");
                 Console.WriteLine(" - Container presets toggle IsCustomContainerPreset cleanly (standard = read-only, custom = editable).");
 
@@ -526,12 +531,20 @@ namespace GammaSandbox
                 stopVm.ActivityKBq = 37.0;
                 var contRunTask = stopVm.ToggleContinuousAcquisitionAsync();
                 int contWait = 0;
-                while (stopVm.CurrentSpectrum == null && contWait < 4000)
+                // Initialization prepares two streaming batches; wait for acquired data,
+                // not an assumed worker startup time, before checking count preservation.
+                while ((stopVm.CurrentSpectrum == null || stopVm.CurrentSpectrum.TotalSimulatedHistories == 0) && contWait < 60000)
                 {
                     System.Threading.Thread.Sleep(100);
                     contWait += 100;
                 }
                 System.Threading.Thread.Sleep(300);
+                if (stopVm.CurrentSpectrum == null)
+                {
+                    stopVm.StopContinuousAcquisition();
+                    contRunTask.GetAwaiter().GetResult();
+                    throw new Exception("Continuous acquisition did not initialize within 60 seconds.");
+                }
                 long preservedEvents = stopVm.CurrentSpectrum?.Metadata.TotalEvents ?? 0;
                 Console.WriteLine($"   * Continuous acquiring active: {stopVm.IsContinuousAcquiring}, Preserved events = {preservedEvents:N0}");
 
@@ -742,9 +755,6 @@ namespace GammaSandbox
                 if (decoupledVm.IsLogScale || !displayOptionsFired) throw new Exception("IsLogScale failed to reset or fire SpectrumDisplayOptionsChanged!");
                 displayOptionsFired = false;
 
-                decoupledVm.ScaleToPhysicalCounts = true;
-                if (!decoupledVm.ScaleToPhysicalCounts || !displayOptionsFired) throw new Exception("ScaleToPhysicalCounts failed to fire SpectrumDisplayOptionsChanged!");
-                decoupledVm.ScaleToPhysicalCounts = false;
 
                 Console.WriteLine("   ✓ Log-Axis & Display Option notifications verified.");
 
@@ -783,7 +793,8 @@ namespace GammaSandbox
                 decoupledVm.HistoriesToTrace = 5;
                 decoupledVm.RunTrajectorySimulationAsync(append: false).GetAwaiter().GetResult();
                 if (!decoupledVm.HasTrajectories) throw new Exception("Expected trajectories to be populated before container test!");
-                decoupledVm.SelectedContainerPresetIndex = 1; // 20 mL Vial
+                decoupledVm.SelectedSourceGeometryIndex = 1;
+                decoupledVm.SelectedContainerPresetIndex = 0; // 20 mL Vial
                 if (decoupledVm.HasTrajectories || decoupledVm.Trajectories.Count > 0)
                 {
                     throw new Exception("Changing container preset MUST clear obsolete trajectories!");
@@ -1050,14 +1061,14 @@ namespace GammaSandbox
                 modeVm.SelectedCocktailPresetIndex = 0; // Cs-137 + Co-60 Standard Benchmark
                 Console.WriteLine($" - ViewModel Decay Mode: ActiveNuclides = {modeVm.ActiveNuclides.Count}, TotalActivity = {modeVm.TotalCocktailActivityText}, Rois = {modeVm.Rois.Count}");
                 if (modeVm.ActiveNuclides.Count < 2) throw new Exception("Expected at least 2 active nuclides in cocktail preset!");
-                if (modeVm.Rois.Count < 2) throw new Exception("Expected ROIs seeded for cocktail lines!");
+                if (modeVm.Rois.Count != 0) throw new Exception("Cocktail ROIs must remain empty until acquisition!");
 
                 // Test Discrete Lines in ViewModel
                 modeVm.SelectedEmissionMode = Models.SourceEmissionMode.DiscreteLines;
                 modeVm.SelectedDiscretePresetIndex = 0;
                 Console.WriteLine($" - ViewModel Discrete Mode: Lines = {modeVm.DiscreteLines.Count}, Rois = {modeVm.Rois.Count}");
                 if (modeVm.DiscreteLines.Count == 0) throw new Exception("Expected discrete lines in preset!");
-                if (modeVm.Rois.Count != modeVm.DiscreteLines.Count) throw new Exception("Expected 1 ROI per discrete line!");
+                if (modeVm.Rois.Count != 0) throw new Exception("Discrete-line ROIs must remain empty until acquisition!");
 
                 // Test Continuous Spectrum in ViewModel
                 modeVm.SelectedEmissionMode = Models.SourceEmissionMode.HistogramSpectrum;
@@ -1168,6 +1179,7 @@ namespace GammaSandbox
                 if (secondHits <= initialHits) throw new Exception("Expected second run to accumulate hits!");
 
                 // 3. Start Continuous Mode briefly, then stop it
+                testAccVm.TotalEvents = 50_000; // Raise the cumulative cutoff above the existing 20k histories.
                 testAccVm.SelectedPlaybackRate = "Uncapped";
                 var accContTask = testAccVm.ToggleContinuousAcquisitionAsync();
                 int contWaitTicks = 0;
@@ -1213,7 +1225,7 @@ namespace GammaSandbox
                 auditTask.GetAwaiter().GetResult();
                 
                 var auditSpec = contAuditVm.CurrentSpectrum!;
-                Console.WriteLine($" - Continuous Spectrum acquired: {auditSpec.TotalScoredEvents:N0} hits, TotalEvents: {auditSpec.Metadata.TotalEvents:N0}, ScaleFactor: {auditSpec.ScaleFactor:E3}");
+                Console.WriteLine($" - Continuous Spectrum acquired: {auditSpec.TotalScoredEvents:N0} hits, TotalEvents: {auditSpec.Metadata.TotalEvents:N0}, Effective Live Time: {auditSpec.LiveTimeSeconds:G6}s");
                 if (auditSpec.TotalScoredEvents <= 0)
                     throw new Exception("Expected scored hits in Continuous Mode!");
 
@@ -1308,6 +1320,7 @@ namespace GammaSandbox
                 Console.WriteLine(" - Running Batch 1 (100,000 events, seed 42)...");
                 var linSpec1 = seedService.RunSimulationAsync(linConfig1).GetAwaiter().GetResult();
                 Console.WriteLine(" - Running Batch 2 (400,000 events, seed 43)...");
+                linConfig2.AcquisitionHistoryOffset = linSpec1.TotalSimulatedHistories;
                 var linSpec2 = seedService.RunSimulationAsync(linConfig2).GetAwaiter().GetResult();
 
                 long r1 = linSpec1.RawCounts.Sum();
@@ -1325,27 +1338,21 @@ namespace GammaSandbox
                     throw new Exception("Accumulate did not strictly sum raw integer counts!");
                 }
 
-                double expectedScale = linSpec1.ExpectedDecays / 500_000.0;
-                if (Math.Abs(linSpec1.ScaleFactor - expectedScale) > 1e-9)
-                {
-                    throw new Exception($"Scale factor was not updated to ExpectedDecays / TotalSimulatedHistories! Got {linSpec1.ScaleFactor}, expected {expectedScale}");
-                }
+                if (Math.Abs(linSpec1.LiveTimeSeconds - linSpec1.Clock.Duration(0, linSpec1.TotalSimulatedHistories)) > 1e-9)
+                    throw new Exception("Effective live time did not track cumulative histories.");
 
                 // Verify split-run physical consistency (200k + 200k vs 100k + 300k)
                 var specA = seedService.RunSimulationAsync(new Models.SimulationConfig { TotalEvents = 200_000, Threads = 2, Source = "Cs-137", Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"), Seed = 101, ActivityKBq = 37.0, LiveTimeSeconds = 60.0 }).GetAwaiter().GetResult();
-                var specA2 = seedService.RunSimulationAsync(new Models.SimulationConfig { TotalEvents = 200_000, Threads = 2, Source = "Cs-137", Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"), Seed = 102, ActivityKBq = 37.0, LiveTimeSeconds = 60.0 }).GetAwaiter().GetResult();
+                var specA2 = seedService.RunSimulationAsync(new Models.SimulationConfig { TotalEvents = 200_000, AcquisitionHistoryOffset = 200_000, Threads = 2, Source = "Cs-137", Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"), Seed = 102, ActivityKBq = 37.0, LiveTimeSeconds = 60.0 }).GetAwaiter().GetResult();
                 specA.Accumulate(specA2);
 
                 var specB = seedService.RunSimulationAsync(new Models.SimulationConfig { TotalEvents = 100_000, Threads = 2, Source = "Cs-137", Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"), Seed = 201, ActivityKBq = 37.0, LiveTimeSeconds = 60.0 }).GetAwaiter().GetResult();
-                var specB2 = seedService.RunSimulationAsync(new Models.SimulationConfig { TotalEvents = 300_000, Threads = 2, Source = "Cs-137", Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"), Seed = 202, ActivityKBq = 37.0, LiveTimeSeconds = 60.0 }).GetAwaiter().GetResult();
+                var specB2 = seedService.RunSimulationAsync(new Models.SimulationConfig { TotalEvents = 300_000, AcquisitionHistoryOffset = 100_000, Threads = 2, Source = "Cs-137", Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"), Seed = 202, ActivityKBq = 37.0, LiveTimeSeconds = 60.0 }).GetAwaiter().GetResult();
                 specB.Accumulate(specB2);
 
-                Console.WriteLine($"   * Split Runs Scale Factors: 200k+200k = {specA.ScaleFactor:E6}, 100k+300k = {specB.ScaleFactor:E6}");
-                if (Math.Abs(specA.ScaleFactor - specB.ScaleFactor) > 1e-9)
-                {
-                    throw new Exception($"Scale factors between split runs differ! specA: {specA.ScaleFactor}, specB: {specB.ScaleFactor}");
-                }
-                Console.WriteLine("   ✓ Additive Linearity Confirmed: Raw integer counts strictly summed and physical scale factors strictly conserved.");
+                if (Math.Abs(specA.LiveTimeSeconds - specB.LiveTimeSeconds) > 1e-9)
+                    throw new Exception("Effective live time differs between split runs.");
+                Console.WriteLine("   ✓ Additive Linearity Confirmed: Raw integer counts strictly summed and effective live time derived from cumulative histories.");
 
                 // 16. Double-Convolution Audit: 10 x 10k batches vs single 100k batch
                 Console.WriteLine("\n[IPC Test 16: Double-Convolution & Multi-Batch Resolution Audit]");
@@ -1374,6 +1381,7 @@ namespace GammaSandbox
                         Source = "Cs-137",
                         Nuclide = Models.RadionuclideLibrary.GetById("Cs-137"),
                         Seed = 42 + batch * 10_000,
+                        AcquisitionHistoryOffset = batch * 10_000,
                         SaveEngineStatusPath = testStatusPath
                     };
                     if (File.Exists(testStatusPath))
@@ -1414,7 +1422,6 @@ namespace GammaSandbox
                 }
                 contVm200.SelectedPlaybackRate = "Uncapped";
                 contVm200.Seed = 42;
-                contVm200.ContinuousTargetEvents = 200_000;
                 contVm200.TotalEvents = 200_000;
 
                 Console.WriteLine(" - Starting Continuous Acquisition up to 200,000 events...");
@@ -1437,7 +1444,7 @@ namespace GammaSandbox
                     singleVm200.SelectedNuclideIndex = csIdx;
                     singleVm200.SyncActiveNuclides();
                 }
-                singleVm200.TotalEvents = 200_000;
+                singleVm200.TotalEvents = contSpec200.TotalSimulatedHistories;
                 singleVm200.Seed = 42;
                 Console.WriteLine(" - Running monolithic 200,000 event simulation...");
                 singleVm200.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
@@ -1510,7 +1517,6 @@ namespace GammaSandbox
                 }
                 contVm100.SelectedPlaybackRate = "Uncapped";
                 contVm100.Seed = 42;
-                contVm100.ContinuousTargetEvents = 100_000;
                 contVm100.TotalEvents = 100_000;
                 Console.WriteLine(" - Running Continuous Acquisition up to 100k events (seed 42)...");
                 var contTask100 = contVm100.ToggleContinuousAcquisitionAsync();
@@ -1524,6 +1530,13 @@ namespace GammaSandbox
                 contTask100.GetAwaiter().GetResult();
                 var contSpec100 = contVm100.CurrentSpectrum!;
                 if (contVm100.Rois.Count == 0) throw new Exception("Expected ROIs to be recalculated for Cs-137 in Continuous Mode!");
+
+                // Stop may preserve additional completed batches. Compare equal physical exposures.
+                if (singleVm100.CurrentSpectrum!.TotalSimulatedHistories != contSpec100.TotalSimulatedHistories)
+                {
+                    singleVm100.TotalEvents = contSpec100.TotalSimulatedHistories;
+                    singleVm100.RunSimulationAsync(false).GetAwaiter().GetResult();
+                }
 
                 // C. Verification of Exact Synchronization Across All ROIs (Photopeak + X-Ray)
                 if (singleVm100.Rois.Count != contVm100.Rois.Count)
@@ -1877,7 +1890,6 @@ namespace GammaSandbox
                 crossVm.SelectedNuclideIndex = csIdx23;
                 crossVm.SelectedPlaybackRate = "Uncapped";
                 crossVm.Seed = 42;
-                crossVm.ContinuousTargetEvents = 100_000;
                 crossVm.TotalEvents = 100_000;
 
                 Console.WriteLine(" - Starting Continuous Mode (Seed 42) up to 100,000 histories...");
@@ -1891,10 +1903,9 @@ namespace GammaSandbox
                 crossVm.StopContinuousAcquisition();
                 crossContTask.GetAwaiter().GetResult();
                 Console.WriteLine($"   * Continuous Mode stopped at {crossVm.CurrentSpectrum!.TotalSimulatedHistories:N0} histories, Scored = {crossVm.CurrentSpectrum.TotalScoredEvents:N0} hits");
-                if (crossVm.CurrentSpectrum.TotalSimulatedHistories != 100_000)
-                {
-                    throw new Exception($"Expected 100,000 histories after stopping Continuous Mode, got {crossVm.CurrentSpectrum.TotalSimulatedHistories:N0}!");
-                }
+                long streamedHistories = crossVm.CurrentSpectrum.TotalSimulatedHistories;
+                if (streamedHistories < 100_000)
+                    throw new Exception("Continuous acquisition stopped before the requested test exposure.");
 
                 crossVm.TotalEvents = 50_000;
                 Console.WriteLine(" - Running Single Mode (RunSimulationAsync) for an additional 50,000 histories...");
@@ -1905,9 +1916,21 @@ namespace GammaSandbox
                 int maxChCross = Array.IndexOf(smearedCross, maxCountCross);
                 Console.WriteLine($"   * Cross-Mode (100k Cont + 50k Single) finished: TotalEvents = {crossVm.CurrentSpectrum.TotalSimulatedHistories:N0}, Scored = {crossVm.CurrentSpectrum.TotalScoredEvents:N0} hits, Peak = {maxCountCross:N0} @ ch {maxChCross}");
 
-                if (crossVm.CurrentSpectrum.TotalSimulatedHistories != 150_000)
+                if (crossVm.CurrentSpectrum.TotalSimulatedHistories != streamedHistories + 50_000)
                 {
                     throw new Exception($"Expected 150,000 total histories after Cross-Mode run, got {crossVm.CurrentSpectrum.TotalSimulatedHistories:N0}!");
+                }
+
+                // Free-running acquisition can overshoot the polling threshold. Keep the exact
+                // PRNG continuity assertion by matching the monolithic reference to the actual exposure.
+                if (monoVm.CurrentSpectrum!.TotalSimulatedHistories != crossVm.CurrentSpectrum.TotalSimulatedHistories)
+                {
+                    monoVm.TotalEvents = crossVm.CurrentSpectrum.TotalSimulatedHistories;
+                    monoVm.RunSimulationAsync(false).GetAwaiter().GetResult();
+                    rawA = (long[])monoVm.CurrentSpectrum!.RawCounts.Clone();
+                    smearedA = (long[])monoVm.CurrentSpectrum.SmearedCounts.Clone();
+                    maxCountA = smearedA.Max();
+                    maxChA = Array.IndexOf(smearedA, maxCountA);
                 }
 
                 int crossRawDiffs = 0;

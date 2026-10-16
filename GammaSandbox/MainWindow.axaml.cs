@@ -9,6 +9,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
+using Avalonia.Threading;
 using GammaSandbox.Models;
 using GammaSandbox.Services;
 using GammaSandbox.ViewModels;
@@ -19,6 +20,33 @@ namespace GammaSandbox
     public partial class MainWindow : Window
     {
         private readonly MainViewModel _viewModel;
+        private int _spectrumRenderPending;
+
+        private void RequestSpectrumRender()
+        {
+            if (Interlocked.Exchange(ref _spectrumRenderPending, 1) != 0) return;
+            // Coalesce streaming updates and let pointer/keyboard input run first.
+            Dispatcher.UIThread.Post(() =>
+            {
+                Interlocked.Exchange(ref _spectrumRenderPending, 0);
+                RenderSpectrum();
+            }, DispatcherPriority.Background);
+        }
+        private sealed class LinearZeroBaselineAxisRule(IYAxis axis, Func<bool> isLogScale) : IAxisRule
+        {
+            public void Apply(RenderPack rp, bool beforeLayout)
+            {
+                if (!isLogScale())
+                    axis.Range.Set(0, Math.Max(1, axis.Range.Max));
+            }
+        }
+
+        private void ConfigureAxisRules()
+        {
+            PlotControl.Plot.Axes.Rules.Clear();
+            PlotControl.Plot.Axes.Rules.Add(new LinearZeroBaselineAxisRule(
+                PlotControl.Plot.Axes.Left, () => _viewModel.IsLogScale));
+        }
         private bool _continuousYLimitsLocked = false;
         private bool _wasContinuousAcquiring = false;
 
@@ -42,33 +70,6 @@ namespace GammaSandbox
             }, RoutingStrategies.Tunnel);
         }
 
-        public class OriginClampAxisRule : ScottPlot.IAxisRule
-        {
-            private readonly ScottPlot.IXAxis _xAxis;
-            private readonly ScottPlot.IYAxis _yAxis;
-
-            public OriginClampAxisRule(ScottPlot.IXAxis xAxis, ScottPlot.IYAxis yAxis)
-            {
-                _xAxis = xAxis;
-                _yAxis = yAxis;
-            }
-
-            public void Apply(ScottPlot.RenderPack rp, bool beforeLayout)
-            {
-                // Enforce origin minimum constraints: XMin >= 0 and YMin >= 0 at all times
-                if (_xAxis.Range.Min < 0)
-                {
-                    double max = Math.Max(10.0, _xAxis.Range.Max);
-                    _xAxis.Range.Set(0, max);
-                }
-                if (_yAxis.Range.Min < 0)
-                {
-                    double max = Math.Max(1.0, _yAxis.Range.Max);
-                    _yAxis.Range.Set(0, max);
-                }
-            }
-        }
-
         // In-place plotting cache & plottables
         private ScottPlot.Plottables.Scatter? _rawPlottable = null;
         private ScottPlot.Plottables.Scatter? _broadenedPlottable = null;
@@ -82,7 +83,6 @@ namespace GammaSandbox
         private bool _plotStructureValid = false;
         private string? _currentNuclideId = null;
         private string? _currentTopology = null;
-        private bool _lastScalePhysical = false;
         private bool _lastLogScale = false;
         private bool _lastRawOverlay = false;
         private bool _lastConvolvedCurve = false;
@@ -93,7 +93,9 @@ namespace GammaSandbox
         private bool _isDraggingYAxis = false;
         private Point _axisDragStartPos;
         private double _axisDragStartXMax;
+        private double _axisDragStartXMin;
         private double _axisDragStartYMax;
+        private double _axisDragStartYMin;
 
         // Refresh rate throttling
         private long _lastRefreshTicks = 0;
@@ -186,14 +188,12 @@ namespace GammaSandbox
                 _roiPlottables.Clear();
                 _gaussianFitPlottables.Clear();
 
-                PlotControl.Plot.Axes.Rules.Clear();
-                PlotControl.Plot.Axes.Rules.Add(new OriginClampAxisRule(PlotControl.Plot.Axes.Bottom, PlotControl.Plot.Axes.Left));
+                ConfigureAxisRules();
 
-                PlotControl.Plot.Title("3\"×3\" NaI(Tl) Scintillation Detector — Ready");
                 PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
                 PlotControl.Plot.Axes.Left.Label.Text = "Counts";
                 PlotControl.Plot.Axes.SetLimits(0, _viewModel.MaxEnergyKeV, 0, 100);
-                PlotControl.Plot.Legend.Alignment = Alignment.UpperRight;
+                PlotControl.Plot.Legend.Alignment = Alignment.LowerRight;
 
                 GuardAllPlottables();
             }
@@ -202,17 +202,21 @@ namespace GammaSandbox
 
         private void OnSpectrumUpdated(McaSpectrum? spectrum)
         {
-            RenderSpectrum();
+            RequestSpectrumRender();
         }
 
         private void OnSpectrumDisplayOptionsChanged()
         {
+            if (!Dispatcher.UIThread.CheckAccess())
+            {
+                RequestSpectrumRender();
+                return;
+            }
             _continuousYLimitsLocked = false;
             bool isLog = _viewModel.IsLogScale;
-            bool scalePhysical = _viewModel.ScaleToPhysicalCounts;
 
-            // If log scale or physical count scaling changed, recalculate data values and axis scales
-            if (_lastLogScale != isLog || _lastScalePhysical != scalePhysical)
+            // Changing log scale requires recalculating plotted values and axes.
+            if (_lastLogScale != isLog)
             {
                 RenderSpectrum();
                 return;
@@ -224,7 +228,7 @@ namespace GammaSandbox
                 {
                     if (_viewModel.CurrentSpectrum != null)
                     {
-                        double scale = _viewModel.ScaleToPhysicalCounts ? _viewModel.CurrentSpectrum.ScaleFactor : 1.0;
+
                         double maxBroadened = 0.0;
                         for (int i = 0; i < _plotYsSmeared.Length; i++)
                         {
@@ -232,7 +236,7 @@ namespace GammaSandbox
                             if (_viewModel.ShowConvolvedCurve && _plotYsConvolved[i] > maxBroadened) maxBroadened = _plotYsConvolved[i];
                             if (_viewModel.ShowRawOverlay && _plotYsRaw[i] > maxBroadened) maxBroadened = _plotYsRaw[i];
                         }
-                        RebuildRoiAndFitPlottables(_viewModel.CurrentSpectrum, scale, _viewModel.IsLogScale, maxBroadened, _viewModel.CurrentSpectrum.KeVPerChannel);
+                        RebuildRoiAndFitPlottables(_viewModel.CurrentSpectrum, _viewModel.IsLogScale, maxBroadened, _viewModel.CurrentSpectrum.KeVPerChannel);
                     }
                 }
                 UpdateSeriesVisibility();
@@ -267,9 +271,7 @@ namespace GammaSandbox
                 lock (PlotControl.Plot.Sync)
                 {
                     PlotControl.Plot.Clear();
-                    PlotControl.Plot.Axes.Rules.Clear();
-                    PlotControl.Plot.Axes.Rules.Add(new OriginClampAxisRule(PlotControl.Plot.Axes.Bottom, PlotControl.Plot.Axes.Left));
-                    PlotControl.Plot.Title("No Spectrum Data");
+                    ConfigureAxisRules();
                     PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
                     PlotControl.Plot.Axes.Left.Label.Text = "Counts";
                     PlotControl.Plot.Axes.SetLimits(0, _viewModel.MaxEnergyKeV, 0, 100);
@@ -287,7 +289,6 @@ namespace GammaSandbox
             if (n <= 0) return;
 
             bool isLog = _viewModel.IsLogScale;
-            bool scalePhysical = _viewModel.ScaleToPhysicalCounts;
             bool showRaw = _viewModel.ShowRawOverlay;
             var nuclide = spectrum.Nuclide ?? _viewModel.SelectedNuclide;
             string nuclideId = nuclide?.Id ?? "";
@@ -319,7 +320,6 @@ namespace GammaSandbox
                     && _plotYsRaw.Length == ptCount
                     && _currentNuclideId == nuclideId
                     && _currentTopology == topology
-                    && _lastScalePhysical == scalePhysical
                     && _lastLogScale == isLog
                     && _lastRawOverlay == showRaw
                     && _lastConvolvedCurve == _viewModel.ShowConvolvedCurve
@@ -327,11 +327,11 @@ namespace GammaSandbox
 
                 if (!canUpdateInPlace)
                 {
-                    RebuildPlotStructure(spectrum, n, isLog, scalePhysical, showRaw, nuclide, nuclideId, topology);
+                    RebuildPlotStructure(spectrum, n, isLog, showRaw, nuclide, nuclideId, topology);
                 }
                 else
                 {
-                    UpdatePlotDataInPlace(spectrum, n, isLog, scalePhysical, showRaw, nuclide);
+                    UpdatePlotDataInPlace(spectrum, n, isLog, showRaw, nuclide);
                 }
             }
 
@@ -342,11 +342,9 @@ namespace GammaSandbox
             McaSpectrum spectrum,
             int n,
             bool isLog,
-            bool scalePhysical,
             bool showRaw,
             NuclideDefinition? nuclide)
         {
-            double scale = scalePhysical ? spectrum.ScaleFactor : 1.0;
             double maxBroadened = 0.0;
             double deltaE = spectrum.KeVPerChannel;
 
@@ -354,9 +352,9 @@ namespace GammaSandbox
             {
                 _plotXs[i] = i * deltaE;
 
-                double sCount = spectrum.SmearedCounts[i] * scale;
-                double cCount = (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0) * scale;
-                double rCount = spectrum.RawCounts[i] * scale;
+                double sCount = spectrum.SmearedCounts[i];
+                double cCount = (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0);
+                double rCount = spectrum.RawCounts[i];
 
                 if (isLog)
                 {
@@ -400,13 +398,8 @@ namespace GammaSandbox
                 _broadenedPlottable.LegendText = "Broadened Spectrum (MC Sampled)";
             }
 
-            string sourceName = nuclide?.DisplayName ?? spectrum.Metadata.Source;
-            string countMode = scalePhysical 
-                ? $"Physical Counts ({spectrum.LiveTimeSeconds:F0}s live time)" 
-                : $"{spectrum.Metadata.TotalEvents:N0} simulated events";
-            PlotControl.Plot.Title($"{spectrum.Metadata.Detector} — {sourceName} ({countMode})");
             PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
-            string yLabelInPlace = scalePhysical ? "Physical Counts" : "Counts";
+            string yLabelInPlace = "Counts";
             PlotControl.Plot.Axes.Left.Label.Text = isLog ? $"log₁₀({yLabelInPlace})" : yLabelInPlace;
 
             double yUpper = isLog 
@@ -415,7 +408,7 @@ namespace GammaSandbox
 
             ApplyAxisLimits(spectrum, maxBroadened, yUpper, isLog);
 
-            RebuildRoiAndFitPlottables(spectrum, scale, isLog, maxBroadened, deltaE);
+            RebuildRoiAndFitPlottables(spectrum, isLog, maxBroadened, deltaE);
 
             GuardAllPlottables();
         }
@@ -424,7 +417,6 @@ namespace GammaSandbox
             McaSpectrum spectrum,
             int n,
             bool isLog,
-            bool scalePhysical,
             bool showRaw,
             NuclideDefinition? nuclide,
             string nuclideId,
@@ -438,7 +430,6 @@ namespace GammaSandbox
             if (_plotYsConvolved.Length != ptCount) _plotYsConvolved = new double[ptCount];
             if (_plotYsRaw.Length != ptCount) _plotYsRaw = new double[ptCount];
 
-            double scale = scalePhysical ? spectrum.ScaleFactor : 1.0;
             double maxBroadened = 0.0;
             double deltaE = spectrum.KeVPerChannel;
 
@@ -446,9 +437,9 @@ namespace GammaSandbox
             {
                 _plotXs[i] = i * deltaE;
 
-                double sCount = spectrum.SmearedCounts[i] * scale;
-                double cCount = (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0) * scale;
-                double rCount = spectrum.RawCounts[i] * scale;
+                double sCount = spectrum.SmearedCounts[i];
+                double cCount = (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0);
+                double rCount = spectrum.RawCounts[i];
 
                 if (isLog)
                 {
@@ -505,19 +496,14 @@ namespace GammaSandbox
             EnsurePlottableAxes(_broadenedPlottable);
 
             // 3. Shaded Quantitative ROI Spans, Background Trapezoids, and Gaussian Fit Overlays
-            RebuildRoiAndFitPlottables(spectrum, scale, isLog, maxBroadened, deltaE);
+            RebuildRoiAndFitPlottables(spectrum, isLog, maxBroadened, deltaE);
 
 
-            string sourceName = nuclide?.DisplayName ?? spectrum.Metadata.Source;
-            string countMode = scalePhysical 
-                ? $"Physical Counts ({spectrum.LiveTimeSeconds:F0}s live time)" 
-                : $"{spectrum.Metadata.TotalEvents:N0} simulated events";
-            PlotControl.Plot.Title($"{spectrum.Metadata.Detector} — {sourceName} ({countMode})");
             PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
-            string yLabel = scalePhysical ? "Physical Counts" : "Counts";
+            string yLabel = "Counts";
             PlotControl.Plot.Axes.Left.Label.Text = isLog ? $"log₁₀({yLabel})" : yLabel;
-            PlotControl.Plot.Legend.Alignment = Alignment.UpperRight;
-            PlotControl.Plot.ShowLegend(Alignment.UpperRight);
+            PlotControl.Plot.Legend.Alignment = Alignment.LowerRight;
+            PlotControl.Plot.ShowLegend(Alignment.LowerRight);
 
             double yUpper = isLog 
                 ? (maxBroadened > 0 ? maxBroadened * 1.15 : 1.0) 
@@ -529,7 +515,6 @@ namespace GammaSandbox
 
             _currentNuclideId = nuclideId;
             _currentTopology = topology;
-            _lastScalePhysical = scalePhysical;
             _lastLogScale = isLog;
             _lastRawOverlay = showRaw;
             _lastConvolvedCurve = _viewModel.ShowConvolvedCurve;
@@ -554,7 +539,6 @@ namespace GammaSandbox
 
         private void RebuildRoiAndFitPlottables(
             McaSpectrum spectrum,
-            double scale,
             bool isLog,
             double maxBroadened,
             double deltaE)
@@ -582,8 +566,8 @@ namespace GammaSandbox
                     ? roi.RightBaselineCounts 
                     : (spectrum.SmearedCounts.Length > roi.UpperChannel ? spectrum.SmearedCounts[roi.UpperChannel] : 0.0);
 
-                double yL_lin = rawLeft * scale;
-                double yR_lin = rawRight * scale;
+                double yL_lin = rawLeft;
+                double yR_lin = rawRight;
 
                 double yL = isLog ? (yL_lin > 0 ? Math.Log10(yL_lin) : 0.0) : yL_lin;
                 double yR = isLog ? (yR_lin > 0 ? Math.Log10(yR_lin) : 0.0) : yR_lin;
@@ -617,7 +601,7 @@ namespace GammaSandbox
                 EnsurePlottableAxes(baseLine);
                 _roiPlottables.Add(baseLine);
 
-                // C. Photopeak Gaussian Fit Curve: y(E) = B(E)*scale + A*scale*exp(-0.5*((E - mu)/sigma)^2)
+                // C. Photopeak Gaussian Fit Curve: y(E) = B(E) + A*exp(-0.5*((E - mu)/sigma)^2)
                 double fitAmp = roi.FitAmplitude;
                 double fitMean = roi.FitMeanEnergyKeV > 0 ? roi.FitMeanEnergyKeV : roi.CentroidEnergyKeV;
                 double fitSigma = roi.FitSigmaKeV > 0 ? roi.FitSigmaKeV : (roi.FwhmKeV > 0 ? roi.FwhmKeV / 2.354820045 : 0.0);
@@ -640,7 +624,7 @@ namespace GammaSandbox
                         fitXs[p] = e;
                         double frac = eSpan > 0 ? (e - roi.LowerEnergyKeV) / eSpan : 0.0;
                         double bLin = yL_lin + frac * (yR_lin - yL_lin);
-                        double gLin = (fitAmp * scale) * Math.Exp(-0.5 * Math.Pow((e - fitMean) / fitSigma, 2));
+                        double gLin = fitAmp * Math.Exp(-0.5 * Math.Pow((e - fitMean) / fitSigma, 2));
                         double totalLin = bLin + gLin;
 
                         fitYs[p] = isLog ? (totalLin > 0 ? Math.Log10(totalLin) : 0.0) : totalLin;
@@ -666,7 +650,7 @@ namespace GammaSandbox
 
                 // E. ROI count label annotation
                 double yRoiText = isLog ? (maxBroadened > 0 ? maxBroadened * 0.90 : 0.9) : maxBroadened * 0.90;
-                string countLabel = _viewModel.ScaleToPhysicalCounts ? $"{roi.PhysicalNetCounts:N0} cts" : $"{roi.NetCounts:N0} cts";
+                string countLabel = $"{roi.NetCounts:N0} cts";
                 var roiTxt = PlotControl.Plot.Add.Text($"ROI {roi.Id}\n{countLabel}\n({roi.CentroidEnergyKeV:F1} keV)", roi.CentroidEnergyKeV, yRoiText);
                 roiTxt.LabelFontSize = 10f;
                 roiTxt.LabelFontColor = roiColor;
@@ -717,13 +701,13 @@ namespace GammaSandbox
                 else
                 {
                     bool isLog = _viewModel.IsLogScale;
-                    double scale = _viewModel.ScaleToPhysicalCounts ? spectrum.ScaleFactor : 1.0;
+
                     double maxB = 0.0;
                     for (int i = 0; i < spectrum.Channels; i++)
                     {
-                        double sCount = spectrum.SmearedCounts[i] * scale;
-                        double cCount = (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0) * scale;
-                        double rCount = spectrum.RawCounts[i] * scale;
+                        double sCount = spectrum.SmearedCounts[i];
+                        double cCount = (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0);
+                        double rCount = spectrum.RawCounts[i];
 
                         double yS = isLog ? (sCount > 0 ? Math.Log10(sCount) : 0.0) : sCount;
                         double yC = isLog ? (cCount > 0 ? Math.Log10(cCount) : 0.0) : cCount;
@@ -733,7 +717,7 @@ namespace GammaSandbox
                         if (_viewModel.ShowConvolvedCurve && yC > maxB) maxB = yC;
                         if (_viewModel.ShowRawOverlay && yR > maxB) maxB = yR;
                     }
-                    double yUpper = isLog ? (maxB > 0 ? maxB * 1.15 : 1.0) : Math.Max(10.0, maxB * 1.15);
+                    double yUpper = maxB > 0 ? maxB * 1.15 : 1.0;
                     PlotControl.Plot.Axes.SetLimits(0, spectrum.MaxEnergyKeV, 0, yUpper);
                     if (_viewModel.IsContinuousAcquiring)
                     {
@@ -753,10 +737,12 @@ namespace GammaSandbox
             {
                 double factor = e.Delta.Y > 0 ? 1.25 : (1.0 / 1.25);
                 var limits = PlotControl.Plot.Axes.GetLimits();
-                double currentMax = limits.Top;
-                if (currentMax <= 0) currentMax = 100.0;
-                double newMax = Math.Max(1.0, currentMax / factor);
-                PlotControl.Plot.Axes.SetLimitsY(0.0, newMax);
+                double center = (limits.Bottom + limits.Top) / 2;
+                double halfSpan = Math.Max(0.001, (limits.Top - limits.Bottom) / factor / 2);
+                if (_viewModel.IsLogScale)
+                    PlotControl.Plot.Axes.SetLimitsY(center - halfSpan, center + halfSpan);
+                else
+                    PlotControl.Plot.Axes.SetLimitsY(0, Math.Max(1, limits.Top / factor));
                 _continuousYLimitsLocked = true;
                 GuardAllPlottables();
             }
@@ -782,7 +768,8 @@ namespace GammaSandbox
             {
                 _isDraggingXAxis = true;
                 _axisDragStartPos = pos;
-                _axisDragStartXMax = Math.Max(20.0, PlotControl.Plot.Axes.GetLimits().Right);
+                _axisDragStartXMax = PlotControl.Plot.Axes.GetLimits().Right;
+                _axisDragStartXMin = PlotControl.Plot.Axes.GetLimits().Left;
                 e.Pointer.Capture(PlotControl);
                 e.Handled = true;
             }
@@ -790,7 +777,8 @@ namespace GammaSandbox
             {
                 _isDraggingYAxis = true;
                 _axisDragStartPos = pos;
-                _axisDragStartYMax = Math.Max(1.0, PlotControl.Plot.Axes.GetLimits().Top);
+                _axisDragStartYMax = PlotControl.Plot.Axes.GetLimits().Top;
+                _axisDragStartYMin = PlotControl.Plot.Axes.GetLimits().Bottom;
                 e.Pointer.Capture(PlotControl);
                 e.Handled = true;
             }
@@ -824,13 +812,14 @@ namespace GammaSandbox
             {
                 e.Handled = true;
                 double deltaX = pos.X - _axisDragStartPos.X;
-                // Dragging right zooms out (expands XMax), dragging left zooms in (contracts XMax)
+                // Scale the visible interval about its center.
                 double scaleFactor = Math.Pow(2.0, -deltaX / 160.0);
-                double newXMax = Math.Max(20.0, _axisDragStartXMax * scaleFactor);
+                double center = (_axisDragStartXMax + _axisDragStartXMin) / 2;
+                double halfSpan = Math.Max(0.001, (_axisDragStartXMax - _axisDragStartXMin) * scaleFactor / 2);
 
                 lock (PlotControl.Plot.Sync)
                 {
-                    PlotControl.Plot.Axes.SetLimitsX(0.0, newXMax);
+                    PlotControl.Plot.Axes.SetLimitsX(center - halfSpan, center + halfSpan);
                     GuardAllPlottables();
                 }
                 SafeRefreshPlot(force: true);
@@ -839,13 +828,17 @@ namespace GammaSandbox
             {
                 e.Handled = true;
                 double deltaY = pos.Y - _axisDragStartPos.Y;
-                // Dragging down zooms out (expands YMax), dragging up zooms in (contracts YMax)
+                // Scale the visible interval about its center.
                 double scaleFactor = Math.Pow(2.0, deltaY / 130.0);
-                double newYMax = Math.Max(1.0, _axisDragStartYMax * scaleFactor);
+                double center = (_axisDragStartYMax + _axisDragStartYMin) / 2;
+                double halfSpan = Math.Max(0.001, (_axisDragStartYMax - _axisDragStartYMin) * scaleFactor / 2);
 
                 lock (PlotControl.Plot.Sync)
                 {
-                    PlotControl.Plot.Axes.SetLimitsY(0.0, newYMax);
+                    if (_viewModel.IsLogScale)
+                        PlotControl.Plot.Axes.SetLimitsY(center - halfSpan, center + halfSpan);
+                    else
+                        PlotControl.Plot.Axes.SetLimitsY(0, Math.Max(1, _axisDragStartYMax * scaleFactor));
                     _continuousYLimitsLocked = true;
                     GuardAllPlottables();
                 }
@@ -873,8 +866,8 @@ namespace GammaSandbox
                 double currentSpan = limits.Right - limits.Left;
                 if (currentSpan <= 0) currentSpan = _viewModel.MaxEnergyKeV;
                 double newSpan = Math.Max(20.0, currentSpan / factor);
-                // Keep origin anchored at 0 keV
-                PlotControl.Plot.Axes.SetLimitsX(0.0, newSpan);
+                // Zoom about the current window center.
+                PlotControl.Plot.Axes.SetLimitsX((limits.Left + limits.Right - newSpan) / 2, (limits.Left + limits.Right + newSpan) / 2);
                 GuardAllPlottables();
             }
             SafeRefreshPlot(force: true);
@@ -907,6 +900,12 @@ namespace GammaSandbox
 
         private void OnWindowKeyDown(object? sender, KeyEventArgs e)
         {
+            if (e.Key == Key.Escape && _viewModel.IsSimulationBusy)
+            {
+                _viewModel.StopSimulation();
+                e.Handled = true;
+                return;
+            }
             // Do not intercept if typing inside an editable TextBox or ComboBox
             if (e.Source is TextBox || e.Source is AutoCompleteBox) return;
 
@@ -967,6 +966,16 @@ namespace GammaSandbox
                     _viewModel.StopSimulation();
                     e.Handled = true;
                 }
+            }
+            else if (e.Key == Key.A && e.KeyModifiers == KeyModifiers.None)
+            {
+                OnResetViewClicked(sender, new RoutedEventArgs());
+                e.Handled = true;
+            }
+            else if (e.Key == Key.L && e.KeyModifiers == KeyModifiers.None)
+            {
+                _viewModel.IsLogScale = !_viewModel.IsLogScale;
+                e.Handled = true;
             }
             else if (e.Key == Key.Add || e.Key == Key.OemPlus)
             {

@@ -237,7 +237,7 @@
         <!-- Shared status remains visible while initializing in any workspace. -->
         <Border DockPanel.Dock="Bottom" Padding="12,7" Background="#F1F5F9"
                 BorderBrush="#CBD5E1" BorderThickness="0,1,0,0">
-            <Grid ColumnDefinitions="Auto,*">
+            <Grid ColumnDefinitions="Auto,*,Auto">
                 <ProgressBar x:Name="EngineStatusProgress" Width="100" Height="6" Margin="0,0,12,0" VerticalAlignment="Center"
                              Minimum="0" Maximum="100" Value="{Binding ProgressValue}"
                              IsIndeterminate="{Binding IsStatusIndeterminate}"
@@ -245,6 +245,7 @@
                 <TextBlock x:Name="EngineStatusText" Grid.Column="1" Text="{Binding StatusText}" FontSize="11.5"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                            ToolTip.Tip="{Binding StatusText}"/>
+                <TextBlock Grid.Column="2" Margin="12,0,0,0" Text="{Binding CumulativeAcquisitionText}" FontSize="11" VerticalAlignment="Center"/>
             </Grid>
         </Border>
 
@@ -260,22 +261,23 @@
 
             <!-- Tab 1: Interactive MCA Spectrum -->
             <TabItem Header="📊 MCA Spectrum (Interactive)">
-                <Grid RowDefinitions="Auto,Auto,Auto,3*,6,2*" Margin="4,6,4,4">
+                <Grid RowDefinitions="Auto,Auto,3*,6,2*" Margin="4,6,4,4">
                     <!-- Row 0: Dedicated Tab-Local Action Bar directly above ScottPlot chart -->
                     <Border Grid.Row="0" Classes="ActionBar" Margin="0,0,0,6" Padding="8,6" Background="{DynamicResource CardBackground}">
                         <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto">
                             <!-- 1. Monte Carlo Histories with Presets -->
                             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,0,12,0">
-                                <TextBlock Text="Histories:" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold"/>
-                                <NumericUpDown Value="{Binding TotalEventsDecimal, Mode=TwoWay}" 
-                                               Minimum="1000" Maximum="100000000" Increment="10000"
-                                               FormatString="N0" Width="160" MinWidth="150" Height="28" FontSize="11"
+                                <ComboBox x:Name="BatchIncrementModeSelector" ItemsSource="{Binding BatchIncrementModes}"
+                                          SelectedIndex="{Binding BatchIncrementModeIndex, Mode=TwoWay}"
+                                          Width="145" Height="28" FontSize="11" IsEnabled="{Binding CanEditParameters}"/>
+                                <NumericUpDown x:Name="BatchIncrementInput" Value="{Binding BatchIncrementValue, Mode=TwoWay}"
+                                               Minimum="0" Maximum="1000000000000000" Increment="{Binding BatchIncrementStep}"
+                                               FormatString="{Binding BatchIncrementFormat}" Width="180" MinWidth="180" Height="28" FontSize="11"
                                                HorizontalAlignment="Left"
                                                VerticalAlignment="Center" VerticalContentAlignment="Center"
                                                IsEnabled="{Binding CanEditParameters}"
-                                               ToolTip.Tip="Monte Carlo primary simulated histories per run"/>
-                                <Button Content="10k" Padding="6,3" FontSize="10.5" Click="OnHistories10kClicked" ToolTip.Tip="Preset 10,000 histories" IsEnabled="{Binding CanEditParameters}"/>
-                                <Button Content="50k" Padding="6,3" FontSize="10.5" Click="OnHistories50kClicked" ToolTip.Tip="Preset 50,000 histories" IsEnabled="{Binding CanEditParameters}"/>
+                                               ToolTip.Tip="Additional histories or effective live time for the next batch; time uses the evolving source activity"/>
+                                <TextBlock Text="{Binding BatchIncrementEquivalent}" VerticalAlignment="Center" FontSize="11" Opacity="0.75"/>
                             </StackPanel>
 
                             <!-- 2. Simulation Execution Buttons: Run, Continuous, Stop, Clear -->
@@ -285,6 +287,7 @@
                                         Background="#059669" Foreground="White" FontWeight="Bold" 
                                         Padding="10,5" FontSize="11"
                                         IsEnabled="{Binding CanRun}" 
+                                        IsVisible="{Binding !IsSimulationBusy}"
                                         Click="OnRunButtonClicked" 
                                         ToolTip.Tip="Execute batch Monte Carlo simulation (F5)"/>
 
@@ -292,7 +295,8 @@
                                         Content="{Binding ContinuousButtonText}" 
                                         Background="{Binding ContinuousButtonBackground}" Foreground="White" FontWeight="SemiBold" 
                                         Padding="10,5" FontSize="11"
-                                        IsEnabled="{Binding !IsRunning}" 
+                                        IsEnabled="{Binding CanRun}"
+                                        IsVisible="{Binding !IsSimulationBusy}"
                                         Click="OnContinuousButtonClicked" 
                                         ToolTip.Tip="{Binding ContinuousButtonToolTip}"/>
 
@@ -300,7 +304,8 @@
                                         Content="⏹ Stop (Esc)" 
                                         Background="#DC2626" Foreground="White" FontWeight="Bold" 
                                         Padding="10,5" FontSize="11"
-                                        IsEnabled="{Binding IsRunning}" 
+                                        IsEnabled="{Binding IsSimulationBusy}"
+                                        IsVisible="{Binding IsSimulationBusy}"
                                         Click="OnStopButtonClicked" 
                                         ToolTip.Tip="Stop simulation run (preserves counts) [Esc]"/>
 
@@ -337,8 +342,8 @@
                                     </StackPanel>
                                     <TextBlock Text="•" FontSize="10" Opacity="0.4" VerticalAlignment="Center"/>
                                     <StackPanel Orientation="Horizontal" Spacing="3">
-                                        <TextBlock Text="Hits:" FontSize="10.5" Opacity="0.7"/>
-                                        <TextBlock Text="{Binding LiveScoredHitsText}" FontSize="10.5" FontWeight="Bold" Foreground="#059669"/>
+                                        <TextBlock Text="Live s:" FontSize="10.5" Opacity="0.7"/>
+                                        <TextBlock Text="{Binding LiveEffectiveTimeText}" FontSize="10.5" FontWeight="Bold" Foreground="#059669"/>
                                     </StackPanel>
                                     <TextBlock Text="•" FontSize="10" Opacity="0.4" VerticalAlignment="Center"/>
                                     <StackPanel Orientation="Horizontal" Spacing="3">
@@ -350,81 +355,28 @@
                         </Grid>
                     </Border>
 
-                    <!-- Row 1: Spectrum Toolbar: Scale & Navigation -->
+                    <!-- Row 1: Series Visibility Strip Directly Above Canvas -->
                     <Border Grid.Row="1" Margin="0,0,0,6" Padding="10,5" 
-                            Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
-                        <Grid ColumnDefinitions="Auto,*,Auto">
-                            <CheckBox Grid.Column="0" 
-                                      Content="Scale to Physical Counts (A₀, T_live)" 
-                                      IsChecked="{Binding ScaleToPhysicalCounts, Mode=TwoWay}"
-                                      VerticalAlignment="Center"
-                                      Margin="0,0,14,0"
-                                      FontSize="11.5"
-                                      FontWeight="SemiBold"/>
-
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <Button Content="⟲ Autoscale" 
-                                        Height="28"
-                                        Padding="8,0" 
-                                        FontSize="11"
-                                        VerticalAlignment="Center"
-                                        VerticalContentAlignment="Center"
-                                        HorizontalContentAlignment="Center"
-                                        ToolTip.Tip="Autoscale axes to full spectrum [0, E_max] and [0, 1.15 × PeakCounts]"
-                                        Click="OnResetViewClicked"/>
-                                <Button Content="[X+] Zoom In" 
-                                        Height="28"
-                                        Padding="8,0" 
-                                        FontSize="11"
-                                        VerticalAlignment="Center"
-                                        VerticalContentAlignment="Center"
-                                        HorizontalContentAlignment="Center"
-                                        ToolTip.Tip="Zoom in energy axis (or press + / =)"
-                                        Click="OnZoomInXClicked"/>
-                                <Button Content="[X-] Zoom Out" 
-                                        Height="28"
-                                        Padding="8,0" 
-                                        FontSize="11"
-                                        VerticalAlignment="Center"
-                                        VerticalContentAlignment="Center"
-                                        HorizontalContentAlignment="Center"
-                                        ToolTip.Tip="Zoom out energy axis (or press - / _)"
-                                        Click="OnZoomOutXClicked"/>
-                                <ToggleButton Content="[Log/Lin]" 
-                                              Height="28"
-                                              Padding="8,0" 
-                                              FontSize="11"
-                                              VerticalAlignment="Center"
-                                              VerticalContentAlignment="Center"
-                                              HorizontalContentAlignment="Center"
-                                              IsChecked="{Binding IsLogScale, Mode=TwoWay}"
-                                              ToolTip.Tip="Toggle Logarithmic / Linear counts scale"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-
-                    <!-- Row 2: Series Visibility Strip Directly Above Canvas -->
-                    <Border Grid.Row="2" Margin="0,0,0,6" Padding="10,5"
                             Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
                         <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto">
                             <CheckBox Grid.Column="0" 
-                                      Content="Broadened Spectrum (MC Sampled)" 
+                                      Content="Broadened Spectrum (MC Sampled)"
                                       IsChecked="{Binding ShowBroadenedSpectrum, Mode=TwoWay}"
                                       Margin="0,0,14,0" FontSize="11.5" FontWeight="SemiBold"/>
-                            <CheckBox Grid.Column="1" 
-                                      Content="Analytical Convolution Curve" 
+                            <CheckBox Grid.Column="1"
+                                      Content="Analytical Convolution Curve"
                                       IsChecked="{Binding ShowConvolvedCurve, Mode=TwoWay}"
                                       Margin="0,0,14,0" FontSize="11.5"/>
-                            <CheckBox Grid.Column="2" 
-                                      Content="Raw Unbroadened Deposition" 
+                            <CheckBox Grid.Column="2"
+                                      Content="Raw Unbroadened Deposition"
                                       IsChecked="{Binding ShowRawOverlay, Mode=TwoWay}"
                                       Margin="0,0,14,0" FontSize="11.5"/>
-                            <CheckBox Grid.Column="3" 
-                                      Content="ROI Centroids &amp; Windows" 
+                            <CheckBox Grid.Column="3"
+                                      Content="ROI Centroids &amp; Windows"
                                       IsChecked="{Binding ShowRoiWindows, Mode=TwoWay}"
                                       Margin="0,0,14,0" FontSize="11.5"/>
-                            <CheckBox Grid.Column="4" 
-                                      Content="Gaussian Peak Fits" 
+                            <CheckBox Grid.Column="4"
+                                      Content="Gaussian Peak Fits"
                                       IsChecked="{Binding ShowGaussianFits, Mode=TwoWay}"
                                       Margin="0,0,14,0" FontSize="11.5"/>
                             <TextBlock Grid.Column="6" Text="Series Visibility" FontSize="10.5" Opacity="0.6" VerticalAlignment="Center"/>
@@ -432,14 +384,39 @@
                     </Border>
 
                     <!-- Row 3: Interactive ScottPlot Canvas -->
-                    <sp:AvaPlot Grid.Row="3" x:Name="PlotControl" MinHeight="220" />
+                    <Grid Grid.Row="2" Background="White">
+                        <sp:AvaPlot x:Name="PlotControl" MinHeight="220" Margin="0,32,0,0" />
+                        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
+                                Background="#CCF1F5F9" BorderBrush="#CBD5E1" BorderThickness="1"
+                                CornerRadius="16" Padding="3,2">
+                            <StackPanel Orientation="Horizontal" Spacing="1">
+                                <StackPanel.Styles>
+                                    <Style Selector="Button, ToggleButton">
+                                        <Setter Property="Height" Value="24"/>
+                                        <Setter Property="MinWidth" Value="24"/>
+                                        <Setter Property="Padding" Value="6,0"/>
+                                        <Setter Property="FontSize" Value="11"/>
+                                        <Setter Property="Background" Value="Transparent"/>
+                                        <Setter Property="BorderThickness" Value="0"/>
+                                        <Setter Property="CornerRadius" Value="12"/>
+                                        <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                    </Style>
+                                </StackPanel.Styles>
+                                <Button Content="⟲ Fit" Click="OnResetViewClicked" ToolTip.Tip="Autoscale View (A)"/>
+                                <Button Content="+" Click="OnZoomInXClicked" ToolTip.Tip="Zoom In Energy Axis (+)"/>
+                                <Button Content="−" Click="OnZoomOutXClicked" ToolTip.Tip="Zoom Out Energy Axis (-)"/>
+                                <ToggleButton Content="{Binding LogScaleButtonText}" IsChecked="{Binding IsLogScale, Mode=TwoWay}"
+                                              ToolTip.Tip="Toggle Logarithmic/Linear Counts (L)"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
 
                     <!-- Row 4: GridSplitter between Plot and ROI Spectrometry Table -->
-                    <GridSplitter Grid.Row="4" Height="6" HorizontalAlignment="Stretch" 
+                    <GridSplitter Grid.Row="3" Height="6" HorizontalAlignment="Stretch"
                                   Background="Transparent" ResizeDirection="Rows"/>
 
                     <!-- Row 5: Quantitative ROI Spectrometry & Peak Fitting Panel -->
-                    <Border Grid.Row="5" Margin="0,4,0,0" Padding="10,8" 
+                    <Border Grid.Row="4" Margin="0,4,0,0" Padding="10,8"
                             Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
                         <Grid RowDefinitions="Auto,Auto,*">
                             <!-- ROI Action Bar -->

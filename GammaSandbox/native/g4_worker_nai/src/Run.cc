@@ -9,7 +9,7 @@ Run::Run(int channels, double maxEnergy_keV)
 {
 }
 
-void Run::RecordEvent(double edepRaw_keV)
+void Run::RecordEvent(double edepRaw_keV, int history)
 {
     if (edepRaw_keV <= 0.0) return;
 
@@ -21,6 +21,7 @@ void Run::RecordEvent(double edepRaw_keV)
     int binRaw = static_cast<int>(edepRaw_keV / binWidth);
     if (binRaw >= 0 && binRaw < fChannels) {
         fRawCounts[binRaw]++;
+        if (history >= 0) fPulses.push_back({history, binRaw});
     }
 }
 
@@ -34,6 +35,8 @@ void Run::Merge(const G4Run* aRun)
     const auto localRun = static_cast<const Run*>(aRun);
     if (localRun) {
         fScoredEvents += localRun->fScoredEvents;
+        for (const auto& item : localRun->fPrimaryHistories) fPrimaryHistories[item.first] += item.second;
+        fPulses.insert(fPulses.end(), localRun->fPulses.begin(), localRun->fPulses.end());
         for (int i = 0; i < fChannels && i < static_cast<int>(localRun->fRawCounts.size()); ++i) {
             fRawCounts[i] += localRun->fRawCounts[i];
         }

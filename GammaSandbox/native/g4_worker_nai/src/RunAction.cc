@@ -73,6 +73,15 @@ void RunAction::WriteJsonOutput(const Run* masterRun, double elapsedSeconds)
 
     out << "{\n";
     out << "  \"metadata\": {\n";
+    out << "    \"acquisitionClockVersion\": 1,\n";
+    out << "    \"primaryNuclideHistories\": {";
+    bool firstPrimary = true;
+    if (masterRun) for (const auto& item : masterRun->GetPrimaryHistories()) {
+        if (!firstPrimary) out << ",";
+        firstPrimary = false;
+        out << "\"" << item.first << "\":" << item.second;
+    }
+    out << "},\n";
     out << "    \"totalEvents\": " << totalEvents << ",\n";
     out << "    \"scoredEvents\": " << scoredEvents << ",\n";
     out << "    \"elapsedSeconds\": " << std::fixed << std::setprecision(4) << elapsedSeconds << ",\n";
@@ -85,6 +94,17 @@ void RunAction::WriteJsonOutput(const Run* masterRun, double elapsedSeconds)
     out << "    \"environment\": \"" << fConfig.environment.preset << "\",\n";
     out << "    \"atmosphere\": \"" << fConfig.environment.atmosphere << "\"\n";
     out << "  },\n";
+
+    if (fConfig.source.record_pulses && masterRun) {
+        auto pulses = masterRun->GetPulses();
+        std::sort(pulses.begin(), pulses.end(), [](const auto& a, const auto& b) { return a.history < b.history; });
+        out << "  \"pulses\": [";
+        for (size_t i = 0; i < pulses.size(); ++i) {
+            if (i) out << ",";
+            out << "[" << pulses[i].history << "," << pulses[i].channel << "]";
+        }
+        out << "],\n";
+    }
 
     // Write raw physical energy deposition counts
     out << "  \"edep_raw\": [";

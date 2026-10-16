@@ -75,6 +75,11 @@ PrimaryGeneratorAction::PrimaryGeneratorAction(const DetectorConstruction* detec
             }
         }
 
+        for (const auto& n : fNuclideList) {
+            double lambda = n.half_life_s > 0 && std::isfinite(n.half_life_s) ? std::log(2.0) / n.half_life_s : 0;
+            fAcquisitionClock.components.push_back({n.activity_kBq * 1000.0, lambda});
+        }
+
         // Normalize CDF to 1.0
         if (totalWeight > 0.0) {
             for (auto& val : fNuclideCdf) {
@@ -232,6 +237,12 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
     if (fConfig.source.source_mode == "radioactive_decay") {
         // Mode 1: Radioactive Decay Multi-Nuclide Mixture & Cascade Emissions
         if (!fNuclideList.empty()) {
+            if (fConfig.source.evolve_activity) {
+                auto weights = fAcquisitionClock.Weights(static_cast<double>(fConfig.source.acquisition_history_offset) + anEvent->GetEventID());
+                double total = 0;
+                for (size_t i = 0; i < weights.size(); ++i) { total += weights[i]; fNuclideCdf[i] = total; }
+                for (auto& p : fNuclideCdf) p /= total;
+            }
             double roll = G4UniformRand();
             auto it = std::upper_bound(fNuclideCdf.begin(), fNuclideCdf.end(), roll);
             size_t idx = std::distance(fNuclideCdf.begin(), it);

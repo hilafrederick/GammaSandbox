@@ -20,6 +20,9 @@ namespace GammaSandbox.ViewModels
     {
         private readonly Geant4SimulationService _simulationService;
         private CancellationTokenSource? _cts;
+        private Task _batchCancellationTask = Task.CompletedTask;
+        private Task _continuousCancellationTask = Task.CompletedTask;
+        private Task _trajectoryCancellationTask = Task.CompletedTask;
 
         private readonly int _maxProcessors = Environment.ProcessorCount;
         private int _threads;
@@ -42,7 +45,6 @@ namespace GammaSandbox.ViewModels
         private double _sourceZMm = 0.0;
         private double _sourceTiltThetaDeg = 0.0;
         private double _sourceAzimuthPhiDeg = 0.0;
-        private bool _scaleToPhysicalCounts = false;
 
         // Continuous Real-Time Simulation Mode (Producer-Consumer Stream Pipeline)
         private bool _isContinuousAcquiring = false;
@@ -71,9 +73,14 @@ namespace GammaSandbox.ViewModels
                 ? (double)DrainedHitIndex / Hits.Length 
                 : 1.0;
 
-            public bool IsComplete => DrainedHitIndex >= Hits.Length;
+            public int[]? PulseHistories { get; }
+            public double PacedElapsedSeconds { get; set; }
+            public bool IsComplete => PulseHistories != null
+                ? PreviousDrainedEvents >= BatchSpectrum.TotalSimulatedHistories
+                : DrainedHitIndex >= Hits.Length;
 
-            public ActiveBatchDrainingState(McaSpectrum batch, int baseSeed, long[]? rawOffset = null, byte[]? engineStatusBytes = null)
+            public ActiveBatchDrainingState(McaSpectrum batch, int baseSeed, long[]? rawOffset = null, byte[]? engineStatusBytes = null,
+                CancellationToken cancellationToken = default)
             {
                 BatchSpectrum = batch;
                 EngineStatusBytes = engineStatusBytes;
@@ -95,6 +102,7 @@ namespace GammaSandbox.ViewModels
                 int idx = 0;
                 for (int ch = 0; ch < batch.RawCounts.Length; ch++)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     long cnt = batch.RawCounts[ch];
                     if (cnt <= 0) continue;
                     double sigmaCh = sigmas[ch];
@@ -130,6 +138,7 @@ namespace GammaSandbox.ViewModels
 
                     for (long k = 0; k < offset; k++)
                     {
+                        if ((k & 1023) == 0) cancellationToken.ThrowIfCancellationRequested();
                         NextGaussian();
                     }
 
@@ -149,12 +158,36 @@ namespace GammaSandbox.ViewModels
                     Array.Resize(ref hits, idx);
                 }
 
-                // Deterministic Fisher-Yates shuffle for natural multi-energy trickling
-                var shuffleRng = new Random(baseSeed ^ 0x55555555);
-                for (int i = hits.Length - 1; i > 0; i--)
+                if (batch.Pulses != null)
                 {
-                    int j = shuffleRng.Next(i + 1);
-                    (hits[i], hits[j]) = (hits[j], hits[i]);
+                    // Reuse the exact per-channel broadening sequence, but display physical
+                    // pulses in their original history order rather than shuffling energies.
+                    var byChannel = hits.GroupBy(h => h.RawChannel).ToDictionary(g => g.Key, g => new Queue<(int RawChannel, int SmearedChannel)>(g));
+                    if (batch.Pulses.Length != hits.Length) throw new InvalidOperationException("Pulse timeline does not match the histogram.");
+                    var ordered = new (int RawChannel, int SmearedChannel)[hits.Length];
+                    var histories = new int[hits.Length];
+                    for (int i = 0; i < ordered.Length; i++)
+                    {
+                        var pulse = batch.Pulses[i];
+                        if (pulse.Length != 2 || pulse[0] < 0 || pulse[0] >= batch.TotalSimulatedHistories ||
+                            (i > 0 && pulse[0] <= histories[i - 1]) ||
+                            !byChannel.TryGetValue(pulse[1], out var channelHits) || channelHits.Count == 0)
+                            throw new InvalidOperationException("Invalid pulse timeline from worker.");
+                        ordered[i] = channelHits.Dequeue();
+                        histories[i] = pulse[0];
+                    }
+                    hits = ordered;
+                    PulseHistories = histories;
+                }
+                else
+                {
+                    // Legacy spectra without an event timeline retain their playback behavior.
+                    var shuffleRng = new Random(baseSeed ^ 0x55555555);
+                    for (int i = hits.Length - 1; i > 0; i--)
+                    {
+                        int j = shuffleRng.Next(i + 1);
+                        (hits[i], hits[j]) = (hits[j], hits[i]);
+                    }
                 }
 
                 Hits = hits;
@@ -1357,7 +1390,7 @@ namespace GammaSandbox.ViewModels
         }
 
         // Volumetric Container & Matrix Properties
-        public IReadOnlyList<ContainerPreset> ContainerPresets => ContainerPresetLibrary.Presets;
+        public IReadOnlyList<ContainerPreset> ContainerPresets => ContainerPresetLibrary.Presets.Where(p => p.Geometry == SourceGeometry).ToList();
 
         public int SelectedContainerPresetIndex
         {
@@ -1406,18 +1439,6 @@ namespace GammaSandbox.ViewModels
                 if (_sourceGeometry != geo)
                 {
                     SourceGeometry = geo;
-                    if (value == 0 && _selectedContainerPresetIndex != 0)
-                    {
-                        SelectedContainerPresetIndex = 0;
-                    }
-                    else if (value == 1 && (_selectedContainerPresetIndex == 0 || _selectedContainerPresetIndex == 3 || _selectedContainerPresetIndex == 4 || _selectedContainerPresetIndex == 7))
-                    {
-                        SelectedContainerPresetIndex = 1;
-                    }
-                    else if (value == 2 && (_selectedContainerPresetIndex < 3 || _selectedContainerPresetIndex > 4 && _selectedContainerPresetIndex != 7))
-                    {
-                        SelectedContainerPresetIndex = 3;
-                    }
                     OnPropertyChanged(nameof(SelectedSourceGeometryIndex));
                 }
             }
@@ -1430,6 +1451,9 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _sourceGeometry, value))
                 {
+                    _selectedContainerPresetIndex = -1;
+                    OnPropertyChanged(nameof(ContainerPresets));
+                    SelectedContainerPresetIndex = 0;
                     OnPropertyChanged(nameof(SelectedSourceGeometryIndex));
                     OnPropertyChanged(nameof(IsPointDisk));
                     OnPropertyChanged(nameof(IsVial));
@@ -2171,6 +2195,7 @@ namespace GammaSandbox.ViewModels
 
                     UpdateRoiSeedingForCurrentMode();
                     InvalidateDetectorSpectrum();
+                    NotifyBatchIncrement();
                 }
             }
         }
@@ -2295,6 +2320,11 @@ namespace GammaSandbox.ViewModels
 
         private void NotifyCocktailMetrics()
         {
+            double rate = ActiveNuclides.Where(n => n.IsEnabled).Sum(n => n.CurrentActivityKBq) * 1000.0;
+            if (_currentSpectrum?.EmissionMode == SourceEmissionMode.RadioactiveDecay &&
+                Math.Abs(_currentSpectrum.InitialEmissionRate - rate) > 1e-9)
+                InvalidateDetectorSpectrum();
+            NotifyBatchIncrement();
             OnPropertyChanged(nameof(TotalCocktailActivityKBq));
             OnPropertyChanged(nameof(TotalCocktailActivityText));
             OnPropertyChanged(nameof(TotalCocktailExpectedDecays));
@@ -2688,24 +2718,13 @@ namespace GammaSandbox.ViewModels
             set => SourceAzimuthPhiDeg = value;
         }
 
-        public bool ScaleToPhysicalCounts
-        {
-            get => _scaleToPhysicalCounts;
-            set
-            {
-                if (SetField(ref _scaleToPhysicalCounts, value))
-                {
-                    RefreshRois();
-                    SpectrumDisplayOptionsChanged?.Invoke();
-                }
-            }
-        }
-
         // Calculated Activity & Timing Metrics
         public string CurrentActivityText
         {
             get
             {
+                if (_currentSpectrum?.EmissionMode == SourceEmissionMode.RadioactiveDecay)
+                    return $"{_currentSpectrum.CurrentActivityKBq:G6} kBq (current)";
                 if (ActiveNuclides.Count > 1)
                 {
                     return TotalCocktailActivityText;
@@ -2778,11 +2797,15 @@ namespace GammaSandbox.ViewModels
             get => _totalEvents;
             set
             {
-                if (SetField(ref _totalEvents, value))
+                bool changedMode = !_updatingBatchIncrement && _batchIncrementUsesTime;
+                if (!_updatingBatchIncrement) _batchIncrementUsesTime = false;
+                if (SetField(ref _totalEvents, Math.Clamp(value, 1, 1_000_000_000)))
                 {
                     OnPropertyChanged(nameof(AcquisitionSummaryBadge));
                     OnPropertyChanged(nameof(TotalEventsDecimal));
+                    NotifyBatchIncrement();
                 }
+                else if (changedMode) NotifyBatchIncrement();
             }
         }
 
@@ -2792,7 +2815,119 @@ namespace GammaSandbox.ViewModels
             set => TotalEvents = (long)Math.Max(1, Math.Min(1_000_000_000, value));
         }
 
+        private bool _batchIncrementUsesTime;
+        private bool _updatingBatchIncrement;
+        private double _requestedBatchTime;
+        public IReadOnlyList<string> BatchIncrementModes { get; } = new[] { "+Histories", "+Live Time (s)" };
+        public int BatchIncrementModeIndex
+        {
+            get => _batchIncrementUsesTime ? 1 : 0;
+            set
+            {
+                if ((value == 1) == _batchIncrementUsesTime) return;
+                if (value == 1) _requestedBatchTime = BatchLiveTimeSeconds;
+                _batchIncrementUsesTime = value == 1;
+                NotifyBatchIncrement();
+            }
+        }
+        public decimal BatchIncrementValue
+        {
+            get => _batchIncrementUsesTime ? (decimal)_requestedBatchTime : TotalEventsDecimal;
+            set
+            {
+                if (_batchIncrementUsesTime) BatchLiveTimeSeconds = (double)value;
+                else
+                {
+                    TotalEventsDecimal = value;
+                    // Return a clamped value to the editor even if the stored value
+                    // was already at the one-history lower bound.
+                    if (value != TotalEventsDecimal) OnPropertyChanged(nameof(BatchIncrementValue));
+                }
+            }
+        }
+        public decimal BatchIncrementStep => _batchIncrementUsesTime ? 0.1m : 100m;
+        public string BatchIncrementFormat => _batchIncrementUsesTime ? "G8" : "N0";
+        public string BatchIncrementEquivalent => _batchIncrementUsesTime
+            ? $"≈ {TotalEvents:N0} histories" : $"≈ {BatchLiveTimeSeconds:G6} s live time";
+        // Preserve the user's time increment as activity falls; explicit history edits
+        // switch back to a fixed-history increment.
+        public double BatchLiveTimeSeconds
+        {
+            get
+            {
+                var clock = TryAcquisitionClock;
+                long start = _currentSpectrum?.TotalSimulatedHistories ?? 0;
+                return clock == null ? 0 : clock.Duration(start, Math.Min(TotalEvents, clock.MaximumHistories - start));
+            }
+            set
+            {
+                if (!double.IsFinite(value) || value < 0 || !double.IsFinite(AcquisitionEmissionRate) || AcquisitionEmissionRate <= 0)
+                    return;
+                _batchIncrementUsesTime = true;
+                _requestedBatchTime = value;
+                NotifyBatchIncrement();
+            }
+        }
+        private double _effectiveEmissionRate = 10_000;
+        public double EffectiveEmissionRate
+        {
+            get => _effectiveEmissionRate;
+            set
+            {
+                if (SetField(ref _effectiveEmissionRate, double.IsFinite(value) ? Math.Clamp(value, 0.000001, 1e12) : 10_000))
+                {
+                    InvalidateDetectorSpectrum();
+                    NotifyBatchIncrement();
+                }
+            }
+        }
+        private AcquisitionClock? TryAcquisitionClock
+        {
+            get
+            {
+                if (_currentSpectrum != null) return _currentSpectrum.Clock;
+                try { return AcquisitionClock.Create(SelectedEmissionMode, SelectedNuclide, ActivityKBq,
+                    CoolingTimeMinutes * 60, EffectiveEmissionRate, ActiveNuclides.ToList()); }
+                catch (ArgumentException) { return null; }
+            }
+        }
+        public AcquisitionClock ActiveAcquisitionClock => TryAcquisitionClock ?? throw new InvalidOperationException("Enable a source with positive activity.");
+        public double AcquisitionEmissionRate => TryAcquisitionClock?.RateAtHistories(_currentSpectrum?.TotalSimulatedHistories ?? 0) ?? 0;
+        public string AcquisitionMixtureText => SelectedEmissionMode == SourceEmissionMode.RadioactiveDecay
+            ? TryAcquisitionClock?.DescribeAt(_currentSpectrum?.TotalSimulatedHistories ?? 0) ?? "No active source"
+            : $"{EffectiveEmissionRate:G6} photons/s";
+        public string BatchIncrementText => $"Batch increment: +{TotalEvents:N0} histories • +{BatchLiveTimeSeconds:G6} s";
+        private void NotifyBatchIncrement()
+        {
+            if (_batchIncrementUsesTime && !_updatingBatchIncrement && TryAcquisitionClock is { } clock)
+            {
+                _updatingBatchIncrement = true;
+                try { TotalEvents = Math.Max(1, clock.HistoriesForDuration(_currentSpectrum?.TotalSimulatedHistories ?? 0, _requestedBatchTime)); }
+                finally { _updatingBatchIncrement = false; }
+            }
+            OnPropertyChanged(nameof(BatchLiveTimeSeconds));
+            OnPropertyChanged(nameof(BatchIncrementModeIndex));
+            OnPropertyChanged(nameof(BatchIncrementValue));
+            OnPropertyChanged(nameof(BatchIncrementStep));
+            OnPropertyChanged(nameof(BatchIncrementFormat));
+            OnPropertyChanged(nameof(BatchIncrementEquivalent));
+            OnPropertyChanged(nameof(BatchIncrementText));
+            OnPropertyChanged(nameof(AcquisitionEmissionRate));
+            OnPropertyChanged(nameof(AcquisitionMixtureText));
+        }
+        private bool ValidateAcquisitionRate()
+        {
+            if (!double.IsFinite(AcquisitionEmissionRate) || AcquisitionEmissionRate <= 0)
+            {
+                StatusText = "Set a positive activity or emission rate before acquiring a spectrum.";
+                return false;
+            }
+            return true;
+        }
+        public string CumulativeAcquisitionText => $"Cumulative Histories: {_currentSpectrum?.TotalSimulatedHistories ?? 0:N0} • Cumulative Effective Live Time: {_currentSpectrum?.LiveTimeSeconds ?? 0:G6} s";
+
         public string LiveHistoriesSimulatedText => _currentSpectrum != null ? $"{_currentSpectrum.Metadata.TotalEvents:N0}" : "0";
+        public string LiveEffectiveTimeText => $"{_currentSpectrum?.LiveTimeSeconds ?? 0:G4}";
         public string LiveScoredHitsText => _currentSpectrum != null ? $"{_currentSpectrum.TotalScoredEvents:N0}" : "0";
         public string LiveCpsText => _currentSpectrum != null ? $"{_currentSpectrum.TotalCPS:F1}" : "0.0";
         public string LiveAcquisitionBadgeText => _currentSpectrum != null
@@ -2801,20 +2936,17 @@ namespace GammaSandbox.ViewModels
 
         public void NotifyLiveAcquisitionProperties()
         {
+            NotifyBatchIncrement();
+            OnPropertyChanged(nameof(CurrentActivityText));
+            OnPropertyChanged(nameof(LiveEffectiveTimeText));
+            OnPropertyChanged(nameof(CumulativeAcquisitionText));
             OnPropertyChanged(nameof(LiveHistoriesSimulatedText));
             OnPropertyChanged(nameof(LiveScoredHitsText));
             OnPropertyChanged(nameof(LiveCpsText));
             OnPropertyChanged(nameof(LiveAcquisitionBadgeText));
         }
 
-        private long _continuousTargetEvents = 0;
-        public long ContinuousTargetEvents
-        {
-            get => _continuousTargetEvents;
-            set => SetField(ref _continuousTargetEvents, value);
-        }
-
-        public static readonly IReadOnlyList<int> ChannelsList = new[] { 512, 1024, 2048, 4096 };
+        public static readonly IReadOnlyList<int> ChannelsList = new[] { 256, 512, 1024, 2048, 4096, 8192, 16384, 32768 };
         public static readonly IReadOnlyList<double> MaxEnergiesList = new[] { 1000.0, 2000.0, 3000.0 };
 
         public IReadOnlyList<int> AvailableChannels => ChannelsList;
@@ -2828,8 +2960,9 @@ namespace GammaSandbox.ViewModels
             get => _channels;
             set
             {
-                if (SetField(ref _channels, value))
+                if (SetField(ref _channels, Math.Clamp(value, 64, 32768)))
                 {
+                    InvalidateDetectorSpectrum();
                     OnPropertyChanged(nameof(EnergyBinWidthKeV));
                     OnPropertyChanged(nameof(EnergyBinWidthText));
                 }
@@ -2843,6 +2976,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _maxEnergyKeV, value))
                 {
+                    InvalidateDetectorSpectrum();
                     OnPropertyChanged(nameof(EnergyBinWidthKeV));
                     OnPropertyChanged(nameof(EnergyBinWidthText));
                 }
@@ -3035,39 +3169,9 @@ namespace GammaSandbox.ViewModels
         public bool CanEditParameters => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories;
         public bool CanTraceTrajectories => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories;
 
-        public string ContinuousButtonText
-        {
-            get
-            {
-                if (IsContinuousAcquiring)
-                {
-                    return IsContinuousInitializing ? "⏳ Initializing Baseline..." : "[⏹ Stop]";
-                }
-                return "▶  Continuous Mode";
-            }
-        }
-
-        public string ContinuousButtonBackground
-        {
-            get
-            {
-                if (IsContinuousInitializing) return "#D97706"; // Amber during cold-start baseline init
-                if (IsContinuousAcquiring) return "#DC2626";     // Red stop button during acquisition
-                return "#2563EB";                              // Royal blue when ready to start
-            }
-        }
-
-        public string ContinuousButtonToolTip
-        {
-            get
-            {
-                if (IsContinuousInitializing)
-                    return "Geant4 worker is generating initial physical baseline distribution. Click to cancel.";
-                if (IsContinuousAcquiring)
-                    return "Halt continuous live acquisition and preserve accumulated counts.";
-                return "Start continuous real-time Monte Carlo pulse acquisition";
-            }
-        }
+        public string ContinuousButtonText => "▶  Continuous Mode";
+        public string ContinuousButtonBackground => "#2563EB";
+        public string ContinuousButtonToolTip => "Start continuous real-time Monte Carlo pulse acquisition";
 
         public IReadOnlyList<string> PlaybackRates { get; } = new string[]
         {
@@ -3147,12 +3251,14 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _currentSpectrum, value))
                 {
+                    if (value == null) UpdateRoiSeedingForCurrentMode();
                     OnPropertyChanged(nameof(HasSpectrum));
                     OnPropertyChanged(nameof(CanContinue));
                     OnPropertyChanged(nameof(CanClear));
                     OnPropertyChanged(nameof(CanAdjustResolution));
                     NotifyCalculatedActivityProperties();
                     NotifyLiveAcquisitionProperties();
+                    NotifyBatchIncrement();
                 }
             }
         }
@@ -3219,6 +3325,8 @@ namespace GammaSandbox.ViewModels
             }
         }
 
+        public string LogScaleButtonText => IsLogScale ? "Log" : "Lin";
+
         public bool IsLogScale
         {
             get => _isLogScale;
@@ -3226,6 +3334,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _isLogScale, value))
                 {
+                    OnPropertyChanged(nameof(LogScaleButtonText));
                     SpectrumDisplayOptionsChanged?.Invoke();
                 }
             }
@@ -3439,7 +3548,7 @@ namespace GammaSandbox.ViewModels
             if (IsTracingTrajectories && _trajectoryCts != null)
             {
                 StatusText = "Stopping 3D trajectory simulation...";
-                try { _trajectoryCts.Cancel(); } catch { }
+                _trajectoryCancellationTask = _trajectoryCts.CancelAsync();
             }
         }
 
@@ -3448,12 +3557,16 @@ namespace GammaSandbox.ViewModels
             long? totalEvents = null, 
             bool recordTrajectories = false, 
             int maxTrajectories = 0,
-            int? threads = null)
+            int? threads = null,
+            long acquisitionHistoryOffset = 0,
+            AcquisitionClock? acquisitionClock = null)
         {
             var nuclide = SelectedNuclide;
             return new SimulationConfig
             {
                 TotalEvents = totalEvents ?? TotalEvents,
+                AcquisitionHistoryOffset = acquisitionHistoryOffset,
+                AcquisitionClock = acquisitionClock,
                 Threads = threads ?? Threads,
                 Channels = Channels,
                 MaxEnergyKeV = MaxEnergyKeV,
@@ -3462,8 +3575,13 @@ namespace GammaSandbox.ViewModels
                 ActivityKBq = ActivityKBq,
                 CoolingTimeSeconds = CoolingTimeMinutes * 60.0,
                 LiveTimeSeconds = LiveTimeSeconds,
+                EffectiveEmissionRate = EffectiveEmissionRate,
                 EmissionMode = SelectedEmissionMode,
-                NuclideMixture = ActiveNuclides.ToList(),
+                NuclideMixture = ActiveNuclides.Select(n => {
+                    var snapshot = new SourceNuclideItem(n.Nuclide, n.ActivityKBq) { IsEnabled = n.IsEnabled };
+                    snapshot.UpdateTiming(n.CoolingTimeMinutes, n.LiveTimeSeconds);
+                    return snapshot;
+                }).ToList(),
                 DiscreteLines = DiscreteLines.ToList(),
                 SpectrumBins = SpectrumBins.ToList(),
                 StandoffDistanceMm = StandoffDistanceMm,
@@ -3581,6 +3699,8 @@ namespace GammaSandbox.ViewModels
             }
             finally
             {
+                await _trajectoryCancellationTask;
+                _trajectoryCancellationTask = Task.CompletedTask;
                 IsEngineInitializing = false;
                 IsTracingTrajectories = false;
                 _trajectoryCts?.Dispose();
@@ -3654,6 +3774,21 @@ namespace GammaSandbox.ViewModels
                 return;
             }
 
+            if (!ValidateAcquisitionRate()) return;
+            var clockForRun = accumulate && CurrentSpectrum != null ? CurrentSpectrum.Clock : ActiveAcquisitionClock;
+            long startForRun = accumulate ? CurrentSpectrum?.TotalSimulatedHistories ?? 0 : 0;
+            if (_batchIncrementUsesTime)
+            {
+                _updatingBatchIncrement = true;
+                try { TotalEvents = Math.Max(1, clockForRun.HistoriesForDuration(startForRun, _requestedBatchTime)); }
+                finally { _updatingBatchIncrement = false; }
+            }
+            if (TotalEvents > clockForRun.MaximumHistories - startForRun)
+            {
+                StatusText = "The batch exceeds the remaining source inventory. Reduce +Histories or +Time.";
+                return;
+            }
+
             IsRunning = true;
             ProgressValue = 0.0;
             IsEngineInitializing = true;
@@ -3689,13 +3824,14 @@ namespace GammaSandbox.ViewModels
                 restorePath = null;
             }
 
-            var config = CreateSimulationConfig(runSeed, TotalEvents);
+            var config = CreateSimulationConfig(runSeed, TotalEvents, acquisitionHistoryOffset: accumulate ? CurrentSpectrum?.TotalSimulatedHistories ?? 0 : 0,
+                acquisitionClock: clockForRun);
             config.SaveEngineStatusPath = savePath;
             config.RestoreEngineStatusPath = restorePath;
 
             string runModeMsg = accumulate
                 ? $"[MainViewModel] Continuing simulation: historiesBeforeBatch={CurrentSpectrum?.TotalSimulatedHistories ?? 0}, runSeed={runSeed}, restoreEngineStatusExists={File.Exists(_sharedEngineStatusPath)}"
-                : $"[MainViewModel] Starting initial simulation: TotalEvents={TotalEvents}, runSeed={runSeed}";
+                : $"[MainViewModel] Starting initial simulation: TotalEvents={config.TotalEvents}, runSeed={runSeed}";
             System.Diagnostics.Debug.WriteLine(runModeMsg);
             Console.WriteLine(runModeMsg);
 
@@ -3768,15 +3904,17 @@ namespace GammaSandbox.ViewModels
                               $"• Detector: {spectrum.Metadata.Detector}\n" +
                               $"• Scored Hits: {spectrum.TotalScoredEvents:N0} ({efficiency:F2}% efficiency)\n" +
                               $"• Peak Channel: {maxChannel} (~{peakEnergy:F1} keV, {maxCount:N0} counts)\n" +
-                              $"• Physical Activity: {spectrum.CurrentActivityKBq:N2} kBq ({spectrum.ActivityKBq:N2} kBq initial)\n" +
-                              $"• Physical Yield: {spectrum.TotalPhysicalCounts:N0} counts ({spectrum.TotalCPS:N1} CPS in {spectrum.LiveTimeSeconds:F0}s)\n" +
-                              $"• Scale Factor: {spectrum.ScaleFactor:E3} (Expected Decays: {spectrum.ExpectedDecays:N0})";
+                              $"• Physical Activity: {spectrum.CurrentActivityKBq:G6} kBq ({spectrum.ActivityKBq:N2} kBq initial)\n" +
+                              $"• Physical Yield: {spectrum.TotalPhysicalCounts:N0} counts ({spectrum.TotalCPS:N1} CPS in {spectrum.LiveTimeSeconds:G6}s)\n" +
+                              $"• Current mixture: {AcquisitionMixtureText}\n" +
+                              $"• Cumulative Histories: {spectrum.TotalSimulatedHistories:N0} • Cumulative Effective Live Time: {spectrum.LiveTimeSeconds:G6} s";
 
                 StatusText = accumulate 
                     ? $"Continued & accumulated to {spectrum.Metadata.TotalEvents:N0} events ({spectrum.TotalScoredEvents:N0} hits). Ready."
                     : $"Completed in {spectrum.Metadata.ElapsedSeconds:F2} seconds!";
                 ProgressValue = 100.0;
 
+                NotifyLiveAcquisitionProperties();
                 Dispatcher.UIThread.Post(() => SpectrumUpdated?.Invoke(spectrum));
             }
             catch (OperationCanceledException)
@@ -3793,6 +3931,8 @@ namespace GammaSandbox.ViewModels
             }
             finally
             {
+                await _batchCancellationTask;
+                _batchCancellationTask = Task.CompletedTask;
                 IsEngineInitializing = false;
                 IsRunning = false;
                 _cts?.Dispose();
@@ -3829,7 +3969,15 @@ namespace GammaSandbox.ViewModels
             Dispatcher.UIThread.Post(() => SpectrumUpdated?.Invoke(null));
         }
 
-        private void FlushPendingContinuousData()
+        private static void MergePrimaryHistories(McaSpectrum target, McaSpectrum batch)
+        {
+            foreach (var item in batch.Metadata.PrimaryNuclideHistories)
+                target.Metadata.PrimaryNuclideHistories[item.Key] = target.Metadata.PrimaryNuclideHistories.GetValueOrDefault(item.Key) + item.Value;
+        }
+
+        private void FlushPendingContinuousData() => FinalizeContinuousData(refreshDisplay: true);
+
+        private void FinalizeContinuousData(bool refreshDisplay)
         {
             lock (_continuousSyncLock)
             {
@@ -3863,6 +4011,7 @@ namespace GammaSandbox.ViewModels
                     _activeDrainingState.DrainedHitIndex = _activeDrainingState.Hits.Length;
                     _activeDrainingState.PreviousDrainedScoredEvents = _activeDrainingState.BatchSpectrum.Metadata.ScoredEvents;
                     _activeDrainingState.PreviousDrainedEvents = _activeDrainingState.BatchSpectrum.Metadata.TotalEvents;
+                    MergePrimaryHistories(CurrentSpectrum, _activeDrainingState.BatchSpectrum);
                     CurrentSpectrum.Metadata.ElapsedSeconds += _activeDrainingState.BatchSpectrum.Metadata.ElapsedSeconds;
                     if (_activeDrainingState.EngineStatusBytes != null)
                     {
@@ -3878,7 +4027,7 @@ namespace GammaSandbox.ViewModels
                         CurrentSpectrum = CreateEmptySpectrumTemplate(batch);
                         UpdateRoiSeedingForCurrentMode();
                     }
-                    CurrentSpectrum.Accumulate(batch);
+                    CurrentSpectrum.Accumulate(batch, updateConvolution: false);
                     if (queuedItem.EngineStatusBytes != null)
                     {
                         _lastCommittedEngineStatusBytes = queuedItem.EngineStatusBytes;
@@ -3890,8 +4039,6 @@ namespace GammaSandbox.ViewModels
 
                 if (CurrentSpectrum != null)
                 {
-                    long simEvents = CurrentSpectrum.Metadata.TotalEvents > 0 ? CurrentSpectrum.Metadata.TotalEvents : 1;
-                    CurrentSpectrum.ScaleFactor = CurrentSpectrum.ExpectedDecays > 0 ? CurrentSpectrum.ExpectedDecays / simEvents : 1.0;
                     CurrentSpectrum.ConvolvedCounts = McaSpectrum.ConvolveResolution(
                         CurrentSpectrum.RawCounts, 
                         CurrentSpectrum.KeVPerChannel, 
@@ -3905,7 +4052,11 @@ namespace GammaSandbox.ViewModels
                             CurrentSpectrum.FractionalConvolvedCounts[i] = CurrentSpectrum.ConvolvedCounts[i];
                         }
                     }
-                    RecalculateRois();
+                    if (refreshDisplay)
+                    {
+                        RecalculateRois();
+                        NotifyLiveAcquisitionProperties();
+                    }
                 }
             }
         }
@@ -3916,6 +4067,7 @@ namespace GammaSandbox.ViewModels
             {
                 Metadata = new SpectrumMetadata
                 {
+                    AcquisitionClockVersion = batch.Metadata.AcquisitionClockVersion,
                     Channels = batch.Channels,
                     MaxEnergyKeV = batch.MaxEnergyKeV,
                     KeVPerChannel = batch.KeVPerChannel,
@@ -3945,7 +4097,8 @@ namespace GammaSandbox.ViewModels
                 batch.NuclideMixture,
                 batch.DiscreteLines,
                 batch.SpectrumBins,
-                (int)(Seed & 0x7FFFFFFF)
+                (int)(Seed & 0x7FFFFFFF),
+                batch.InitialEmissionRate, batch.Clock, 0
             );
         }
 
@@ -3953,9 +4106,11 @@ namespace GammaSandbox.ViewModels
         {
             lock (_continuousSyncLock)
             {
+                var cancellationToken = _continuousCts?.Token ?? CancellationToken.None;
+                cancellationToken.ThrowIfCancellationRequested();
                 if (_activeDrainingState == null || _activeDrainingState.IsComplete)
                 {
-                    if (_incomingBatchQueue.TryDequeue(out var nextItem))
+                    if (_incomingBatchQueue.TryPeek(out var nextItem))
                     {
                         var nextBatch = nextItem.Spectrum;
                         if (CurrentSpectrum == null)
@@ -3967,7 +4122,8 @@ namespace GammaSandbox.ViewModels
                             nextBatch,
                             (int)(Seed & 0x7FFFFFFF),
                             CurrentSpectrum.RawCounts,
-                            nextItem.EngineStatusBytes);
+                            nextItem.EngineStatusBytes, cancellationToken);
+                        _incomingBatchQueue.TryDequeue(out _);
                         if (nextItem.EngineStatusBytes != null)
                         {
                             _lastCommittedEngineStatusBytes = nextItem.EngineStatusBytes;
@@ -3984,12 +4140,13 @@ namespace GammaSandbox.ViewModels
                 int totalHits = _activeDrainingState.Hits.Length;
                 int remainingHits = totalHits - _activeDrainingState.DrainedHitIndex;
 
-                if (totalHits == 0)
+                if (totalHits == 0 && _activeDrainingState.PulseHistories == null)
                 {
                     long remScored = _activeDrainingState.BatchSpectrum.Metadata.ScoredEvents - _activeDrainingState.PreviousDrainedScoredEvents;
                     CurrentSpectrum.Metadata.ScoredEvents += remScored;
                     long remEvents = _activeDrainingState.BatchSpectrum.Metadata.TotalEvents - _activeDrainingState.PreviousDrainedEvents;
                     CurrentSpectrum.Metadata.TotalEvents += remEvents;
+                    MergePrimaryHistories(CurrentSpectrum, _activeDrainingState.BatchSpectrum);
                     CurrentSpectrum.Metadata.ElapsedSeconds += _activeDrainingState.BatchSpectrum.Metadata.ElapsedSeconds;
                     _activeDrainingState.DrainedHitIndex = 0;
                     _activeDrainingState.PreviousDrainedScoredEvents = _activeDrainingState.BatchSpectrum.Metadata.ScoredEvents;
@@ -3998,8 +4155,22 @@ namespace GammaSandbox.ViewModels
                 }
 
                 int hitsToDrain;
+                long? timelineEventsTarget = null;
                 double multiplier = PlaybackRateMultiplier;
-                if (multiplier >= 500.0) // "Uncapped"
+                if (_activeDrainingState.PulseHistories != null)
+                {
+                    var batch = _activeDrainingState.BatchSpectrum;
+                    _activeDrainingState.PacedElapsedSeconds = multiplier >= 500 ? batch.LiveTimeSeconds
+                        : Math.Min(batch.LiveTimeSeconds, _activeDrainingState.PacedElapsedSeconds + dtSeconds * multiplier);
+                    timelineEventsTarget = _activeDrainingState.PacedElapsedSeconds >= batch.LiveTimeSeconds
+                        ? batch.TotalSimulatedHistories
+                        : (long)Math.Clamp(Math.Floor(batch.Clock.ExpectedDuring(batch.Clock.TimeAtHistories(batch.AcquisitionHistoryOffset),
+                            _activeDrainingState.PacedElapsedSeconds)), 0, batch.TotalSimulatedHistories);
+                    hitsToDrain = 0;
+                    while (hitsToDrain < remainingHits && _activeDrainingState.PulseHistories[_activeDrainingState.DrainedHitIndex + hitsToDrain] < timelineEventsTarget)
+                        hitsToDrain++;
+                }
+                else if (multiplier >= 500.0) // "Uncapped"
                 {
                     // No artificial pulse pacing: consume the ready batch this tick.
                     // The worker's production speed and display updates bound throughput.
@@ -4007,7 +4178,7 @@ namespace GammaSandbox.ViewModels
                 }
                 else // Physical rate with multiplier (0.5x, 1.0x, 2.0x, 5.0x, 10.0x, etc.)
                 {
-                    double activityBq = CurrentSpectrum.CurrentActivityKBq * 1000.0;
+                    double activityBq = CurrentSpectrum.EffectiveEmissionRate;
                     if (activityBq > 0)
                     {
                         double batchEvents = _activeDrainingState.BatchSpectrum.Metadata.TotalEvents;
@@ -4025,7 +4196,7 @@ namespace GammaSandbox.ViewModels
                 }
 
                 hitsToDrain = Math.Clamp(hitsToDrain, 0, remainingHits);
-                if (hitsToDrain == 0 && remainingHits > 0) return;
+                if (hitsToDrain == 0 && remainingHits > 0 && timelineEventsTarget == null) return;
 
                 for (int i = 0; i < hitsToDrain; i++)
                 {
@@ -4048,16 +4219,19 @@ namespace GammaSandbox.ViewModels
                     }
                 }
                 _activeDrainingState.DrainedHitIndex += hitsToDrain;
-                long drainedScoredTarget = _activeDrainingState.IsComplete
+                bool completing = timelineEventsTarget.HasValue
+                    ? timelineEventsTarget.Value == _activeDrainingState.BatchSpectrum.TotalSimulatedHistories
+                    : _activeDrainingState.IsComplete;
+                long drainedScoredTarget = completing
                     ? _activeDrainingState.BatchSpectrum.Metadata.ScoredEvents
                     : _activeDrainingState.DrainedHitIndex;
                 long deltaScored = drainedScoredTarget - _activeDrainingState.PreviousDrainedScoredEvents;
                 CurrentSpectrum.Metadata.ScoredEvents += deltaScored;
                 _activeDrainingState.PreviousDrainedScoredEvents = drainedScoredTarget;
 
-                long drainedEventsTarget = _activeDrainingState.IsComplete
+                long drainedEventsTarget = timelineEventsTarget ?? (completing
                     ? _activeDrainingState.BatchSpectrum.Metadata.TotalEvents
-                    : (long)Math.Round((double)_activeDrainingState.DrainedHitIndex / totalHits * _activeDrainingState.BatchSpectrum.Metadata.TotalEvents);
+                    : (long)Math.Round((double)_activeDrainingState.DrainedHitIndex / totalHits * _activeDrainingState.BatchSpectrum.Metadata.TotalEvents));
 
                 long deltaEvents = drainedEventsTarget - _activeDrainingState.PreviousDrainedEvents;
                 CurrentSpectrum.Metadata.TotalEvents += deltaEvents;
@@ -4065,6 +4239,7 @@ namespace GammaSandbox.ViewModels
 
                 if (_activeDrainingState.IsComplete)
                 {
+                    MergePrimaryHistories(CurrentSpectrum, _activeDrainingState.BatchSpectrum);
                     CurrentSpectrum.Metadata.ElapsedSeconds += _activeDrainingState.BatchSpectrum.Metadata.ElapsedSeconds;
                     if (_activeDrainingState.BatchSpectrum.Trajectories != null)
                     {
@@ -4078,15 +4253,12 @@ namespace GammaSandbox.ViewModels
                     }
                 }
 
-                long simEvents = CurrentSpectrum.Metadata.TotalEvents > 0 ? CurrentSpectrum.Metadata.TotalEvents : 1;
-                CurrentSpectrum.ScaleFactor = CurrentSpectrum.ExpectedDecays > 0 ? CurrentSpectrum.ExpectedDecays / simEvents : 1.0;
-
                 CurrentSpectrum.ConvolvedCounts = McaSpectrum.ConvolveResolution(
                     CurrentSpectrum.RawCounts, 
                     CurrentSpectrum.KeVPerChannel, 
                     CurrentSpectrum.CoeffA, 
                     CurrentSpectrum.CoeffB, 
-                    CurrentSpectrum.CoeffC);
+                    CurrentSpectrum.CoeffC, cancellationToken);
                 if (CurrentSpectrum.FractionalConvolvedCounts != null)
                 {
                     for (int i = 0; i < CurrentSpectrum.ConvolvedCounts.Length; i++)
@@ -4102,9 +4274,9 @@ namespace GammaSandbox.ViewModels
                 StatusText = $"Acquiring live... Total Events: {spec.Metadata.TotalEvents:N0} | Hits: {spec.TotalScoredEvents:N0} | Rate: {spec.TotalCPS:F1} CPS | Live Time: {spec.LiveTimeSeconds:F1} s";
                 NotifyLiveAcquisitionProperties();
                 SummaryText = $"Acquiring live pulses in Continuous Mode ({Threads} CPU threads)...\n" +
-                              $"• Total Events: {spec.Metadata.TotalEvents:N0} • Scored Hits: {spec.TotalScoredEvents:N0} ({spec.AbsoluteEfficiencyPct:F2}% eff)\n" +
-                              $"• Live Time: {spec.LiveTimeSeconds:F1} s • Count Rate: {spec.TotalCPS:F1} CPS\n" +
-                              $"• Physical Activity: {spec.CurrentActivityKBq:N2} kBq • Yield: {spec.TotalPhysicalCounts:N0} cts";
+                              $"• Cumulative Histories: {spec.Metadata.TotalEvents:N0} • Scored Hits: {spec.TotalScoredEvents:N0} ({spec.AbsoluteEfficiencyPct:F2}% eff)\n" +
+                              $"• Cumulative Effective Live Time: {spec.LiveTimeSeconds:G6} s • Count Rate: {spec.TotalCPS:F1} CPS\n" +
+                              $"• Physical Activity: {spec.CurrentActivityKBq:G6} kBq • Yield: {spec.TotalPhysicalCounts:N0} cts";
 
                 if (Dispatcher.UIThread.CheckAccess())
                 {
@@ -4120,22 +4292,11 @@ namespace GammaSandbox.ViewModels
         private async Task ContinuousProducerLoopAsync(CancellationToken cancelToken)
         {
             const long batchEvents = 25_000;
+            var clock = ActiveAcquisitionClock;
             try
             {
-                long targetEvents = ContinuousTargetEvents;
-
                 while (!cancelToken.IsCancellationRequested && IsContinuousAcquiring)
                 {
-                    if (targetEvents > 0 && _totalProducedEvents >= targetEvents)
-                    {
-                        // Wait until queue is drained or cancelled
-                        while ((!_incomingBatchQueue.IsEmpty || (_activeDrainingState != null && !_activeDrainingState.IsComplete)) && !cancelToken.IsCancellationRequested)
-                        {
-                            await Task.Delay(20, cancelToken);
-                        }
-                        break;
-                    }
-
                     // Headroom lead maintenance: keep up to 4 batches queued ahead of consumer
                     while (_incomingBatchQueue.Count >= 4 && !cancelToken.IsCancellationRequested)
                     {
@@ -4146,12 +4307,23 @@ namespace GammaSandbox.ViewModels
                     long batchSeed = Seed + _totalProducedEvents;
                     _continueRunCount++;
 
-                    long eventsThisBatch = (targetEvents > 0)
-                        ? Math.Min(batchEvents, targetEvents - _totalProducedEvents)
-                        : batchEvents;
-                    if (eventsThisBatch <= 0) break;
-
-                    var batchConfig = CreateSimulationConfig(batchSeed, eventsThisBatch);
+                    long available = clock.MaximumHistories - _totalProducedEvents;
+                    if (available <= 0)
+                    {
+                        // Production can be ahead of playback. Report depletion only after
+                        // the displayed acquisition has reached the end of its source inventory.
+                        if ((CurrentSpectrum?.TotalSimulatedHistories ?? 0) >= clock.MaximumHistories)
+                        {
+                            IsContinuousInitializing = false;
+                            IsEngineInitializing = false;
+                            StatusText = "Source depleted below one remaining mean history. Acquisition remains open; press Stop to finish.";
+                        }
+                        await Task.Delay(250, cancelToken);
+                        continue;
+                    }
+                    var batchConfig = CreateSimulationConfig(batchSeed, Math.Min(batchEvents, available),
+                        acquisitionHistoryOffset: _totalProducedEvents, acquisitionClock: clock);
+                    batchConfig.RecordPulses = true;
                     batchConfig.SaveEngineStatusPath = _sharedEngineStatusPath;
                     if (File.Exists(_sharedEngineStatusPath))
                     {
@@ -4198,8 +4370,7 @@ namespace GammaSandbox.ViewModels
 
         private async Task ContinuousConsumerLoopAsync(CancellationToken cancelToken)
         {
-            long targetEvents = ContinuousTargetEvents;
-            int targetBatches = (targetEvents > 0) ? (int)Math.Min(2, (targetEvents + 24_999) / 25_000) : 2;
+            const int targetBatches = 1;
 
             try
             {
@@ -4222,14 +4393,10 @@ namespace GammaSandbox.ViewModels
 
                     DrainStreamTick(dt);
 
-                    if (targetEvents > 0 && 
-                        _incomingBatchQueue.IsEmpty && 
-                        (_activeDrainingState == null || _activeDrainingState.IsComplete) && 
-                        CurrentSpectrum != null && 
-                        CurrentSpectrum.Metadata.TotalEvents >= targetEvents)
-                    {
+                    // A healthy producer runs until Stop. Allow a failed producer to finish cleanly.
+                    if (_continuousProducerTask?.IsCompleted == true && _incomingBatchQueue.IsEmpty &&
+                        (_activeDrainingState == null || _activeDrainingState.IsComplete))
                         break;
-                    }
 
                     try
                     {
@@ -4258,48 +4425,19 @@ namespace GammaSandbox.ViewModels
         public void StopContinuousAcquisition()
         {
             if (!IsContinuousAcquiring && _continuousCts == null) return;
-
-            lock (_continuousSyncLock)
+            if (_continuousCts == null)
             {
-                // 1. Instantly flip UI state (<1 ms) so buttons and controls reflect stopped state
-                IsContinuousInitializing = false;
+                // No worker owns this state (for example, a UI preview).
                 IsContinuousAcquiring = false;
-
-                // 2. Fire cancellation to terminate any background worker process
-                try { _continuousCts?.Cancel(); } catch { }
-
-                // 3. Instant Drain Flush: finalize active draining batch and queued batches
-                FlushPendingContinuousData();
+                return;
             }
-
-            var nuclide = CurrentSpectrum?.Nuclide ?? SelectedNuclide;
-            if (CurrentSpectrum != null && nuclide != null)
-            {
-                RecalculateRois();
-                StatusText = $"Continuous Acquisition Stopped ({CurrentSpectrum.Metadata.TotalEvents:N0} total events). Ready.";
-                SummaryText = $"✓ Continuous Acquisition Stopped: {CurrentSpectrum.Metadata.TotalEvents:N0} events ({CurrentSpectrum.TotalScoredEvents:N0} scored hits) " +
-                              $"in {CurrentSpectrum.Metadata.ElapsedSeconds:F2}s simulation time ({Threads} threads, {CurrentSpectrum.LiveTimeSeconds:F1}s live time, {CurrentSpectrum.TotalCPS:F1} CPS)\n" +
-                              $"• Source: {nuclide.DisplayName} (d={StandoffDistanceMm:F1} mm)\n" +
-                              $"• Physical Yield: {CurrentSpectrum.TotalPhysicalCounts:N0} counts\n" +
-                              $"• Absolute Efficiency: {CurrentSpectrum.AbsoluteEfficiencyPct:F2}%";
-                ProgressValue = 100.0;
-                if (Dispatcher.UIThread.CheckAccess())
-                {
-                    SpectrumUpdated?.Invoke(CurrentSpectrum);
-                }
-                else
-                {
-                    Dispatcher.UIThread.Post(() => SpectrumUpdated?.Invoke(CurrentSpectrum));
-                }
-            }
-            else
-            {
-                StatusText = "Continuous Acquisition Stopped. Ready.";
-            }
-
-            OnPropertyChanged(nameof(CanContinue));
-            OnPropertyChanged(nameof(CanClear));
-            OnPropertyChanged(nameof(ContinuousButtonText));
+            if (_continuousCts.IsCancellationRequested) return;
+            StatusText = "Stopping continuous acquisition...";
+            // CancelAsync marks the token immediately, but runs process-kill callbacks
+            // off the UI thread. Do not wait for the consumer's spectrum lock here.
+            _continuousCancellationTask = _continuousCts.CancelAsync();
+            IsContinuousInitializing = false;
+            // The acquisition stays busy until both loops and finalization complete.
         }
 
         public void StopSimulation()
@@ -4311,7 +4449,8 @@ namespace GammaSandbox.ViewModels
             if (IsRunning && _cts != null)
             {
                 StatusText = "Stopping simulation...";
-                _cts.Cancel();
+                if (!_cts.IsCancellationRequested)
+                    _batchCancellationTask = _cts.CancelAsync();
             }
             if (IsTracingTrajectories && _trajectoryCts != null)
             {
@@ -4328,6 +4467,8 @@ namespace GammaSandbox.ViewModels
             }
 
             if (IsRunning || IsTracingTrajectories) return;
+
+            if (!ValidateAcquisitionRate()) return;
 
             IsContinuousAcquiring = true;
             IsContinuousInitializing = true;
@@ -4378,23 +4519,24 @@ namespace GammaSandbox.ViewModels
             }
             finally
             {
-                lock (_continuousSyncLock)
-                {
-                    IsContinuousInitializing = false;
-                    IsContinuousAcquiring = false;
-                    FlushPendingContinuousData();
-                }
-
+                await _continuousCancellationTask;
+                _continuousCancellationTask = Task.CompletedTask;
+                // Merge buffered counts and compute the final spectrum away from
+                // the UI thread and only after the worker has stopped writing checkpoints.
+                await Task.Run(() => FinalizeContinuousData(refreshDisplay: false));
                 _continuousCts?.Dispose();
                 _continuousCts = null;
+                IsContinuousInitializing = false;
+                IsContinuousAcquiring = false;
 
                 if (CurrentSpectrum != null)
                 {
                     var nuclide = CurrentSpectrum.Nuclide ?? SelectedNuclide;
                     RecalculateRois();
+                    NotifyLiveAcquisitionProperties();
                     StatusText = $"Continuous Acquisition Stopped ({CurrentSpectrum.Metadata.TotalEvents:N0} total events). Ready.";
                     SummaryText = $"✓ Continuous Acquisition Stopped: {CurrentSpectrum.Metadata.TotalEvents:N0} events ({CurrentSpectrum.TotalScoredEvents:N0} scored hits) " +
-                                  $"in {CurrentSpectrum.Metadata.ElapsedSeconds:F2}s simulation time ({Threads} threads, {CurrentSpectrum.LiveTimeSeconds:F1}s live time, {CurrentSpectrum.TotalCPS:F1} CPS)\n" +
+                                  $"in {CurrentSpectrum.Metadata.ElapsedSeconds:F2}s simulation time ({Threads} threads, {CurrentSpectrum.LiveTimeSeconds:G6}s cumulative effective live time, {CurrentSpectrum.TotalCPS:F1} CPS)\n" +
                                   $"• Source: {nuclide.DisplayName} (d={StandoffDistanceMm:F1} mm)\n" +
                                   $"• Physical Yield: {CurrentSpectrum.TotalPhysicalCounts:N0} counts\n" +
                                   $"• Absolute Efficiency: {CurrentSpectrum.AbsoluteEfficiencyPct:F2}%";
@@ -4408,6 +4550,7 @@ namespace GammaSandbox.ViewModels
                         Dispatcher.UIThread.Post(() => SpectrumUpdated?.Invoke(CurrentSpectrum));
                     }
                 }
+                else StatusText = "Continuous Acquisition Stopped. Ready.";
 
                 OnPropertyChanged(nameof(CanContinue));
                 OnPropertyChanged(nameof(CanClear));
@@ -4426,12 +4569,13 @@ namespace GammaSandbox.ViewModels
             sb.AppendLine($"# Initial Activity (A0): {_currentSpectrum.ActivityKBq:F3} kBq");
             sb.AppendLine($"# Activity at Measurement: {_currentSpectrum.CurrentActivityKBq:F3} kBq");
             sb.AppendLine($"# Elapsed Cooling Time: {_currentSpectrum.CoolingTimeSeconds:F1} s");
+            sb.AppendLine($"# Acquisition clock: integrated mean exposure; no stochastic waiting-time or daughter-inventory evolution");
+            sb.AppendLine($"# Current source composition: {AcquisitionMixtureText}");
             sb.AppendLine($"# Acquisition Live Time: {_currentSpectrum.LiveTimeSeconds:F1} s");
             sb.AppendLine($"# Standoff Distance: {_currentSpectrum.StandoffDistanceMm:F1} mm");
             sb.AppendLine($"# Expected Physical Decays: {_currentSpectrum.ExpectedDecays:F0}");
             sb.AppendLine($"# Total Primary MC Events: {_currentSpectrum.Metadata.TotalEvents}");
             sb.AppendLine($"# Scored Detector Hits: {_currentSpectrum.Metadata.ScoredEvents}");
-            sb.AppendLine($"# Scale Factor (Decays/Events): {_currentSpectrum.ScaleFactor:E6}");
             sb.AppendLine($"# Total Physical Counts: {_currentSpectrum.TotalPhysicalCounts:F1}");
             sb.AppendLine($"# Count Rate: {_currentSpectrum.TotalCPS:F2} CPS");
             sb.AppendLine($"# Absolute Detector Efficiency: {_currentSpectrum.AbsoluteEfficiencyPct:F3}%");
@@ -4449,19 +4593,18 @@ namespace GammaSandbox.ViewModels
             sb.AppendLine("# ====================================================================");
             sb.AppendLine("Channel,Energy_keV,Counts_Raw_Sim,Counts_Smeared_Sim,Counts_Physical,Counts_Physical_Smeared,Rate_CPS");
 
-            double scale = _currentSpectrum.ScaleFactor;
-            double liveTime = Math.Max(0.001, _currentSpectrum.LiveTimeSeconds);
+            double liveTime = _currentSpectrum.LiveTimeSeconds;
 
             for (int i = 0; i < _currentSpectrum.Channels; i++)
             {
                 double energy = _currentSpectrum.GetChannelEnergy(i);
                 long rawSim = i < _currentSpectrum.RawCounts.Length ? _currentSpectrum.RawCounts[i] : 0;
                 long smearedSim = i < _currentSpectrum.SmearedCounts.Length ? _currentSpectrum.SmearedCounts[i] : 0;
-                double rawPhys = rawSim * scale;
-                double smearedPhys = smearedSim * scale;
-                double cps = smearedPhys / liveTime;
+                long rawPhys = rawSim;
+                long smearedPhys = smearedSim;
+                double cps = liveTime > 0 ? smearedPhys / liveTime : 0;
 
-                sb.AppendLine($"{i},{energy:F3},{rawSim},{smearedSim},{rawPhys:F2},{smearedPhys:F2},{cps:F3}");
+                sb.AppendLine($"{i},{energy:F3},{rawSim},{smearedSim},{rawPhys},{smearedPhys},{cps:F3}");
             }
 
             return sb.ToString();
@@ -4478,12 +4621,14 @@ namespace GammaSandbox.ViewModels
                 currentActivityKBq = _currentSpectrum.CurrentActivityKBq,
                 coolingTimeSeconds = _currentSpectrum.CoolingTimeSeconds,
                 liveTimeSeconds = _currentSpectrum.LiveTimeSeconds,
+                acquisitionClock = "integrated mean exposure",
+                sourceComposition = _currentSpectrum.Clock.Components.Select(c => new { c.Id, c.ActivityBq, halfLifeSeconds = double.IsFinite(c.HalfLifeSeconds) ? c.HalfLifeSeconds : 0 }),
+                currentSourceComposition = AcquisitionMixtureText,
                 standoffDistanceMm = _currentSpectrum.StandoffDistanceMm,
                 expectedDecays = _currentSpectrum.ExpectedDecays,
                 totalPhysicalCounts = _currentSpectrum.TotalPhysicalCounts,
                 countRateCPS = _currentSpectrum.TotalCPS,
                 absoluteEfficiencyPct = _currentSpectrum.AbsoluteEfficiencyPct,
-                scaleFactor = _currentSpectrum.ScaleFactor,
                 channels = _currentSpectrum.Channels,
                 maxEnergyKeV = _currentSpectrum.MaxEnergyKeV,
                 keVPerChannel = _currentSpectrum.KeVPerChannel,
@@ -4605,6 +4750,13 @@ namespace GammaSandbox.ViewModels
         public void UpdateRoiSeedingForCurrentMode()
         {
             _rois.Clear();
+            SelectedRoi = null;
+            if (_currentSpectrum == null)
+            {
+                OnPropertyChanged(nameof(HasRois));
+                SpectrumDisplayOptionsChanged?.Invoke();
+                return;
+            }
             string[] palette = { "#38BDF8", "#F59E0B", "#10B981", "#A855F7", "#EC4899", "#06B6D4", "#F97316" };
 
             double coeffA = _currentSpectrum?.CoeffA ?? _coeffA;
@@ -4770,8 +4922,9 @@ namespace GammaSandbox.ViewModels
             sb.AppendLine($"# Scored Detector Hits: {_currentSpectrum.Metadata.ScoredEvents:N0} ({_currentSpectrum.AbsoluteEfficiencyPct:F2}% absolute efficiency)");
             sb.AppendLine($"# Initial Activity (A0): {_currentSpectrum.ActivityKBq:F3} kBq");
             sb.AppendLine($"# Activity at Measurement: {_currentSpectrum.CurrentActivityKBq:F3} kBq");
+            sb.AppendLine($"# Acquisition clock: integrated mean exposure; no stochastic waiting-time or daughter-inventory evolution");
+            sb.AppendLine($"# Current source composition: {AcquisitionMixtureText}");
             sb.AppendLine($"# Acquisition Live Time: {_currentSpectrum.LiveTimeSeconds:F1} s");
-            sb.AppendLine($"# Scale Factor: {_currentSpectrum.ScaleFactor:E6}");
             sb.AppendLine($"# Resolution Model: FWHM(E_MeV) = {_currentSpectrum.CoeffA:G4} + {_currentSpectrum.CoeffB:G4}*sqrt(E + {_currentSpectrum.CoeffC:G4}*E^2)");
             sb.AppendLine($"# Calibration: {_currentSpectrum.KeVPerChannel:F6} keV/channel (0 - {_currentSpectrum.MaxEnergyKeV:F1} keV)");
             sb.AppendLine("# Continuum Subtraction: ANSI N42.14 Trapezoidal Linear Step Baseline");
@@ -4823,7 +4976,8 @@ namespace GammaSandbox.ViewModels
         {
             Dispatcher.UIThread.Post(() =>
             {
-                if (!IsSimulationBusy) return;
+                if (!IsSimulationBusy || _cts?.IsCancellationRequested == true ||
+                    _continuousCts?.IsCancellationRequested == true || _trajectoryCts?.IsCancellationRequested == true) return;
                 IsEngineInitializing = false;
                 ProgressValue = percent;
                 if (IsContinuousInitializing)
@@ -4839,7 +4993,24 @@ namespace GammaSandbox.ViewModels
 
         private void OnLogReceived(string line)
         {
-            Dispatcher.UIThread.Post(() => AppendLog(line));
+            _pendingLogLines.Enqueue(line);
+            ScheduleLogUpdate();
+        }
+
+        private readonly ConcurrentQueue<string> _pendingLogLines = new();
+        private int _logUpdatePending;
+        private void ScheduleLogUpdate()
+        {
+            if (Interlocked.Exchange(ref _logUpdatePending, 1) != 0) return;
+            Dispatcher.UIThread.Post(() =>
+            {
+                var text = new StringBuilder();
+                for (int i = 0; i < 200 && _pendingLogLines.TryDequeue(out var line); i++)
+                    text.AppendLine(line);
+                AppendLog(text.ToString().TrimEnd('\r', '\n'));
+                Interlocked.Exchange(ref _logUpdatePending, 0);
+                if (!_pendingLogLines.IsEmpty) ScheduleLogUpdate();
+            }, DispatcherPriority.Background);
         }
 
         private void AppendLog(string line)

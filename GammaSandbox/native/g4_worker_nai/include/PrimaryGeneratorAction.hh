@@ -2,6 +2,7 @@
 
 #include "G4VUserPrimaryGeneratorAction.hh"
 #include "SimConfig.hh"
+#include "AcquisitionClock.hh"
 #include "globals.hh"
 
 class G4ParticleGun;
@@ -28,6 +29,7 @@ private:
     // Mode 1: Radioactive Decay multi-nuclide definitions & CDF
     std::vector<NuclideSourceConfig> fNuclideList;
     std::vector<double> fNuclideCdf;
+    AcquisitionClock fAcquisitionClock;
 
     G4ParticleDefinition* GetOrInstantiateIon(const NuclideSourceConfig& n);
 

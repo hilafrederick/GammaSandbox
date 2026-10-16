@@ -117,6 +117,9 @@ struct MarinelliConfig {
 };
 
 struct SourceConfig {
+    bool evolve_activity = false;
+    bool record_pulses = false;
+    long long acquisition_history_offset = 0;
     std::string source_mode = "radioactive_decay"; // "radioactive_decay", "discrete_lines", "histogram_spectrum"
     std::string type = "discrete";      // "discrete" or "ion"
     std::string geometry = "point_disk"; // "point_disk", "cylinder_vial", "marinelli"
@@ -292,6 +295,9 @@ struct SimConfig {
             // 3. source section
             if (root.has("source")) {
                 auto src = root["source"];
+                if (src.has("evolve_activity")) source.evolve_activity = src["evolve_activity"].get_bool(false);
+                if (src.has("record_pulses")) source.record_pulses = src["record_pulses"].get_bool(false);
+                if (src.has("acquisition_history_offset")) source.acquisition_history_offset = src["acquisition_history_offset"].get_int64(0);
                 if (src.has("geometry")) source.geometry = src["geometry"].get_string(source.geometry);
                 if (src.has("type")) source.type = src["type"].get_string(source.type);
                 if (src.has("isotope")) source.isotope = src["isotope"].get_string(source.isotope);

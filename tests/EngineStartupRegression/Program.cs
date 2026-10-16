@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using GammaSandbox.Models;
 using GammaSandbox.Services;
@@ -25,12 +26,76 @@ internal static class Program
         try
         {
             await CheckCoordination();
+            await CheckStopResponsiveness();
             CheckUiState();
             if (args.Contains("--native")) await CheckNativeWorker();
             Console.WriteLine("Engine startup regression checks passed.");
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+
+    private static async Task CheckStopResponsiveness()
+    {
+        using (var processingCancellation = new CancellationTokenSource())
+        {
+            var raw = new long[64];
+            raw[20] = 1_000_000_000;
+            processingCancellation.CancelAfter(20);
+            var timer = Stopwatch.StartNew();
+            try
+            {
+                McaSpectrum.SampleResolution(raw, 10, 0, 0.07, 0,
+                    cancellationToken: processingCancellation.Token);
+                throw new Exception("Resolution sampling ignored cancellation");
+            }
+            catch (OperationCanceledException) { }
+            Require(timer.ElapsedMilliseconds < 2000, "Large spectrum postprocessing delayed Stop");
+        }
+        foreach (var mode in new[] {
+            (State: "IsRunning", Token: "_cts", Completion: "_batchCancellationTask"),
+            (State: "IsContinuousAcquiring", Token: "_continuousCts", Completion: "_continuousCancellationTask"),
+            (State: "IsTracingTrajectories", Token: "_trajectoryCts", Completion: "_trajectoryCancellationTask") })
+        {
+            var vm = new MainViewModel();
+            using var cts = new CancellationTokenSource();
+            using var releaseCallback = new ManualResetEventSlim();
+            using var releaseLock = new ManualResetEventSlim();
+            var lockEntered = Signal();
+            var sync = typeof(MainViewModel).GetField("_continuousSyncLock", PrivateInstance)!.GetValue(vm)!;
+            // Model a consumer doing expensive spectrum work when Stop is clicked.
+            var consumer = Task.Run(() =>
+            {
+                lock (sync)
+                {
+                    lockEntered.SetResult();
+                    releaseLock.Wait(TimeSpan.FromSeconds(5));
+                }
+            });
+            await lockEntered.Task;
+            using var registration = cts.Token.Register(() => releaseCallback.Wait(TimeSpan.FromSeconds(5)));
+            typeof(MainViewModel).GetField(mode.Token, PrivateInstance)!.SetValue(vm, cts);
+            typeof(MainViewModel).GetProperty(mode.State)!.SetValue(vm, true);
+            try
+            {
+                var timer = Stopwatch.StartNew();
+                vm.StopSimulation();
+                vm.StopSimulation(); // Repeated Esc must be harmless.
+                timer.Stop();
+                Require(timer.ElapsedMilliseconds < 500,
+                    $"{mode.State}: Stop blocked on a worker callback or spectrum lock ({timer.ElapsedMilliseconds} ms)");
+                Require(cts.IsCancellationRequested && vm.IsSimulationBusy && !vm.CanRun,
+                    $"{mode.State}: cancellation must be immediate while acquisition stays busy until cleanup");
+                Console.WriteLine($"{mode.State}: Stop returned in {timer.ElapsedMilliseconds} ms with blocked cancellation and spectrum work.");
+            }
+            finally
+            {
+                releaseCallback.Set();
+                releaseLock.Set();
+                await consumer;
+                await ((Task)typeof(MainViewModel).GetField(mode.Completion, PrivateInstance)!.GetValue(vm)!);
+            }
+        }
     }
 
     private static async Task CheckCoordination()
@@ -121,6 +186,54 @@ internal static class Program
                 }
                 var window = new GammaSandbox.MainWindow();
                 var windowVm = (MainViewModel)window.DataContext!;
+                var runButton = window.FindControl<Button>("RunButton")!;
+                var continuousButton = window.FindControl<Button>("ContinuousButton")!;
+                var stopButton = window.FindControl<Button>("StopButton")!;
+                Require(runButton.IsVisible && continuousButton.IsVisible && !stopButton.IsVisible,
+                    "Idle action bar must show Run and Continuous only");
+                var plot = window.FindControl<ScottPlot.Avalonia.AvaPlot>("PlotControl")!;
+                Require(plot.Plot.Axes.Rules.Count == 1, "Chart is missing its linear zero-baseline rule");
+                var chartOverlay = (Grid)plot.Parent!;
+                var navigation = chartOverlay.Children.OfType<Border>().Single();
+                Require(navigation.HorizontalAlignment == Avalonia.Layout.HorizontalAlignment.Right &&
+                    navigation.VerticalAlignment == Avalonia.Layout.VerticalAlignment.Top &&
+                    ((StackPanel)navigation.Child!).Children.Count == 4,
+                    "Chart navigation is not a four-control top-right overlay");
+                var chartButtons = ((StackPanel)navigation.Child!).Children;
+                Require(navigation.CornerRadius.TopLeft == 16 &&
+                    chartButtons.OfType<Button>().All(button => button.Height == 24),
+                    "Chart overlay lost its compact pill styling");
+                Invoke(window, "OnWindowKeyDown", null!, new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.L });
+                Require(windowVm.IsLogScale && windowVm.LogScaleButtonText == "Log", "L did not toggle logarithmic counts");
+                windowVm.IsLogScale = false;
+                plot.Plot.Axes.SetLimits(600, 750, -10, 60);
+                Invoke(window, "ZoomX", 1.25);
+                plot.Plot.Axes.Rules.Single().Apply(default!, true);
+                var limits = plot.Plot.Axes.GetLimits();
+                Require(Math.Abs(limits.Left - 615) < 1e-9 && Math.Abs(limits.Right - 735) < 1e-9 &&
+                    limits.Bottom == 0 && limits.Top == 60, "Linear baseline or free energy interval was lost");
+                plot.Plot.Axes.SetLimitsY(20, 80);
+                plot.Plot.Axes.Rules.Single().Apply(default!, false);
+                Require(plot.Plot.Axes.GetLimits().Bottom == 0, "Linear panning raised the baseline above zero");
+                windowVm.IsLogScale = true;
+                plot.Plot.Axes.SetLimitsY(-2, 3);
+                plot.Plot.Axes.Rules.Single().Apply(default!, true);
+                Require(plot.Plot.Axes.GetLimits().Bottom == -2 && plot.Plot.Axes.GetLimits().Top == 3,
+                    "Logarithmic panning was constrained by the linear baseline rule");
+                windowVm.IsLogScale = false;
+                var raw = new long[64];
+                raw[42] = 100;
+                var spectrum = new McaSpectrum(new SimulationResult {
+                    Metadata = new SpectrumMetadata { Channels = 64, MaxEnergyKeV = 1000,
+                        TotalEvents = 1000, ScoredEvents = 100, Source = "Cs-137" },
+                    EdepRaw = raw, EdepSmeared = (long[])raw.Clone()
+                }, 0, 0, 0);
+                typeof(MainViewModel).GetProperty("CurrentSpectrum")!.SetValue(windowVm, spectrum);
+                Invoke(window, "OnResetViewClicked", null!, null!);
+                limits = plot.Plot.Axes.GetLimits();
+                Require(limits.Left == 0 && limits.Right == 1000 && limits.Bottom == 0 &&
+                    Math.Abs(limits.Top - 115) < 1e-9, "Autoscale did not restore the full physical-count range");
+                windowVm.ClearSpectrum();
                 var bar = window.FindControl<ProgressBar>("EngineStatusProgress")!;
                 var label = window.FindControl<TextBlock>("EngineStatusText")!;
                 Invoke(windowVm, "OnWarmupStatusChanged", new EngineWarmupStatus(EngineWarmupState.Warming));
@@ -152,6 +265,65 @@ internal static class Program
                 Invoke(windowVm, "OnProgressChanged", 0.0, 0.0);
                 Dispatcher.UIThread.RunJobs();
                 Require(bar.IsVisible && !bar.IsIndeterminate, "Actual progress bar did not switch to determinate mode");
+                windowVm.IsTracingTrajectories = false;
+                typeof(MainViewModel).GetProperty("IsRunning")!.SetValue(windowVm, true);
+                Require(!runButton.IsVisible && !continuousButton.IsVisible && stopButton.IsVisible && stopButton.IsEnabled,
+                    "Batch acquisition must replace Run and Continuous with Stop");
+                typeof(MainViewModel).GetProperty("IsRunning")!.SetValue(windowVm, false);
+                Require(runButton.IsVisible && continuousButton.IsVisible && !stopButton.IsVisible,
+                    "Completed batch did not restore idle action buttons");
+                typeof(MainViewModel).GetProperty("IsContinuousAcquiring")!.SetValue(windowVm, true);
+                Require(window.FindControl<Button>("StopButton")!.IsEnabled, "Stop is disabled during continuous streaming");
+                Require(!runButton.IsVisible && !continuousButton.IsVisible && stopButton.IsVisible &&
+                    !windowVm.ContinuousButtonText.Contains("Stop"),
+                    "Continuous acquisition must use the dedicated Stop button");
+                var escape = new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.Escape, Source = new TextBox() };
+                Invoke(window, "OnWindowKeyDown", null!, escape);
+                Require(!windowVm.IsContinuousAcquiring && escape.Handled, "Esc did not stop continuous streaming while editing a field");
+                Require(runButton.IsVisible && continuousButton.IsVisible && !stopButton.IsVisible,
+                    "Stopped acquisition did not restore idle action buttons");
+                var setupVm = new MainViewModel { SelectedEmissionMode = SourceEmissionMode.DiscreteLines,
+                    EffectiveEmissionRate = 10000, BatchLiveTimeSeconds = 1.5 };
+                var timeInput = window.FindControl<NumericUpDown>("BatchIncrementInput")!;
+                var modeSelector = window.FindControl<ComboBox>("BatchIncrementModeSelector")!;
+                Require(timeInput.Width >= 180, "Batch increment input leaves too little room beside the spinner arrows");
+                modeSelector.SelectedIndex = 1;
+                Dispatcher.UIThread.RunJobs();
+                timeInput.Value = 0.002m;
+                Dispatcher.UIThread.RunJobs();
+                Require(windowVm.TotalEvents == (long)Math.Round(0.002 * windowVm.AcquisitionEmissionRate),
+                    "Action bar time edit did not update the batch history increment");
+                windowVm.TotalEvents = 370;
+                Dispatcher.UIThread.RunJobs();
+                Require(timeInput.Value == 370 && modeSelector.SelectedIndex == 0 &&
+                    windowVm.BatchIncrementEquivalent.Contains("live time"),
+                    "Action bar history edit did not update the single increment field and equivalent");
+                modeSelector.SelectedIndex = 1;
+                Dispatcher.UIThread.RunJobs();
+                Require(Math.Abs((double)timeInput.Value! - windowVm.BatchLiveTimeSeconds) < 1e-9,
+                    "Switching units did not preserve the equivalent batch increment");
+                int logUpdates = 0;
+                windowVm.PropertyChanged += (_, e) => { if (e.PropertyName == "LogOutput") logUpdates++; };
+                for (int i = 0; i < 1000; i++) Invoke(windowVm, "OnLogReceived", $"Worker burst {i}");
+                bool inputHandledFirst = false;
+                Dispatcher.UIThread.Post(() => inputHandledFirst = logUpdates == 0, DispatcherPriority.Input);
+                Dispatcher.UIThread.RunJobs();
+                Require(inputHandledFirst && logUpdates <= 5 && windowVm.LogOutput.Contains("Worker burst 999"),
+                    "Worker logging starved input or updated the text box once per log line");
+                var setup = new GammaSandbox.Views.ExperimentSetupDialog(setupVm, 3);
+                var setupTabs = setup.FindControl<TabControl>("SetupTabControl")!;
+                var setupContent = (Control)((TabItem)setupTabs.Items[3]!).Content!;
+                setupContent.DataContext = setupVm;
+                setupContent.Measure(new Size(900, 720));
+                setupContent.Arrange(new Rect(0, 0, 900, 720));
+                Require(setupVm.BatchIncrementModeIndex == 1 && setupVm.BatchIncrementValue == 1.5m,
+                    "Opening Acquisition Setup changed the selected live-time increment");
+                setupVm.Channels = 12345;
+                Dispatcher.UIThread.RunJobs();
+                Require(setupVm.Channels == 12345, "Channel preset binding overwrote a custom channel count");
+                Require(setupContent.GetLogicalDescendants().OfType<NumericUpDown>().Any(n =>
+                    n.Minimum == 64 && n.Maximum == 32768 && n.Value == 12345),
+                    "Custom channel editor did not receive its bound value");
             }
             catch (Exception ex) { failure = ex; }
         });

@@ -2,6 +2,9 @@
 #include "Run.hh"
 
 #include "G4Event.hh"
+#include "G4PrimaryVertex.hh"
+#include "G4PrimaryParticle.hh"
+#include "G4ParticleDefinition.hh"
 #include "G4RunManager.hh"
 #include "G4SystemOfUnits.hh"
 
@@ -59,7 +62,7 @@ void EventAction::AddStepToCurrentTrack(int trackId, const TrajectoryStep& step)
     }
 }
 
-void EventAction::EndOfEventAction(const G4Event* /*anEvent*/)
+void EventAction::EndOfEventAction(const G4Event* anEvent)
 {
     // Progress reporting
     if (fConfig.emitProgress) {
@@ -79,9 +82,14 @@ void EventAction::EndOfEventAction(const G4Event* /*anEvent*/)
 
     auto run = static_cast<Run*>(G4RunManager::GetRunManager()->GetNonConstCurrentRun());
 
+    if (run && fConfig.source.source_mode == "radioactive_decay" && anEvent->GetPrimaryVertex() && anEvent->GetPrimaryVertex()->GetPrimary()) {
+        auto particle = anEvent->GetPrimaryVertex()->GetPrimary()->GetG4code();
+        if (particle) run->RecordPrimary(particle->GetParticleName());
+    }
+
     // Record spectrum edep
     if (edep_keV > 0.0 && run) {
-        run->RecordEvent(edep_keV);
+        run->RecordEvent(edep_keV, fConfig.source.record_pulses ? anEvent->GetEventID() : -1);
     }
 
     // Record trajectory if enabled
