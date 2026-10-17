@@ -333,14 +333,35 @@
                             </StackPanel>
 
                             <!-- 3. CPU Worker Threads Selector -->
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,0,12,0">
-                                <TextBlock Text="Threads:" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" Opacity="0.8"/>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="CPU Threads:" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" Opacity="0.8"/>
                                 <ComboBox x:Name="ThreadsComboBox"
                                           ItemsSource="{Binding AvailableThreads}"
-                                          SelectedItem="{Binding Threads, Mode=TwoWay}"
-                                          Width="75" Height="28" MinHeight="28" FontSize="11"
+                                          SelectedItem="{Binding SelectedThreadOption, Mode=TwoWay}"
+                                          Width="140" Height="28" MinHeight="28" FontSize="11"
                                           IsEnabled="{Binding CanEditParameters}"
-                                          ToolTip.Tip="Number of parallel CPU worker threads for Geant4 simulation"/>
+                                          ToolTip.Tip="{Binding SelectedThreadOption.ToolTipText}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="models:CpuThreadOption">
+                                            <Grid ColumnDefinitions="Auto,*,Auto" MinWidth="135">
+                                                <TextBlock Grid.Column="0" Text="{Binding ShortTitle}" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center"/>
+                                                <Border Grid.Column="2" 
+                                                        Background="{Binding BadgeBackground}" 
+                                                        BorderBrush="{Binding BadgeBorder}" 
+                                                        BorderThickness="1" 
+                                                        CornerRadius="6" 
+                                                        Padding="5,1" 
+                                                        Margin="6,0,0,0" 
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding BadgeText}" 
+                                                               Foreground="{Binding BadgeForeground}" 
+                                                               FontSize="9.5" 
+                                                               FontWeight="Bold"/>
+                                                </Border>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                             </StackPanel>
 
                             <!-- 4. Execution Progress Bar -->

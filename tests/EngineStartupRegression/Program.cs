@@ -423,8 +423,11 @@ internal static class Program
                 var threadsCombo = window.FindControl<ComboBox>("ThreadsComboBox");
                 Require(threadsCombo != null && threadsCombo.ItemCount == windowVm.MaxProcessors,
                     "ThreadsComboBox must exist and provide every available CPU thread option");
+                var maxOption = windowVm.AvailableThreads[^1];
+                Require(maxOption.IsMaxLoad && maxOption.BadgeText.Contains("Max"),
+                    "Maximum thread option must be marked as Max Load warning");
                 int targetTestThreads = Math.Min(4, windowVm.MaxProcessors);
-                threadsCombo!.SelectedItem = targetTestThreads;
+                threadsCombo!.SelectedItem = windowVm.AvailableThreads[targetTestThreads - 1];
                 Dispatcher.UIThread.RunJobs();
                 Require(windowVm.Threads == targetTestThreads,
                     "Changing ThreadsComboBox selection did not update ViewModel Threads");

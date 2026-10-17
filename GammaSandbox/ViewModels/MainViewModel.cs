@@ -26,8 +26,26 @@ namespace GammaSandbox.ViewModels
 
         private readonly int _maxProcessors = Environment.ProcessorCount;
         private int _threads;
-        private readonly List<int> _availableThreads;
-        public IReadOnlyList<int> AvailableThreads => _availableThreads;
+        private readonly List<CpuThreadOption> _availableThreads;
+        public IReadOnlyList<CpuThreadOption> AvailableThreads => _availableThreads;
+        private CpuThreadOption? _selectedThreadOption;
+        public CpuThreadOption? SelectedThreadOption
+        {
+            get => _selectedThreadOption;
+            set
+            {
+                if (value != null && SetField(ref _selectedThreadOption, value))
+                {
+                    if (_threads != value.Threads)
+                    {
+                        _threads = value.Threads;
+                        OnPropertyChanged(nameof(Threads));
+                        OnPropertyChanged(nameof(ThreadLoadText));
+                        OnPropertyChanged(nameof(AcquisitionSummaryBadge));
+                    }
+                }
+            }
+        }
         private long _totalEvents = 100_000;
         private int _channels = 2048;
         private double _maxEnergyKeV = 3000.0;
@@ -591,15 +609,76 @@ namespace GammaSandbox.ViewModels
 
         public MainViewModel()
         {
-            var threadSet = new SortedSet<int>();
+            int defaultThreads = Math.Clamp((int)Math.Floor(_maxProcessors * 0.80), 1, _maxProcessors);
+            var threadOptions = new List<CpuThreadOption>();
             for (int t = 1; t <= _maxProcessors; t++)
             {
-                threadSet.Add(t);
+                int pct = (int)Math.Round((double)t / _maxProcessors * 100.0);
+                bool isMax = (t == _maxProcessors && _maxProcessors > 1);
+                bool isRec = (t == defaultThreads && _maxProcessors > 2);
+                bool isHigh = (t > defaultThreads && !isMax);
+
+                string badgeText;
+                string badgeBg;
+                string badgeBorder;
+                string badgeFg;
+                string toolTip;
+
+                if (isMax)
+                {
+                    badgeText = "100% ⚠ Max";
+                    badgeBg = "#FEE2E2";
+                    badgeBorder = "#FCA5A5";
+                    badgeFg = "#DC2626";
+                    toolTip = $"⚠ {t} of {_maxProcessors} CPU threads (100% Core Saturation)\n" +
+                              $"Full core saturation. Using all CPU threads leaves no cores for UI rendering, mouse events, and OS background tasks, " +
+                              $"which can cause the interface or system to stutter or hang.\n" +
+                              $"Recommended: {defaultThreads} threads (~80%) for high throughput without UI lag.";
+                }
+                else if (isRec)
+                {
+                    badgeText = $"{pct}% ★ Rec";
+                    badgeBg = "#DCFCE7";
+                    badgeBorder = "#86EFAC";
+                    badgeFg = "#15803D";
+                    toolTip = $"★ {t} of {_maxProcessors} CPU threads ({pct}% CPU load)\n" +
+                              $"Recommended: Optimal parallel simulation speed while keeping the UI responsive and avoiding thermal/E-core bottlenecks.";
+                }
+                else if (isHigh)
+                {
+                    badgeText = $"{pct}%";
+                    badgeBg = "#FEF3C7";
+                    badgeBorder = "#FDE68A";
+                    badgeFg = "#B45309";
+                    toolTip = $"{t} of {_maxProcessors} CPU threads ({pct}% CPU load - High Load)";
+                }
+                else
+                {
+                    badgeText = $"{pct}%";
+                    badgeBg = "#F1F5F9";
+                    badgeBorder = "#CBD5E1";
+                    badgeFg = "#475569";
+                    toolTip = $"{t} of {_maxProcessors} CPU threads ({pct}% CPU load)";
+                }
+
+                threadOptions.Add(new CpuThreadOption
+                {
+                    Threads = t,
+                    MaxProcessors = _maxProcessors,
+                    Percent = pct,
+                    IsRecommended = isRec,
+                    IsMaxLoad = isMax,
+                    BadgeText = badgeText,
+                    BadgeBackground = badgeBg,
+                    BadgeBorder = badgeBorder,
+                    BadgeForeground = badgeFg,
+                    ToolTipText = toolTip
+                });
             }
 
-            int defaultThreads = Math.Clamp((int)Math.Floor(_maxProcessors * 0.80), 1, _maxProcessors);
-            _availableThreads = threadSet.ToList();
+            _availableThreads = threadOptions;
             _threads = defaultThreads;
+            _selectedThreadOption = _availableThreads.FirstOrDefault(t => t.Threads == defaultThreads) ?? _availableThreads.Last();
 
             _simulationService = new Geant4SimulationService();
             _simulationService.ProgressChanged += OnProgressChanged;
@@ -631,6 +710,12 @@ namespace GammaSandbox.ViewModels
                 int clamped = Math.Clamp(value, 1, Math.Max(1, _maxProcessors));
                 if (SetField(ref _threads, clamped))
                 {
+                    var opt = _availableThreads.FirstOrDefault(t => t.Threads == clamped);
+                    if (opt != null && _selectedThreadOption != opt)
+                    {
+                        _selectedThreadOption = opt;
+                        OnPropertyChanged(nameof(SelectedThreadOption));
+                    }
                     OnPropertyChanged(nameof(ThreadLoadText));
                     OnPropertyChanged(nameof(AcquisitionSummaryBadge));
                 }
@@ -642,7 +727,16 @@ namespace GammaSandbox.ViewModels
             get
             {
                 int pct = (int)Math.Round((double)_threads / _maxProcessors * 100.0);
-                return $"Threads: {_threads} / {_maxProcessors} ({pct}% load)";
+                if (_threads == _maxProcessors && _maxProcessors > 1)
+                {
+                    return $"CPU Threads: {_threads} / {_maxProcessors} ({pct}% load - ⚠ High CPU Saturation)";
+                }
+                int rec = Math.Clamp((int)Math.Floor(_maxProcessors * 0.80), 1, _maxProcessors);
+                if (_threads == rec && _maxProcessors > 2)
+                {
+                    return $"CPU Threads: {_threads} / {_maxProcessors} ({pct}% load - ★ Recommended)";
+                }
+                return $"CPU Threads: {_threads} / {_maxProcessors} ({pct}% load)";
             }
         }
 
