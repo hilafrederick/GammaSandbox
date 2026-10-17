@@ -1505,7 +1505,13 @@ namespace GammaSandbox
         {
             if (sender is MenuItem item && item.Tag is string id)
             {
-                var n = System.Linq.Enumerable.FirstOrDefault(_viewModel.Nuclides, x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase));
+                string cleanTag = id.Replace("-", "").Replace("_", "").Trim();
+                var n = System.Linq.Enumerable.FirstOrDefault(_viewModel.Nuclides, x =>
+                    string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(x.Name, id, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(x.Id.Replace("-", "").Replace("_", ""), cleanTag, StringComparison.OrdinalIgnoreCase) ||
+                    x.Id.StartsWith(cleanTag, StringComparison.OrdinalIgnoreCase) ||
+                    x.Name.StartsWith(id, StringComparison.OrdinalIgnoreCase));
                 if (n != null)
                 {
                     _viewModel.SelectedNuclide = n;

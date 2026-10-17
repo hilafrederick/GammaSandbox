@@ -144,6 +144,8 @@
                         <MenuItem Header="Cs-137 (661.7 keV)" Click="OnSelectNuclideMenuItemClicked" Tag="cs137"/>
                         <MenuItem Header="Co-60 (1173 &amp; 1332 keV)" Click="OnSelectNuclideMenuItemClicked" Tag="co60"/>
                         <MenuItem Header="Na-22 (511 &amp; 1275 keV, β+)" Click="OnSelectNuclideMenuItemClicked" Tag="na22"/>
+                        <MenuItem Header="Na-24 (1369 &amp; 2754 keV Cascade)" Click="OnSelectNuclideMenuItemClicked" Tag="na24"/>
+                        <MenuItem Header="Bi-207 (570 &amp; 1064 keV Cascade)" Click="OnSelectNuclideMenuItemClicked" Tag="bi207"/>
                         <MenuItem Header="Ba-133 (81, 276, 303, 356, 384 keV)" Click="OnSelectNuclideMenuItemClicked" Tag="ba133"/>
                         <MenuItem Header="Am-241 (59.5 keV)" Click="OnSelectNuclideMenuItemClicked" Tag="am241"/>
                         <MenuItem Header="Eu-152 (Multi-line Calibration)" Click="OnSelectNuclideMenuItemClicked" Tag="eu152"/>

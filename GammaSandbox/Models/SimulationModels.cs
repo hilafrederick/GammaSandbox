@@ -1463,6 +1463,384 @@ namespace GammaSandbox.Models
                     new NuclidePeak(1274.5, "1274.5 keV (Prompt γ)"),
                     new NuclidePeak(1785.5, "1785.5 keV (Coincidence Sum)")
                 }
+            },
+
+            // 12. Na-24 (Cascade Standard)
+            new NuclideDefinition
+            {
+                Id = "Na-24",
+                Name = "Na-24",
+                DisplayName = "Na-24 Cascade (1368.6 + 2754.0 keV)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 14.997 * 3600.0,
+                HalfLifeDisplay = "15.00 hours",
+                IsCascade = true,
+                Z = 11,
+                A = 24,
+                DefaultMaxEnergyKeV = 3500.0,
+                TargetLines = new()
+                {
+                    new TargetLine(1368.63, 99.99, false, "1368.6 keV (γ₁ Cascade)"),
+                    new TargetLine(2754.01, 99.85, false, "2754.0 keV (γ₂ Cascade)"),
+                    new TargetLine(4122.64, 0.0, true, "4122.6 keV (Sum Peak)")
+                }
+            },
+
+            // 13. Bi-207 (Cascade Standard)
+            new NuclideDefinition
+            {
+                Id = "Bi-207",
+                Name = "Bi-207",
+                DisplayName = "Bi-207 Cascade (569.7 + 1063.7 keV)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 31.55 * 365.25 * 86400.0,
+                HalfLifeDisplay = "31.55 years",
+                IsCascade = true,
+                Z = 83,
+                A = 207,
+                DefaultMaxEnergyKeV = 2000.0,
+                TargetLines = new()
+                {
+                    new TargetLine(12.5, 36.4, false, "12.5 keV (Pb L X-ray multiplet)", isXRay: true),
+                    new TargetLine(72.81, 21.6, false, "72.81 keV (Pb Kα2 X-ray)", isXRay: true),
+                    new TargetLine(74.97, 36.2, false, "74.97 keV (Pb Kα1 X-ray)", isXRay: true),
+                    new TargetLine(84.96, 12.1, false, "84.96 keV (Pb Kβ1,3 X-rays)", isXRay: true),
+                    new TargetLine(87.62, 3.4, false, "87.62 keV (Pb Kβ2 X-ray)", isXRay: true),
+                    new TargetLine(569.70, 97.75, false, "569.7 keV (Photopeak)"),
+                    new TargetLine(1063.66, 74.5, false, "1063.7 keV (Photopeak)"),
+                    new TargetLine(1770.23, 6.87, false, "1770.2 keV")
+                }
+            },
+
+            // 14. Au-198
+            new NuclideDefinition
+            {
+                Id = "Au-198",
+                Name = "Au-198",
+                DisplayName = "Au-198 (411.8 keV Standard)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 2.695 * 86400.0,
+                HalfLifeDisplay = "2.70 days",
+                IsCascade = false,
+                Z = 79,
+                A = 198,
+                DefaultMaxEnergyKeV = 1200.0,
+                TargetLines = new()
+                {
+                    new TargetLine(11.5, 2.3, false, "11.5 keV (Hg L X-ray multiplet)", isXRay: true),
+                    new TargetLine(68.90, 0.78, false, "68.90 keV (Hg Kα2 X-ray)", isXRay: true),
+                    new TargetLine(70.82, 1.34, false, "70.82 keV (Hg Kα1 X-ray)", isXRay: true),
+                    new TargetLine(80.29, 0.44, false, "80.29 keV (Hg Kβ1,3 X-rays)", isXRay: true),
+                    new TargetLine(82.73, 0.12, false, "82.73 keV (Hg Kβ2 X-ray)", isXRay: true),
+                    new TargetLine(411.80, 95.62, false, "411.8 keV (Principal Photopeak)"),
+                    new TargetLine(675.88, 0.80, false, "675.9 keV"),
+                    new TargetLine(1087.68, 0.16, false, "1087.7 keV")
+                }
+            },
+
+            // 15. Fe-55
+            new NuclideDefinition
+            {
+                Id = "Fe-55",
+                Name = "Fe-55",
+                DisplayName = "Fe-55 (5.9 keV Mn K X-ray Standard)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 2.737 * 365.25 * 86400.0,
+                HalfLifeDisplay = "2.74 years",
+                IsCascade = false,
+                Z = 26,
+                A = 55,
+                DefaultMaxEnergyKeV = 20.0,
+                TargetLines = new()
+                {
+                    new TargetLine(5.89, 8.2, false, "5.89 keV (Mn Kα2 X-ray)", isXRay: true),
+                    new TargetLine(5.90, 16.2, false, "5.90 keV (Mn Kα1 X-ray)", isXRay: true),
+                    new TargetLine(6.52, 3.4, false, "6.52 keV (Mn Kβ X-rays)", isXRay: true)
+                }
+            },
+
+            // 16. Ga-66
+            new NuclideDefinition
+            {
+                Id = "Ga-66",
+                Name = "Ga-66",
+                DisplayName = "Ga-66 High-Energy Calibration (1039.2 - 4806.0 keV)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 9.49 * 3600.0,
+                HalfLifeDisplay = "9.49 hours",
+                IsCascade = false,
+                Z = 31,
+                A = 66,
+                DefaultMaxEnergyKeV = 5000.0,
+                TargetLines = new()
+                {
+                    new TargetLine(8.62, 0.65, false, "8.62 keV (Zn Kα2 X-ray)", isXRay: true),
+                    new TargetLine(8.64, 1.28, false, "8.64 keV (Zn Kα1 X-ray)", isXRay: true),
+                    new TargetLine(9.61, 0.26, false, "9.61 keV (Zn Kβ X-rays)", isXRay: true),
+                    new TargetLine(511.0, 112.0, false, "511.0 keV (Annihilation)", isAnnihilation: true),
+                    new TargetLine(833.53, 5.9, false, "833.5 keV"),
+                    new TargetLine(1039.22, 37.0, false, "1039.2 keV (Principal)"),
+                    new TargetLine(1333.11, 1.2, false, "1333.1 keV"),
+                    new TargetLine(1418.75, 0.4, false, "1418.8 keV"),
+                    new TargetLine(1508.16, 0.3, false, "1508.2 keV"),
+                    new TargetLine(1898.82, 0.4, false, "1898.8 keV"),
+                    new TargetLine(1918.33, 2.1, false, "1918.3 keV"),
+                    new TargetLine(2189.62, 5.6, false, "2189.6 keV"),
+                    new TargetLine(2422.53, 1.9, false, "2422.5 keV"),
+                    new TargetLine(2751.84, 22.7, false, "2751.8 keV"),
+                    new TargetLine(3228.80, 1.5, false, "3228.8 keV"),
+                    new TargetLine(3380.85, 1.4, false, "3380.9 keV"),
+                    new TargetLine(3422.04, 0.6, false, "3422.0 keV"),
+                    new TargetLine(3791.00, 0.9, false, "3791.0 keV"),
+                    new TargetLine(4085.85, 1.2, false, "4085.9 keV"),
+                    new TargetLine(4295.19, 3.6, false, "4295.2 keV"),
+                    new TargetLine(4461.20, 0.7, false, "4461.2 keV"),
+                    new TargetLine(4806.01, 1.5, false, "4806.0 keV")
+                }
+            },
+
+            // 17. I-125
+            new NuclideDefinition
+            {
+                Id = "I-125",
+                Name = "I-125",
+                DisplayName = "I-125 Low-Energy (35.5 keV + Te K X-rays)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 59.41 * 86400.0,
+                HalfLifeDisplay = "59.41 days",
+                IsCascade = false,
+                Z = 53,
+                A = 125,
+                DefaultMaxEnergyKeV = 80.0,
+                TargetLines = new()
+                {
+                    new TargetLine(4.1, 11.0, false, "4.1 keV (Te L X-ray multiplet)", isXRay: true),
+                    new TargetLine(27.20, 39.8, false, "27.20 keV (Te Kα2 X-ray)", isXRay: true),
+                    new TargetLine(27.47, 74.1, false, "27.47 keV (Te Kα1 X-ray)", isXRay: true),
+                    new TargetLine(31.09, 20.2, false, "31.09 keV (Te Kβ1,3 X-rays)", isXRay: true),
+                    new TargetLine(31.76, 4.3, false, "31.76 keV (Te Kβ2 X-ray)", isXRay: true),
+                    new TargetLine(35.49, 6.68, false, "35.5 keV (Photopeak)")
+                }
+            },
+
+            // 18. Ir-192
+            new NuclideDefinition
+            {
+                Id = "Ir-192",
+                Name = "Ir-192",
+                DisplayName = "Ir-192 Industrial/Brachytherapy (316.5 + 468.1 keV)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 73.83 * 86400.0,
+                HalfLifeDisplay = "73.83 days",
+                IsCascade = true,
+                Z = 77,
+                A = 192,
+                DefaultMaxEnergyKeV = 800.0,
+                TargetLines = new()
+                {
+                    new TargetLine(10.4, 2.0, false, "10.4 keV (Os/Pt L X-ray multiplet)", isXRay: true),
+                    new TargetLine(61.49, 1.2, false, "61.49 keV (Os Kα2 X-ray)", isXRay: true),
+                    new TargetLine(63.00, 2.1, false, "63.00 keV (Os Kα1 X-ray)", isXRay: true),
+                    new TargetLine(65.12, 2.6, false, "65.12 keV (Pt Kα2 X-ray)", isXRay: true),
+                    new TargetLine(66.83, 4.5, false, "66.83 keV (Pt Kα1 X-ray)", isXRay: true),
+                    new TargetLine(71.49, 0.7, false, "71.49 keV (Os Kβ1,3 X-rays)", isXRay: true),
+                    new TargetLine(73.60, 0.2, false, "73.60 keV (Os Kβ2 X-ray)", isXRay: true),
+                    new TargetLine(75.80, 1.5, false, "75.80 keV (Pt Kβ1,3 X-rays)", isXRay: true),
+                    new TargetLine(78.06, 0.4, false, "78.06 keV (Pt Kβ2 X-ray)", isXRay: true),
+                    new TargetLine(205.79, 3.3, false, "205.8 keV"),
+                    new TargetLine(295.96, 28.7, false, "296.0 keV"),
+                    new TargetLine(308.46, 29.7, false, "308.5 keV"),
+                    new TargetLine(316.51, 82.7, false, "316.5 keV (Principal)"),
+                    new TargetLine(468.07, 47.8, false, "468.1 keV"),
+                    new TargetLine(484.58, 3.18, false, "484.6 keV"),
+                    new TargetLine(588.58, 4.52, false, "588.6 keV"),
+                    new TargetLine(604.41, 8.20, false, "604.4 keV"),
+                    new TargetLine(612.46, 5.34, false, "612.5 keV")
+                }
+            },
+
+            // 19. Mo-99
+            new NuclideDefinition
+            {
+                Id = "Mo-99",
+                Name = "Mo-99",
+                DisplayName = "Mo-99 / Tc-99m Medical Generator (140.5 + 739.5 keV)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 65.98 * 3600.0,
+                HalfLifeDisplay = "65.98 hours",
+                IsCascade = false,
+                Z = 42,
+                A = 99,
+                DefaultMaxEnergyKeV = 1000.0,
+                TargetLines = new()
+                {
+                    new TargetLine(2.48, 1.0, false, "2.48 keV (Tc L X-ray multiplet)", isXRay: true),
+                    new TargetLine(18.25, 1.8, false, "18.25 keV (Tc Kα2 X-ray)", isXRay: true),
+                    new TargetLine(18.37, 3.4, false, "18.37 keV (Tc Kα1 X-ray)", isXRay: true),
+                    new TargetLine(20.70, 0.9, false, "20.70 keV (Tc Kβ1,3 X-rays)", isXRay: true),
+                    new TargetLine(21.02, 0.15, false, "21.02 keV (Tc Kβ2 X-ray)", isXRay: true),
+                    new TargetLine(40.58, 1.0, false, "40.6 keV"),
+                    new TargetLine(140.51, 89.1, false, "140.5 keV (Tc-99m Principal Photopeak)"),
+                    new TargetLine(181.09, 6.0, false, "181.1 keV"),
+                    new TargetLine(366.42, 1.2, false, "366.4 keV"),
+                    new TargetLine(739.50, 12.2, false, "739.5 keV"),
+                    new TargetLine(777.92, 4.3, false, "777.9 keV")
+                }
+            },
+
+            // 20. Sn-113
+            new NuclideDefinition
+            {
+                Id = "Sn-113",
+                Name = "Sn-113",
+                DisplayName = "Sn-113 / In-113m (391.7 keV + In K X-rays)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 115.09 * 86400.0,
+                HalfLifeDisplay = "115.09 days",
+                IsCascade = false,
+                Z = 50,
+                A = 113,
+                DefaultMaxEnergyKeV = 600.0,
+                TargetLines = new()
+                {
+                    new TargetLine(3.56, 5.0, false, "3.56 keV (In L X-ray multiplet)", isXRay: true),
+                    new TargetLine(24.00, 25.1, false, "24.00 keV (In Kα2 X-ray)", isXRay: true),
+                    new TargetLine(24.21, 46.8, false, "24.21 keV (In Kα1 X-ray)", isXRay: true),
+                    new TargetLine(27.37, 12.9, false, "27.37 keV (In Kβ1,3 X-rays)", isXRay: true),
+                    new TargetLine(27.90, 2.2, false, "27.90 keV (In Kβ2 X-ray)", isXRay: true),
+                    new TargetLine(255.13, 2.11, false, "255.1 keV"),
+                    new TargetLine(391.70, 64.9, false, "391.7 keV (In-113m Photopeak)")
+                }
+            },
+
+            // 21. Yb-169
+            new NuclideDefinition
+            {
+                Id = "Yb-169",
+                Name = "Yb-169",
+                DisplayName = "Yb-169 Multi-line (63.1 - 307.7 keV)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 32.02 * 86400.0,
+                HalfLifeDisplay = "32.02 days",
+                IsCascade = true,
+                Z = 70,
+                A = 169,
+                DefaultMaxEnergyKeV = 400.0,
+                TargetLines = new()
+                {
+                    new TargetLine(8.06, 8.0, false, "8.06 keV (Tm L X-ray multiplet)", isXRay: true),
+                    new TargetLine(49.77, 28.5, false, "49.77 keV (Tm Kα2 X-ray)", isXRay: true),
+                    new TargetLine(50.74, 51.7, false, "50.74 keV (Tm Kα1 X-ray)", isXRay: true),
+                    new TargetLine(57.61, 16.5, false, "57.61 keV (Tm Kβ1,3 X-rays)", isXRay: true),
+                    new TargetLine(59.23, 4.3, false, "59.23 keV (Tm Kβ2 X-ray)", isXRay: true),
+                    new TargetLine(63.12, 43.6, false, "63.1 keV"),
+                    new TargetLine(93.61, 2.57, false, "93.6 keV"),
+                    new TargetLine(109.78, 17.4, false, "109.8 keV"),
+                    new TargetLine(118.19, 1.87, false, "118.2 keV"),
+                    new TargetLine(130.52, 11.3, false, "130.5 keV"),
+                    new TargetLine(177.21, 22.3, false, "177.2 keV"),
+                    new TargetLine(197.96, 35.9, false, "198.0 keV"),
+                    new TargetLine(261.08, 1.69, false, "261.1 keV"),
+                    new TargetLine(307.74, 10.05, false, "307.7 keV")
+                }
+            },
+
+            // 22. Ce-144
+            new NuclideDefinition
+            {
+                Id = "Ce-144",
+                Name = "Ce-144",
+                DisplayName = "Ce-144 / Pr-144 (133.5 + 2185.7 keV)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 284.9 * 86400.0,
+                HalfLifeDisplay = "284.9 days",
+                IsCascade = false,
+                Z = 58,
+                A = 144,
+                DefaultMaxEnergyKeV = 2500.0,
+                TargetLines = new()
+                {
+                    new TargetLine(5.5, 1.2, false, "5.5 keV (Pr L X-ray multiplet)", isXRay: true),
+                    new TargetLine(33.57, 0.22, false, "33.57 keV"),
+                    new TargetLine(35.55, 3.2, false, "35.55 keV (Pr Kα2 X-ray)", isXRay: true),
+                    new TargetLine(36.03, 5.9, false, "36.03 keV (Pr Kα1 X-ray)", isXRay: true),
+                    new TargetLine(40.85, 1.8, false, "40.85 keV (Pr Kβ1,3 X-rays)", isXRay: true),
+                    new TargetLine(41.87, 0.4, false, "41.87 keV (Pr Kβ2 X-ray)", isXRay: true),
+                    new TargetLine(80.12, 1.36, false, "80.12 keV"),
+                    new TargetLine(133.52, 11.09, false, "133.5 keV (Ce-144)"),
+                    new TargetLine(696.51, 1.34, false, "696.5 keV (Pr-144)"),
+                    new TargetLine(1489.15, 0.28, false, "1489.2 keV (Pr-144)"),
+                    new TargetLine(2185.65, 0.70, false, "2185.7 keV (Pr-144)")
+                }
+            },
+
+            // 23. Co-57
+            new NuclideDefinition
+            {
+                Id = "Co-57",
+                Name = "Co-57",
+                DisplayName = "Co-57 (122.1 + 136.5 keV)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 271.7 * 86400.0,
+                HalfLifeDisplay = "271.7 days",
+                IsCascade = false,
+                Z = 27,
+                A = 57,
+                DefaultMaxEnergyKeV = 200.0,
+                TargetLines = new()
+                {
+                    new TargetLine(6.39, 16.8, false, "6.39 keV (Fe Kα2 X-ray)", isXRay: true),
+                    new TargetLine(6.40, 33.2, false, "6.40 keV (Fe Kα1 X-ray)", isXRay: true),
+                    new TargetLine(7.08, 6.9, false, "7.08 keV (Fe Kβ X-rays)", isXRay: true),
+                    new TargetLine(14.41, 9.16, false, "14.4 keV"),
+                    new TargetLine(122.06, 85.6, false, "122.1 keV (Principal Photopeak)"),
+                    new TargetLine(136.47, 10.68, false, "136.5 keV")
+                }
+            },
+
+            // 24. Cd-109
+            new NuclideDefinition
+            {
+                Id = "Cd-109",
+                Name = "Cd-109",
+                DisplayName = "Cd-109 (88.0 keV + Ag K X-rays)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 461.4 * 86400.0,
+                HalfLifeDisplay = "461.4 days",
+                IsCascade = false,
+                Z = 48,
+                A = 109,
+                DefaultMaxEnergyKeV = 150.0,
+                TargetLines = new()
+                {
+                    new TargetLine(3.2, 11.0, false, "3.2 keV (Ag L X-ray multiplet)", isXRay: true),
+                    new TargetLine(21.99, 29.3, false, "21.99 keV (Ag Kα2 X-ray)", isXRay: true),
+                    new TargetLine(22.16, 54.4, false, "22.16 keV (Ag Kα1 X-ray)", isXRay: true),
+                    new TargetLine(25.03, 14.8, false, "25.03 keV (Ag Kβ1,3 X-rays)", isXRay: true),
+                    new TargetLine(25.48, 2.5, false, "25.48 keV (Ag Kβ2 X-ray)", isXRay: true),
+                    new TargetLine(88.03, 3.63, false, "88.0 keV (Photopeak)")
+                }
+            },
+
+            // 25. Mn-54
+            new NuclideDefinition
+            {
+                Id = "Mn-54",
+                Name = "Mn-54",
+                DisplayName = "Mn-54 (834.8 keV Photopeak)",
+                SourceType = NuclideSourceType.RadioactiveIon,
+                HalfLifeSeconds = 312.2 * 86400.0,
+                HalfLifeDisplay = "312.2 days",
+                IsCascade = false,
+                Z = 25,
+                A = 54,
+                DefaultMaxEnergyKeV = 1200.0,
+                TargetLines = new()
+                {
+                    new TargetLine(5.41, 22.4, false, "5.41 keV (Cr Kα X-rays)", isXRay: true),
+                    new TargetLine(5.95, 2.9, false, "5.95 keV (Cr Kβ X-ray)", isXRay: true),
+                    new TargetLine(834.84, 99.98, false, "834.8 keV (Photopeak)")
+                }
             }
         };
     }

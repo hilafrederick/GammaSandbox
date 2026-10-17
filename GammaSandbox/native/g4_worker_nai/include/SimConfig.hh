@@ -97,6 +97,17 @@ inline bool ResolveNuclideByName(const std::string& rawName, int& z, int& a, int
     if (s == "u238" || s == "uranium238" || s == "u238series" || s == "u238progeny") { z = 92; a = 238; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     if (s == "cs134" || s == "cesium134") { z = 55; a = 134; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     if (s == "i131" || s == "iodine131") { z = 53; a = 131; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "au198" || s == "gold198") { z = 79; a = 198; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "bi207" || s == "bismuth207") { z = 83; a = 207; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "ce144" || s == "cerium144" || s == "pr144" || s == "praseodymium144") { z = 58; a = 144; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "fe55" || s == "iron55") { z = 26; a = 55; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "ga66" || s == "gallium66") { z = 31; a = 66; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "i125" || s == "iodine125") { z = 53; a = 125; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "ir192" || s == "iridium192") { z = 77; a = 192; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "mo99" || s == "molybdenum99" || s == "tc99m") { z = 42; a = 99; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "na24" || s == "sodium24") { z = 11; a = 24; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "sn113" || s == "tin113" || s == "in113m") { z = 50; a = 113; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "yb169" || s == "ytterbium169") { z = 70; a = 169; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     return false;
 }
 
