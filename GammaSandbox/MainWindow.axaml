@@ -340,6 +340,7 @@
                                         Content="🗑 Clear" 
                                         Padding="8,5" FontSize="11"
                                         IsEnabled="{Binding CanClear}" 
+                                        IsVisible="{Binding CanClear}"
                                         Click="OnClearButtonClicked" 
                                         ToolTip.Tip="Reset spectrum channels, live time, and ROIs back to zero"/>
                             </StackPanel>
@@ -673,7 +674,8 @@
                                         Content="🗑 Clear Tracks" 
                                         Padding="8,5" FontSize="11"
                                         Click="OnClearTracksClicked" 
-                                        IsEnabled="{Binding HasTrajectories}"
+                                        IsEnabled="{Binding CanClearTracks}"
+                                        IsVisible="{Binding CanClearTracks}"
                                         ToolTip.Tip="Clear all recorded trajectories (preserves detector geometry)"/>
                             </StackPanel>
 

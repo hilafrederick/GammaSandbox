@@ -3100,6 +3100,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(CanEditParameters));
                     OnPropertyChanged(nameof(CanContinue));
                     OnPropertyChanged(nameof(CanClear));
+                    OnPropertyChanged(nameof(CanClearTracks));
                     OnPropertyChanged(nameof(CanAdjustResolution));
                     OnPropertyChanged(nameof(CanTraceTrajectories));
                 }
@@ -3118,6 +3119,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(CanEditParameters));
                     OnPropertyChanged(nameof(CanContinue));
                     OnPropertyChanged(nameof(CanClear));
+                    OnPropertyChanged(nameof(CanClearTracks));
                     OnPropertyChanged(nameof(CanAdjustResolution));
                     OnPropertyChanged(nameof(ContinuousButtonText));
                     OnPropertyChanged(nameof(ContinuousButtonBackground));
@@ -3155,6 +3157,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(CanEditParameters));
                     OnPropertyChanged(nameof(CanContinue));
                     OnPropertyChanged(nameof(CanClear));
+                    OnPropertyChanged(nameof(CanClearTracks));
                     OnPropertyChanged(nameof(CanAdjustResolution));
                     OnPropertyChanged(nameof(CanTraceTrajectories));
                 }
@@ -3203,6 +3206,8 @@ namespace GammaSandbox.ViewModels
             OnPropertyChanged(nameof(IsSimulationBusy));
             OnPropertyChanged(nameof(IsStatusBusy));
             OnPropertyChanged(nameof(IsStatusIndeterminate));
+            OnPropertyChanged(nameof(CanClear));
+            OnPropertyChanged(nameof(CanClearTracks));
         }
         private string EngineInitializationStatus =>
             "Initializing Geant4 engine & physics tables..." +
@@ -3319,6 +3324,7 @@ namespace GammaSandbox.ViewModels
         public bool CanAdjustResolution => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories;
         public bool CanContinue => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories && HasSpectrum;
         public bool CanClear => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories && HasSpectrum;
+        public bool CanClearTracks => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories && HasTrajectories;
 
         public double ProgressValue
         {
@@ -3709,6 +3715,7 @@ namespace GammaSandbox.ViewModels
             _rawTrajectories = trajectories ?? new List<EventTrajectory>();
             UpdateTrajectoryDisplayList();
             OnPropertyChanged(nameof(HasTrajectories));
+            OnPropertyChanged(nameof(CanClearTracks));
             if (_rawTrajectories.Count > 0)
             {
                 int interacting = _rawTrajectories.Count(t => t.TotalEdepKeV > 0);
@@ -3740,6 +3747,7 @@ namespace GammaSandbox.ViewModels
             }
             UpdateTrajectoryDisplayList();
             OnPropertyChanged(nameof(HasTrajectories));
+            OnPropertyChanged(nameof(CanClearTracks));
             int interacting = _rawTrajectories.Count(t => t.TotalEdepKeV > 0);
             int tracks = _rawTrajectories.Sum(t => t.Tracks.Count);
             TrajectorySummaryText = $"{_rawTrajectories.Count} events recorded ({interacting} with detector energy deposition, {tracks} total tracks).";
@@ -3753,6 +3761,7 @@ namespace GammaSandbox.ViewModels
             SelectedTrajectoryEvent = null;
             TrajectorySummaryText = "No 3D trajectories recorded.";
             OnPropertyChanged(nameof(HasTrajectories));
+            OnPropertyChanged(nameof(CanClearTracks));
             TrajectoriesChanged?.Invoke();
         }
 
