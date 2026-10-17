@@ -1,0 +1,6 @@
+<Project>
+  <ItemGroup>
+    <!-- Suppress Linux D-Bus protocol advisory on Windows target where D-Bus is never executed -->
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-xrw6-gwf8-vvr9" />
+  </ItemGroup>
+</Project>
