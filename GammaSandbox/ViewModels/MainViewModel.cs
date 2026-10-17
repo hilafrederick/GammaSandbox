@@ -3264,10 +3264,11 @@ namespace GammaSandbox.ViewModels
 
         public string ContinuousButtonText => "▶  Continuous Mode";
         public string ContinuousButtonBackground => "#2563EB";
-        public string ContinuousButtonToolTip => "Start continuous real-time Monte Carlo pulse acquisition";
+        public string ContinuousButtonToolTip => $"Start continuous Monte Carlo pulse acquisition (Current speed: {SelectedPlaybackRate})";
 
         public IReadOnlyList<string> PlaybackRates { get; } = new string[]
         {
+            "0.25x",
             "0.5x",
             "1.0x (Real-time)",
             "2.0x",
@@ -3279,7 +3280,13 @@ namespace GammaSandbox.ViewModels
         public string SelectedPlaybackRate
         {
             get => _selectedPlaybackRate;
-            set => SetField(ref _selectedPlaybackRate, value);
+            set
+            {
+                if (SetField(ref _selectedPlaybackRate, value))
+                {
+                    OnPropertyChanged(nameof(ContinuousButtonToolTip));
+                }
+            }
         }
 
         public double PlaybackRateMultiplier
@@ -4882,6 +4889,61 @@ namespace GammaSandbox.ViewModels
             });
         }
 
+        public List<NuclideDefinition> GetActiveNuclidesForRoiLabeling()
+        {
+            var list = new List<NuclideDefinition>();
+            if (_currentSpectrum?.NuclideMixture != null && _currentSpectrum.NuclideMixture.Count > 0)
+            {
+                foreach (var item in _currentSpectrum.NuclideMixture)
+                {
+                    if (item.IsEnabled && item.Nuclide != null && !list.Any(x => x.Name == item.Nuclide.Name || x.Id == item.Nuclide.Id))
+                    {
+                        item.Nuclide.SynchronizeCollections();
+                        list.Add(item.Nuclide);
+                    }
+                }
+            }
+            else if (ActiveNuclides.Count > 0 && ActiveNuclides.Any(n => n.IsEnabled))
+            {
+                foreach (var item in ActiveNuclides)
+                {
+                    if (item.IsEnabled && item.Nuclide != null && !list.Any(x => x.Name == item.Nuclide.Name || x.Id == item.Nuclide.Id))
+                    {
+                        item.Nuclide.SynchronizeCollections();
+                        list.Add(item.Nuclide);
+                    }
+                }
+            }
+            else
+            {
+                var n = _currentSpectrum?.Nuclide ?? SelectedNuclide;
+                if (n != null)
+                {
+                    n.SynchronizeCollections();
+                    list.Add(n);
+                }
+            }
+
+            if (list.Count == 0)
+            {
+                foreach (var n in RadionuclideLibrary.All)
+                {
+                    n.SynchronizeCollections();
+                    list.Add(n);
+                }
+            }
+
+            return list;
+        }
+
+        public string DetermineRoiLabel(RoiRecord roi)
+        {
+            var active = GetActiveNuclidesForRoiLabeling();
+            var discrete = _currentSpectrum?.DiscreteLines ?? DiscreteLines.ToList();
+            var mode = _currentSpectrum != null ? _currentSpectrum.EmissionMode : SelectedEmissionMode;
+            return McaSpectrum.DetermineRoiLabel(roi, mode, active, discrete);
+        }
+
         public void AddManualRoi()
         {
             if (_currentSpectrum == null) return;
@@ -4902,41 +4964,7 @@ namespace GammaSandbox.ViewModels
 
             string[] palette = { "#38BDF8", "#F59E0B", "#10B981", "#A855F7", "#EC4899", "#06B6D4", "#F97316" };
             roi.ColorHex = palette[(nextId - 1) % palette.Length];
-
-            // Match with known nuclide line if available
-            string label = $"ROI {roi.Id} ({roi.CentroidEnergyKeV:F1} keV)";
-            var nuclide = _currentSpectrum.Nuclide ?? SelectedNuclide;
-            if (nuclide != null)
-            {
-                double bestDelta = double.MaxValue;
-                string? matchedName = null;
-                foreach (var cp in nuclide.CharacteristicPeaks)
-                {
-                    double d = Math.Abs(cp.EnergyKeV - roi.CentroidEnergyKeV);
-                    if (d < bestDelta && d <= Math.Max(25.0, roi.FwhmKeV * 1.5))
-                    {
-                        bestDelta = d;
-                        matchedName = $"{nuclide.Name} ({cp.EnergyKeV:F1} keV)";
-                    }
-                }
-                if (matchedName != null)
-                {
-                    label = matchedName;
-                }
-                else
-                {
-                    foreach (var line in nuclide.DiscreteLines)
-                    {
-                        double d = Math.Abs(line.EnergyKeV - roi.CentroidEnergyKeV);
-                        if (d < bestDelta && d <= Math.Max(25.0, roi.FwhmKeV * 1.5))
-                        {
-                            bestDelta = d;
-                            label = $"{nuclide.Name} ({line.EnergyKeV:F1} keV)";
-                        }
-                    }
-                }
-            }
-            roi.Label = label;
+            roi.Label = DetermineRoiLabel(roi);
 
             _rois.Add(roi);
             OnPropertyChanged(nameof(HasRois));
@@ -5016,7 +5044,7 @@ namespace GammaSandbox.ViewModels
                         };
 
                     roi.Id = id;
-                    roi.Label = !string.IsNullOrEmpty(line.Description) ? line.Description : $"{line.EnergyKeV:F1} keV";
+                    roi.Label = DetermineRoiLabel(roi);
                     roi.ColorHex = palette[(id - 1) % palette.Length];
                     _rois.Add(roi);
                     id++;
@@ -5087,7 +5115,7 @@ namespace GammaSandbox.ViewModels
                         };
 
                     roi.Id = id;
-                    roi.Label = label;
+                    roi.Label = DetermineRoiLabel(roi);
                     roi.ColorHex = palette[(id - 1) % palette.Length];
                     _rois.Add(roi);
                     id++;
@@ -5119,7 +5147,7 @@ namespace GammaSandbox.ViewModels
                     : (old.NominalUpperEnergyKeV > 0 ? old.NominalUpperEnergyKeV : old.UpperEnergyKeV);
                 var updated = _currentSpectrum.CalculateRoiByEnergy(low, high, _roiBackgroundWidthChannels, useSmeared: true, snapToValleys: snap);
                 updated.Id = old.Id;
-                updated.Label = old.Label;
+                updated.Label = DetermineRoiLabel(updated);
                 updated.ColorHex = old.ColorHex;
                 updated.IsManual = old.IsManual;
                 updated.SnapToValleys = snap;

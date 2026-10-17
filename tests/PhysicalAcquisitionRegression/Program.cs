@@ -185,6 +185,108 @@ foreach (var mode in Enum.GetValues<SourceEmissionMode>())
     Near(recalcManual.LowerEnergyKeV, 605.3, "RecalculateRois altered manual ROI lower energy bound");
     Near(recalcManual.UpperEnergyKeV, 718.7, "RecalculateRois altered manual ROI upper energy bound");
     Require(recalcManual.LowerChannel == 605 && recalcManual.UpperChannel == 719, "RecalculateRois snapped manual ROI channels");
+
+    // Quantitative ROI Spectrometry Labeling & FEPE Blanking Checks
+    // a) Same Nuclide Multi-Peak: Co-60 encompassing 1173.2 and 1332.5 keV
+    var co60 = RadionuclideLibrary.GetById("Co-60");
+    var rawCo = new long[3000];
+    rawCo[1173] = 1000;
+    rawCo[1332] = 1000;
+    var coResult = new SimulationResult
+    {
+        Metadata = new SpectrumMetadata
+        {
+            Channels = 3000,
+            MaxEnergyKeV = 3000.0,
+            KeVPerChannel = 1.0,
+            TotalEvents = 10_000,
+            ScoredEvents = 2000,
+            Source = "Co-60"
+        },
+        EdepRaw = rawCo,
+        EdepSmeared = (long[])rawCo.Clone()
+    };
+    var coSpec = new McaSpectrum(coResult, 0.0, 0.0, 0.0, nuclide: co60, emissionMode: SourceEmissionMode.RadioactiveDecay);
+    var coVm = new MainViewModel { SelectedNuclide = co60, SelectedEmissionMode = SourceEmissionMode.RadioactiveDecay };
+    typeof(MainViewModel).GetField("_currentSpectrum", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(coVm, coSpec);
+    coVm.RoiStartEnergyKeV = 1100.0;
+    coVm.RoiEndEnergyKeV = 1400.0;
+    coVm.AddManualRoi();
+    Require(coVm.Rois.Count == 1, "Co-60 manual ROI not added");
+    var coMultiRoi = coVm.Rois[0];
+    Require(coMultiRoi.Label == "Co-60 (Multi-Peak: 1173.2, 1332.5 keV)", $"Co-60 multi-peak label mismatch: '{coMultiRoi.Label}'");
+    Require(!coMultiRoi.HasIsolatedGammaLine, "Multi-peak ROI must not be treated as isolated gamma line");
+    Require(coMultiRoi.ExpectedPhotonsDisplay == "—", "Multi-peak ExpectedPhotonsDisplay must be '—'");
+    Require(coMultiRoi.FepeDisplay == "—", "Multi-peak FepeDisplay must be '—'");
+
+    // Recalculating ROIs preserves multi-peak label
+    coVm.RecalculateRois();
+    var coRecalcRoi = coVm.Rois[0];
+    Require(coRecalcRoi.Label == "Co-60 (Multi-Peak: 1173.2, 1332.5 keV)", $"Recalculated Co-60 multi-peak label mismatch: '{coRecalcRoi.Label}'");
+    Require(coRecalcRoi.FepeDisplay == "—", "Recalculated multi-peak FepeDisplay must be '—'");
+
+    // b) Multi-Nuclide Interference: decay mixture with Cs-137 and Co-60
+    var mixItems = new List<SourceNuclideItem> {
+        new(RadionuclideLibrary.GetById("Cs-137")!, 10),
+        new(RadionuclideLibrary.GetById("Co-60")!, 20)
+    };
+    var rawMix = new long[3000];
+    rawMix[662] = 1000;
+    rawMix[1173] = 1000;
+    var mixResult = new SimulationResult
+    {
+        Metadata = new SpectrumMetadata
+        {
+            Channels = 3000,
+            MaxEnergyKeV = 3000.0,
+            KeVPerChannel = 1.0,
+            TotalEvents = 10_000,
+            ScoredEvents = 2000,
+            Source = "Mixture"
+        },
+        EdepRaw = rawMix,
+        EdepSmeared = (long[])rawMix.Clone()
+    };
+    var mixSpec = new McaSpectrum(mixResult, 0.0, 0.0, 0.0, nuclideMixture: mixItems, emissionMode: SourceEmissionMode.RadioactiveDecay);
+    var mixVm = new MainViewModel { SelectedEmissionMode = SourceEmissionMode.RadioactiveDecay };
+    mixVm.ActiveNuclides.Clear();
+    foreach (var item in mixItems) mixVm.ActiveNuclides.Add(item);
+    typeof(MainViewModel).GetField("_currentSpectrum", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(mixVm, mixSpec);
+    mixVm.RoiStartEnergyKeV = 600.0;
+    mixVm.RoiEndEnergyKeV = 1200.0;
+    mixVm.AddManualRoi();
+    Require(mixVm.Rois.Count == 1, "Mixture manual ROI not added");
+    var mixRoi = mixVm.Rois[0];
+    Require(mixRoi.Label == "Multi-Nuclide (Cs-137, Co-60)", $"Multi-nuclide label mismatch: '{mixRoi.Label}'");
+    Require(!mixRoi.HasIsolatedGammaLine, "Multi-nuclide ROI must not have FEPE");
+    Require(mixRoi.ExpectedPhotonsDisplay == "—" && mixRoi.FepeDisplay == "—", "Multi-nuclide FEPE/photons must be '—'");
+    mixVm.RecalculateRois();
+    Require(mixVm.Rois[0].Label == "Multi-Nuclide (Cs-137, Co-60)", "Recalculated multi-nuclide label mismatch");
+
+    // c) Single Photopeak
+    mixVm.ClearRois();
+    mixVm.RoiStartEnergyKeV = 630.0;
+    mixVm.RoiEndEnergyKeV = 690.0;
+    mixVm.AddManualRoi();
+    var singleRoi = mixVm.Rois[0];
+    Require(singleRoi.Label == "Cs-137 (661.7 keV)", $"Single photopeak label mismatch: '{singleRoi.Label}'");
+
+    // d) Continuum / No Known Lines
+    mixVm.ClearRois();
+    mixVm.RoiStartEnergyKeV = 200.0;
+    mixVm.RoiEndEnergyKeV = 300.0;
+    mixVm.AddManualRoi();
+    var continuumRoi = mixVm.Rois[0];
+    Require(continuumRoi.Label.StartsWith("ROI 1 (") && continuumRoi.Label.EndsWith(" keV)"), $"Continuum ROI label mismatch: '{continuumRoi.Label}'");
+    Require(!continuumRoi.HasIsolatedGammaLine && continuumRoi.FepeDisplay == "—", "Continuum ROI must not have FEPE");
+
+    // CPU Threads Option Display checks
+    foreach (var opt in mixVm.AvailableThreads)
+    {
+        Require(!opt.Title.Contains("%"), $"CpuThreadOption.Title '{opt.Title}' must not contain '%'");
+        Require(opt.Title.EndsWith("Thread") || opt.Title.EndsWith("Threads"), $"CpuThreadOption.Title '{opt.Title}' must end with 'Thread' or 'Threads'");
+        Require(opt.BadgeText.Contains("%"), $"CpuThreadOption.BadgeText '{opt.BadgeText}' must contain '%'");
+    }
 }
 
 vm = new MainViewModel { SelectedEmissionMode = SourceEmissionMode.DiscreteLines, EffectiveEmissionRate = 1234 };

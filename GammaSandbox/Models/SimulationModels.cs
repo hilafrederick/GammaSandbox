@@ -2490,6 +2490,7 @@ namespace GammaSandbox.Models
             };
 
             EvaluateRoiFepe(roiRecord);
+            roiRecord.Label = DetermineRoiLabel(roiRecord);
             return roiRecord;
         }
 
@@ -2774,46 +2775,174 @@ namespace GammaSandbox.Models
                     roi.Id = roiId++;
                     roi.ColorHex = palette[(roi.Id - 1) % palette.Length];
 
-                    // Match with known nuclide line if available
-                    string label = $"Peak @ {roi.CentroidEnergyKeV:F1} keV";
-                    if (Nuclide != null)
-                    {
-                        NuclidePeak? matchPeak = null;
-                        double bestDelta = double.MaxValue;
-                        foreach (var cp in Nuclide.CharacteristicPeaks)
-                        {
-                            double d = Math.Abs(cp.EnergyKeV - roi.CentroidEnergyKeV);
-                            if (d < bestDelta && d <= Math.Max(25.0, roi.FwhmKeV * 1.5))
-                            {
-                                bestDelta = d;
-                                matchPeak = cp;
-                            }
-                        }
-
-                        if (matchPeak != null)
-                        {
-                            label = $"{Nuclide.Name} ({matchPeak.EnergyKeV:F1} keV)";
-                        }
-                        else
-                        {
-                            foreach (var line in Nuclide.DiscreteLines)
-                            {
-                                double d = Math.Abs(line.EnergyKeV - roi.CentroidEnergyKeV);
-                                if (d < bestDelta && d <= Math.Max(25.0, roi.FwhmKeV * 1.5))
-                                {
-                                    bestDelta = d;
-                                    label = $"{Nuclide.Name} ({line.EnergyKeV:F1} keV)";
-                                }
-                            }
-                        }
-                    }
-
-                    roi.Label = label;
+                    roi.Label = DetermineRoiLabel(roi);
                     results.Add(roi);
                 }
             }
 
             return results;
+        }
+
+        public List<NuclideDefinition> GetActiveNuclidesForRoiLabeling()
+        {
+            var list = new List<NuclideDefinition>();
+            if (NuclideMixture != null && NuclideMixture.Count > 0)
+            {
+                foreach (var item in NuclideMixture)
+                {
+                    if (item.IsEnabled && item.Nuclide != null && !list.Any(x => x.Name == item.Nuclide.Name || x.Id == item.Nuclide.Id))
+                    {
+                        item.Nuclide.SynchronizeCollections();
+                        list.Add(item.Nuclide);
+                    }
+                }
+            }
+            else if (Nuclide != null)
+            {
+                Nuclide.SynchronizeCollections();
+                list.Add(Nuclide);
+            }
+
+            if (list.Count == 0)
+            {
+                foreach (var n in RadionuclideLibrary.All)
+                {
+                    n.SynchronizeCollections();
+                    list.Add(n);
+                }
+            }
+
+            return list;
+        }
+
+        public string DetermineRoiLabel(RoiRecord roi)
+        {
+            var active = GetActiveNuclidesForRoiLabeling();
+            return DetermineRoiLabel(roi, EmissionMode, active, DiscreteLines);
+        }
+
+        public static string DetermineRoiLabel(
+            RoiRecord roi,
+            SourceEmissionMode emissionMode,
+            IReadOnlyList<NuclideDefinition> activeNuclides,
+            IReadOnlyList<DiscreteLineItem>? discreteLines = null)
+        {
+            if (roi == null) return string.Empty;
+
+            double eLow = Math.Min(roi.LowerEnergyKeV, roi.UpperEnergyKeV);
+            double eHigh = Math.Max(roi.LowerEnergyKeV, roi.UpperEnergyKeV);
+            double centroid = roi.CentroidEnergyKeV > 0.0 ? roi.CentroidEnergyKeV : (eLow + eHigh) * 0.5;
+            string defaultLabel = roi.Id > 0
+                ? $"ROI {roi.Id} ({centroid:F1} keV)"
+                : $"ROI ({centroid:F1} keV)";
+
+            if (eHigh <= eLow)
+                return defaultLabel;
+
+            if (emissionMode == SourceEmissionMode.DiscreteLines)
+            {
+                var linesInRoi = discreteLines?
+                    .Where(dl => dl.EnergyKeV >= (eLow - 0.05) && dl.EnergyKeV <= (eHigh + 0.05))
+                    .OrderBy(dl => dl.EnergyKeV)
+                    .ToList() ?? new List<DiscreteLineItem>();
+
+                if (linesInRoi.Count > 1)
+                {
+                    return $"Multi-Peak: {string.Join(", ", linesInRoi.Select(l => $"{l.EnergyKeV:F1}"))} keV";
+                }
+                else if (linesInRoi.Count == 1)
+                {
+                    var line = linesInRoi[0];
+                    return !string.IsNullOrWhiteSpace(line.Description)
+                        ? line.Description
+                        : $"{line.EnergyKeV:F1} keV";
+                }
+                else
+                {
+                    return defaultLabel;
+                }
+            }
+
+            // RadioactiveDecay or other modes
+            if (activeNuclides == null || activeNuclides.Count == 0)
+                return defaultLabel;
+
+            var matchedNuclides = new List<(NuclideDefinition Nuclide, List<double> Lines)>();
+
+            foreach (var nuclide in activeNuclides)
+            {
+                if (nuclide == null) continue;
+                nuclide.SynchronizeCollections();
+
+                var rawLines = new List<double>();
+                if (nuclide.TargetLines != null)
+                {
+                    foreach (var tl in nuclide.TargetLines)
+                    {
+                        if (tl.EnergyKeV > 0.0)
+                            rawLines.Add(tl.EnergyKeV);
+                    }
+                }
+                if (nuclide.DiscreteLines != null)
+                {
+                    foreach (var dl in nuclide.DiscreteLines)
+                    {
+                        if (dl.EnergyKeV > 0.0)
+                            rawLines.Add(dl.EnergyKeV);
+                    }
+                }
+                if (nuclide.CharacteristicPeaks != null)
+                {
+                    foreach (var cp in nuclide.CharacteristicPeaks)
+                    {
+                        if (cp.EnergyKeV > 0.0)
+                            rawLines.Add(cp.EnergyKeV);
+                    }
+                }
+
+                // Deduplicate/cluster lines within 1.0 keV
+                var sorted = rawLines.OrderBy(e => e).ToList();
+                var unique = new List<double>();
+                foreach (var e in sorted)
+                {
+                    if (unique.Count == 0 || Math.Abs(e - unique.Last()) > 1.0)
+                    {
+                        unique.Add(e);
+                    }
+                }
+
+                var inRoi = unique.Where(e => e >= (eLow - 0.05) && e <= (eHigh + 0.05)).OrderBy(e => e).ToList();
+                if (inRoi.Count > 0)
+                {
+                    matchedNuclides.Add((nuclide, inRoi));
+                }
+            }
+
+            if (matchedNuclides.Count == 0)
+            {
+                // Case d: Continuum / No Known Lines
+                return defaultLabel;
+            }
+            else if (matchedNuclides.Count == 1)
+            {
+                var (nuclide, lines) = matchedNuclides[0];
+                if (lines.Count == 1)
+                {
+                    // Case c: Single Photopeak
+                    return $"{nuclide.Name} ({lines[0]:F1} keV)";
+                }
+                else
+                {
+                    // Case a: Same Nuclide Multi-Peak
+                    return $"{nuclide.Name} (Multi-Peak: {string.Join(", ", lines.Select(l => $"{l:F1}"))} keV)";
+                }
+            }
+            else
+            {
+                // Case b: Multi-Nuclide Interference
+                var nuclideNames = matchedNuclides.Select(m => m.Nuclide.Name).Distinct();
+                return $"Multi-Nuclide ({string.Join(", ", nuclideNames)})";
+            }
         }
 
         public double GetChannelEnergy(int channel) => channel * KeVPerChannel;

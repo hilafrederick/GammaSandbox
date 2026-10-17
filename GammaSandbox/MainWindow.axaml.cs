@@ -38,17 +38,9 @@ namespace GammaSandbox
             {
                 if (isLogScale())
                 {
-                    double min = axis.Range.Min;
                     double max = axis.Range.Max;
-                    if (double.IsNaN(min) || double.IsInfinity(min)) min = 0.0;
-                    if (double.IsNaN(max) || double.IsInfinity(max)) max = 1.0;
-
-                    if (min < 0.0)
-                    {
-                        min = 0.0;
-                        if (max <= min) max = min + 1.0;
-                    }
-                    axis.Range.Set(min, max);
+                    if (double.IsNaN(max) || double.IsInfinity(max) || max < 0.1) max = 1.0;
+                    axis.Range.Set(0, max);
                 }
                 else
                 {
@@ -839,16 +831,16 @@ namespace GammaSandbox
             {
                 double factor = e.Delta.Y > 0 ? 1.25 : (1.0 / 1.25);
                 var limits = PlotControl.Plot.Axes.GetLimits();
-                double center = (limits.Bottom + limits.Top) / 2;
-                double halfSpan = Math.Max(0.001, (limits.Top - limits.Bottom) / factor / 2);
                 if (_viewModel.IsLogScale)
                 {
-                    double b = Math.Max(0.0, center - halfSpan);
-                    double t = Math.Max(b + 0.1, center + halfSpan);
-                    PlotControl.Plot.Axes.SetLimitsY(b, t);
+                    double currentTop = Math.Max(0.5, limits.Top);
+                    double newTop = Math.Max(0.5, currentTop / factor);
+                    PlotControl.Plot.Axes.SetLimitsY(0, newTop);
                 }
                 else
+                {
                     PlotControl.Plot.Axes.SetLimitsY(0, Math.Max(1, limits.Top / factor));
+                }
                 _continuousYLimitsLocked = true;
                 GuardAllPlottables();
             }
@@ -965,21 +957,20 @@ namespace GammaSandbox
             {
                 e.Handled = true;
                 double deltaY = pos.Y - _axisDragStartPos.Y;
-                // Scale the visible interval about its center.
+                // Scale the visible interval with baseline pinned at 0.
                 double scaleFactor = Math.Pow(2.0, deltaY / 130.0);
-                double center = (_axisDragStartYMax + _axisDragStartYMin) / 2;
-                double halfSpan = Math.Max(0.001, (_axisDragStartYMax - _axisDragStartYMin) * scaleFactor / 2);
 
                 lock (PlotControl.Plot.Sync)
                 {
                     if (_viewModel.IsLogScale)
                     {
-                        double b = Math.Max(0.0, center - halfSpan);
-                        double t = Math.Max(b + 0.1, center + halfSpan);
-                        PlotControl.Plot.Axes.SetLimitsY(b, t);
+                        double newTop = Math.Max(0.5, _axisDragStartYMax * scaleFactor);
+                        PlotControl.Plot.Axes.SetLimitsY(0, newTop);
                     }
                     else
+                    {
                         PlotControl.Plot.Axes.SetLimitsY(0, Math.Max(1, _axisDragStartYMax * scaleFactor));
+                    }
                     _continuousYLimitsLocked = true;
                     GuardAllPlottables();
                 }

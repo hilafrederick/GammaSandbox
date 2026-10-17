@@ -14,7 +14,7 @@ namespace GammaSandbox.Models
         public bool IsRecommended { get; init; }
         public bool IsMaxLoad { get; init; }
         public string ShortTitle => Threads.ToString();
-        public string Title => $"{Threads} {(Threads == 1 ? "thread" : "threads")}";
+        public string Title => $"{Threads} {(Threads == 1 ? "Thread" : "Threads")}";
         public string BadgeText { get; init; } = string.Empty;
         public string BadgeBackground { get; init; } = "#F1F5F9";
         public string BadgeBorder { get; init; } = "#CBD5E1";
