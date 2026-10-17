@@ -883,7 +883,6 @@ namespace GammaSandbox.Services
                 cancellationToken.ThrowIfCancellationRequested();
 
                 if (_daemonProcess != null && !_daemonProcess.HasExited &&
-                    !config.PreservePrngState && !config.RestorePrngAfterRun &&
                     _daemonThreads != Math.Max(1, config.Threads))
                 {
                     ShutdownDaemon();
