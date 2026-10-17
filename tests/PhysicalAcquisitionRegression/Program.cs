@@ -67,6 +67,8 @@ foreach (var mode in Enum.GetValues<SourceEmissionMode>())
     Near(roi.PhysicalNetCounts, roi.NetCounts, "ROI physical count scaling remains");
     Near(roi.PhysicalNetUncertainty, roi.NetCountsUncertainty, "ROI uncertainty was scaled");
     Near(roi.NetCPS, 100 / spectrum.LiveTimeSeconds, "ROI rate uses the wrong live time");
+    Near(roi.NetCPSUncertainty, 10 / spectrum.LiveTimeSeconds, "ROI Net CPS uncertainty does not match propagated Poisson sigma / live time");
+    Require(roi.NetCpsDisplay.Contains("±") && roi.NetCpsDisplay.EndsWith("CPS"), "NetCpsDisplay must include ± standard uncertainty and CPS");
 
     // Exercise the actual streaming consumer, including a zero-hit batch and partial draining.
     var stream = new MainViewModel { SelectedEmissionMode = mode, SelectedPlaybackRate = "1.0x (Real-time)" };
@@ -87,6 +89,102 @@ foreach (var mode in Enum.GetValues<SourceEmissionMode>())
     stream.ClearSpectrum();
     stream.UpdateRoiSeedingForCurrentMode();
     Require(!stream.HasRois && stream.SelectedRoi == null, "Clear re-seeded empty ROIs");
+}
+
+// Verify FEPE & Expected Photons Emitted for isolated vs non-isolated lines and Manual ROI boundary preservation
+{
+    var cs137 = RadionuclideLibrary.GetById("Cs-137");
+    var rawCs = new long[1000];
+    rawCs[32] = 50;   // 32.2 keV Ba K-alpha X-ray
+    rawCs[662] = 851; // 661.7 keV gamma photopeak
+    var csResult = new SimulationResult
+    {
+        Metadata = new SpectrumMetadata
+        {
+            Channels = 1000,
+            MaxEnergyKeV = 1000.0,
+            KeVPerChannel = 1.0,
+            TotalEvents = 10_000,
+            ScoredEvents = 901,
+            Source = "Cs-137"
+        },
+        EdepRaw = rawCs,
+        EdepSmeared = (long[])rawCs.Clone()
+    };
+    var csSpec = new McaSpectrum(csResult, 0.0, 0.0, 0.0, nuclide: cs137, activityKBq: 10.0, emissionMode: SourceEmissionMode.RadioactiveDecay);
+
+    // 1. Isolated 661.657 keV gamma-ray ROI
+    var roi662 = csSpec.CalculateRoiByEnergy(640.0, 685.0, bgWidth: 3, useSmeared: true, snapToValleys: false);
+    Require(roi662.HasIsolatedGammaLine, "Cs-137 661.7 keV ROI should be identified as an isolated single gamma line");
+    Near(roi662.ExpectedPhotonsEmitted, 10_000 * 0.851, "Cs-137 expected photons emitted mismatch");
+    Near(roi662.Fepe, roi662.NetCounts / (10_000 * 0.851), "Cs-137 FEPE mismatch");
+    Near(roi662.FepeUncertainty, roi662.NetCountsUncertainty / (10_000 * 0.851), "Cs-137 FEPE uncertainty mismatch");
+    Require(roi662.ExpectedPhotonsDisplay != "—" && roi662.FepeDisplay.Contains("±"), "Cs-137 FEPE display strings not populated");
+
+    // 2. X-ray ROI (32.19 keV Ba Kα) must NOT report FEPE as an isolated gamma line
+    var roiXray = csSpec.CalculateRoiByEnergy(20.0, 45.0, bgWidth: 3, useSmeared: true, snapToValleys: false);
+    Require(!roiXray.HasIsolatedGammaLine && roiXray.ExpectedPhotonsDisplay == "—" && roiXray.FepeDisplay == "—",
+        "X-ray line ROI must not report isolated gamma FEPE");
+
+    // 3. Wide ROI spanning both 32.19 keV X-ray and 661.657 keV gamma must NOT report isolated FEPE
+    var roiWide = csSpec.CalculateRoiByEnergy(20.0, 700.0, bgWidth: 3, useSmeared: true, snapToValleys: false);
+    Require(!roiWide.HasIsolatedGammaLine, "ROI containing both X-ray and gamma line must not report isolated FEPE");
+
+    // 4. Na-22: 511 keV annihilation, 1274.53 keV gamma (99.94%), 1785.53 keV sum peak, SE @ 763.53 keV, DE @ 252.53 keV
+    var na22 = RadionuclideLibrary.GetById("Na-22");
+    var rawNa = new long[2000];
+    rawNa[511] = 1500;
+    rawNa[1275] = 800;
+    rawNa[1786] = 50;
+    var naResult = new SimulationResult
+    {
+        Metadata = new SpectrumMetadata
+        {
+            Channels = 2000,
+            MaxEnergyKeV = 2000.0,
+            KeVPerChannel = 1.0,
+            TotalEvents = 20_000,
+            ScoredEvents = 2350,
+            Source = "Na-22"
+        },
+        EdepRaw = rawNa,
+        EdepSmeared = (long[])rawNa.Clone()
+    };
+    var naSpec = new McaSpectrum(naResult, 0.0, 0.0, 0.0, nuclide: na22, activityKBq: 20.0, emissionMode: SourceEmissionMode.RadioactiveDecay);
+
+    var roi511 = naSpec.CalculateRoiByEnergy(490.0, 530.0, bgWidth: 3, useSmeared: true, snapToValleys: false);
+    Require(!roi511.HasIsolatedGammaLine, "511 keV annihilation peak must not be treated as an isolated gamma line");
+
+    var roi1274 = naSpec.CalculateRoiByEnergy(1240.0, 1310.0, bgWidth: 3, useSmeared: true, snapToValleys: false);
+    Require(roi1274.HasIsolatedGammaLine, "Na-22 1274.53 keV prompt gamma should be isolated");
+    Near(roi1274.ExpectedPhotonsEmitted, 20_000 * 0.9994, "Na-22 1274.53 keV expected photons mismatch");
+
+    var roiSum = naSpec.CalculateRoiByEnergy(1760.0, 1810.0, bgWidth: 3, useSmeared: true, snapToValleys: false);
+    Require(!roiSum.HasIsolatedGammaLine, "Coincidence sum peak must not be treated as an isolated gamma line");
+
+    var roiWithSe = naSpec.CalculateRoiByEnergy(750.0, 1310.0, bgWidth: 3, useSmeared: true, snapToValleys: false);
+    Require(!roiWithSe.HasIsolatedGammaLine, "ROI overlapping single-escape peak (763.5 keV) must not be treated as isolated");
+
+    // 5. Manual ROI boundaries must be strictly preserved without valley snapping or range override
+    var roiVm = new MainViewModel();
+    typeof(MainViewModel).GetField("_currentSpectrum", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(roiVm, csSpec);
+    roiVm.RoiStartEnergyKeV = 605.3;
+    roiVm.RoiEndEnergyKeV = 718.7;
+    roiVm.AddManualRoi();
+    Require(roiVm.Rois.Count == 1, "Manual ROI was not added");
+    var manualRoi = roiVm.Rois[0];
+    Require(manualRoi.IsManual && !manualRoi.SnapToValleys, "Manual ROI flags were not set");
+    Near(manualRoi.LowerEnergyKeV, 605.3, "Manual ROI lower energy bound was altered");
+    Near(manualRoi.UpperEnergyKeV, 718.7, "Manual ROI upper energy bound was altered");
+    Require(manualRoi.LowerChannel == 605 && manualRoi.UpperChannel == 719, "Manual ROI channel bounds were snapped to valleys");
+
+    // Recalculating ROIs must preserve manual ROI bounds without valley snapping
+    roiVm.RecalculateRois();
+    var recalcManual = roiVm.Rois[0];
+    Require(recalcManual.IsManual && !recalcManual.SnapToValleys, "Recalculated manual ROI lost manual flags");
+    Near(recalcManual.LowerEnergyKeV, 605.3, "RecalculateRois altered manual ROI lower energy bound");
+    Near(recalcManual.UpperEnergyKeV, 718.7, "RecalculateRois altered manual ROI upper energy bound");
+    Require(recalcManual.LowerChannel == 605 && recalcManual.UpperChannel == 719, "RecalculateRois snapped manual ROI channels");
 }
 
 vm = new MainViewModel { SelectedEmissionMode = SourceEmissionMode.DiscreteLines, EffectiveEmissionRate = 1234 };

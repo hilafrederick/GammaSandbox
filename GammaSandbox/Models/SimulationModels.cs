@@ -800,14 +800,18 @@ namespace GammaSandbox.Models
         public double EnergyKeV { get; set; }
         public double Yield { get; set; } = 1.0; // Emission probability per decay (0.0 to 1.0)
         public string Description { get; set; } = string.Empty;
+        public bool IsXRay { get; set; } = false;
+        public bool IsAnnihilation { get; set; } = false;
 
         public GammaLine() { }
 
-        public GammaLine(double energyKeV, double yield, string description = "")
+        public GammaLine(double energyKeV, double yield, string description = "", bool isXRay = false, bool isAnnihilation = false)
         {
             EnergyKeV = energyKeV;
             Yield = yield;
             Description = description;
+            IsXRay = isXRay || TargetLine.DetectXRayLabel(description);
+            IsAnnihilation = isAnnihilation || TargetLine.DetectAnnihilationLine(energyKeV, description);
         }
     }
 
@@ -836,17 +840,56 @@ namespace GammaSandbox.Models
         [JsonPropertyName("isSumPeak")]
         public bool IsSumPeak { get; set; } = false;
 
+        [JsonPropertyName("isXRay")]
+        public bool IsXRay { get; set; } = false;
+
+        [JsonPropertyName("isAnnihilation")]
+        public bool IsAnnihilation { get; set; } = false;
+
         [JsonPropertyName("label")]
         public string Label { get; set; } = string.Empty;
 
+        [JsonIgnore]
+        public bool IsGammaRay => !IsSumPeak && !IsXRay && !IsAnnihilation && EnergyKeV > 0.0 && Intensity > 0.0;
+
         public TargetLine() { }
 
-        public TargetLine(double energyKeV, double intensity, bool isSumPeak = false, string label = "")
+        public TargetLine(double energyKeV, double intensity, bool isSumPeak = false, string label = "", bool isXRay = false, bool isAnnihilation = false)
         {
             EnergyKeV = energyKeV;
             Intensity = intensity;
-            IsSumPeak = isSumPeak;
+            IsSumPeak = isSumPeak || (!string.IsNullOrEmpty(label) && label.Contains("Sum", StringComparison.OrdinalIgnoreCase));
             Label = string.IsNullOrEmpty(label) ? $"{energyKeV:F1} keV" : label;
+            IsXRay = isXRay || DetectXRayLabel(Label);
+            IsAnnihilation = isAnnihilation || DetectAnnihilationLine(energyKeV, Label);
+        }
+
+        public static bool DetectXRayLabel(string? label)
+        {
+            if (string.IsNullOrWhiteSpace(label)) return false;
+            return label.Contains("Kα", StringComparison.OrdinalIgnoreCase) ||
+                   label.Contains("Kβ", StringComparison.OrdinalIgnoreCase) ||
+                   label.Contains("Lα", StringComparison.OrdinalIgnoreCase) ||
+                   label.Contains("Lβ", StringComparison.OrdinalIgnoreCase) ||
+                   label.Contains("Lγ", StringComparison.OrdinalIgnoreCase) ||
+                   label.Contains("X-ray", StringComparison.OrdinalIgnoreCase) ||
+                   label.Contains("X ray", StringComparison.OrdinalIgnoreCase) ||
+                   label.Contains("Xray", StringComparison.OrdinalIgnoreCase) ||
+                   label.Contains("K-alpha", StringComparison.OrdinalIgnoreCase) ||
+                   label.Contains("K-beta", StringComparison.OrdinalIgnoreCase) ||
+                   label.Contains("L-alpha", StringComparison.OrdinalIgnoreCase) ||
+                   label.Contains("L-beta", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool DetectAnnihilationLine(double energyKeV, string? label)
+        {
+            if (Math.Abs(energyKeV - 511.0) < 0.05) return true;
+            if (!string.IsNullOrWhiteSpace(label) && Math.Abs(energyKeV - 511.0) <= 0.5)
+            {
+                if (label.Contains("Annihilation", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
         }
     }
 
@@ -945,6 +988,16 @@ namespace GammaSandbox.Models
 
             if (TargetLines.Count > 0)
             {
+                foreach (var tl in TargetLines)
+                {
+                    if (!tl.IsSumPeak && !string.IsNullOrEmpty(tl.Label) && tl.Label.Contains("Sum", StringComparison.OrdinalIgnoreCase))
+                        tl.IsSumPeak = true;
+                    if (!tl.IsXRay && TargetLine.DetectXRayLabel(tl.Label))
+                        tl.IsXRay = true;
+                    if (!tl.IsAnnihilation && TargetLine.DetectAnnihilationLine(tl.EnergyKeV, tl.Label))
+                        tl.IsAnnihilation = true;
+                }
+
                 if (CharacteristicPeaks.Count == 0)
                 {
                     CharacteristicPeaks = TargetLines.Select(tl => new NuclidePeak(tl.EnergyKeV, tl.Label)).ToList();
@@ -954,19 +1007,40 @@ namespace GammaSandbox.Models
                 {
                     DiscreteLines = TargetLines
                         .Where(tl => !tl.IsSumPeak)
-                        .Select(tl => new GammaLine(tl.EnergyKeV, tl.Intensity > 1.0 ? tl.Intensity / 100.0 : tl.Intensity, tl.Label))
+                        .Select(tl => new GammaLine(
+                            tl.EnergyKeV,
+                            tl.Intensity > 1.0 ? tl.Intensity / 100.0 : tl.Intensity,
+                            tl.Label,
+                            tl.IsXRay,
+                            tl.IsAnnihilation))
                         .ToList();
                 }
             }
-            else if (CharacteristicPeaks.Count > 0)
+            else if (DiscreteLines.Count > 0 || CharacteristicPeaks.Count > 0)
             {
-                TargetLines = CharacteristicPeaks.Select(cp =>
+                var combined = new List<TargetLine>();
+                foreach (var dl in DiscreteLines)
                 {
-                    var dl = DiscreteLines.FirstOrDefault(l => Math.Abs(l.EnergyKeV - cp.EnergyKeV) < 1.0);
-                    double intensity = dl != null ? dl.Yield * 100.0 : 0.0;
-                    bool isSum = cp.Label.Contains("Sum", StringComparison.OrdinalIgnoreCase);
-                    return new TargetLine(cp.EnergyKeV, intensity, isSum, cp.Label);
-                }).ToList();
+                    bool isSum = !string.IsNullOrEmpty(dl.Description) && dl.Description.Contains("Sum", StringComparison.OrdinalIgnoreCase);
+                    combined.Add(new TargetLine(dl.EnergyKeV, dl.Yield * 100.0, isSum, dl.Description, dl.IsXRay, dl.IsAnnihilation));
+                }
+                foreach (var cp in CharacteristicPeaks)
+                {
+                    if (!combined.Any(t => Math.Abs(t.EnergyKeV - cp.EnergyKeV) < 1.0))
+                    {
+                        var dl = DiscreteLines.FirstOrDefault(l => Math.Abs(l.EnergyKeV - cp.EnergyKeV) < 1.0);
+                        double intensity = dl != null ? dl.Yield * 100.0 : 0.0;
+                        bool isSum = cp.Label.Contains("Sum", StringComparison.OrdinalIgnoreCase);
+                        combined.Add(new TargetLine(cp.EnergyKeV, intensity, isSum, cp.Label));
+                    }
+                }
+                TargetLines = combined;
+            }
+
+            foreach (var dl in DiscreteLines)
+            {
+                dl.IsXRay = dl.IsXRay || TargetLine.DetectXRayLabel(dl.Description);
+                dl.IsAnnihilation = dl.IsAnnihilation || TargetLine.DetectAnnihilationLine(dl.EnergyKeV, dl.Description);
             }
 
             if (string.IsNullOrEmpty(HalfLifeDisplay) && HalfLifeSeconds > 0)
@@ -1051,11 +1125,18 @@ namespace GammaSandbox.Models
                 DefaultMaxEnergyKeV = 1000.0,
                 DiscreteLines = new()
                 {
-                    new GammaLine(661.657, 0.851, "661.7 keV (85.1%)")
+                    new GammaLine(661.657, 0.851, "661.7 keV (85.1%)"),
+                    new GammaLine(32.19, 0.058, "32.2 keV (Ba Kα)", isXRay: true)
+                },
+                TargetLines = new()
+                {
+                    new TargetLine(661.657, 85.1, false, "661.7 keV (Photopeak)"),
+                    new TargetLine(32.19, 5.8, false, "32.2 keV (Ba Kα)", isXRay: true)
                 },
                 CharacteristicPeaks = new()
                 {
-                    new NuclidePeak(661.7, "661.7 keV (Photopeak)")
+                    new NuclidePeak(661.7, "661.7 keV (Photopeak)"),
+                    new NuclidePeak(32.2, "32.2 keV (Ba Kα)")
                 }
             },
 
@@ -1074,6 +1155,12 @@ namespace GammaSandbox.Models
                 {
                     new GammaLine(1173.228, 0.9985, "1173.2 keV (99.85%)"),
                     new GammaLine(1332.492, 0.9998, "1332.5 keV (99.98%)")
+                },
+                TargetLines = new()
+                {
+                    new TargetLine(1173.228, 99.85, false, "1173.2 keV (γ₁)"),
+                    new TargetLine(1332.492, 99.98, false, "1332.5 keV (γ₂)"),
+                    new TargetLine(2505.72, 0.0, true, "2505.7 keV (Sum Peak)")
                 },
                 CharacteristicPeaks = new()
                 {
@@ -1100,6 +1187,7 @@ namespace GammaSandbox.Models
                 DefaultMaxEnergyKeV = 600.0,
                 DiscreteLines = new()
                 {
+                    new GammaLine(31.0, 0.64, "31.0 keV (Cs Kα)", isXRay: true),
                     new GammaLine(80.997, 0.329, "81.0 keV (32.9%)"),
                     new GammaLine(276.398, 0.0716, "276.4 keV (7.16%)"),
                     new GammaLine(302.858, 0.1834, "302.9 keV (18.34%)"),
@@ -1133,6 +1221,7 @@ namespace GammaSandbox.Models
                 DefaultMaxEnergyKeV = 1600.0,
                 DiscreteLines = new()
                 {
+                    new GammaLine(40.1, 0.58, "40.1 keV (Sm Kα)", isXRay: true),
                     new GammaLine(121.78, 0.286, "121.8 keV (28.6%)"),
                     new GammaLine(244.70, 0.076, "244.7 keV (7.6%)"),
                     new GammaLine(344.28, 0.265, "344.3 keV (26.5%)"),
@@ -1171,7 +1260,7 @@ namespace GammaSandbox.Models
                 {
                     new GammaLine(59.54, 0.359, "59.54 keV (35.9%)"),
                     new GammaLine(26.34, 0.024, "26.34 keV (2.4%)"),
-                    new GammaLine(13.9, 0.096, "13.9 keV (Np Lα)")
+                    new GammaLine(13.9, 0.096, "13.9 keV (Np Lα)", isXRay: true)
                 },
                 CharacteristicPeaks = new()
                 {
@@ -1263,7 +1352,7 @@ namespace GammaSandbox.Models
                     new GammaLine(284.31, 0.0614, "284.3 keV"),
                     new GammaLine(80.19, 0.0262, "80.2 keV"),
                     new GammaLine(722.91, 0.0180, "722.9 keV"),
-                    new GammaLine(29.8, 0.040, "29.8 keV (Xe Kα)")
+                    new GammaLine(29.8, 0.040, "29.8 keV (Xe Kα)", isXRay: true)
                 },
                 CharacteristicPeaks = new()
                 {
@@ -1321,6 +1410,16 @@ namespace GammaSandbox.Models
                 A = 116,
                 IsomerLevel = 1,
                 DefaultMaxEnergyKeV = 2500.0,
+                DiscreteLines = new()
+                {
+                    new GammaLine(138.29, 0.0329, "138.3 keV (3.3%)"),
+                    new GammaLine(416.86, 0.277, "416.9 keV (27.7%)"),
+                    new GammaLine(818.7, 0.115, "818.7 keV (11.5%)"),
+                    new GammaLine(1097.3, 0.562, "1097.3 keV (56.2%)"),
+                    new GammaLine(1293.56, 0.844, "1293.6 keV (84.4%)"),
+                    new GammaLine(1507.4, 0.100, "1507.4 keV (10.0%)"),
+                    new GammaLine(2112.3, 0.155, "2112.3 keV (15.5%)")
+                },
                 CharacteristicPeaks = new()
                 {
                     new NuclidePeak(138.3, "138.3 keV"),
@@ -1347,6 +1446,17 @@ namespace GammaSandbox.Models
                 A = 22,
                 IsomerLevel = 0,
                 DefaultMaxEnergyKeV = 2000.0,
+                DiscreteLines = new()
+                {
+                    new GammaLine(511.0, 1.798, "511.0 keV (Annihilation)", isAnnihilation: true),
+                    new GammaLine(1274.53, 0.9994, "1274.5 keV (Prompt γ)")
+                },
+                TargetLines = new()
+                {
+                    new TargetLine(511.0, 179.8, false, "511.0 keV (Annihilation)", isAnnihilation: true),
+                    new TargetLine(1274.53, 99.94, false, "1274.5 keV (Prompt γ)"),
+                    new TargetLine(1785.53, 0.0, true, "1785.5 keV (Coincidence Sum)")
+                },
                 CharacteristicPeaks = new()
                 {
                     new NuclidePeak(511.0, "511.0 keV (Annihilation)"),
@@ -1580,6 +1690,8 @@ namespace GammaSandbox.Models
         public double UpperEnergyKeV { get; set; }
         public double NominalLowerEnergyKeV { get; set; }
         public double NominalUpperEnergyKeV { get; set; }
+        public bool IsManual { get; set; }
+        public bool SnapToValleys { get; set; } = true;
 
         public double GrossCounts { get; set; }
         public double BackgroundCounts { get; set; }
@@ -1604,6 +1716,23 @@ namespace GammaSandbox.Models
         public double PhysicalNetCounts { get; set; }
         public double PhysicalNetUncertainty { get; set; }
         public double NetCPS { get; set; }
+        public double NetCPSUncertainty { get; set; }
+        public double NetCpsUncertainty
+        {
+            get => NetCPSUncertainty;
+            set => NetCPSUncertainty = value;
+        }
+
+        // Full-Energy Peak Efficiency (FEPE) & Expected Photons Emitted for isolated single gamma-ray lines
+        public bool HasIsolatedGammaLine { get; set; }
+        public bool HasFepe => HasIsolatedGammaLine;
+        public double IsolatedGammaEnergyKeV { get; set; }
+        public double IsolatedGammaYield { get; set; }
+        public double ExpectedPhotonsEmitted { get; set; }
+        public double Fepe { get; set; }
+        public double FepeUncertainty { get; set; }
+        public double FepePercent => Fepe * 100.0;
+        public double FepePercentUncertainty => FepeUncertainty * 100.0;
 
         public string ColorHex { get; set; } = "#38BDF8";
 
@@ -1614,10 +1743,31 @@ namespace GammaSandbox.Models
         public string GrossDisplay => $"{GrossCounts:N0}";
         public string NetAreaDisplay => $"{NetCounts:N0} ± {NetCountsUncertainty:F0}";
         public string PhysicalNetAreaDisplay => $"{PhysicalNetCounts:N0} ± {PhysicalNetUncertainty:F0}";
-        public string NetCpsDisplay => $"{NetCPS:F1} CPS";
+        public string NetCpsDisplay => (Math.Abs(NetCPS) < 10.0 && Math.Abs(NetCPSUncertainty) < 10.0)
+            ? $"{NetCPS:F2} ± {NetCPSUncertainty:F2} CPS"
+            : $"{NetCPS:F1} ± {NetCPSUncertainty:F1} CPS";
 
-        public string SummaryDisplay =>
-            $"{Label}: {CentroidEnergyKeV:F1} keV | Net Area: {NetCounts:N0} ± {NetCountsUncertainty:F0} | FWHM: {FwhmKeV:F1} keV ({ResolutionPercent:F2}%)";
+        public string ExpectedPhotonsDisplay => !HasIsolatedGammaLine || ExpectedPhotonsEmitted <= 0.0
+            ? "—"
+            : (ExpectedPhotonsEmitted >= 100.0 ? $"{ExpectedPhotonsEmitted:N0}" : $"{ExpectedPhotonsEmitted:F1}");
+
+        public string FepeDisplay
+        {
+            get
+            {
+                if (!HasIsolatedGammaLine || ExpectedPhotonsEmitted <= 0.0)
+                    return "—";
+                if (FepePercent >= 1.0)
+                    return $"{FepePercent:F2}% ± {FepePercentUncertainty:F2}%";
+                if (FepePercent >= 0.01 || FepePercent <= 0.0)
+                    return $"{FepePercent:F3}% ± {FepePercentUncertainty:F3}%";
+                return $"{FepePercent:E2}% ± {FepePercentUncertainty:E2}%";
+            }
+        }
+
+        public string SummaryDisplay => HasIsolatedGammaLine
+            ? $"{Label}: {CentroidEnergyKeV:F1} keV | Net Area: {NetCounts:N0} ± {NetCountsUncertainty:F0} | Net CPS: {NetCpsDisplay} | Photons: {ExpectedPhotonsDisplay} | FEPE: {FepeDisplay} | FWHM: {FwhmKeV:F1} keV ({ResolutionPercent:F2}%)"
+            : $"{Label}: {CentroidEnergyKeV:F1} keV | Net Area: {NetCounts:N0} ± {NetCountsUncertainty:F0} | Net CPS: {NetCpsDisplay} | FWHM: {FwhmKeV:F1} keV ({ResolutionPercent:F2}%)";
     }
 
     public class McaSpectrum
@@ -2049,11 +2199,22 @@ namespace GammaSandbox.Models
 
         public RoiRecord CalculateRoiByEnergy(double lowerKeV, double upperKeV, int bgWidth = 3, bool useSmeared = true, bool snapToValleys = true)
         {
-            int chLow = (int)Math.Max(0, Math.Round(lowerKeV / KeVPerChannel));
-            int chHigh = (int)Math.Min(Channels - 1, Math.Round(upperKeV / KeVPerChannel));
+            double minE = Math.Clamp(Math.Min(lowerKeV, upperKeV), 0.0, MaxEnergyKeV > 0 ? MaxEnergyKeV : double.MaxValue);
+            double maxE = Math.Clamp(Math.Max(lowerKeV, upperKeV), 0.0, MaxEnergyKeV > 0 ? MaxEnergyKeV : double.MaxValue);
+            int chLow = (int)Math.Clamp(Math.Round(minE / KeVPerChannel), 0, Math.Max(0, Channels - 1));
+            int chHigh = (int)Math.Clamp(Math.Round(maxE / KeVPerChannel), 0, Math.Max(0, Channels - 1));
             var res = CalculateRoi(chLow, chHigh, bgWidth, useSmeared, snapToValleys);
-            res.NominalLowerEnergyKeV = lowerKeV;
-            res.NominalUpperEnergyKeV = upperKeV;
+            res.NominalLowerEnergyKeV = minE;
+            res.NominalUpperEnergyKeV = maxE;
+            res.SnapToValleys = snapToValleys;
+            if (!snapToValleys)
+            {
+                res.LowerChannel = chLow;
+                res.UpperChannel = chHigh;
+                res.LowerEnergyKeV = minE;
+                res.UpperEnergyKeV = maxE;
+                EvaluateRoiFepe(res);
+            }
             return res;
         }
 
@@ -2295,8 +2456,9 @@ namespace GammaSandbox.Models
             double physNet = net;
             double physSigma = sigmaN;
             double netCPS = LiveTimeSeconds > 0 ? physNet / LiveTimeSeconds : 0.0;
+            double netCPSUncertainty = LiveTimeSeconds > 0 ? physSigma / LiveTimeSeconds : 0.0;
 
-            return new RoiRecord
+            var roiRecord = new RoiRecord
             {
                 LowerChannel = L,
                 UpperChannel = R,
@@ -2304,6 +2466,7 @@ namespace GammaSandbox.Models
                 UpperEnergyKeV = R * KeVPerChannel,
                 NominalLowerEnergyKeV = lowerCh * KeVPerChannel,
                 NominalUpperEnergyKeV = upperCh * KeVPerChannel,
+                SnapToValleys = snapToValleys,
                 GrossCounts = gross,
                 BackgroundCounts = background,
                 LeftBaselineCounts = cLeftBar,
@@ -2322,8 +2485,190 @@ namespace GammaSandbox.Models
                 FitChiSquare = fitChiSq,
                 PhysicalNetCounts = physNet,
                 PhysicalNetUncertainty = physSigma,
-                NetCPS = netCPS
+                NetCPS = netCPS,
+                NetCPSUncertainty = netCPSUncertainty
             };
+
+            EvaluateRoiFepe(roiRecord);
+            return roiRecord;
+        }
+
+        /// <summary>
+        /// Evaluates whether the ROI contains exclusively a single isolated gamma-ray energy line
+        /// (with no overlapping X-rays, single/double escape peaks, 511 keV annihilation peaks, or other discrete lines)
+        /// for radionuclides with known discrete photon emission data, and computes ExpectedPhotonsEmitted and FEPE ± σ.
+        /// </summary>
+        public void EvaluateRoiFepe(RoiRecord roi)
+        {
+            if (roi == null) return;
+
+            roi.HasIsolatedGammaLine = false;
+            roi.IsolatedGammaEnergyKeV = 0.0;
+            roi.IsolatedGammaYield = 0.0;
+            roi.ExpectedPhotonsEmitted = 0.0;
+            roi.Fepe = 0.0;
+            roi.FepeUncertainty = 0.0;
+
+            if (EmissionMode != SourceEmissionMode.RadioactiveDecay || ExpectedDecays <= 0.0)
+                return;
+
+            var activeNuclides = new List<(NuclideDefinition Nuclide, double ExpectedDecays)>();
+            var enabledMixture = NuclideMixture?
+                .Where(m => m != null && m.IsEnabled && m.CurrentActivityKBq > 0.0 && m.Nuclide != null)
+                .ToList();
+
+            if (enabledMixture != null && enabledMixture.Count > 0)
+            {
+                if (enabledMixture.Count == 1)
+                {
+                    activeNuclides.Add((enabledMixture[0].Nuclide!, ExpectedDecays));
+                }
+                else
+                {
+                    double t0 = Clock.TimeAtHistories(AcquisitionHistoryOffset);
+                    double tLive = Math.Max(LiveTimeSeconds, 1e-9);
+                    var weights = new double[enabledMixture.Count];
+                    double weightSum = 0.0;
+                    for (int idx = 0; idx < enabledMixture.Count; idx++)
+                    {
+                        var item = enabledMixture[idx];
+                        double actBq = item.CurrentActivityKBq * 1000.0;
+                        double hl = item.Nuclide!.HalfLifeSeconds;
+                        double w = NuclideDefinition.CalculateExpectedDecays(actBq, hl, t0, tLive);
+                        weights[idx] = w;
+                        weightSum += w;
+                    }
+
+                    for (int idx = 0; idx < enabledMixture.Count; idx++)
+                    {
+                        double frac = weightSum > 0.0 ? weights[idx] / weightSum : (1.0 / enabledMixture.Count);
+                        activeNuclides.Add((enabledMixture[idx].Nuclide!, ExpectedDecays * frac));
+                    }
+                }
+            }
+            else if (Nuclide != null)
+            {
+                activeNuclides.Add((Nuclide, ExpectedDecays));
+            }
+
+            if (activeNuclides.Count == 0)
+                return;
+
+            var gammaLines = new List<(double EnergyKeV, double Yield, double ExpectedDecays, string Label)>();
+            var xRayEnergies = new List<double>();
+            var escapePeakEnergies = new List<double>();
+            var annihilationEnergies = new List<double>();
+            var otherInterferenceEnergies = new List<double>();
+
+            foreach (var (nuclide, nuclideDecays) in activeNuclides)
+            {
+                if (nuclide.TargetLines.Count == 0 && (nuclide.DiscreteLines.Count > 0 || nuclide.CharacteristicPeaks.Count > 0))
+                {
+                    nuclide.SynchronizeCollections();
+                }
+
+                if (nuclide.TargetLines.Count == 0 && nuclide.DiscreteLines.Count == 0)
+                {
+                    // Radionuclide does not have known discrete photon emission data
+                    return;
+                }
+
+                var combinedLines = new List<TargetLine>(nuclide.TargetLines);
+                foreach (var dl in nuclide.DiscreteLines)
+                {
+                    if (!combinedLines.Any(tl => Math.Abs(tl.EnergyKeV - dl.EnergyKeV) < 0.05))
+                    {
+                        combinedLines.Add(new TargetLine(
+                            dl.EnergyKeV,
+                            dl.Yield * 100.0,
+                            isSumPeak: !string.IsNullOrEmpty(dl.Description) && dl.Description.Contains("Sum", StringComparison.OrdinalIgnoreCase),
+                            label: dl.Description,
+                            isXRay: dl.IsXRay,
+                            isAnnihilation: dl.IsAnnihilation));
+                    }
+                }
+
+                foreach (var line in combinedLines)
+                {
+                    double e = line.EnergyKeV;
+                    if (e <= 0.0) continue;
+
+                    string lbl = line.Label ?? string.Empty;
+                    bool isSum = line.IsSumPeak || lbl.Contains("Sum", StringComparison.OrdinalIgnoreCase);
+                    bool isXRay = line.IsXRay || TargetLine.DetectXRayLabel(lbl);
+                    bool isAnn = line.IsAnnihilation || TargetLine.DetectAnnihilationLine(e, lbl);
+                    double yield = line.Intensity > 0.0 ? line.Intensity / 100.0 : 0.0;
+
+                    if (isSum)
+                    {
+                        otherInterferenceEnergies.Add(e);
+                    }
+                    else if (isXRay)
+                    {
+                        xRayEnergies.Add(e);
+                    }
+                    else if (isAnn)
+                    {
+                        annihilationEnergies.Add(e);
+                        if (Math.Abs(e - 511.0) > 1e-4)
+                            annihilationEnergies.Add(511.0);
+                    }
+                    else if (yield > 0.0)
+                    {
+                        gammaLines.Add((e, yield, nuclideDecays, lbl));
+
+                        // Check if label indicates unresolved annihilation overlap (e.g. Tl-208 "510.8 keV (Ann. / γ)")
+                        if (lbl.Contains("Ann.", StringComparison.OrdinalIgnoreCase) ||
+                            lbl.Contains("Annihilation", StringComparison.OrdinalIgnoreCase))
+                        {
+                            annihilationEnergies.Add(511.0);
+                            annihilationEnergies.Add(e);
+                        }
+
+                        // Pair-production threshold (E_gamma > 2 * m_e * c^2 = 1022.0 keV) produces SE, DE, and 511 keV peaks
+                        if (e > 1022.0)
+                        {
+                            escapePeakEnergies.Add(e - 511.0);
+                            escapePeakEnergies.Add(e - 1022.0);
+                            annihilationEnergies.Add(511.0);
+                        }
+                    }
+                    else
+                    {
+                        otherInterferenceEnergies.Add(e);
+                    }
+                }
+            }
+
+            double eLow = Math.Min(roi.LowerEnergyKeV, roi.UpperEnergyKeV);
+            double eHigh = Math.Max(roi.LowerEnergyKeV, roi.UpperEnergyKeV);
+            if (eHigh <= eLow)
+                return;
+
+            var gammasInRoi = gammaLines.Where(g => g.EnergyKeV >= eLow && g.EnergyKeV <= eHigh).ToList();
+            bool hasXRayInRoi = xRayEnergies.Any(e => e >= eLow && e <= eHigh);
+            bool hasEscapeInRoi = escapePeakEnergies.Any(e => e >= eLow && e <= eHigh);
+            bool hasAnnihilationInRoi = annihilationEnergies.Any(e => e >= eLow && e <= eHigh);
+            bool hasOtherInRoi = otherInterferenceEnergies.Any(e => e >= eLow && e <= eHigh);
+
+            if (gammasInRoi.Count == 1 &&
+                !hasXRayInRoi &&
+                !hasEscapeInRoi &&
+                !hasAnnihilationInRoi &&
+                !hasOtherInRoi)
+            {
+                var isolatedGamma = gammasInRoi[0];
+                double expectedPhotons = isolatedGamma.ExpectedDecays * isolatedGamma.Yield;
+                if (expectedPhotons > 0.0)
+                {
+                    roi.HasIsolatedGammaLine = true;
+                    roi.IsolatedGammaEnergyKeV = isolatedGamma.EnergyKeV;
+                    roi.IsolatedGammaYield = isolatedGamma.Yield;
+                    roi.ExpectedPhotonsEmitted = expectedPhotons;
+                    roi.Fepe = Math.Max(0.0, roi.NetCounts / expectedPhotons);
+                    roi.FepeUncertainty = Math.Max(0.0, roi.NetCountsUncertainty / expectedPhotons);
+                }
+            }
         }
 
         public List<RoiRecord> AutoFindPeaks(double sensitivitySigma = 2.0, bool useSmeared = true)

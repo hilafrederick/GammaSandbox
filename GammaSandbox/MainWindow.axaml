@@ -518,7 +518,7 @@
 
                             <!-- Table Column Headers -->
                             <Border Grid.Row="1" Background="{DynamicResource SystemChromeLowColor}" Padding="8,5" CornerRadius="4,4,0,0">
-                                <Grid ColumnDefinitions="36,170,110,90,75,70,85,130,80,35">
+                                <Grid ColumnDefinitions="32,155,98,78,68,62,78,115,120,105,130,32">
                                     <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center"/>
                                     <TextBlock Grid.Column="1" Text="Nuclide / Peak" FontWeight="SemiBold" FontSize="10.5"/>
                                     <TextBlock Grid.Column="2" Text="Range (keV)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
@@ -527,8 +527,10 @@
                                     <TextBlock Grid.Column="5" Text="Res (%)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
                                     <TextBlock Grid.Column="6" Text="Gross (cts)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
                                     <TextBlock Grid.Column="7" Text="Net Area ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                    <TextBlock Grid.Column="8" Text="Net CPS" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                    <TextBlock Grid.Column="9" Text="" FontSize="10.5"/>
+                                    <TextBlock Grid.Column="8" Text="Net CPS ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                    <TextBlock Grid.Column="9" Text="Photons Emitted" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                    <TextBlock Grid.Column="10" Text="FEPE ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                    <TextBlock Grid.Column="11" Text="" FontSize="10.5"/>
                                 </Grid>
                             </Border>
 
@@ -539,7 +541,7 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="models:RoiRecord">
                                         <Border Padding="4,3" BorderBrush="{DynamicResource SystemChromeLowColor}" BorderThickness="0,0,0,1">
-                                            <Grid ColumnDefinitions="36,170,110,90,75,70,85,130,80,35">
+                                            <Grid ColumnDefinitions="32,155,98,78,68,62,78,115,120,105,130,32">
                                                 <!-- Color Badge ID -->
                                                 <Border Grid.Column="0" Background="{Binding ColorHex}" CornerRadius="10" 
                                                         Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -575,12 +577,20 @@
                                                 <TextBlock Grid.Column="7" Text="{Binding NetAreaDisplay}" FontWeight="SemiBold" FontSize="11" 
                                                            Foreground="{DynamicResource SystemAccentColor}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
-                                                <!-- Net CPS -->
+                                                <!-- Net CPS ± Uncertainty -->
                                                 <TextBlock Grid.Column="8" Text="{Binding NetCpsDisplay}" FontSize="11" 
                                                            HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
+                                                <!-- Expected Photons Emitted -->
+                                                <TextBlock Grid.Column="9" Text="{Binding ExpectedPhotonsDisplay}" FontSize="11" 
+                                                           HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                <!-- Full-Energy Peak Efficiency (FEPE) ± Uncertainty -->
+                                                <TextBlock Grid.Column="10" Text="{Binding FepeDisplay}" FontWeight="SemiBold" FontSize="11" 
+                                                           Foreground="{DynamicResource SystemAccentColor}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
                                                 <!-- Delete button -->
-                                                <Button Grid.Column="9" Content="✕" Padding="3,1" FontSize="9.5" 
+                                                <Button Grid.Column="11" Content="✕" Padding="3,1" FontSize="9.5" 
                                                         HorizontalAlignment="Center" VerticalAlignment="Center" 
                                                         Click="OnRemoveRoiClicked" Tag="{Binding}"/>
                                             </Grid>

@@ -4865,7 +4865,14 @@ namespace GammaSandbox.ViewModels
                     grossCounts = r.GrossCounts,
                     netCounts = r.NetCounts,
                     uncertainty = r.NetCountsUncertainty,
-                    netCps = r.NetCPS
+                    netCps = r.NetCPS,
+                    netCpsUncertainty = r.NetCPSUncertainty,
+                    hasIsolatedGammaLine = r.HasIsolatedGammaLine,
+                    expectedPhotonsEmitted = r.ExpectedPhotonsEmitted,
+                    fepe = r.Fepe,
+                    fepeUncertainty = r.FepeUncertainty,
+                    fepePercent = r.FepePercent,
+                    fepePercentUncertainty = r.FepePercentUncertainty
                 }).ToList()
             };
 
@@ -4878,9 +4885,18 @@ namespace GammaSandbox.ViewModels
         public void AddManualRoi()
         {
             if (_currentSpectrum == null) return;
-            if (_roiStartEnergyKeV >= _roiEndEnergyKeV) return;
+            double minE = Math.Min(_roiStartEnergyKeV, _roiEndEnergyKeV);
+            double maxE = Math.Max(_roiStartEnergyKeV, _roiEndEnergyKeV);
+            if (minE >= maxE) return;
 
-            var roi = _currentSpectrum.CalculateRoiByEnergy(_roiStartEnergyKeV, _roiEndEnergyKeV, _roiBackgroundWidthChannels);
+            var roi = _currentSpectrum.CalculateRoiByEnergy(
+                minE,
+                maxE,
+                _roiBackgroundWidthChannels,
+                useSmeared: true,
+                snapToValleys: false);
+            roi.IsManual = true;
+            roi.SnapToValleys = false;
             int nextId = _rois.Count > 0 ? _rois.Max(r => r.Id) + 1 : 1;
             roi.Id = nextId;
 
@@ -5094,12 +5110,19 @@ namespace GammaSandbox.ViewModels
             for (int i = 0; i < _rois.Count; i++)
             {
                 var old = _rois[i];
-                double low = old.NominalLowerEnergyKeV > 0 ? old.NominalLowerEnergyKeV : old.LowerEnergyKeV;
-                double high = old.NominalUpperEnergyKeV > 0 ? old.NominalUpperEnergyKeV : old.UpperEnergyKeV;
-                var updated = _currentSpectrum.CalculateRoiByEnergy(low, high, _roiBackgroundWidthChannels, useSmeared: true, snapToValleys: true);
+                bool snap = !old.IsManual && old.SnapToValleys;
+                double low = !snap
+                    ? old.LowerEnergyKeV
+                    : (old.NominalLowerEnergyKeV > 0 || old.NominalUpperEnergyKeV > 0 ? old.NominalLowerEnergyKeV : old.LowerEnergyKeV);
+                double high = !snap
+                    ? old.UpperEnergyKeV
+                    : (old.NominalUpperEnergyKeV > 0 ? old.NominalUpperEnergyKeV : old.UpperEnergyKeV);
+                var updated = _currentSpectrum.CalculateRoiByEnergy(low, high, _roiBackgroundWidthChannels, useSmeared: true, snapToValleys: snap);
                 updated.Id = old.Id;
                 updated.Label = old.Label;
                 updated.ColorHex = old.ColorHex;
+                updated.IsManual = old.IsManual;
+                updated.SnapToValleys = snap;
                 updated.NominalLowerEnergyKeV = low;
                 updated.NominalUpperEnergyKeV = high;
                 _rois[i] = updated;
@@ -5139,11 +5162,14 @@ namespace GammaSandbox.ViewModels
             sb.AppendLine($"# Calibration: {_currentSpectrum.KeVPerChannel:F6} keV/channel (0 - {_currentSpectrum.MaxEnergyKeV:F1} keV)");
             sb.AppendLine("# Continuum Subtraction: ANSI N42.14 Trapezoidal Linear Step Baseline");
             sb.AppendLine("# ====================================================================");
-            sb.AppendLine("ID,Label,LowerEnergy_keV,UpperEnergy_keV,CentroidEnergy_keV,CentroidChannel,FWHM_keV,Resolution_Pct,GrossCounts,BackgroundCounts,NetCounts,NetUncertainty_1Sigma,PhysicalNetCounts,PhysicalNetUncertainty,NetCPS");
+            sb.AppendLine("ID,Label,LowerEnergy_keV,UpperEnergy_keV,CentroidEnergy_keV,CentroidChannel,FWHM_keV,Resolution_Pct,GrossCounts,BackgroundCounts,NetCounts,NetUncertainty_1Sigma,PhysicalNetCounts,PhysicalNetUncertainty,NetCPS,NetCPSUncertainty_1Sigma,ExpectedPhotonsEmitted,FEPE_Pct,FEPEUncertainty_Pct");
 
             foreach (var roi in _rois)
             {
-                sb.AppendLine($"{roi.Id},\"{roi.Label}\",{roi.LowerEnergyKeV:F2},{roi.UpperEnergyKeV:F2},{roi.CentroidEnergyKeV:F2},{roi.CentroidChannel:F2},{roi.FwhmKeV:F2},{roi.ResolutionPercent:F2},{roi.GrossCounts:F0},{roi.BackgroundCounts:F1},{roi.NetCounts:F1},{roi.NetCountsUncertainty:F1},{roi.PhysicalNetCounts:F1},{roi.PhysicalNetUncertainty:F1},{roi.NetCPS:F2}");
+                string photonsStr = roi.HasIsolatedGammaLine ? $"{roi.ExpectedPhotonsEmitted:F2}" : "";
+                string fepeStr = roi.HasIsolatedGammaLine ? $"{roi.FepePercent:F4}" : "";
+                string fepeUncStr = roi.HasIsolatedGammaLine ? $"{roi.FepePercentUncertainty:F4}" : "";
+                sb.AppendLine($"{roi.Id},\"{roi.Label}\",{roi.LowerEnergyKeV:F2},{roi.UpperEnergyKeV:F2},{roi.CentroidEnergyKeV:F2},{roi.CentroidChannel:F2},{roi.FwhmKeV:F2},{roi.ResolutionPercent:F2},{roi.GrossCounts:F0},{roi.BackgroundCounts:F1},{roi.NetCounts:F1},{roi.NetCountsUncertainty:F1},{roi.PhysicalNetCounts:F1},{roi.PhysicalNetUncertainty:F1},{roi.NetCPS:F2},{roi.NetCPSUncertainty:F2},{photonsStr},{fepeStr},{fepeUncStr}");
             }
 
             return sb.ToString();
