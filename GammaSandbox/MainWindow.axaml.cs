@@ -32,12 +32,30 @@ namespace GammaSandbox
                 RenderSpectrum();
             }, DispatcherPriority.Background);
         }
-        private sealed class LinearZeroBaselineAxisRule(IYAxis axis, Func<bool> isLogScale) : IAxisRule
+        private sealed class YAxisClampingRule(IYAxis axis, Func<bool> isLogScale) : IAxisRule
         {
             public void Apply(RenderPack rp, bool beforeLayout)
             {
-                if (!isLogScale())
-                    axis.Range.Set(0, Math.Max(1, axis.Range.Max));
+                if (isLogScale())
+                {
+                    double min = axis.Range.Min;
+                    double max = axis.Range.Max;
+                    if (double.IsNaN(min) || double.IsInfinity(min)) min = 0.0;
+                    if (double.IsNaN(max) || double.IsInfinity(max)) max = 1.0;
+
+                    if (min < 0.0)
+                    {
+                        min = 0.0;
+                        if (max <= min) max = min + 1.0;
+                    }
+                    axis.Range.Set(min, max);
+                }
+                else
+                {
+                    double max = axis.Range.Max;
+                    if (double.IsNaN(max) || double.IsInfinity(max) || max < 1) max = 1;
+                    axis.Range.Set(0, max);
+                }
             }
         }
 
@@ -79,7 +97,7 @@ namespace GammaSandbox
         private void ConfigureAxisRules()
         {
             PlotControl.Plot.Axes.Rules.Clear();
-            PlotControl.Plot.Axes.Rules.Add(new LinearZeroBaselineAxisRule(
+            PlotControl.Plot.Axes.Rules.Add(new YAxisClampingRule(
                 PlotControl.Plot.Axes.Left, () => _viewModel.IsLogScale));
             PlotControl.Plot.Axes.Rules.Add(new BoundedXAxisRule(
                 PlotControl.Plot.Axes.Bottom,
@@ -112,6 +130,7 @@ namespace GammaSandbox
         private ScottPlot.Plottables.Scatter? _rawPlottable = null;
         private ScottPlot.Plottables.Scatter? _broadenedPlottable = null;
         private ScottPlot.Plottables.Scatter? _convolvedPlottable = null;
+        private ScottPlot.Plottables.VerticalLine? _markerPlottable = null;
         private readonly List<IPlottable> _roiPlottables = new();
         private readonly List<IPlottable> _gaussianFitPlottables = new();
         private double[] _plotXs = Array.Empty<double>();
@@ -152,6 +171,7 @@ namespace GammaSandbox
             _viewModel.SpectrumUpdated += OnSpectrumUpdated;
             _viewModel.SpectrumDisplayOptionsChanged += OnSpectrumDisplayOptionsChanged;
             _viewModel.RoiSelected += OnRoiSelected;
+            _viewModel.MarkerPositionChanged += UpdateMarkerPlottable;
 
             PlotControl.AddHandler(InputElement.PointerWheelChangedEvent, OnPlotPointerWheelChanged, RoutingStrategies.Tunnel);
             PlotControl.AddHandler(InputElement.PointerPressedEvent, OnPlotPointerPressed, RoutingStrategies.Tunnel);
@@ -184,6 +204,39 @@ namespace GammaSandbox
                 }
                 EnsurePlottableAxes(p);
             }
+        }
+
+        private void UpdateMarkerPlottable()
+        {
+            if (!_viewModel.HasSpectrum)
+            {
+                if (_markerPlottable != null)
+                {
+                    lock (PlotControl.Plot.Sync)
+                    {
+                        _markerPlottable.IsVisible = false;
+                    }
+                    SafeRefreshPlot(force: true);
+                }
+                return;
+            }
+
+            lock (PlotControl.Plot.Sync)
+            {
+                if (_markerPlottable == null)
+                {
+                    _markerPlottable = PlotControl.Plot.Add.VerticalLine(_viewModel.MarkerEnergyKeV);
+                    _markerPlottable.Color = new ScottPlot.Color(239, 68, 68, 220); // Vibrant crimson (#EF4444)
+                    _markerPlottable.LineWidth = 1.5f;
+                    EnsurePlottableAxes(_markerPlottable);
+                }
+                else
+                {
+                    _markerPlottable.X = _viewModel.MarkerEnergyKeV;
+                }
+                _markerPlottable.IsVisible = _viewModel.ShowInteractiveMarker;
+            }
+            SafeRefreshPlot(force: true);
         }
 
         private void SafeRefreshPlot(bool force = false)
@@ -231,7 +284,8 @@ namespace GammaSandbox
                 PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
                 PlotControl.Plot.Axes.Left.Label.Text = "Counts";
                 PlotControl.Plot.Axes.SetLimits(0, _viewModel.MaxEnergyKeV, 0, 100);
-                PlotControl.Plot.Legend.Alignment = Alignment.LowerRight;
+                PlotControl.Plot.Legend.Alignment = Alignment.UpperRight;
+                _markerPlottable = null;
 
                 GuardAllPlottables();
             }
@@ -297,6 +351,8 @@ namespace GammaSandbox
                     p.IsVisible = _viewModel.ShowRoiWindows;
                 foreach (var p in _gaussianFitPlottables)
                     p.IsVisible = _viewModel.ShowGaussianFits;
+                if (_markerPlottable != null)
+                    _markerPlottable.IsVisible = _viewModel.ShowInteractiveMarker && _viewModel.HasSpectrum;
             }
             SafeRefreshPlot(force: true);
         }
@@ -313,9 +369,12 @@ namespace GammaSandbox
                     PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
                     PlotControl.Plot.Axes.Left.Label.Text = "Counts";
                     PlotControl.Plot.Axes.SetLimits(0, _viewModel.MaxEnergyKeV, 0, 100);
+                    PlotControl.Plot.Legend.Alignment = Alignment.UpperRight;
                     _plotStructureValid = false;
                     _rawPlottable = null;
                     _broadenedPlottable = null;
+                    _convolvedPlottable = null;
+                    _markerPlottable = null;
                     _roiPlottables.Clear();
                     _gaussianFitPlottables.Clear();
                 }
@@ -448,6 +507,8 @@ namespace GammaSandbox
 
             RebuildRoiAndFitPlottables(spectrum, isLog, maxBroadened, deltaE);
 
+            UpdateMarkerPlottable();
+
             GuardAllPlottables();
         }
 
@@ -540,14 +601,17 @@ namespace GammaSandbox
             PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
             string yLabel = "Counts";
             PlotControl.Plot.Axes.Left.Label.Text = isLog ? $"log₁₀({yLabel})" : yLabel;
-            PlotControl.Plot.Legend.Alignment = Alignment.LowerRight;
-            PlotControl.Plot.ShowLegend(Alignment.LowerRight);
+            PlotControl.Plot.Legend.Alignment = Alignment.UpperRight;
+            PlotControl.Plot.ShowLegend(Alignment.UpperRight);
 
             double yUpper = isLog 
                 ? (maxBroadened > 0 ? maxBroadened * 1.15 : 1.0) 
                 : Math.Max(10.0, maxBroadened * 1.15);
 
             ApplyAxisLimits(spectrum, maxBroadened, yUpper, isLog);
+
+            _markerPlottable = null;
+            UpdateMarkerPlottable();
 
             GuardAllPlottables();
 
@@ -778,7 +842,11 @@ namespace GammaSandbox
                 double center = (limits.Bottom + limits.Top) / 2;
                 double halfSpan = Math.Max(0.001, (limits.Top - limits.Bottom) / factor / 2);
                 if (_viewModel.IsLogScale)
-                    PlotControl.Plot.Axes.SetLimitsY(center - halfSpan, center + halfSpan);
+                {
+                    double b = Math.Max(0.0, center - halfSpan);
+                    double t = Math.Max(b + 0.1, center + halfSpan);
+                    PlotControl.Plot.Axes.SetLimitsY(b, t);
+                }
                 else
                     PlotControl.Plot.Axes.SetLimitsY(0, Math.Max(1, limits.Top / factor));
                 _continuousYLimitsLocked = true;
@@ -819,6 +887,20 @@ namespace GammaSandbox
                 _axisDragStartYMin = PlotControl.Plot.Axes.GetLimits().Bottom;
                 e.Pointer.Capture(PlotControl);
                 e.Handled = true;
+            }
+            else if (pos.X >= dataRect.Left && pos.X <= dataRect.Right && pos.Y >= dataRect.Top && pos.Y <= dataRect.Bottom)
+            {
+                PlotControl.Focus();
+                if (_viewModel.ShowInteractiveMarker && _viewModel.HasSpectrum)
+                {
+                    var limits = PlotControl.Plot.Axes.GetLimits();
+                    if (dataRect.Width > 0 && limits.Right > limits.Left)
+                    {
+                        double frac = (pos.X - dataRect.Left) / dataRect.Width;
+                        double energy = limits.Left + frac * (limits.Right - limits.Left);
+                        _viewModel.SnapMarkerToEnergy(energy);
+                    }
+                }
             }
         }
 
@@ -891,7 +973,11 @@ namespace GammaSandbox
                 lock (PlotControl.Plot.Sync)
                 {
                     if (_viewModel.IsLogScale)
-                        PlotControl.Plot.Axes.SetLimitsY(center - halfSpan, center + halfSpan);
+                    {
+                        double b = Math.Max(0.0, center - halfSpan);
+                        double t = Math.Max(b + 0.1, center + halfSpan);
+                        PlotControl.Plot.Axes.SetLimitsY(b, t);
+                    }
                     else
                         PlotControl.Plot.Axes.SetLimitsY(0, Math.Max(1, _axisDragStartYMax * scaleFactor));
                     _continuousYLimitsLocked = true;
@@ -991,8 +1077,9 @@ namespace GammaSandbox
                 }
                 return;
             }
-            // Do not intercept if typing inside an editable TextBox or ComboBox
-            if (e.Source is TextBox || e.Source is AutoCompleteBox) return;
+            // Do not intercept if typing inside an editable TextBox or ComboBox or navigating list
+            if (e.Source is TextBox || e.Source is AutoCompleteBox || e.Source is NumericUpDown || e.Source is ListBox || e.Source is ListBoxItem) return;
+            if (e.Source is Visual v && (v.FindAncestorOfType<TextBox>() != null || v.FindAncestorOfType<AutoCompleteBox>() != null || v.FindAncestorOfType<NumericUpDown>() != null || v.FindAncestorOfType<ListBox>() != null || v.FindAncestorOfType<ListBoxItem>() != null)) return;
 
             if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
             {
@@ -1063,6 +1150,21 @@ namespace GammaSandbox
             {
                 ZoomX(1.0 / 1.25);
                 e.Handled = true;
+            }
+            else if (MainTabControl.SelectedIndex == 0 && _viewModel.ShowInteractiveMarker && _viewModel.HasSpectrum)
+            {
+                if (e.Key == Key.Left)
+                {
+                    int step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1;
+                    _viewModel.NudgeMarker(-step);
+                    e.Handled = true;
+                }
+                else if (e.Key == Key.Right)
+                {
+                    int step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1;
+                    _viewModel.NudgeMarker(step);
+                    e.Handled = true;
+                }
             }
         }
 

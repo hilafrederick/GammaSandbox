@@ -245,8 +245,8 @@ internal static class Program
                 windowVm.IsLogScale = true;
                 plot.Plot.Axes.SetLimitsY(-2, 3);
                 foreach (var rule in plot.Plot.Axes.Rules) rule.Apply(default!, true);
-                Require(plot.Plot.Axes.GetLimits().Bottom == -2 && plot.Plot.Axes.GetLimits().Top == 3,
-                    "Logarithmic panning was constrained by the linear baseline rule");
+                Require(plot.Plot.Axes.GetLimits().Bottom == 0 && plot.Plot.Axes.GetLimits().Top == 3,
+                    "Logarithmic axis rule did not clamp y_min to zero baseline");
                 windowVm.IsLogScale = false;
                 var raw = new long[64];
                 raw[42] = 100;
@@ -260,6 +260,67 @@ internal static class Program
                 limits = plot.Plot.Axes.GetLimits();
                 Require(limits.Left == 0 && limits.Right == 1000 && limits.Bottom == 0 &&
                     Math.Abs(limits.Top - 115) < 1e-9, "Autoscale did not restore the full physical-count range");
+
+                // Verify Enhancement 1: Legend Alignment UpperRight
+                Require(plot.Plot.Legend.Alignment == ScottPlot.Alignment.UpperRight,
+                    "ScottPlot legend alignment must be UpperRight");
+
+                // Verify Enhancement 2: Log-scale clamping y_min >= 0 on autoscale and pan
+                windowVm.IsLogScale = true;
+                Invoke(window, "OnResetViewClicked", null!, null!);
+                foreach (var rule in plot.Plot.Axes.Rules) rule.Apply(default!, true);
+                var logLimits = plot.Plot.Axes.GetLimits();
+                Require(logLimits.Bottom >= 0, "Log scale autoscale must clamp y_min >= 0");
+                plot.Plot.Axes.SetLimitsY(-10, 5);
+                foreach (var rule in plot.Plot.Axes.Rules) rule.Apply(default!, true);
+                Require(plot.Plot.Axes.GetLimits().Bottom == 0, "Log scale axis rule must clamp negative y_min to 0");
+                windowVm.IsLogScale = false;
+
+                // Verify Enhancement 3: Interactive Vertical Marker (Channel Cursor)
+                Require(windowVm.ShowInteractiveMarker, "Interactive marker should be enabled by default");
+                Require(windowVm.IsMarkerReadoutVisible, "Marker readout badge must be visible when spectrum is loaded");
+                Require(windowVm.MarkerChannel >= 0 && windowVm.MarkerChannel < 64, "Marker must snap to a valid channel");
+                Require(windowVm.MarkerCountsDisplay == "100", "Marker counts display must reflect peak channel counts");
+
+                int initialCh = windowVm.MarkerChannel;
+                // Nudge right +1
+                Invoke(window, "OnWindowKeyDown", null!, new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.Right });
+                Require(windowVm.MarkerChannel == initialCh + 1, "Right arrow must nudge channel by +1");
+
+                // Nudge left -1
+                Invoke(window, "OnWindowKeyDown", null!, new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.Left });
+                Require(windowVm.MarkerChannel == initialCh, "Left arrow must nudge channel by -1");
+
+                // Nudge with Shift +10
+                Invoke(window, "OnWindowKeyDown", null!, new Avalonia.Input.KeyEventArgs {
+                    Key = Avalonia.Input.Key.Right,
+                    KeyModifiers = Avalonia.Input.KeyModifiers.Shift
+                });
+                Require(windowVm.MarkerChannel == Math.Min(63, initialCh + 10), "Shift+Right arrow must nudge channel by +10");
+
+                // Snap to energy
+                windowVm.SnapMarkerToEnergy(500.0);
+                Require(windowVm.MarkerChannel == 32, "Snapping to 500 keV with 64 ch / 1000 keV must snap to ch 32");
+
+                // Ensure hotkeys do not interfere with textboxes or ListBox
+                var tb = new TextBox { Text = "test" };
+                var tbArgs = new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.Right, Source = tb };
+                Invoke(window, "OnWindowKeyDown", tb, tbArgs);
+                Require(!tbArgs.Handled, "Arrow keys inside textboxes must not be intercepted");
+
+                var lb = new ListBox();
+                var lbArgs = new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.Left, Source = lb };
+                Invoke(window, "OnWindowKeyDown", lb, lbArgs);
+                Require(!lbArgs.Handled, "Arrow keys inside ListBox must not be intercepted");
+
+                // Show/hide toggle
+                windowVm.ShowInteractiveMarker = false;
+                Require(!windowVm.IsMarkerReadoutVisible, "Toggling off Interactive Marker must hide readout badge");
+                int lockedCh = windowVm.MarkerChannel;
+                Invoke(window, "OnWindowKeyDown", null!, new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.Right });
+                Require(windowVm.MarkerChannel == lockedCh, "Nudge must be inactive when marker is toggled off");
+                windowVm.ShowInteractiveMarker = true;
+
                 windowVm.ClearSpectrum();
                 var bar = window.FindControl<ProgressBar>("EngineStatusProgress")!;
                 var label = window.FindControl<TextBlock>("EngineStatusText")!;

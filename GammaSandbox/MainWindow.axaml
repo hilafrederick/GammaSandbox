@@ -393,7 +393,7 @@
                     <!-- Row 1: Series Visibility Strip Directly Above Canvas -->
                     <Border Grid.Row="1" Margin="0,0,0,6" Padding="10,5" Height="42"
                             Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
-                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto">
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto">
                             <CheckBox Grid.Column="0" 
                                       Content="Broadened Spectrum (MC Sampled)"
                                       IsChecked="{Binding ShowBroadenedSpectrum, Mode=TwoWay}"
@@ -414,13 +414,45 @@
                                       Content="Gaussian Peak Fits"
                                       IsChecked="{Binding ShowGaussianFits, Mode=TwoWay}"
                                       Margin="0,0,14,0" FontSize="11.5"/>
-                            <TextBlock Grid.Column="6" Text="Series Visibility" FontSize="10.5" Opacity="0.6" VerticalAlignment="Center"/>
+                            <CheckBox Grid.Column="5"
+                                      Content="Interactive Marker"
+                                      IsChecked="{Binding ShowInteractiveMarker, Mode=TwoWay}"
+                                      Margin="0,0,14,0" FontSize="11.5" FontWeight="SemiBold"
+                                      ToolTip.Tip="Toggle interactive channel cursor marker line and readout (snap with Left Click, nudge with Left/Right arrows)"/>
+                            <!-- Channel Cursor Readout Badge in Upper Series Strip -->
+                            <Border Grid.Column="6" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0"
+                                    Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1"
+                                    CornerRadius="13" Padding="10,2.5" Height="26"
+                                    IsVisible="{Binding IsMarkerReadoutVisible}"
+                                    ToolTip.Tip="Channel Cursor: Left-Click chart canvas to snap, Left/Right arrow keys to nudge (-1/+1, Shift = x10)">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                        <Border Background="#DC2626" CornerRadius="4" Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,2,0"/>
+                                        <TextBlock Text="Marker:" FontSize="11" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                        <TextBlock Text="Ch:" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding MarkerChannelDisplay}" FontSize="11" FontWeight="Bold" Foreground="#0284C7" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <TextBlock Text="|" FontSize="10" Foreground="#CBD5E1" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                        <TextBlock Text="Energy:" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding MarkerEnergyDisplay}" FontSize="11" FontWeight="Bold" Foreground="#D97706" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <TextBlock Text="|" FontSize="10" Foreground="#CBD5E1" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                        <TextBlock Text="Counts:" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding MarkerCountsDisplay}" FontSize="11" FontWeight="Bold" Foreground="#059669" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Grid.Column="7" Text="Series Visibility" FontSize="10.5" Opacity="0.6" VerticalAlignment="Center"/>
                         </Grid>
                     </Border>
 
                     <!-- Row 3: Interactive ScottPlot Canvas -->
                     <Grid Grid.Row="2" Background="White">
-                        <sp:AvaPlot x:Name="PlotControl" MinHeight="220" Margin="0,32,0,0" />
+                        <sp:AvaPlot x:Name="PlotControl" MinHeight="220" Margin="0,32,0,0" Focusable="True" />
                         <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
                                 Background="#CCF1F5F9" BorderBrush="#CBD5E1" BorderThickness="1"
                                 CornerRadius="16" Padding="3,2">

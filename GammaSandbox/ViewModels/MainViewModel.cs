@@ -314,6 +314,10 @@ namespace GammaSandbox.ViewModels
         private bool _showRoiWindows = true;
         private bool _showGaussianFits = false;
         private bool _isLogScale = false;
+        private bool _showInteractiveMarker = true;
+        private int _markerChannel = -1;
+        private double _markerEnergyKeV = 0.0;
+        private long _markerCounts = 0;
 
         // Quantitative MCA ROI Spectrometry & Peak Fitting
         private readonly ObservableCollection<RoiRecord> _rois = new();
@@ -347,6 +351,7 @@ namespace GammaSandbox.ViewModels
         public event Action? GeometryChanged;
         public event Action? TrajectoriesChanged;
         public event Action<RoiRecord?>? RoiSelected;
+        public event Action? MarkerPositionChanged;
 
         public IReadOnlyList<NuclideDefinition> Nuclides => RadionuclideLibrary.All;
 
@@ -3024,6 +3029,7 @@ namespace GammaSandbox.ViewModels
         public void NotifyLiveAcquisitionProperties()
         {
             NotifyBatchIncrement();
+            RefreshMarkerCounts();
             OnPropertyChanged(nameof(CurrentActivityText));
             OnPropertyChanged(nameof(LiveEffectiveTimeText));
             OnPropertyChanged(nameof(CumulativeAcquisitionText));
@@ -3339,7 +3345,9 @@ namespace GammaSandbox.ViewModels
                 if (SetField(ref _currentSpectrum, value))
                 {
                     if (value == null) UpdateRoiSeedingForCurrentMode();
+                    UpdateMarkerForSpectrumChange();
                     OnPropertyChanged(nameof(HasSpectrum));
+                    OnPropertyChanged(nameof(IsMarkerReadoutVisible));
                     OnPropertyChanged(nameof(CanContinue));
                     OnPropertyChanged(nameof(CanClear));
                     OnPropertyChanged(nameof(CanAdjustResolution));
@@ -3410,6 +3418,117 @@ namespace GammaSandbox.ViewModels
                     SpectrumDisplayOptionsChanged?.Invoke();
                 }
             }
+        }
+
+        public bool ShowInteractiveMarker
+        {
+            get => _showInteractiveMarker;
+            set
+            {
+                if (SetField(ref _showInteractiveMarker, value))
+                {
+                    OnPropertyChanged(nameof(IsMarkerReadoutVisible));
+                    SpectrumDisplayOptionsChanged?.Invoke();
+                }
+            }
+        }
+
+        public bool IsMarkerReadoutVisible => _showInteractiveMarker && HasSpectrum;
+
+        public int MarkerChannel
+        {
+            get => _markerChannel;
+            private set => SetField(ref _markerChannel, value);
+        }
+
+        public double MarkerEnergyKeV
+        {
+            get => _markerEnergyKeV;
+            private set => SetField(ref _markerEnergyKeV, value);
+        }
+
+        public long MarkerCounts
+        {
+            get => _markerCounts;
+            private set => SetField(ref _markerCounts, value);
+        }
+
+        public string MarkerChannelDisplay => (_markerChannel >= 0 && HasSpectrum) ? _markerChannel.ToString() : "—";
+        public string MarkerEnergyDisplay => (_markerChannel >= 0 && HasSpectrum) ? $"{_markerEnergyKeV:F2} keV" : "— keV";
+        public string MarkerCountsDisplay => (_markerChannel >= 0 && HasSpectrum) ? $"{_markerCounts:N0}" : "—";
+
+        public void SnapMarkerToEnergy(double energyKeV)
+        {
+            if (_currentSpectrum == null || _currentSpectrum.Channels <= 0 || _currentSpectrum.KeVPerChannel <= 0) return;
+            int ch = (int)Math.Round(energyKeV / _currentSpectrum.KeVPerChannel);
+            SetMarkerChannel(ch);
+        }
+
+        public void NudgeMarker(int deltaChannels)
+        {
+            if (_currentSpectrum == null || _currentSpectrum.Channels <= 0) return;
+            int current = _markerChannel >= 0 ? _markerChannel : 0;
+            SetMarkerChannel(current + deltaChannels);
+        }
+
+        public void SetMarkerChannel(int channel)
+        {
+            if (_currentSpectrum == null || _currentSpectrum.Channels <= 0) return;
+            channel = Math.Clamp(channel, 0, _currentSpectrum.Channels - 1);
+            MarkerChannel = channel;
+            MarkerEnergyKeV = channel * _currentSpectrum.KeVPerChannel;
+            MarkerCounts = (channel < _currentSpectrum.SmearedCounts.Length) ? _currentSpectrum.SmearedCounts[channel] : 0;
+            UpdateMarkerDisplays();
+            MarkerPositionChanged?.Invoke();
+        }
+
+        public void RefreshMarkerCounts()
+        {
+            if (_currentSpectrum != null && _markerChannel >= 0 && _markerChannel < _currentSpectrum.Channels)
+            {
+                MarkerCounts = (_markerChannel < _currentSpectrum.SmearedCounts.Length) ? _currentSpectrum.SmearedCounts[_markerChannel] : 0;
+                UpdateMarkerDisplays();
+            }
+        }
+
+        private void UpdateMarkerDisplays()
+        {
+            OnPropertyChanged(nameof(MarkerChannelDisplay));
+            OnPropertyChanged(nameof(MarkerEnergyDisplay));
+            OnPropertyChanged(nameof(MarkerCountsDisplay));
+        }
+
+        public void UpdateMarkerForSpectrumChange()
+        {
+            if (_currentSpectrum == null || _currentSpectrum.Channels <= 0)
+            {
+                MarkerChannel = -1;
+                MarkerEnergyKeV = 0.0;
+                MarkerCounts = 0;
+            }
+            else
+            {
+                if (_markerChannel < 0 || _markerChannel >= _currentSpectrum.Channels)
+                {
+                    int peakCh = 0;
+                    long maxVal = 0;
+                    for (int i = 0; i < _currentSpectrum.Channels; i++)
+                    {
+                        if (_currentSpectrum.SmearedCounts[i] > maxVal)
+                        {
+                            maxVal = _currentSpectrum.SmearedCounts[i];
+                            peakCh = i;
+                        }
+                    }
+                    int initialCh = maxVal > 0 ? peakCh : _currentSpectrum.Channels / 4;
+                    MarkerChannel = initialCh;
+                }
+                MarkerEnergyKeV = _markerChannel * _currentSpectrum.KeVPerChannel;
+                MarkerCounts = (_markerChannel < _currentSpectrum.SmearedCounts.Length) ? _currentSpectrum.SmearedCounts[_markerChannel] : 0;
+            }
+            UpdateMarkerDisplays();
+            OnPropertyChanged(nameof(IsMarkerReadoutVisible));
+            MarkerPositionChanged?.Invoke();
         }
 
         public string LogScaleButtonText => IsLogScale ? "Log" : "Lin";
