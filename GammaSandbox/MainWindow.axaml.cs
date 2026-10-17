@@ -94,6 +94,15 @@ namespace GammaSandbox
             PlotControl.Plot.Axes.Rules.Add(new BoundedXAxisRule(
                 PlotControl.Plot.Axes.Bottom,
                 () => _viewModel.CurrentSpectrum?.MaxEnergyKeV ?? _viewModel.MaxEnergyKeV));
+            ApplyGridlinesVisibility();
+        }
+
+        private void ApplyGridlinesVisibility()
+        {
+            bool show = _viewModel.ShowGridlines;
+            PlotControl.Plot.Grid.IsVisible = show;
+            PlotControl.Plot.Grid.XAxisStyle.IsVisible = show;
+            PlotControl.Plot.Grid.YAxisStyle.IsVisible = show;
         }
         private bool _continuousYLimitsLocked = false;
         private bool _wasContinuousAcquiring = false;
@@ -145,6 +154,9 @@ namespace GammaSandbox
         private double _axisDragStartXMin;
         private double _axisDragStartYMax;
         private double _axisDragStartYMin;
+        private bool _axisDragHasMarker = false;
+        private double _axisDragStartMarkerX = 0;
+        private double _axisDragStartMarkerAlpha = 0.5;
 
         // Refresh rate throttling
         private long _lastRefreshTicks = 0;
@@ -335,6 +347,7 @@ namespace GammaSandbox
         {
             lock (PlotControl.Plot.Sync)
             {
+                ApplyGridlinesVisibility();
                 if (_broadenedPlottable != null)
                     _broadenedPlottable.IsVisible = _viewModel.ShowBroadenedSpectrum;
                 if (_rawPlottable != null)
@@ -514,6 +527,7 @@ namespace GammaSandbox
             string topology)
         {
             PlotControl.Plot.Clear();
+            ApplyGridlinesVisibility();
 
             int ptCount = n + 1;
             if (_plotXs.Length != ptCount) _plotXs = new double[ptCount];
@@ -866,8 +880,21 @@ namespace GammaSandbox
             {
                 _isDraggingXAxis = true;
                 _axisDragStartPos = pos;
-                _axisDragStartXMax = PlotControl.Plot.Axes.GetLimits().Right;
-                _axisDragStartXMin = PlotControl.Plot.Axes.GetLimits().Left;
+                var limits = PlotControl.Plot.Axes.GetLimits();
+                _axisDragStartXMax = limits.Right;
+                _axisDragStartXMin = limits.Left;
+                double initialSpan = Math.Max(1.0, _axisDragStartXMax - _axisDragStartXMin);
+                if (_viewModel.ShowInteractiveMarker && (_viewModel.HasSpectrum || _viewModel.MarkerEnergyKeV > 0) &&
+                    _viewModel.MarkerEnergyKeV >= 0)
+                {
+                    _axisDragHasMarker = true;
+                    _axisDragStartMarkerX = _viewModel.MarkerEnergyKeV;
+                    _axisDragStartMarkerAlpha = Math.Clamp((_axisDragStartMarkerX - _axisDragStartXMin) / initialSpan, 0.0, 1.0);
+                }
+                else
+                {
+                    _axisDragHasMarker = false;
+                }
                 e.Pointer.Capture(PlotControl);
                 e.Handled = true;
             }
@@ -927,23 +954,34 @@ namespace GammaSandbox
                 if (maxEnergy <= 0 || double.IsNaN(maxEnergy) || double.IsInfinity(maxEnergy)) maxEnergy = 3000.0;
 
                 double deltaX = pos.X - _axisDragStartPos.X;
-                // Scale the visible interval about its center.
+                // Scale the visible interval about the interactive marker (if active) or center.
                 double scaleFactor = Math.Pow(2.0, -deltaX / 160.0);
-                double center = (_axisDragStartXMax + _axisDragStartXMin) / 2;
                 double initialSpan = Math.Max(1.0, _axisDragStartXMax - _axisDragStartXMin);
-                double halfSpan = Math.Clamp(initialSpan * scaleFactor / 2, 0.5, maxEnergy / 2);
+                double newSpan = Math.Clamp(initialSpan * scaleFactor, 1.0, maxEnergy);
 
-                double left = center - halfSpan;
-                double right = center + halfSpan;
+                double left, right;
+                if (_axisDragHasMarker && _axisDragStartMarkerX >= 0 && _axisDragStartMarkerX <= maxEnergy)
+                {
+                    left = _axisDragStartMarkerX - _axisDragStartMarkerAlpha * newSpan;
+                    right = _axisDragStartMarkerX + (1.0 - _axisDragStartMarkerAlpha) * newSpan;
+                }
+                else
+                {
+                    double center = (_axisDragStartXMax + _axisDragStartXMin) / 2;
+                    double halfSpan = newSpan / 2;
+                    left = center - halfSpan;
+                    right = center + halfSpan;
+                }
+
                 if (left < 0)
                 {
                     left = 0;
-                    right = Math.Min(maxEnergy, left + halfSpan * 2);
+                    right = Math.Min(maxEnergy, left + newSpan);
                 }
                 if (right > maxEnergy)
                 {
                     right = maxEnergy;
-                    left = Math.Max(0, right - halfSpan * 2);
+                    left = Math.Max(0, right - newSpan);
                 }
 
                 lock (PlotControl.Plot.Sync)
@@ -1001,10 +1039,22 @@ namespace GammaSandbox
                 double currentSpan = limits.Right - limits.Left;
                 if (currentSpan <= 0 || currentSpan > maxEnergy || double.IsNaN(currentSpan)) currentSpan = maxEnergy;
                 double newSpan = Math.Clamp(currentSpan / factor, 1.0, maxEnergy);
-                // Zoom about the current window center.
-                double center = (limits.Left + limits.Right) / 2;
-                double left = center - newSpan / 2;
-                double right = center + newSpan / 2;
+                double left, right;
+                if (_viewModel.ShowInteractiveMarker && (_viewModel.HasSpectrum || _viewModel.MarkerEnergyKeV > 0) &&
+                    _viewModel.MarkerEnergyKeV >= limits.Left && _viewModel.MarkerEnergyKeV <= limits.Right)
+                {
+                    double marker = _viewModel.MarkerEnergyKeV;
+                    double alpha = Math.Clamp((marker - limits.Left) / currentSpan, 0.0, 1.0);
+                    left = marker - alpha * newSpan;
+                    right = marker + (1.0 - alpha) * newSpan;
+                }
+                else
+                {
+                    double center = (limits.Left + limits.Right) / 2;
+                    double halfSpan = newSpan / 2;
+                    left = center - halfSpan;
+                    right = center + halfSpan;
+                }
                 if (left < 0)
                 {
                     left = 0;
@@ -1446,6 +1496,11 @@ namespace GammaSandbox
             }
         }
 
+        private void OnToggleGridlinesMenuItemClicked(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.ShowGridlines = !_viewModel.ShowGridlines;
+        }
+
         private void OnSelectNuclideMenuItemClicked(object? sender, RoutedEventArgs e)
         {
             if (sender is MenuItem item && item.Tag is string id)
@@ -1607,6 +1662,7 @@ namespace GammaSandbox
                 "• CERN Geant4 v11.4.3 native C++ simulation worker\n" +
                 "• Avalonia UI cross-platform desktop interface\n" +
                 "• ScottPlot 5 interactive scientific plotting engine\n\n" +
+                "This product includes software developed by Members of the Geant4 Collaboration (http://cern.ch/geant4).\n\n" +
                 "Core Features:\n" +
                 "• Radionuclide library with decay kinetics and cocktail mixing\n" +
                 "• Discrete photon line and continuous bremsstrahlung sources\n" +

@@ -315,6 +315,7 @@ namespace GammaSandbox.ViewModels
         private bool _showGaussianFits = false;
         private bool _isLogScale = false;
         private bool _showInteractiveMarker = true;
+        private bool _showGridlines = false;
         private int _markerChannel = -1;
         private double _markerEnergyKeV = 0.0;
         private long _markerCounts = 0;
@@ -3441,6 +3442,18 @@ namespace GammaSandbox.ViewModels
                 if (SetField(ref _showInteractiveMarker, value))
                 {
                     OnPropertyChanged(nameof(IsMarkerReadoutVisible));
+                    SpectrumDisplayOptionsChanged?.Invoke();
+                }
+            }
+        }
+
+        public bool ShowGridlines
+        {
+            get => _showGridlines;
+            set
+            {
+                if (SetField(ref _showGridlines, value))
+                {
                     SpectrumDisplayOptionsChanged?.Invoke();
                 }
             }

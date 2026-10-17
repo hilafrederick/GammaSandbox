@@ -276,7 +276,19 @@ Add `-- --native` to the physical acquisition regression command to exercise one
 
 ---
 
-## 📜 License
-Licensed under the MIT License.
+## 📜 License & Third-Party Acknowledgments
 
-Decay-specific native checks can be run with `dotnet run --project tests\DecayAcquisitionRegression -- --native`. Rebuild `GammaSandbox/native/g4_worker_nai` after native source changes; older worker protocols are rejected rather than silently using a fixed activity.
+GammaSandbox is licensed under the [MIT License](LICENSE).
+
+### Geant4 Attribution
+This product includes software developed by Members of the Geant4 Collaboration ([http://cern.ch/geant4](http://cern.ch/geant4)).
+
+When citing results derived from Geant4 simulations conducted in GammaSandbox, please reference the primary Geant4 papers:
+- S. Agostinelli et al. (Geant4 Collaboration), *Geant4—a simulation toolkit*, Nucl. Instrum. Meth. A 506 (2003) 250–303.
+- J. Allison et al. (Geant4 Collaboration), *Geant4 developments and applications*, IEEE Trans. Nucl. Sci. 53 (2006) 270–278.
+- J. Allison et al. (Geant4 Collaboration), *Recent developments in Geant4*, Nucl. Instrum. Meth. A 835 (2016) 186–225.
+
+---
+
+> [!NOTE]
+> Decay-specific native checks can be run with `dotnet run --project tests\DecayAcquisitionRegression -- --native`. Rebuild `GammaSandbox/native/g4_worker_nai` after native source changes; older worker protocols are rejected rather than silently using a fixed activity.

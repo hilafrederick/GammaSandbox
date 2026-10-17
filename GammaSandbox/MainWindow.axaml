@@ -228,6 +228,7 @@
                     <MenuItem Header="Shielding &amp; Environment Setup..." Click="OnOpenEnvironmentSetupClicked" InputGesture="Ctrl+3"/>
                     <MenuItem Header="Acquisition &amp; MCA Parameters..." Click="OnOpenAcquisitionSetupClicked" InputGesture="Ctrl+4"/>
                     <Separator/>
+                    <MenuItem Header="Show Coordinate Gridlines" Click="OnToggleGridlinesMenuItemClicked"/>
                     <MenuItem Header="Streaming Playback Speed">
                         <MenuItem Header="0.25×" Click="OnPlaybackSpeedMenuItemClicked" Tag="0.25x"/>
                         <MenuItem Header="0.5×" Click="OnPlaybackSpeedMenuItemClicked" Tag="0.5x"/>
@@ -411,7 +412,7 @@
                     <!-- Row 1: Series Visibility Strip Directly Above Canvas -->
                     <Border Grid.Row="1" Margin="0,0,0,6" Padding="10,5" Height="42"
                             Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
-                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto">
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*,Auto">
                             <CheckBox Grid.Column="0" 
                                       Content="Broadened Spectrum (MC Sampled)"
                                       IsChecked="{Binding ShowBroadenedSpectrum, Mode=TwoWay}"
@@ -437,8 +438,13 @@
                                       IsChecked="{Binding ShowInteractiveMarker, Mode=TwoWay}"
                                       Margin="0,0,14,0" FontSize="11.5" FontWeight="SemiBold"
                                       ToolTip.Tip="Toggle interactive channel cursor marker line and readout (snap with Left Click, nudge with Left/Right arrows)"/>
+                            <CheckBox Grid.Column="6"
+                                      Content="Gridlines"
+                                      IsChecked="{Binding ShowGridlines, Mode=TwoWay}"
+                                      Margin="0,0,14,0" FontSize="11.5"
+                                      ToolTip.Tip="Toggle background coordinate gridlines on MCA plot"/>
                             <!-- Channel Cursor Readout Badge in Upper Series Strip -->
-                            <Border Grid.Column="6" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0"
+                            <Border Grid.Column="7" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0"
                                     Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1"
                                     CornerRadius="13" Padding="10,2.5" Height="26"
                                     IsVisible="{Binding IsMarkerReadoutVisible}"
@@ -464,7 +470,7 @@
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
-                            <TextBlock Grid.Column="7" Text="Series Visibility" FontSize="10.5" Opacity="0.6" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="8" Text="Series Visibility" FontSize="10.5" Opacity="0.6" VerticalAlignment="Center"/>
                         </Grid>
                     </Border>
 
