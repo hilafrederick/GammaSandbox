@@ -16,9 +16,7 @@ SteppingAction::SteppingAction(EventAction* eventAction, const DetectorConstruct
 
 void SteppingAction::UserSteppingAction(const G4Step* step)
 {
-    if (!fCrystalVolume && fDetConstruction) {
-        fCrystalVolume = fDetConstruction->GetCrystalVolume();
-    }
+    fCrystalVolume = fDetConstruction ? fDetConstruction->GetCrystalVolume() : nullptr;
 
     auto touchable = step->GetPreStepPoint()->GetTouchableHandle();
     if (touchable && touchable->GetVolume()) {

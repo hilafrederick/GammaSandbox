@@ -41,4 +41,7 @@ private:
     std::vector<double> fBinEMinKeV;
     std::vector<double> fBinEMaxKeV;
     std::vector<double> fBinCdf;
+
+    void SyncConfiguration(const SimConfig& config);
+    uint64_t fSyncedEpoch{0};
 };

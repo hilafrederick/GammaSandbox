@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -6,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 using GammaSandbox.Models;
 
@@ -19,10 +21,40 @@ namespace GammaSandbox.Services
         public bool IsBundled { get; set; }
     }
 
-    public class Geant4SimulationService
+    public class Geant4SimulationService : IDisposable
     {
         public static string Geant4InstallPath { get; set; } = @"C:\Custom\Geant4\install";
         public static string Geant4DataPath { get; set; } = @"C:\Custom\Geant4\install\share\Geant4\data";
+
+        private static readonly ConcurrentDictionary<int, Process> ActiveDaemons = new();
+
+        static Geant4SimulationService()
+        {
+            AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+            {
+                foreach (var kvp in ActiveDaemons)
+                {
+                    try
+                    {
+                        var proc = kvp.Value;
+                        if (!proc.HasExited)
+                        {
+                            try
+                            {
+                                proc.StandardInput.WriteLine("EXIT");
+                                proc.StandardInput.Flush();
+                            }
+                            catch { }
+                            if (!proc.WaitForExit(150))
+                            {
+                                proc.Kill();
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            };
+        }
 
         public long Seed { get; set; } = 42;
 
@@ -34,6 +66,19 @@ namespace GammaSandbox.Services
         private readonly EngineWarmup _warmup;
         private volatile bool _hasCompletedInitialization;
         public bool HasCompletedInitialization => _hasCompletedInitialization;
+
+        private readonly SemaphoreSlim _daemonLock = new(1, 1);
+        private Process? _daemonProcess;
+        private Channel<string>? _daemonChannel;
+        private int _daemonThreads;
+        private string? _lastCommittedPrngB64;
+
+        public string? LastCommittedPrngB64 => _lastCommittedPrngB64;
+
+        public void SetCommittedPrngB64(string? prngB64)
+        {
+            _lastCommittedPrngB64 = prngB64;
+        }
 
         public Geant4SimulationService()
         {
@@ -367,7 +412,13 @@ namespace GammaSandbox.Services
 
             long seedToUse = config.Seed > 0 ? config.Seed : Seed;
 
-            // Serialize structured JSON configuration for C++ worker
+            if (warmupDirectory == null)
+            {
+                return await RunDaemonSimulationCoreAsync(config, engine, nuclide, clock, seedToUse, sourceObj, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            // Serialize structured JSON configuration for C++ worker (isolated warm-up path)
             var configObject = new
             {
                 run = new
@@ -479,30 +530,6 @@ namespace GammaSandbox.Services
             System.Diagnostics.Debug.WriteLine(cliLog);
             Console.WriteLine(cliLog);
 
-            if (!string.IsNullOrEmpty(config.RestoreEngineStatusPath))
-            {
-                bool restoreExists = File.Exists(config.RestoreEngineStatusPath);
-                long restoreSize = restoreExists ? new FileInfo(config.RestoreEngineStatusPath).Length : 0;
-                string restoreLog = $"[Geant4Service] Restore Engine Status: {(restoreExists ? $"FOUND ({restoreSize} bytes)" : "MISSING")} at '{config.RestoreEngineStatusPath}'";
-                LogReceived?.Invoke(restoreLog);
-                System.Diagnostics.Debug.WriteLine(restoreLog);
-                Console.WriteLine(restoreLog);
-            }
-
-            if (!string.IsNullOrEmpty(config.SaveEngineStatusPath))
-            {
-                string saveLog = $"[Geant4Service] Save Engine Status Target: '{config.SaveEngineStatusPath}'";
-                LogReceived?.Invoke(saveLog);
-                System.Diagnostics.Debug.WriteLine(saveLog);
-                Console.WriteLine(saveLog);
-            }
-
-            LogReceived?.Invoke($"[Geant4Service] Engine Mode: {(engine.IsBundled ? "Embedded Standalone" : "Development Host")}");
-            LogReceived?.Invoke($"[Geant4Service] Worker Binary: {workerExe}");
-            LogReceived?.Invoke($"[Geant4Service] Simulation Parameters: {config.TotalEvents:N0} events, {config.Threads} CPU threads, seed {config.Seed}");
-            LogReceived?.Invoke($"[Geant4Service] Detector Material: {config.DetectorMaterial} (R={config.DetectorRadiusMm} mm, L={config.DetectorLengthMm} mm)");
-            LogReceived?.Invoke($"[Geant4Service] Launching with config: {configJson}");
-
             using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
             bool receivedProgress = false;
 
@@ -563,8 +590,6 @@ namespace GammaSandbox.Services
                 {
                     if (!process.HasExited)
                     {
-                        // The worker uses threads and launches no child processes.
-                        // Avoid enumerating every process on Windows for each Stop.
                         process.Kill();
                     }
                 }
@@ -577,7 +602,6 @@ namespace GammaSandbox.Services
             }
             catch (OperationCanceledException)
             {
-                // Do not let a foreground request overlap a still-exiting warm-up worker.
                 try { if (!process.HasExited) process.Kill(); }
                 catch (InvalidOperationException) { /* Cancellation callback already killed it. */ }
                 await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
@@ -587,16 +611,6 @@ namespace GammaSandbox.Services
 
             // Cleanup temp config file
             try { File.Delete(configJson); } catch { }
-
-            if (!string.IsNullOrEmpty(config.SaveEngineStatusPath))
-            {
-                bool saveExists = File.Exists(config.SaveEngineStatusPath);
-                long saveSize = saveExists ? new FileInfo(config.SaveEngineStatusPath).Length : 0;
-                string saveDoneMsg = $"[Geant4Service] Engine Status Saved: {(saveExists ? $"YES ({saveSize} bytes)" : "NO (file not found)")} at '{config.SaveEngineStatusPath}'";
-                LogReceived?.Invoke(saveDoneMsg);
-                System.Diagnostics.Debug.WriteLine(saveDoneMsg);
-                Console.WriteLine(saveDoneMsg);
-            }
 
             if (process.ExitCode != 0)
             {
@@ -608,7 +622,6 @@ namespace GammaSandbox.Services
                 throw new FileNotFoundException($"Expected simulation output file was not found: {outputJson}");
             }
 
-            LogReceived?.Invoke($"[Geant4Service] Deserializing raw spectrum results from: {outputJson}");
             var options = new JsonSerializerOptions
             {
                 PropertyNameCaseInsensitive = true
@@ -621,13 +634,10 @@ namespace GammaSandbox.Services
                     .ConfigureAwait(false) ?? throw new JsonException("Failed to deserialize simulation JSON output.");
             }
 
-            // Cleanup temp file if generated automatically
             if (config.OutputPath == null)
             {
                 try { File.Delete(outputJson); } catch { }
             }
-
-            LogReceived?.Invoke($"[Geant4Service] Simulation complete! Scored {simResult.Metadata.ScoredEvents} events. Applying empirical resolution convolution (a={config.ResolutionCoeffA:G4}, b={config.ResolutionCoeffB:G4}, c={config.ResolutionCoeffC:G4}) in C#...");
 
             if (simResult.Metadata.AcquisitionClockVersion != 1 || (config.RecordPulses && simResult.Pulses == null))
                 throw new InvalidOperationException("The native worker does not support decay-aware acquisition. Rebuild or update g4_worker_nai.");
@@ -650,6 +660,590 @@ namespace GammaSandbox.Services
                 config.EffectiveEmissionRate, clock, config.AcquisitionHistoryOffset, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             return spectrum;
+        }
+
+        private async Task EnsureDaemonProcessAsync(EngineEnvironment engine, int threads, CancellationToken cancellationToken)
+        {
+            if (_daemonProcess != null && !_daemonProcess.HasExited && _daemonChannel != null)
+            {
+                return;
+            }
+
+            KillDaemonProcess();
+
+            var channel = Channel.CreateUnbounded<string>(new UnboundedChannelOptions
+            {
+                SingleReader = true,
+                SingleWriter = false
+            });
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = engine.WorkerExePath,
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                WorkingDirectory = engine.EngineDir
+            };
+
+            psi.ArgumentList.Add("--daemon");
+            psi.ArgumentList.Add("--threads");
+            psi.ArgumentList.Add(Math.Max(1, threads).ToString(CultureInfo.InvariantCulture));
+
+            ConfigureGeant4Environment(psi.Environment, engine);
+
+            var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
+
+            process.OutputDataReceived += (s, e) =>
+            {
+                if (e.Data == null)
+                {
+                    channel.Writer.TryComplete();
+                    return;
+                }
+                channel.Writer.TryWrite(e.Data);
+            };
+
+            process.ErrorDataReceived += (s, e) =>
+            {
+                if (!string.IsNullOrEmpty(e.Data))
+                {
+                    LogReceived?.Invoke("[STDERR] " + e.Data);
+                }
+            };
+
+            process.Exited += (s, e) =>
+            {
+                channel.Writer.TryComplete();
+                try { ActiveDaemons.TryRemove(process.Id, out _); } catch { }
+            };
+
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!process.Start())
+            {
+                throw new InvalidOperationException("Failed to start resident Geant4 daemon process.");
+            }
+
+            try { ActiveDaemons[process.Id] = process; } catch { }
+
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+
+            try
+            {
+                while (true)
+                {
+                    string line = await channel.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                    if (line == "DAEMON_READY")
+                    {
+                        break;
+                    }
+                    LogReceived?.Invoke(line);
+                }
+            }
+            catch
+            {
+                try
+                {
+                    if (!process.HasExited) process.Kill();
+                }
+                catch { }
+                process.Dispose();
+                throw;
+            }
+
+            _daemonProcess = process;
+            _daemonChannel = channel;
+            _daemonThreads = Math.Max(1, threads);
+        }
+
+        private void KillDaemonProcess()
+        {
+            var proc = _daemonProcess;
+            _daemonProcess = null;
+            _daemonChannel = null;
+            if (proc != null)
+            {
+                try { ActiveDaemons.TryRemove(proc.Id, out _); } catch { }
+                try
+                {
+                    if (!proc.HasExited)
+                    {
+                        proc.Kill();
+                        proc.WaitForExit(1000);
+                    }
+                }
+                catch { }
+                try { proc.Dispose(); } catch { }
+            }
+        }
+
+        public void ShutdownDaemon()
+        {
+            var proc = _daemonProcess;
+            _daemonProcess = null;
+            _daemonChannel = null;
+            if (proc != null)
+            {
+                try { ActiveDaemons.TryRemove(proc.Id, out _); } catch { }
+                try
+                {
+                    if (!proc.HasExited)
+                    {
+                        try
+                        {
+                            proc.StandardInput.WriteLine("EXIT");
+                            proc.StandardInput.Flush();
+                        }
+                        catch { }
+                        if (!proc.WaitForExit(200))
+                        {
+                            proc.Kill();
+                        }
+                    }
+                }
+                catch { }
+                try { proc.Dispose(); } catch { }
+            }
+        }
+
+        public void Dispose()
+        {
+            ShutdownDaemon();
+        }
+
+        public async Task SavePrngStatusAsync(string path, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            await _daemonLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var engine = DiscoverEngine();
+                await EnsureDaemonProcessAsync(engine, Math.Max(1, _daemonThreads), cancellationToken).ConfigureAwait(false);
+                var proc = _daemonProcess!;
+                var chan = _daemonChannel!;
+                await proc.StandardInput.WriteLineAsync($"SAVE_PRNG {path}").ConfigureAwait(false);
+                await proc.StandardInput.FlushAsync().ConfigureAwait(false);
+                while (true)
+                {
+                    string line = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                    if (line == "OK:SAVE_PRNG") break;
+                    if (line.StartsWith("ERROR:", StringComparison.Ordinal))
+                        throw new InvalidOperationException(line);
+                    LogReceived?.Invoke(line);
+                }
+            }
+            finally
+            {
+                _daemonLock.Release();
+            }
+        }
+
+        public async Task RestorePrngStatusAsync(string path, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            await _daemonLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var engine = DiscoverEngine();
+                await EnsureDaemonProcessAsync(engine, Math.Max(1, _daemonThreads), cancellationToken).ConfigureAwait(false);
+                var proc = _daemonProcess!;
+                var chan = _daemonChannel!;
+                await proc.StandardInput.WriteLineAsync($"RESTORE_PRNG {path}").ConfigureAwait(false);
+                await proc.StandardInput.FlushAsync().ConfigureAwait(false);
+                while (true)
+                {
+                    string line = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                    if (line == "OK:RESTORE_PRNG") break;
+                    if (line.StartsWith("ERROR:", StringComparison.Ordinal))
+                        throw new InvalidOperationException(line);
+                    LogReceived?.Invoke(line);
+                }
+            }
+            finally
+            {
+                _daemonLock.Release();
+            }
+        }
+
+        private async Task<McaSpectrum> RunDaemonSimulationCoreAsync(
+            SimulationConfig config,
+            EngineEnvironment engine,
+            NuclideDefinition? nuclide,
+            AcquisitionClock clock,
+            long seedToUse,
+            object sourceObj,
+            CancellationToken cancellationToken)
+        {
+            await _daemonLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (_daemonProcess != null && !_daemonProcess.HasExited &&
+                    !config.PreservePrngState && !config.RestorePrngAfterRun &&
+                    _daemonThreads != Math.Max(1, config.Threads))
+                {
+                    ShutdownDaemon();
+                }
+
+                bool wasRespawned = (_daemonProcess == null || _daemonProcess.HasExited);
+                await EnsureDaemonProcessAsync(engine, config.Threads, cancellationToken).ConfigureAwait(false);
+
+                var proc = _daemonProcess!;
+                var chan = _daemonChannel!;
+
+                while (chan.Reader.TryRead(out _)) { }
+
+                if (wasRespawned && config.PreservePrngState &&
+                    string.IsNullOrEmpty(config.RestoreEngineStatusPath) &&
+                    !string.IsNullOrEmpty(_lastCommittedPrngB64))
+                {
+                    await proc.StandardInput.WriteLineAsync($"RESTORE_PRNG_B64 {_lastCommittedPrngB64}").ConfigureAwait(false);
+                    await proc.StandardInput.FlushAsync().ConfigureAwait(false);
+                    while (true)
+                    {
+                        string resp = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                        if (resp == "OK:RESTORE_PRNG_B64") break;
+                        if (resp.StartsWith("ERROR:", StringComparison.Ordinal))
+                            throw new InvalidOperationException(resp);
+                        LogReceived?.Invoke(resp);
+                    }
+                }
+
+                var configObject = new
+                {
+                    run = new
+                    {
+                        events = config.TotalEvents,
+                        threads = config.Threads,
+                        seed = seedToUse,
+                        preserve_prng = config.PreservePrngState,
+                        restore_prng_after_run = config.RestorePrngAfterRun,
+                        save_engine_status = config.SaveEngineStatusPath ?? string.Empty,
+                        restore_engine_status = config.RestoreEngineStatusPath ?? string.Empty
+                    },
+                    detector = new
+                    {
+                        topology = config.Topology,
+                        material = config.DetectorMaterial,
+                        density_g_cm3 = config.DetectorDensityGcm3,
+                        radius_mm = config.DetectorRadiusMm,
+                        length_mm = config.DetectorLengthMm,
+                        reflector_thickness_mm = config.ReflectorThicknessMm,
+                        casing_thickness_mm = config.CasingThicknessMm,
+                        window_thickness_mm = config.WindowThicknessMm >= 0.0 ? config.WindowThicknessMm : config.CasingThicknessMm,
+                        window_material = config.WindowMaterial,
+                        light_guide_thickness_mm = config.LightGuideThicknessMm,
+                        x_mm = config.DetectorXMm,
+                        y_mm = config.DetectorYMm,
+                        z_mm = config.DetectorZMm,
+                        theta_deg = config.DetectorTiltThetaDeg,
+                        phi_deg = config.DetectorAzimuthPhiDeg,
+                        well = new
+                        {
+                            radius_mm = config.Well.RadiusMm,
+                            depth_mm = config.Well.DepthMm,
+                            liner_thickness_mm = config.Well.LinerThicknessMm,
+                            liner_material = config.Well.LinerMaterial
+                        },
+                        coaxial = new
+                        {
+                            core_radius_mm = config.Coaxial.CoreRadiusMm,
+                            core_depth_mm = config.Coaxial.CoreDepthMm,
+                            outer_dead_layer_mm = config.Coaxial.OuterDeadLayerMm,
+                            inner_dead_layer_mm = config.Coaxial.InnerDeadLayerMm,
+                            bullet_radius_mm = config.Coaxial.BulletRadiusMm
+                        }
+                    },
+                    source = sourceObj,
+                    environment = new
+                    {
+                        preset = config.Environment.Preset,
+                        atmosphere = config.Environment.Atmosphere,
+                        lead_thickness_mm = config.Environment.LeadThicknessMm,
+                        tin_thickness_mm = config.Environment.TinThicknessMm,
+                        copper_thickness_mm = config.Environment.CopperThicknessMm,
+                        cavity_radius_mm = config.Environment.CavityRadiusMm,
+                        cavity_height_mm = config.Environment.CavityHeightMm,
+                        table_thickness_mm = config.Environment.TableThicknessMm,
+                        table_width_mm = config.Environment.TableWidthMm,
+                        room_distance_m = config.Environment.RoomDistanceM,
+                        wall_thickness_mm = config.Environment.WallThicknessMm
+                    },
+                    tally = new
+                    {
+                        channels = config.Channels,
+                        max_energy_kev = config.MaxEnergyKeV
+                    },
+                    record_trajectories = new
+                    {
+                        enabled = config.RecordTrajectories,
+                        max_events = config.MaxRecordedTrajectories
+                    },
+                    output = config.OutputPath ?? string.Empty,
+                    progress = true,
+                    stream_output = true
+                };
+
+                string inlineConfigJson = JsonSerializer.Serialize(configObject);
+
+                LogReceived?.Invoke($"[Geant4Service] Resident Daemon IPC: {config.TotalEvents:N0} events, {config.Threads} CPU threads, seed {seedToUse}, offset {config.AcquisitionHistoryOffset}");
+
+                await proc.StandardInput.WriteLineAsync($"CONFIG {inlineConfigJson}").ConfigureAwait(false);
+                await proc.StandardInput.FlushAsync().ConfigureAwait(false);
+
+                while (true)
+                {
+                    string line = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                    if (line == "OK:CONFIG")
+                    {
+                        break;
+                    }
+                    if (line.StartsWith("ERROR:", StringComparison.Ordinal))
+                    {
+                        throw new InvalidOperationException($"Geant4 daemon CONFIG failed: {line}");
+                    }
+                    LogReceived?.Invoke(line);
+                }
+
+                bool receivedProgress = false;
+                bool cleanlyAbortedByDaemon = false;
+                SpectrumMetadata? metadata = null;
+                long[]? edepRaw = null;
+                int[][]? pulses = null;
+                List<EventTrajectory>? trajectories = null;
+                string? prngB64 = null;
+
+                var jsonOptions = new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                };
+
+                await proc.StandardInput.WriteLineAsync($"RUN {config.TotalEvents} {config.AcquisitionHistoryOffset}").ConfigureAwait(false);
+                await proc.StandardInput.FlushAsync().ConfigureAwait(false);
+
+                using var abortRegistration = cancellationToken.Register(() =>
+                {
+                    try
+                    {
+                        if (!proc.HasExited)
+                        {
+                            proc.StandardInput.WriteLine("ABORT");
+                            proc.StandardInput.Flush();
+                        }
+                    }
+                    catch { }
+                });
+
+                try
+                {
+                    while (true)
+                    {
+                        string line = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                        LogReceived?.Invoke($"[DAEMON RAW LINE] {line}");
+
+                        if (line.StartsWith("PROGRESS:", StringComparison.Ordinal))
+                        {
+                            var parts = line.Split(':');
+                            if (parts.Length >= 3 &&
+                                double.TryParse(parts[1], NumberStyles.Any, CultureInfo.InvariantCulture, out double pct) &&
+                                double.TryParse(parts[2], NumberStyles.Any, CultureInfo.InvariantCulture, out double elapsed))
+                            {
+                                if (!receivedProgress)
+                                {
+                                    receivedProgress = true;
+                                    InitializationChanged?.Invoke(false);
+                                }
+                                ProgressChanged?.Invoke(pct, elapsed);
+                            }
+                            continue;
+                        }
+
+                        if (line.StartsWith("FRAME_SPECTRUM:", StringComparison.Ordinal))
+                        {
+                            string metaJson = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                            string rawB64 = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+
+                            metadata = JsonSerializer.Deserialize<SpectrumMetadata>(metaJson, jsonOptions)
+                                ?? throw new JsonException("Failed to deserialize FRAME_SPECTRUM metadata.");
+
+                            byte[] rawBytes = Convert.FromBase64String(rawB64);
+                            edepRaw = new long[rawBytes.Length / sizeof(long)];
+                            Buffer.BlockCopy(rawBytes, 0, edepRaw, 0, rawBytes.Length);
+                            continue;
+                        }
+
+                        if (line.StartsWith("FRAME_PULSES:", StringComparison.Ordinal))
+                        {
+                            int secondColon = line.IndexOf(':', 13);
+                            if (secondColon > 13 &&
+                                int.TryParse(line.AsSpan(13, secondColon - 13), NumberStyles.Integer, CultureInfo.InvariantCulture, out int pulseCount))
+                            {
+                                string pulsesB64 = line.Substring(secondColon + 1);
+                                if (pulseCount == 0 || string.IsNullOrEmpty(pulsesB64))
+                                {
+                                    pulses = Array.Empty<int[]>();
+                                }
+                                else
+                                {
+                                    byte[] pulseBytes = Convert.FromBase64String(pulsesB64);
+                                    int[] flat = new int[pulseCount * 2];
+                                    Buffer.BlockCopy(pulseBytes, 0, flat, 0, pulseBytes.Length);
+                                    pulses = new int[pulseCount][];
+                                    for (int i = 0; i < pulseCount; i++)
+                                    {
+                                        pulses[i] = new int[] { flat[i * 2], flat[i * 2 + 1] };
+                                    }
+                                }
+                            }
+                            continue;
+                        }
+
+                        if (line.StartsWith("FRAME_TRAJECTORIES:", StringComparison.Ordinal))
+                        {
+                            string trajJson = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                            trajectories = JsonSerializer.Deserialize<List<EventTrajectory>>(trajJson, jsonOptions);
+                            continue;
+                        }
+
+                        if (line.StartsWith("FRAME_PRNG:", StringComparison.Ordinal))
+                        {
+                            prngB64 = line.Substring(11);
+                            continue;
+                        }
+
+                        if (line == "FRAME_END")
+                        {
+                            break;
+                        }
+
+                        if (line == "RUN_ABORTED")
+                        {
+                            cleanlyAbortedByDaemon = true;
+                            throw new OperationCanceledException(cancellationToken);
+                        }
+
+                        if (line.StartsWith("ERROR:", StringComparison.Ordinal))
+                        {
+                            throw new InvalidOperationException($"Geant4 daemon RUN error: {line}");
+                        }
+
+                        LogReceived?.Invoke(line);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    bool cleanlyAborted = cleanlyAbortedByDaemon;
+                    bool completedBeforeAbort = false;
+                    if (!cleanlyAborted)
+                    {
+                        try
+                        {
+                            using var drainCts = new CancellationTokenSource(200);
+                            while (await chan.Reader.WaitToReadAsync(drainCts.Token).ConfigureAwait(false))
+                            {
+                                while (chan.Reader.TryRead(out var drainLine))
+                                {
+                                    if (drainLine == "RUN_ABORTED")
+                                    {
+                                        cleanlyAborted = true;
+                                        break;
+                                    }
+                                    if (drainLine == "FRAME_END")
+                                    {
+                                        cleanlyAborted = true;
+                                        completedBeforeAbort = true;
+                                        break;
+                                    }
+                                }
+                                if (cleanlyAborted) break;
+                            }
+                        }
+                        catch { }
+                    }
+
+                    if (!cleanlyAborted || proc.HasExited)
+                    {
+                        KillDaemonProcess();
+                    }
+                    else if (completedBeforeAbort && !string.IsNullOrEmpty(_lastCommittedPrngB64) && !config.RestorePrngAfterRun)
+                    {
+                        try
+                        {
+                            await proc.StandardInput.WriteLineAsync($"RESTORE_PRNG_B64 {_lastCommittedPrngB64}").ConfigureAwait(false);
+                            await proc.StandardInput.FlushAsync().ConfigureAwait(false);
+                            using var restoreCts = new CancellationTokenSource(200);
+                            while (await chan.Reader.WaitToReadAsync(restoreCts.Token).ConfigureAwait(false))
+                            {
+                                if (chan.Reader.TryRead(out var rLine) && rLine == "OK:RESTORE_PRNG_B64")
+                                    break;
+                            }
+                        }
+                        catch
+                        {
+                            KillDaemonProcess();
+                        }
+                    }
+                    throw;
+                }
+                catch
+                {
+                    if (proc.HasExited)
+                    {
+                        KillDaemonProcess();
+                    }
+                    throw;
+                }
+
+                if (metadata == null || edepRaw == null)
+                {
+                    KillDaemonProcess();
+                    throw new InvalidOperationException("Geant4 daemon did not return a valid FRAME_SPECTRUM.");
+                }
+
+                if (!config.RestorePrngAfterRun && !string.IsNullOrEmpty(prngB64))
+                {
+                    _lastCommittedPrngB64 = prngB64;
+                }
+
+                var simResult = new SimulationResult
+                {
+                    Metadata = metadata,
+                    EdepRaw = edepRaw,
+                    Pulses = pulses,
+                    Trajectories = trajectories
+                };
+
+                if (simResult.Metadata.AcquisitionClockVersion != 1 || (config.RecordPulses && simResult.Pulses == null))
+                    throw new InvalidOperationException("The native worker does not support decay-aware acquisition. Rebuild or update g4_worker_nai.");
+
+                cancellationToken.ThrowIfCancellationRequested();
+                var spectrum = new McaSpectrum(
+                    simResult,
+                    config.ResolutionCoeffA,
+                    config.ResolutionCoeffB,
+                    config.ResolutionCoeffC,
+                    nuclide,
+                    config.ActivityKBq,
+                    config.CoolingTimeSeconds,
+                    config.LiveTimeSeconds,
+                    config.StandoffDistanceMm,
+                    config.EmissionMode,
+                    config.NuclideMixture,
+                    config.DiscreteLines,
+                    config.SpectrumBins,
+                    (int)(seedToUse & 0x7FFFFFFF),
+                    config.EffectiveEmissionRate, clock, config.AcquisitionHistoryOffset, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                return spectrum;
+            }
+            finally
+            {
+                _daemonLock.Release();
+            }
         }
 
         private static void ConfigureGeant4Environment(System.Collections.Generic.IDictionary<string, string?> env, EngineEnvironment engine)

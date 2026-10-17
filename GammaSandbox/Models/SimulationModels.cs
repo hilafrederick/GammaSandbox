@@ -1552,6 +1552,8 @@ namespace GammaSandbox.Models
         public string? OutputPath { get; set; }
         public string? SaveEngineStatusPath { get; set; }
         public string? RestoreEngineStatusPath { get; set; }
+        public bool PreservePrngState { get; set; } = false;
+        public bool RestorePrngAfterRun { get; set; } = false;
         public bool RecordTrajectories { get; set; } = false;
         public int MaxRecordedTrajectories { get; set; } = 0;
 

@@ -7,16 +7,98 @@
 #include "SimConfig.hh"
 #if defined(G4MULTITHREADED)
 #include "G4MTRunManager.hh"
+#include "G4TaskRunManager.hh"
 #endif
 
+namespace {
+class RunManagerResetter : public G4RunManager {
+public:
+    static void Reset(G4RunManager* rm) {
+        if (rm) {
+            static_cast<RunManagerResetter*>(rm)->runAborted = false;
+        }
+    }
+};
+
+#if defined(G4MULTITHREADED)
+class TaskRunManagerAccessor : public G4TaskRunManager {
+public:
+    static void ResetWorkers(G4RunManager* rm) {
+        if (auto taskRM = dynamic_cast<G4TaskRunManager*>(rm)) {
+            auto accessor = static_cast<TaskRunManagerAccessor*>(taskRM);
+            if (accessor->poolInitialized && accessor->threadPool) {
+                accessor->threadPool->execute_on_all_threads([]() {
+                    RunManagerResetter::Reset(G4RunManager::GetRunManager());
+                });
+            }
+        }
+    }
+};
+#endif
+
+void ResetAllRunManagers(G4RunManager* rm) {
+    if (!rm) return;
+    RunManagerResetter::Reset(rm);
+#if defined(G4MULTITHREADED)
+    TaskRunManagerAccessor::ResetWorkers(rm);
+#endif
+}
+} // namespace
+
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <thread>
+#include <mutex>
+#include <condition_variable>
+#include <queue>
+#include <algorithm>
+
+namespace {
+std::string Base64Decode(const std::string& in) {
+    static constexpr int kDecTable[256] = {
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,62,-1,-1,-1,63,
+        52,53,54,55,56,57,58,59,60,61,-1,-1,-1,-1,-1,-1,
+        -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,10,11,12,13,14,
+        15,16,17,18,19,20,21,22,23,24,25,-1,-1,-1,-1,-1,
+        -1,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,
+        41,42,43,44,45,46,47,48,49,50,51,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,
+        -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1
+    };
+    std::string out;
+    out.reserve((in.size() * 3) / 4);
+    int val = 0, valb = -8;
+    for (unsigned char c : in) {
+        if (c == '=') break;
+        int d = kDecTable[c];
+        if (d == -1) continue;
+        val = (val << 6) + d;
+        valb += 6;
+        if (valb >= 0) {
+            out.push_back(static_cast<char>((val >> valb) & 0xFF));
+            valb -= 8;
+        }
+    }
+    return out;
+}
+} // namespace
 
 void PrintUsage(const char* progName)
 {
     std::cout << "Usage: " << progName << " [options]\n"
               << "Options:\n"
+              << "  --daemon            Run in resident interactive daemon mode (listening on stdin)\n"
+              << "  --interactive       Alias for --daemon\n"
+              << "  --stream            Stream spectrum/pulse/trajectory frames directly to stdout\n"
               << "  --config <path>     Load simulation parameters from JSON configuration file\n"
               << "  --events <N>        Number of primary events (default: 100000)\n"
               << "  --threads <T>       Number of worker threads (default: hardware concurrency or 4)\n"
@@ -35,6 +117,7 @@ int main(int argc, char** argv)
     SimConfig config;
     unsigned int hw = std::thread::hardware_concurrency();
     config.nThreads = (hw > 0) ? static_cast<int>(hw) : 4;
+    bool daemonMode = false;
 
     // Check for --config first
     for (int i = 1; i < argc; ++i) {
@@ -50,7 +133,11 @@ int main(int argc, char** argv)
     // CLI flags override / augment
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
-        if (arg == "--events" && i + 1 < argc) {
+        if (arg == "--daemon" || arg == "--interactive") {
+            daemonMode = true;
+        } else if (arg == "--stream") {
+            config.streamOutput = true;
+        } else if (arg == "--events" && i + 1 < argc) {
             config.nEvents = std::stoll(argv[++i]);
         } else if (arg == "--threads" && i + 1 < argc) {
             config.nThreads = std::stoi(argv[++i]);
@@ -119,6 +206,224 @@ int main(int argc, char** argv)
         }
     }
 
+    if (daemonMode) {
+        auto runManager = G4RunManagerFactory::CreateRunManager(G4RunManagerType::Default);
+#if defined(G4MULTITHREADED)
+        G4MTRunManager::SetSeedOncePerCommunication(0);
+#endif
+        DetectorConstruction* detector = nullptr;
+        bool isInitialized = false;
+        std::string savedMcaPrngState;
+
+        std::mutex cmdMutex;
+        std::condition_variable cmdCv;
+        std::queue<std::string> cmdQueue;
+        bool stdinClosed = false;
+
+        std::thread stdinReader([&]() {
+            std::string line;
+            while (std::getline(std::cin, line)) {
+                if (!line.empty() && line.back() == '\r') {
+                    line.pop_back();
+                }
+                if (line.empty()) continue;
+                if (line == "ABORT") {
+                    g_AbortRequested.store(true, std::memory_order_relaxed);
+                    continue;
+                }
+                {
+                    std::lock_guard<std::mutex> lk(cmdMutex);
+                    cmdQueue.push(std::move(line));
+                }
+                cmdCv.notify_one();
+            }
+            {
+                std::lock_guard<std::mutex> lk(cmdMutex);
+                stdinClosed = true;
+            }
+            cmdCv.notify_one();
+        });
+        stdinReader.detach();
+
+        std::cout << "DAEMON_READY" << std::endl;
+
+        auto ensureInitialized = [&]() {
+            if (!isInitialized) {
+                runManager->SetNumberOfThreads(config.nThreads);
+                detector = new DetectorConstruction(config.detector, config.source, config.environment);
+                runManager->SetUserInitialization(detector);
+                runManager->SetUserInitialization(new PhysicsList());
+                runManager->SetUserInitialization(new ActionInitialization(detector, config));
+                g_ActiveSimConfig = config;
+                g_ConfigEpoch.fetch_add(1, std::memory_order_release);
+                runManager->Initialize();
+                auto ui = G4UImanager::GetUIpointer();
+                if (ui) {
+                    ui->ApplyCommand("/process/had/rdm/thresholdForVeryLongDecayTime 1.0e+60 year");
+                    ui->ApplyCommand("/process/had/rdm/arm true");
+                    ui->ApplyCommand("/run/verbose 0");
+                    ui->ApplyCommand("/event/verbose 0");
+                    ui->ApplyCommand("/tracking/verbose 0");
+                }
+                isInitialized = true;
+            }
+        };
+
+        while (true) {
+            std::string cmdLine;
+            {
+                std::unique_lock<std::mutex> lk(cmdMutex);
+                cmdCv.wait(lk, [&]() { return !cmdQueue.empty() || stdinClosed; });
+                if (cmdQueue.empty() && stdinClosed) {
+                    break;
+                }
+                cmdLine = std::move(cmdQueue.front());
+                cmdQueue.pop();
+            }
+
+            if (cmdLine == "EXIT" || cmdLine == "QUIT") {
+                std::cout << "OK:EXIT" << std::endl;
+                break;
+            } else if (cmdLine.rfind("CONFIG ", 0) == 0) {
+                std::string jsonPayload = cmdLine.substr(7);
+                SimConfig nextConfig;
+                nextConfig.nThreads = config.nThreads;
+                nextConfig.outputPath = "";
+                nextConfig.streamOutput = true;
+                nextConfig.emitProgress = true;
+                nextConfig.record_trajectories.enabled = false;
+                nextConfig.record_trajectories.max_events = 0;
+
+                if (!nextConfig.LoadFromJsonString(jsonPayload)) {
+                    std::cout << "ERROR:Invalid CONFIG JSON payload" << std::endl;
+                    continue;
+                }
+                nextConfig.streamOutput = true;
+
+                if (nextConfig.restorePrngAfterRun) {
+                    std::ostringstream oss;
+                    G4Random::saveFullState(oss);
+                    savedMcaPrngState = oss.str();
+                }
+
+                if (!nextConfig.restoreEngineStatusPath.empty()) {
+                    std::ifstream testFile(nextConfig.restoreEngineStatusPath);
+                    if (testFile.good()) {
+                        testFile.close();
+                        G4Random::restoreEngineStatus(nextConfig.restoreEngineStatusPath.c_str());
+                    } else if (!nextConfig.preservePrngState && nextConfig.seed > 0) {
+                        G4Random::setTheSeed(nextConfig.seed);
+                    }
+                } else if (!nextConfig.preservePrngState && nextConfig.seed > 0) {
+                    G4Random::setTheSeed(nextConfig.seed);
+                }
+
+                if (!isInitialized) {
+                    config = nextConfig;
+                    ensureInitialized();
+                } else {
+                    if (!config.HasSameGeometry(nextConfig)) {
+                        bool matChanged = !config.HasSameMaterials(nextConfig);
+                        detector->UpdateGeometryConfig(nextConfig.detector, nextConfig.source, nextConfig.environment);
+                        runManager->ReinitializeGeometry(true);
+                        if (matChanged) {
+                            runManager->PhysicsHasBeenModified();
+                        }
+                    }
+                    config = nextConfig;
+                    g_ActiveSimConfig = config;
+                    g_ConfigEpoch.fetch_add(1, std::memory_order_release);
+                }
+
+                std::cout << "OK:CONFIG" << std::endl;
+            } else if (cmdLine == "RUN" || cmdLine.rfind("RUN ", 0) == 0) {
+                if (cmdLine.size() > 4) {
+                    std::istringstream iss(cmdLine.substr(4));
+                    long long runEvents = 0;
+                    long long runOffset = 0;
+                    if (iss >> runEvents) {
+                        config.nEvents = runEvents;
+                    }
+                    if (iss >> runOffset) {
+                        config.source.acquisition_history_offset = runOffset;
+                    }
+                }
+                config.streamOutput = true;
+                ensureInitialized();
+
+                g_ActiveSimConfig = config;
+                g_ConfigEpoch.fetch_add(1, std::memory_order_release);
+
+                std::ostringstream prngSnap;
+                G4Random::saveFullState(prngSnap);
+                std::string preRunPrngState = prngSnap.str();
+
+                g_AbortRequested.store(false, std::memory_order_relaxed);
+                g_RunCompleted.store(false, std::memory_order_relaxed);
+                ResetAllRunManagers(runManager);
+                G4int evtsToRun = static_cast<G4int>(std::clamp(config.nEvents, 1LL, 2147483647LL));
+                runManager->BeamOn(evtsToRun);
+
+                if (!g_RunCompleted.load(std::memory_order_acquire)) {
+                    ResetAllRunManagers(runManager);
+                    std::istringstream iss(
+                        (config.restorePrngAfterRun && !savedMcaPrngState.empty())
+                            ? savedMcaPrngState
+                            : preRunPrngState);
+                    G4Random::restoreFullState(iss);
+                    savedMcaPrngState.clear();
+                    config.restorePrngAfterRun = false;
+                    std::cout << "RUN_ABORTED" << std::endl;
+                } else {
+                    if (config.restorePrngAfterRun && !savedMcaPrngState.empty()) {
+                        std::istringstream iss(savedMcaPrngState);
+                        G4Random::restoreFullState(iss);
+                        savedMcaPrngState.clear();
+                        config.restorePrngAfterRun = false;
+                    } else if (!config.saveEngineStatusPath.empty()) {
+                        G4Random::saveEngineStatus(config.saveEngineStatusPath.c_str());
+                    }
+                    std::cout << "FRAME_END" << std::endl;
+                }
+            } else if (cmdLine.rfind("SAVE_PRNG ", 0) == 0) {
+                std::string path = cmdLine.substr(10);
+                if (!path.empty()) {
+                    G4Random::saveEngineStatus(path.c_str());
+                    std::cout << "OK:SAVE_PRNG" << std::endl;
+                } else {
+                    std::cout << "ERROR:Missing SAVE_PRNG path" << std::endl;
+                }
+            } else if (cmdLine.rfind("RESTORE_PRNG_B64 ", 0) == 0) {
+                std::string b64 = cmdLine.substr(17);
+                std::string decoded = Base64Decode(b64);
+                if (!decoded.empty()) {
+                    std::istringstream iss(decoded);
+                    G4Random::restoreFullState(iss);
+                    std::cout << "OK:RESTORE_PRNG_B64" << std::endl;
+                } else {
+                    std::cout << "ERROR:Invalid RESTORE_PRNG_B64 payload" << std::endl;
+                }
+            } else if (cmdLine.rfind("RESTORE_PRNG ", 0) == 0) {
+                std::string path = cmdLine.substr(13);
+                std::ifstream testFile(path);
+                if (!path.empty() && testFile.good()) {
+                    testFile.close();
+                    G4Random::restoreEngineStatus(path.c_str());
+                    std::cout << "OK:RESTORE_PRNG" << std::endl;
+                } else {
+                    std::cout << "ERROR:RESTORE_PRNG file not found" << std::endl;
+                }
+            } else if (cmdLine.rfind("SEED ", 0) == 0) {
+                long long newSeed = std::stoll(cmdLine.substr(5));
+                G4Random::setTheSeed(newSeed);
+                std::cout << "OK:SEED" << std::endl;
+            }
+        }
+
+        delete runManager;
+        return 0;
+    }
+
     if (!config.restoreEngineStatusPath.empty()) {
         std::ifstream testFile(config.restoreEngineStatusPath);
         if (testFile.good()) {
@@ -138,7 +443,6 @@ int main(int argc, char** argv)
     // Create multi-threaded RunManager
     auto runManager = G4RunManagerFactory::CreateRunManager(G4RunManagerType::Default);
     runManager->SetNumberOfThreads(config.nThreads);
-
     std::cout << "[G4Worker] Geant4 MT RunManager initialized with " << config.nThreads << " worker threads (" << config.nEvents << " events requested)." << std::endl;
 
     // Register parameterized detector geometry and physics
@@ -150,6 +454,9 @@ int main(int argc, char** argv)
     G4MTRunManager::SetSeedOncePerCommunication(0);
 #endif
 
+    g_ActiveSimConfig = config;
+    g_ConfigEpoch.fetch_add(1, std::memory_order_release);
+
     runManager->Initialize();
 
     // Enable decays of long-lived radionuclides and atomic relaxation (ARM: X-rays, Auger)
@@ -159,11 +466,15 @@ int main(int argc, char** argv)
         ui->ApplyCommand("/process/had/rdm/arm true");
     }
 
-    runManager->BeamOn(config.nEvents);
+    G4int evtsToRun = static_cast<G4int>(std::clamp(config.nEvents, 1LL, 2147483647LL));
+    runManager->BeamOn(evtsToRun);
 
     if (!config.saveEngineStatusPath.empty()) {
         std::cout << "[G4Worker] Saving random engine status to: " << config.saveEngineStatusPath << std::endl;
         G4Random::saveEngineStatus(config.saveEngineStatusPath.c_str());
+    }
+    if (config.streamOutput) {
+        std::cout << "FRAME_END" << std::endl;
     }
 
     delete runManager;

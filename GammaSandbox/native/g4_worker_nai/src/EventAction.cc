@@ -6,6 +6,9 @@
 #include "G4PrimaryParticle.hh"
 #include "G4ParticleDefinition.hh"
 #include "G4RunManager.hh"
+#if defined(G4MULTITHREADED)
+#include "G4MTRunManager.hh"
+#endif
 #include "G4SystemOfUnits.hh"
 
 #include <iostream>
@@ -22,12 +25,29 @@ EventAction::EventAction(const SimConfig& config)
 : G4UserEventAction(),
   fConfig(config),
   fEdep(0.0),
-  fRecordThisEvent(false)
+  fRecordThisEvent(false),
+  fSyncedEpoch(g_ConfigEpoch.load(std::memory_order_acquire))
 {
 }
 
 void EventAction::BeginOfEventAction(const G4Event* anEvent)
 {
+    if (g_AbortRequested.load(std::memory_order_relaxed)) {
+#if defined(G4MULTITHREADED)
+        if (auto* mrm = G4MTRunManager::GetMasterRunManager()) {
+            mrm->AbortRun(false);
+        }
+#endif
+        G4RunManager::GetRunManager()->AbortRun(false);
+        return;
+    }
+
+    uint64_t curEpoch = g_ConfigEpoch.load(std::memory_order_acquire);
+    if (fSyncedEpoch != curEpoch) {
+        fConfig = g_ActiveSimConfig;
+        fSyncedEpoch = curEpoch;
+    }
+
     fEdep = 0.0;
     fRecordThisEvent = false;
 
@@ -64,6 +84,10 @@ void EventAction::AddStepToCurrentTrack(int trackId, const TrajectoryStep& step)
 
 void EventAction::EndOfEventAction(const G4Event* anEvent)
 {
+    if (g_AbortRequested.load(std::memory_order_relaxed)) {
+        return;
+    }
+
     // Progress reporting
     if (fConfig.emitProgress) {
         long long c = ++g_EventCounter;

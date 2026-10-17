@@ -383,6 +383,26 @@ if (args.Contains("--native"))
             "Native continuous live time is wrong");
     }
     Console.WriteLine("Passed native single-history/custom-channel acquisition and linked batch increments and explicit-stop free-running acquisition in all three emission modes.");
+
+    // Verify that stopping/aborting continuous acquisition does not poison resident daemon workers on subsequent runs
+    var testVm = new MainViewModel { Threads = 4, SelectedPlaybackRate = "Uncapped" };
+    testVm.TotalEvents = 1000;
+    testVm.RunSimulationAsync(false).GetAwaiter().GetResult();
+    long firstRunHits = testVm.CurrentSpectrum?.TotalScoredEvents ?? 0;
+    Require(firstRunHits > 0, "Initial test run scored zero hits");
+
+    var contTask = testVm.ToggleContinuousAcquisitionAsync();
+    System.Threading.Thread.Sleep(500);
+    testVm.StopSimulation();
+    contTask.Wait();
+
+    testVm.ClearSpectrum();
+    Require(testVm.CurrentSpectrum == null, "Spectrum failed to clear after stop");
+
+    testVm.TotalEvents = 1000;
+    testVm.RunSimulationAsync(false).GetAwaiter().GetResult();
+    Require(testVm.CurrentSpectrum?.TotalScoredEvents == firstRunHits,
+        $"Simulation after Stop did not score hits (runAborted stuck): got {testVm.CurrentSpectrum?.TotalScoredEvents}, expected {firstRunHits}");
 }
 Console.WriteLine("Passed cold/cleared ROI state, single histories, custom channels, cascading presets, integer counts, Poisson errors, cumulative live time, streaming, mixtures, and batch increment checks.");
 

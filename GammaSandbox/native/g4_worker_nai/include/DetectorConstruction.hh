@@ -43,6 +43,9 @@ public:
     ~DetectorConstruction() override { delete fDetRot; }
 
     G4VPhysicalVolume* Construct() override;
+    void UpdateGeometryConfig(const DetectorConfig& config,
+                              const SourceConfig& sourceConfig,
+                              const EnvironmentConfig& envConfig);
 
     const G4LogicalVolume* GetCrystalVolume() const { return fCrystalVolume; }
     const G4LogicalVolume* GetEnvelopeVolume() const { return fEnvelopeVolume; }

@@ -24,4 +24,5 @@ private:
     G4double fEdep;
     bool fRecordThisEvent{false};
     EventTrajectory fCurrentTrajectory;
+    uint64_t fSyncedEpoch{0};
 };

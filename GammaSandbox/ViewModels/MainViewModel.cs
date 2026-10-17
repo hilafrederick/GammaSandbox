@@ -1357,6 +1357,7 @@ namespace GammaSandbox.ViewModels
         public void DeleteSharedEngineStatus()
         {
             _lastCommittedEngineStatusBytes = null;
+            _simulationService.SetCommittedPrngB64(null);
             try
             {
                 if (File.Exists(_sharedEngineStatusPath))
@@ -3908,6 +3909,7 @@ namespace GammaSandbox.ViewModels
             long trajSeed = Math.Abs((Seed + DateTime.UtcNow.Ticks) % 2_000_000_000L + 1L);
             int traceThreads = Math.Min(Threads, Math.Max(1, HistoriesToTrace));
             var config = CreateSimulationConfig(trajSeed, HistoriesToTrace, recordTrajectories: true, maxTrajectories: HistoriesToTrace, threads: traceThreads);
+            config.RestorePrngAfterRun = true;
 
             try
             {
@@ -4038,7 +4040,6 @@ namespace GammaSandbox.ViewModels
             var nuclide = SelectedNuclide;
             long runSeed;
             string? restorePath = null;
-            string savePath = _sharedEngineStatusPath;
 
             if (accumulate && !isEmptySpectrum)
             {
@@ -4065,11 +4066,12 @@ namespace GammaSandbox.ViewModels
 
             var config = CreateSimulationConfig(runSeed, TotalEvents, acquisitionHistoryOffset: accumulate ? CurrentSpectrum?.TotalSimulatedHistories ?? 0 : 0,
                 acquisitionClock: clockForRun);
-            config.SaveEngineStatusPath = savePath;
+            config.PreservePrngState = accumulate && !isEmptySpectrum;
+            config.SaveEngineStatusPath = null;
             config.RestoreEngineStatusPath = restorePath;
 
             string runModeMsg = accumulate
-                ? $"[MainViewModel] Continuing simulation: historiesBeforeBatch={CurrentSpectrum?.TotalSimulatedHistories ?? 0}, runSeed={runSeed}, restoreEngineStatusExists={File.Exists(_sharedEngineStatusPath)}"
+                ? $"[MainViewModel] Continuing simulation: historiesBeforeBatch={CurrentSpectrum?.TotalSimulatedHistories ?? 0}, runSeed={runSeed}, preservePrng={config.PreservePrngState}"
                 : $"[MainViewModel] Starting initial simulation: TotalEvents={config.TotalEvents}, runSeed={runSeed}";
             System.Diagnostics.Debug.WriteLine(runModeMsg);
             Console.WriteLine(runModeMsg);
@@ -4079,11 +4081,6 @@ namespace GammaSandbox.ViewModels
             try
             {
                 var spectrum = await _simulationService.RunSimulationAsync(config, _cts.Token);
-
-                if (File.Exists(_sharedEngineStatusPath))
-                {
-                    try { _lastCommittedEngineStatusBytes = File.ReadAllBytes(_sharedEngineStatusPath); } catch { }
-                }
                 
                 if (accumulate && CurrentSpectrum != null)
                 {
@@ -4563,8 +4560,10 @@ namespace GammaSandbox.ViewModels
                     var batchConfig = CreateSimulationConfig(batchSeed, Math.Min(batchEvents, available),
                         acquisitionHistoryOffset: _totalProducedEvents, acquisitionClock: clock);
                     batchConfig.RecordPulses = true;
-                    batchConfig.SaveEngineStatusPath = _sharedEngineStatusPath;
-                    if (File.Exists(_sharedEngineStatusPath))
+                    batchConfig.PreservePrngState = (_totalProducedEvents > 0);
+                    batchConfig.SaveEngineStatusPath = null;
+                    batchConfig.RestoreEngineStatusPath = null;
+                    if (_totalProducedEvents == 0 && File.Exists(_sharedEngineStatusPath))
                     {
                         batchConfig.RestoreEngineStatusPath = _sharedEngineStatusPath;
                     }
@@ -4573,20 +4572,14 @@ namespace GammaSandbox.ViewModels
 
                     lock (_continuousSyncLock)
                     {
+                        _totalProducedEvents += batchSpectrum.Metadata.TotalEvents;
+                        _incomingBatchQueue.Enqueue(new QueuedBatchItem(batchSpectrum, null));
+
                         if (cancelToken.IsCancellationRequested || !IsContinuousAcquiring)
                         {
                             RestoreCommittedEngineStatus(_lastCommittedEngineStatusBytes);
                             break;
                         }
-
-                        byte[]? batchStatusBytes = null;
-                        if (File.Exists(_sharedEngineStatusPath))
-                        {
-                            try { batchStatusBytes = File.ReadAllBytes(_sharedEngineStatusPath); } catch { }
-                        }
-                        _lastCommittedEngineStatusBytes = batchStatusBytes;
-                        _totalProducedEvents += batchSpectrum.Metadata.TotalEvents;
-                        _incomingBatchQueue.Enqueue(new QueuedBatchItem(batchSpectrum, batchStatusBytes));
                     }
                 }
             }

@@ -17,6 +17,7 @@ public:
 
 private:
     void WriteJsonOutput(const Run* masterRun, double elapsedSeconds);
+    void WriteStreamOutput(const Run* masterRun, double elapsedSeconds);
 
     SimConfig fConfig;
     std::chrono::steady_clock::time_point fStartTime;

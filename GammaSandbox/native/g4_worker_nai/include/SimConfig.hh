@@ -5,6 +5,9 @@
 #include <vector>
 #include <fstream>
 #include <iostream>
+#include <atomic>
+#include <cstdint>
+#include <cmath>
 
 struct WellConfig {
     double radius_mm = 8.0;
@@ -211,6 +214,9 @@ struct SimConfig {
     double maxEnergy_keV = 3000.0;
     std::string outputPath = "spectrum.json";
     bool emitProgress = false;
+    bool streamOutput = false;
+    bool preservePrngState = false;
+    bool restorePrngAfterRun = false;
     std::string saveEngineStatusPath = "";
     std::string restoreEngineStatusPath = "";
 
@@ -218,6 +224,82 @@ struct SimConfig {
     SourceConfig source;
     EnvironmentConfig environment;
     TrajectoryConfig record_trajectories;
+
+    static bool NearVal(double a, double b, double eps = 1e-6) {
+        return std::abs(a - b) <= eps;
+    }
+
+    bool HasSameMaterials(const SimConfig& o) const {
+        return detector.material == o.detector.material &&
+               NearVal(detector.density_g_cm3, o.detector.density_g_cm3) &&
+               detector.window_material == o.detector.window_material &&
+               detector.well.liner_material == o.detector.well.liner_material &&
+               environment.atmosphere == o.environment.atmosphere &&
+               source.matrix.material == o.source.matrix.material &&
+               NearVal(source.matrix.density_g_cm3, o.source.matrix.density_g_cm3);
+    }
+
+    bool HasSameGeometry(const SimConfig& o) const {
+        if (!HasSameMaterials(o)) return false;
+        if (detector.topology != o.detector.topology ||
+            !NearVal(detector.radius_mm, o.detector.radius_mm) ||
+            !NearVal(detector.length_mm, o.detector.length_mm) ||
+            !NearVal(detector.reflector_thickness_mm, o.detector.reflector_thickness_mm) ||
+            !NearVal(detector.casing_thickness_mm, o.detector.casing_thickness_mm) ||
+            !NearVal(detector.window_thickness_mm, o.detector.window_thickness_mm) ||
+            !NearVal(detector.light_guide_thickness_mm, o.detector.light_guide_thickness_mm) ||
+            !NearVal(detector.x_mm, o.detector.x_mm) ||
+            !NearVal(detector.y_mm, o.detector.y_mm) ||
+            !NearVal(detector.z_mm, o.detector.z_mm) ||
+            !NearVal(detector.theta_deg, o.detector.theta_deg) ||
+            !NearVal(detector.phi_deg, o.detector.phi_deg)) {
+            return false;
+        }
+        if (!NearVal(detector.well.radius_mm, o.detector.well.radius_mm) ||
+            !NearVal(detector.well.depth_mm, o.detector.well.depth_mm) ||
+            !NearVal(detector.well.liner_thickness_mm, o.detector.well.liner_thickness_mm)) {
+            return false;
+        }
+        if (!NearVal(detector.coaxial.core_radius_mm, o.detector.coaxial.core_radius_mm) ||
+            !NearVal(detector.coaxial.core_depth_mm, o.detector.coaxial.core_depth_mm) ||
+            !NearVal(detector.coaxial.outer_dead_layer_mm, o.detector.coaxial.outer_dead_layer_mm) ||
+            !NearVal(detector.coaxial.inner_dead_layer_mm, o.detector.coaxial.inner_dead_layer_mm) ||
+            !NearVal(detector.coaxial.bullet_radius_mm, o.detector.coaxial.bullet_radius_mm)) {
+            return false;
+        }
+        if (environment.preset != o.environment.preset ||
+            !NearVal(environment.lead_thickness_mm, o.environment.lead_thickness_mm) ||
+            !NearVal(environment.tin_thickness_mm, o.environment.tin_thickness_mm) ||
+            !NearVal(environment.copper_thickness_mm, o.environment.copper_thickness_mm) ||
+            !NearVal(environment.cavity_radius_mm, o.environment.cavity_radius_mm) ||
+            !NearVal(environment.cavity_height_mm, o.environment.cavity_height_mm) ||
+            !NearVal(environment.table_thickness_mm, o.environment.table_thickness_mm) ||
+            !NearVal(environment.table_width_mm, o.environment.table_width_mm) ||
+            !NearVal(environment.room_distance_m, o.environment.room_distance_m) ||
+            !NearVal(environment.wall_thickness_mm, o.environment.wall_thickness_mm)) {
+            return false;
+        }
+        if (source.geometry != o.source.geometry ||
+            source.in_well != o.source.in_well ||
+            !NearVal(source.disk_radius_mm, o.source.disk_radius_mm) ||
+            !NearVal(source.standoff_distance_mm, o.source.standoff_distance_mm) ||
+            !NearVal(source.x_mm, o.source.x_mm) ||
+            !NearVal(source.y_mm, o.source.y_mm) ||
+            !NearVal(source.z_mm, o.source.z_mm) ||
+            !NearVal(source.theta_deg, o.source.theta_deg) ||
+            !NearVal(source.phi_deg, o.source.phi_deg) ||
+            !NearVal(source.matrix.fill_height_mm, o.source.matrix.fill_height_mm) ||
+            !NearVal(source.matrix.container_wall_mm, o.source.matrix.container_wall_mm) ||
+            !NearVal(source.vial.outer_radius_mm, o.source.vial.outer_radius_mm) ||
+            !NearVal(source.vial.height_mm, o.source.vial.height_mm) ||
+            !NearVal(source.marinelli.outer_radius_mm, o.source.marinelli.outer_radius_mm) ||
+            !NearVal(source.marinelli.total_height_mm, o.source.marinelli.total_height_mm) ||
+            !NearVal(source.marinelli.well_depth_mm, o.source.marinelli.well_depth_mm) ||
+            !NearVal(source.marinelli.annular_gap_mm, o.source.marinelli.annular_gap_mm)) {
+            return false;
+        }
+        return true;
+    }
 
     bool LoadFromJson(const std::string& path) {
         std::ifstream file(path);
@@ -228,8 +310,10 @@ struct SimConfig {
 
         std::stringstream ss;
         ss << file.rdbuf();
-        std::string content = ss.str();
+        return LoadFromJsonString(ss.str());
+    }
 
+    bool LoadFromJsonString(const std::string& content) {
         try {
             auto root = json::Parser::parse(content);
             if (!root.is_object()) return false;
@@ -240,6 +324,8 @@ struct SimConfig {
                 if (run.has("events")) nEvents = run["events"].get_int64(nEvents);
                 if (run.has("threads")) nThreads = run["threads"].get_int(nThreads);
                 if (run.has("seed")) seed = run["seed"].get_int64(seed);
+                if (run.has("preserve_prng")) preservePrngState = run["preserve_prng"].get_bool(preservePrngState);
+                if (run.has("restore_prng_after_run")) restorePrngAfterRun = run["restore_prng_after_run"].get_bool(restorePrngAfterRun);
                 if (run.has("save_engine_status")) saveEngineStatusPath = run["save_engine_status"].get_string(saveEngineStatusPath);
                 if (run.has("restore_engine_status")) restoreEngineStatusPath = run["restore_engine_status"].get_string(restoreEngineStatusPath);
             }
@@ -508,6 +594,7 @@ struct SimConfig {
             // 5. top-level output and flags
             if (root.has("output")) outputPath = root["output"].get_string(outputPath);
             if (root.has("progress")) emitProgress = root["progress"].get_bool(emitProgress);
+            if (root.has("stream_output")) streamOutput = root["stream_output"].get_bool(streamOutput);
 
             // 6. trajectory recording section
             if (root.has("record_trajectories")) {
@@ -542,3 +629,8 @@ struct SimConfig {
         }
     }
 };
+
+extern SimConfig g_ActiveSimConfig;
+extern std::atomic<uint64_t> g_ConfigEpoch;
+extern std::atomic<bool> g_AbortRequested;
+extern std::atomic<bool> g_RunCompleted;

@@ -24,9 +24,27 @@ PrimaryGeneratorAction::PrimaryGeneratorAction(const DetectorConstruction* detec
     fGammaDef = particleTable->FindParticle("gamma");
     fParticleGun->SetParticleDefinition(fGammaDef);
 
+    SyncConfiguration(config);
+    fSyncedEpoch = g_ConfigEpoch.load(std::memory_order_acquire);
+}
+
+void PrimaryGeneratorAction::SyncConfiguration(const SimConfig& config)
+{
+    fConfig = config;
     if (fDetector) {
         fSourceRadius = fDetector->GetSourceRadius();
+    } else {
+        fSourceRadius = (fConfig.source.disk_radius_mm > 0.0 ? fConfig.source.disk_radius_mm : 2.5) * mm;
     }
+
+    fNuclideList.clear();
+    fNuclideCdf.clear();
+    fAcquisitionClock.components.clear();
+    fLineEnergiesKeV.clear();
+    fLineCdf.clear();
+    fBinEMinKeV.clear();
+    fBinEMaxKeV.clear();
+    fBinCdf.clear();
 
     // 1. Setup Mode 1 (Radioactive Decay Mixture)
     if (fConfig.source.source_mode == "radioactive_decay") {
@@ -164,6 +182,12 @@ G4ParticleDefinition* PrimaryGeneratorAction::GetOrInstantiateIon(const NuclideS
 
 void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
 {
+    uint64_t curEpoch = g_ConfigEpoch.load(std::memory_order_acquire);
+    if (fSyncedEpoch != curEpoch) {
+        SyncConfiguration(g_ActiveSimConfig);
+        fSyncedEpoch = curEpoch;
+    }
+
     const auto& bounds = fDetector ? fDetector->GetMatrixSamplingBounds() : MatrixSamplingBounds();
     G4ThreeVector pos;
 

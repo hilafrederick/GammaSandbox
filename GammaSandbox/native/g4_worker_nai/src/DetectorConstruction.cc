@@ -18,18 +18,27 @@
 DetectorConstruction::DetectorConstruction(const DetectorConfig& config, 
                                            const SourceConfig& sourceConfig,
                                            const EnvironmentConfig& envConfig)
-: G4VUserDetectorConstruction(),
-  fConfig(config),
-  fSourceConfig(sourceConfig),
-  fEnvConfig(envConfig),
-  fCrystalRadius(config.radius_mm * mm),
-  fCrystalHeight(config.length_mm * mm),
-  fReflectorThickness(std::max(0.0, config.reflector_thickness_mm) * mm),
-  fAlThickness(std::max(0.0, config.casing_thickness_mm) * mm),
-  fWindowThickness((config.window_thickness_mm >= 0.0 ? config.window_thickness_mm : std::max(0.0, config.casing_thickness_mm)) * mm),
-  fLightGuideThickness(std::max(0.0, config.light_guide_thickness_mm) * mm),
-  fSourceRadius((sourceConfig.disk_radius_mm > 0.0 ? sourceConfig.disk_radius_mm : 2.5) * mm)
+: G4VUserDetectorConstruction()
 {
+    UpdateGeometryConfig(config, sourceConfig, envConfig);
+}
+
+void DetectorConstruction::UpdateGeometryConfig(const DetectorConfig& config,
+                                                const SourceConfig& sourceConfig,
+                                                const EnvironmentConfig& envConfig)
+{
+    fConfig = config;
+    fSourceConfig = sourceConfig;
+    fEnvConfig = envConfig;
+    fCrystalRadius = config.radius_mm * mm;
+    fCrystalHeight = config.length_mm * mm;
+    fReflectorThickness = std::max(0.0, config.reflector_thickness_mm) * mm;
+    fAlThickness = std::max(0.0, config.casing_thickness_mm) * mm;
+    fWindowThickness = (config.window_thickness_mm >= 0.0 ? config.window_thickness_mm : std::max(0.0, config.casing_thickness_mm)) * mm;
+    fLightGuideThickness = std::max(0.0, config.light_guide_thickness_mm) * mm;
+    fSourceRadius = (sourceConfig.disk_radius_mm > 0.0 ? sourceConfig.disk_radius_mm : 2.5) * mm;
+    fCrystalVolume = nullptr;
+    fEnvelopeVolume = nullptr;
 }
 
 void DetectorConstruction::DefineMaterials()
@@ -51,21 +60,30 @@ void DetectorConstruction::DefineMaterials()
     nist->FindOrBuildMaterial("G4_Co");
 
     if (!fBeMaterial) {
-        auto elBe = nist->FindOrBuildElement("Be");
-        fBeMaterial = new G4Material("Window_Be", 1.848 * g/cm3, 1);
-        fBeMaterial->AddElement(elBe, 1.0);
+        fBeMaterial = G4Material::GetMaterial("Window_Be", false);
+        if (!fBeMaterial) {
+            auto elBe = nist->FindOrBuildElement("Be");
+            fBeMaterial = new G4Material("Window_Be", 1.848 * g/cm3, 1);
+            fBeMaterial->AddElement(elBe, 1.0);
+        }
     }
     if (!fCarbonMaterial) {
-        auto elC = nist->FindOrBuildElement("C");
-        fCarbonMaterial = new G4Material("Carbon_Composite", 1.70 * g/cm3, 1);
-        fCarbonMaterial->AddElement(elC, 1.0);
+        fCarbonMaterial = G4Material::GetMaterial("Carbon_Composite", false);
+        if (!fCarbonMaterial) {
+            auto elC = nist->FindOrBuildElement("C");
+            fCarbonMaterial = new G4Material("Carbon_Composite", 1.70 * g/cm3, 1);
+            fCarbonMaterial->AddElement(elC, 1.0);
+        }
     }
     if (!fGlassMaterial) {
-        auto elSi = nist->FindOrBuildElement("Si");
-        auto elO  = nist->FindOrBuildElement("O");
-        fGlassMaterial = new G4Material("Optical_Glass", 2.23 * g/cm3, 2);
-        fGlassMaterial->AddElement(elSi, 1);
-        fGlassMaterial->AddElement(elO,  2);
+        fGlassMaterial = G4Material::GetMaterial("Optical_Glass", false);
+        if (!fGlassMaterial) {
+            auto elSi = nist->FindOrBuildElement("Si");
+            auto elO  = nist->FindOrBuildElement("O");
+            fGlassMaterial = new G4Material("Optical_Glass", 2.23 * g/cm3, 2);
+            fGlassMaterial->AddElement(elSi, 1);
+            fGlassMaterial->AddElement(elO,  2);
+        }
     }
 
     // Magnesium Oxide (MgO) Diffuse Reflector
@@ -82,61 +100,85 @@ void DetectorConstruction::DefineMaterials()
     double density = fConfig.density_g_cm3 * (g/cm3);
 
     if (matName == "G4_SODIUM_IODIDE" || matName == "NaI_Tl" || matName == "NaI") {
-        auto elNa = nist->FindOrBuildElement("Na");
-        auto elI  = nist->FindOrBuildElement("I");
-        auto elTl = nist->FindOrBuildElement("Tl");
-
         if (density <= 0.0) density = 3.67 * (g/cm3);
-        auto matNaITl = new G4Material("NaI_Tl", density, 3);
-        matNaITl->AddElement(elNa, 0.1526);
-        matNaITl->AddElement(elI,  0.8424);
-        matNaITl->AddElement(elTl, 0.0050);
-        fDetectorMaterial = matNaITl;
+        std::string key = (std::abs(density / (g/cm3) - 3.67) < 1e-4)
+            ? "NaI_Tl"
+            : ("NaI_Tl_" + std::to_string(density / (g/cm3)));
+        auto existing = G4Material::GetMaterial(key, false);
+        if (existing) {
+            fDetectorMaterial = existing;
+        } else {
+            auto elNa = nist->FindOrBuildElement("Na");
+            auto elI  = nist->FindOrBuildElement("I");
+            auto elTl = nist->FindOrBuildElement("Tl");
+            auto matNaITl = new G4Material(key, density, 3);
+            matNaITl->AddElement(elNa, 0.1526);
+            matNaITl->AddElement(elI,  0.8424);
+            matNaITl->AddElement(elTl, 0.0050);
+            fDetectorMaterial = matNaITl;
+        }
     }
     else if (matName == "G4_Ge" || matName == "HPGe" || matName == "Ge") {
         fDetectorMaterial = nist->FindOrBuildMaterial("G4_Ge");
         if (!fDetectorMaterial) {
             auto elGe = nist->FindOrBuildElement("Ge");
             if (density <= 0.0) density = 5.323 * (g/cm3);
-            fDetectorMaterial = new G4Material("HPGe_Mat", density, 1);
-            fDetectorMaterial->AddElement(elGe, 1.0);
+            fDetectorMaterial = G4Material::GetMaterial("HPGe_Mat", false);
+            if (!fDetectorMaterial) {
+                fDetectorMaterial = new G4Material("HPGe_Mat", density, 1);
+                fDetectorMaterial->AddElement(elGe, 1.0);
+            }
         }
     }
     else if (matName == "G4_LANTHANUM_BROMIDE" || matName == "LaBr3" || matName == "LaBr3_Ce") {
         fDetectorMaterial = nist->FindOrBuildMaterial("G4_LANTHANUM_BROMIDE");
         if (!fDetectorMaterial) {
-            auto elLa = nist->FindOrBuildElement("La");
-            auto elBr = nist->FindOrBuildElement("Br");
-            auto elCe = nist->FindOrBuildElement("Ce");
             if (density <= 0.0) density = 5.08 * (g/cm3);
-            auto matLaBr3 = new G4Material("LaBr3_Ce", density, 3);
-            matLaBr3->AddElement(elLa, 0.360);
-            matLaBr3->AddElement(elBr, 0.635);
-            matLaBr3->AddElement(elCe, 0.005);
-            fDetectorMaterial = matLaBr3;
+            fDetectorMaterial = G4Material::GetMaterial("LaBr3_Ce", false);
+            if (!fDetectorMaterial) {
+                auto elLa = nist->FindOrBuildElement("La");
+                auto elBr = nist->FindOrBuildElement("Br");
+                auto elCe = nist->FindOrBuildElement("Ce");
+                auto matLaBr3 = new G4Material("LaBr3_Ce", density, 3);
+                matLaBr3->AddElement(elLa, 0.360);
+                matLaBr3->AddElement(elBr, 0.635);
+                matLaBr3->AddElement(elCe, 0.005);
+                fDetectorMaterial = matLaBr3;
+            }
         }
     }
     else if (matName == "G4_CERIUM_BROMIDE" || matName == "CeBr3") {
-        auto elCe = nist->FindOrBuildElement("Ce");
-        auto elBr = nist->FindOrBuildElement("Br");
         if (density <= 0.0) density = 5.10 * (g/cm3);
-        auto matCeBr3 = new G4Material("CeBr3_Mat", density, 2);
-        matCeBr3->AddElement(elCe, 1);
-        matCeBr3->AddElement(elBr, 3);
-        fDetectorMaterial = matCeBr3;
+        std::string key = (std::abs(density / (g/cm3) - 5.10) < 1e-4)
+            ? "CeBr3_Mat"
+            : ("CeBr3_Mat_" + std::to_string(density / (g/cm3)));
+        auto existing = G4Material::GetMaterial(key, false);
+        if (existing) {
+            fDetectorMaterial = existing;
+        } else {
+            auto elCe = nist->FindOrBuildElement("Ce");
+            auto elBr = nist->FindOrBuildElement("Br");
+            auto matCeBr3 = new G4Material(key, density, 2);
+            matCeBr3->AddElement(elCe, 1);
+            matCeBr3->AddElement(elBr, 3);
+            fDetectorMaterial = matCeBr3;
+        }
     }
     else if (matName == "G4_BGO" || matName == "BGO" || matName == "Bi4Ge3O12") {
         fDetectorMaterial = nist->FindOrBuildMaterial("G4_BGO");
         if (!fDetectorMaterial) {
-            auto elBi = nist->FindOrBuildElement("Bi");
-            auto elGe = nist->FindOrBuildElement("Ge");
-            auto elO  = nist->FindOrBuildElement("O");
             if (density <= 0.0) density = 7.13 * (g/cm3);
-            auto matBGO = new G4Material("BGO_Mat", density, 3);
-            matBGO->AddElement(elBi, 4);
-            matBGO->AddElement(elGe, 3);
-            matBGO->AddElement(elO,  12);
-            fDetectorMaterial = matBGO;
+            fDetectorMaterial = G4Material::GetMaterial("BGO_Mat", false);
+            if (!fDetectorMaterial) {
+                auto elBi = nist->FindOrBuildElement("Bi");
+                auto elGe = nist->FindOrBuildElement("Ge");
+                auto elO  = nist->FindOrBuildElement("O");
+                auto matBGO = new G4Material("BGO_Mat", density, 3);
+                matBGO->AddElement(elBi, 4);
+                matBGO->AddElement(elGe, 3);
+                matBGO->AddElement(elO,  12);
+                fDetectorMaterial = matBGO;
+            }
         }
     }
     else {
@@ -151,12 +193,15 @@ void DetectorConstruction::DefineMaterials()
     // Container material: Polyethylene
     fContainerMaterial = nist->FindOrBuildMaterial("G4_POLYETHYLENE");
     if (!fContainerMaterial) {
-        auto elH = nist->FindOrBuildElement("H");
-        auto elC = nist->FindOrBuildElement("C");
-        auto matPE = new G4Material("Container_PE", 0.94 * g/cm3, 2);
-        matPE->AddElement(elC, 1);
-        matPE->AddElement(elH, 2);
-        fContainerMaterial = matPE;
+        fContainerMaterial = G4Material::GetMaterial("Container_PE", false);
+        if (!fContainerMaterial) {
+            auto elH = nist->FindOrBuildElement("H");
+            auto elC = nist->FindOrBuildElement("C");
+            auto matPE = new G4Material("Container_PE", 0.94 * g/cm3, 2);
+            matPE->AddElement(elC, 1);
+            matPE->AddElement(elH, 2);
+            fContainerMaterial = matPE;
+        }
     }
 
     // Sample matrix material resolution
@@ -167,22 +212,34 @@ void DetectorConstruction::DefineMaterials()
     if (matrixMatName == "G4_WATER" || matrixMatName == "water" || matrixMatName == "Water") {
         auto baseWater = nist->FindOrBuildMaterial("G4_WATER");
         if (std::abs(fSourceConfig.matrix.density_g_cm3 - 1.0) > 0.01) {
-            auto elH = nist->FindOrBuildElement("H");
-            auto elO = nist->FindOrBuildElement("O");
-            auto customWater = new G4Material("Custom_Water", matrixDensity, 2);
-            customWater->AddElement(elH, 2);
-            customWater->AddElement(elO, 1);
-            fMatrixMaterial = customWater;
+            std::string key = "Custom_Water_" + std::to_string(fSourceConfig.matrix.density_g_cm3);
+            auto existing = G4Material::GetMaterial(key, false);
+            if (existing) {
+                fMatrixMaterial = existing;
+            } else {
+                auto elH = nist->FindOrBuildElement("H");
+                auto elO = nist->FindOrBuildElement("O");
+                auto customWater = new G4Material(key, matrixDensity, 2);
+                customWater->AddElement(elH, 2);
+                customWater->AddElement(elO, 1);
+                fMatrixMaterial = customWater;
+            }
         } else {
             fMatrixMaterial = baseWater;
         }
     } else if (matrixMatName == "G4_SILICON_DIOXIDE" || matrixMatName == "soil" || matrixMatName == "Soil" || matrixMatName == "sand") {
-        auto elSi = nist->FindOrBuildElement("Si");
-        auto elO  = nist->FindOrBuildElement("O");
-        auto matSoil = new G4Material("Sample_Soil", matrixDensity, 2);
-        matSoil->AddElement(elSi, 1);
-        matSoil->AddElement(elO,  2);
-        fMatrixMaterial = matSoil;
+        std::string key = "Sample_Soil_" + std::to_string(fSourceConfig.matrix.density_g_cm3);
+        auto existing = G4Material::GetMaterial(key, false);
+        if (existing) {
+            fMatrixMaterial = existing;
+        } else {
+            auto elSi = nist->FindOrBuildElement("Si");
+            auto elO  = nist->FindOrBuildElement("O");
+            auto matSoil = new G4Material(key, matrixDensity, 2);
+            matSoil->AddElement(elSi, 1);
+            matSoil->AddElement(elO,  2);
+            fMatrixMaterial = matSoil;
+        }
     } else if (matrixMatName == "G4_AIR" || matrixMatName == "air" || matrixMatName == "Air") {
         fMatrixMaterial = nist->FindOrBuildMaterial("G4_AIR");
     } else {
