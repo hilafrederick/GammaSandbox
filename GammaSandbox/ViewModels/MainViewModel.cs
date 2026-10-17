@@ -592,23 +592,12 @@ namespace GammaSandbox.ViewModels
         public MainViewModel()
         {
             var threadSet = new SortedSet<int>();
-            for (int t = 1; t <= _maxProcessors; t *= 2)
+            for (int t = 1; t <= _maxProcessors; t++)
             {
                 threadSet.Add(t);
             }
-            if (!threadSet.Contains(_maxProcessors))
-            {
-                threadSet.Add(_maxProcessors);
-            }
 
-            int defaultThreads = 1;
-            foreach (var t in threadSet)
-            {
-                if (t <= Math.Max(1, (int)Math.Floor(_maxProcessors * 0.80)))
-                {
-                    defaultThreads = t;
-                }
-            }
+            int defaultThreads = Math.Clamp((int)Math.Floor(_maxProcessors * 0.80), 1, _maxProcessors);
             _availableThreads = threadSet.ToList();
             _threads = defaultThreads;
 

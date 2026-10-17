@@ -41,11 +41,49 @@ namespace GammaSandbox
             }
         }
 
+        private sealed class BoundedXAxisRule(IXAxis axis, Func<double> getMaxEnergy) : IAxisRule
+        {
+            public void Apply(RenderPack rp, bool beforeLayout)
+            {
+                double maxEnergy = getMaxEnergy();
+                if (maxEnergy <= 0 || double.IsNaN(maxEnergy) || double.IsInfinity(maxEnergy)) maxEnergy = 3000.0;
+
+                double span = axis.Range.Span;
+                if (span >= maxEnergy || double.IsNaN(span) || double.IsInfinity(span) || span <= 0)
+                {
+                    axis.Range.Set(0, maxEnergy);
+                    return;
+                }
+
+                double minSpan = 1.0;
+                if (span < minSpan) span = minSpan;
+
+                double min = axis.Range.Min;
+                double max = axis.Range.Max;
+
+                if (min < 0)
+                {
+                    min = 0;
+                    max = Math.Min(maxEnergy, min + span);
+                }
+                if (max > maxEnergy)
+                {
+                    max = maxEnergy;
+                    min = Math.Max(0, max - span);
+                }
+
+                axis.Range.Set(min, max);
+            }
+        }
+
         private void ConfigureAxisRules()
         {
             PlotControl.Plot.Axes.Rules.Clear();
             PlotControl.Plot.Axes.Rules.Add(new LinearZeroBaselineAxisRule(
                 PlotControl.Plot.Axes.Left, () => _viewModel.IsLogScale));
+            PlotControl.Plot.Axes.Rules.Add(new BoundedXAxisRule(
+                PlotControl.Plot.Axes.Bottom,
+                () => _viewModel.CurrentSpectrum?.MaxEnergyKeV ?? _viewModel.MaxEnergyKeV));
         }
         private bool _continuousYLimitsLocked = false;
         private bool _wasContinuousAcquiring = false;
@@ -811,15 +849,32 @@ namespace GammaSandbox
             if (_isDraggingXAxis)
             {
                 e.Handled = true;
+                double maxEnergy = _viewModel.CurrentSpectrum?.MaxEnergyKeV ?? _viewModel.MaxEnergyKeV;
+                if (maxEnergy <= 0 || double.IsNaN(maxEnergy) || double.IsInfinity(maxEnergy)) maxEnergy = 3000.0;
+
                 double deltaX = pos.X - _axisDragStartPos.X;
                 // Scale the visible interval about its center.
                 double scaleFactor = Math.Pow(2.0, -deltaX / 160.0);
                 double center = (_axisDragStartXMax + _axisDragStartXMin) / 2;
-                double halfSpan = Math.Max(0.001, (_axisDragStartXMax - _axisDragStartXMin) * scaleFactor / 2);
+                double initialSpan = Math.Max(1.0, _axisDragStartXMax - _axisDragStartXMin);
+                double halfSpan = Math.Clamp(initialSpan * scaleFactor / 2, 0.5, maxEnergy / 2);
+
+                double left = center - halfSpan;
+                double right = center + halfSpan;
+                if (left < 0)
+                {
+                    left = 0;
+                    right = Math.Min(maxEnergy, left + halfSpan * 2);
+                }
+                if (right > maxEnergy)
+                {
+                    right = maxEnergy;
+                    left = Math.Max(0, right - halfSpan * 2);
+                }
 
                 lock (PlotControl.Plot.Sync)
                 {
-                    PlotControl.Plot.Axes.SetLimitsX(center - halfSpan, center + halfSpan);
+                    PlotControl.Plot.Axes.SetLimitsX(left, right);
                     GuardAllPlottables();
                 }
                 SafeRefreshPlot(force: true);
@@ -862,12 +917,28 @@ namespace GammaSandbox
         {
             lock (PlotControl.Plot.Sync)
             {
+                double maxEnergy = _viewModel.CurrentSpectrum?.MaxEnergyKeV ?? _viewModel.MaxEnergyKeV;
+                if (maxEnergy <= 0 || double.IsNaN(maxEnergy) || double.IsInfinity(maxEnergy)) maxEnergy = 3000.0;
+
                 var limits = PlotControl.Plot.Axes.GetLimits();
                 double currentSpan = limits.Right - limits.Left;
-                if (currentSpan <= 0) currentSpan = _viewModel.MaxEnergyKeV;
-                double newSpan = Math.Max(20.0, currentSpan / factor);
+                if (currentSpan <= 0 || currentSpan > maxEnergy || double.IsNaN(currentSpan)) currentSpan = maxEnergy;
+                double newSpan = Math.Clamp(currentSpan / factor, 1.0, maxEnergy);
                 // Zoom about the current window center.
-                PlotControl.Plot.Axes.SetLimitsX((limits.Left + limits.Right - newSpan) / 2, (limits.Left + limits.Right + newSpan) / 2);
+                double center = (limits.Left + limits.Right) / 2;
+                double left = center - newSpan / 2;
+                double right = center + newSpan / 2;
+                if (left < 0)
+                {
+                    left = 0;
+                    right = Math.Min(maxEnergy, left + newSpan);
+                }
+                if (right > maxEnergy)
+                {
+                    right = maxEnergy;
+                    left = Math.Max(0, right - newSpan);
+                }
+                PlotControl.Plot.Axes.SetLimitsX(left, right);
                 GuardAllPlottables();
             }
             SafeRefreshPlot(force: true);
@@ -1271,6 +1342,15 @@ namespace GammaSandbox
         private void OnHistories100kClicked(object? sender, RoutedEventArgs e)
         {
             _viewModel.TotalEvents = 100_000;
+        }
+
+        private void OnPlaybackSpeedMenuItemClicked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem item && item.Tag is string speed)
+            {
+                _viewModel.SelectedPlaybackRate = speed;
+                _viewModel.StatusText = $"Streaming playback speed set to: {speed}";
+            }
         }
 
         private void OnSelectNuclideMenuItemClicked(object? sender, RoutedEventArgs e)

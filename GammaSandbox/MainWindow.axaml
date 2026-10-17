@@ -227,6 +227,17 @@
                     <MenuItem Header="Detector Assembly Setup..." Click="OnOpenDetectorSetupClicked" InputGesture="Ctrl+2"/>
                     <MenuItem Header="Shielding &amp; Environment Setup..." Click="OnOpenEnvironmentSetupClicked" InputGesture="Ctrl+3"/>
                     <MenuItem Header="Acquisition &amp; MCA Parameters..." Click="OnOpenAcquisitionSetupClicked" InputGesture="Ctrl+4"/>
+                    <Separator/>
+                    <MenuItem Header="Streaming Playback Speed">
+                        <MenuItem Header="0.25×" Click="OnPlaybackSpeedMenuItemClicked" Tag="0.25x"/>
+                        <MenuItem Header="0.5×" Click="OnPlaybackSpeedMenuItemClicked" Tag="0.5x"/>
+                        <MenuItem Header="1.0× (Real-time)" Click="OnPlaybackSpeedMenuItemClicked" Tag="1.0x (Real-time)"/>
+                        <MenuItem Header="2.0×" Click="OnPlaybackSpeedMenuItemClicked" Tag="2.0x"/>
+                        <MenuItem Header="5.0×" Click="OnPlaybackSpeedMenuItemClicked" Tag="5.0x"/>
+                        <MenuItem Header="10.0×" Click="OnPlaybackSpeedMenuItemClicked" Tag="10.0x"/>
+                        <Separator/>
+                        <MenuItem Header="Uncapped / Max Speed" Click="OnPlaybackSpeedMenuItemClicked" Tag="Uncapped / Max"/>
+                    </MenuItem>
                 </MenuItem>
 
                 <!-- Help Menu -->
@@ -321,14 +332,15 @@
                                         ToolTip.Tip="Reset spectrum channels, live time, and ROIs back to zero"/>
                             </StackPanel>
 
-                            <!-- 3. Playback Rate Dropdown -->
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,12,0">
-                                <TextBlock Text="Rate:" VerticalAlignment="Center" FontSize="11" Opacity="0.8"/>
-                                <ComboBox ItemsSource="{Binding PlaybackRates}"
-                                          SelectedItem="{Binding SelectedPlaybackRate}"
-                                          Width="125" Height="28" MinHeight="28" FontSize="11"
-                                          IsEnabled="{Binding !IsRunning}"
-                                          ToolTip.Tip="Live MCA Streaming Playback Speed"/>
+                            <!-- 3. CPU Worker Threads Selector -->
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="Threads:" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" Opacity="0.8"/>
+                                <ComboBox x:Name="ThreadsComboBox"
+                                          ItemsSource="{Binding AvailableThreads}"
+                                          SelectedItem="{Binding Threads, Mode=TwoWay}"
+                                          Width="75" Height="28" MinHeight="28" FontSize="11"
+                                          IsEnabled="{Binding CanEditParameters}"
+                                          ToolTip.Tip="Number of parallel CPU worker threads for Geant4 simulation"/>
                             </StackPanel>
 
                             <!-- 4. Execution Progress Bar -->
@@ -351,8 +363,8 @@
                                     </StackPanel>
                                     <TextBlock Text="•" FontSize="10" Opacity="0.4" VerticalAlignment="Center"/>
                                     <StackPanel Orientation="Horizontal" Spacing="3">
-                                        <TextBlock Text="Rate:" FontSize="10.5" Opacity="0.7"/>
-                                        <TextBlock Text="{Binding LiveCpsText, StringFormat='{}{0} CPS'}" FontSize="10.5" FontWeight="Bold" Foreground="#D97706"/>
+                                        <TextBlock Text="CPS:" FontSize="10.5" Opacity="0.7"/>
+                                        <TextBlock Text="{Binding LiveCpsText}" FontSize="10.5" FontWeight="Bold" Foreground="#D97706"/>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>

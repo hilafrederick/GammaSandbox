@@ -219,7 +219,7 @@ internal static class Program
                 Require(runButton.IsVisible && continuousButton.IsVisible && !stopButton.IsVisible,
                     "Idle action bar must show Run and Continuous only");
                 var plot = window.FindControl<ScottPlot.Avalonia.AvaPlot>("PlotControl")!;
-                Require(plot.Plot.Axes.Rules.Count == 1, "Chart is missing its linear zero-baseline rule");
+                Require(plot.Plot.Axes.Rules.Count == 2, "Chart is missing its axis boundary rules");
                 var chartOverlay = (Grid)plot.Parent!;
                 var navigation = chartOverlay.Children.OfType<Border>().Single();
                 Require(navigation.HorizontalAlignment == Avalonia.Layout.HorizontalAlignment.Right &&
@@ -235,16 +235,16 @@ internal static class Program
                 windowVm.IsLogScale = false;
                 plot.Plot.Axes.SetLimits(600, 750, -10, 60);
                 Invoke(window, "ZoomX", 1.25);
-                plot.Plot.Axes.Rules.Single().Apply(default!, true);
+                foreach (var rule in plot.Plot.Axes.Rules) rule.Apply(default!, true);
                 var limits = plot.Plot.Axes.GetLimits();
                 Require(Math.Abs(limits.Left - 615) < 1e-9 && Math.Abs(limits.Right - 735) < 1e-9 &&
                     limits.Bottom == 0 && limits.Top == 60, "Linear baseline or free energy interval was lost");
                 plot.Plot.Axes.SetLimitsY(20, 80);
-                plot.Plot.Axes.Rules.Single().Apply(default!, false);
+                foreach (var rule in plot.Plot.Axes.Rules) rule.Apply(default!, false);
                 Require(plot.Plot.Axes.GetLimits().Bottom == 0, "Linear panning raised the baseline above zero");
                 windowVm.IsLogScale = true;
                 plot.Plot.Axes.SetLimitsY(-2, 3);
-                plot.Plot.Axes.Rules.Single().Apply(default!, true);
+                foreach (var rule in plot.Plot.Axes.Rules) rule.Apply(default!, true);
                 Require(plot.Plot.Axes.GetLimits().Bottom == -2 && plot.Plot.Axes.GetLimits().Top == 3,
                     "Logarithmic panning was constrained by the linear baseline rule");
                 windowVm.IsLogScale = false;
@@ -418,6 +418,26 @@ internal static class Program
                 Require(setupContent.GetLogicalDescendants().OfType<NumericUpDown>().Any(n =>
                     n.Minimum == 64 && n.Maximum == 32768 && n.Value == 12345),
                     "Custom channel editor did not receive its bound value");
+
+                // Verify ThreadsComboBox in MCA action bar
+                var threadsCombo = window.FindControl<ComboBox>("ThreadsComboBox");
+                Require(threadsCombo != null && threadsCombo.ItemCount == windowVm.MaxProcessors,
+                    "ThreadsComboBox must exist and provide every available CPU thread option");
+                int targetTestThreads = Math.Min(4, windowVm.MaxProcessors);
+                threadsCombo!.SelectedItem = targetTestThreads;
+                Dispatcher.UIThread.RunJobs();
+                Require(windowVm.Threads == targetTestThreads,
+                    "Changing ThreadsComboBox selection did not update ViewModel Threads");
+
+                // Verify X-axis bounds [0, maxEnergy]
+                var initialLimits = plot.Plot.Axes.GetLimits();
+                Require(initialLimits.Left >= -1e-9 && initialLimits.Right <= windowVm.MaxEnergyKeV + 1e-6,
+                    $"Initial plot X limits must be bounded by [0, MaxEnergyKeV] (got [{initialLimits.Left}, {initialLimits.Right}])");
+                plot.Plot.Axes.SetLimitsX(-500, windowVm.MaxEnergyKeV + 2000);
+                plot.Plot.GetImage(800, 600);
+                var boundedLimits = plot.Plot.Axes.GetLimits();
+                Require(boundedLimits.Left >= -1e-9 && boundedLimits.Right <= windowVm.MaxEnergyKeV + 1e-6,
+                    $"Plot X limits after out-of-bounds pan/zoom must be clamped to [0, MaxEnergyKeV] (got [{boundedLimits.Left}, {boundedLimits.Right}])");
             }
             catch (Exception ex) { failure = ex; }
         });
