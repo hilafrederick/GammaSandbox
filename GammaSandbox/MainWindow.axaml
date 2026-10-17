@@ -338,24 +338,28 @@
                                 <ComboBox x:Name="ThreadsComboBox"
                                           ItemsSource="{Binding AvailableThreads}"
                                           SelectedItem="{Binding SelectedThreadOption, Mode=TwoWay}"
-                                          Width="150" Height="28" MinHeight="28" FontSize="11"
+                                          Width="138" Height="28" MinHeight="28" FontSize="11"
                                           HorizontalContentAlignment="Left"
                                           IsEnabled="{Binding CanEditParameters}"
                                           ToolTip.Tip="{Binding SelectedThreadOption.ToolTipText}">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate x:DataType="models:CpuThreadOption">
                                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding ShortTitle}" Width="20" FontWeight="Bold" FontSize="11" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding ShortTitle}" Width="22" FontWeight="Bold" FontSize="11" VerticalAlignment="Center"/>
                                                 <Border Background="{Binding BadgeBackground}" 
                                                         BorderBrush="{Binding BadgeBorder}" 
                                                         BorderThickness="1" 
-                                                        CornerRadius="6" 
-                                                        Padding="5,1" 
+                                                        CornerRadius="4" 
+                                                        Width="50"
+                                                        Height="18"
                                                         VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding BadgeText}" 
                                                                Foreground="{Binding BadgeForeground}" 
                                                                FontSize="9.5" 
-                                                               FontWeight="Bold"/>
+                                                               FontWeight="Bold"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center"
+                                                               TextAlignment="Center"/>
                                                 </Border>
                                             </StackPanel>
                                         </DataTemplate>

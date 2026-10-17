@@ -424,7 +424,7 @@ internal static class Program
                 Require(threadsCombo != null && threadsCombo.ItemCount == windowVm.MaxProcessors,
                     "ThreadsComboBox must exist and provide every available CPU thread option");
                 var maxOption = windowVm.AvailableThreads[^1];
-                Require(maxOption.IsMaxLoad && maxOption.BadgeText.Contains("Max"),
+                Require(maxOption.IsMaxLoad && maxOption.BadgeText.Contains("100%"),
                     "Maximum thread option must be marked as Max Load warning");
                 int targetTestThreads = Math.Min(4, windowVm.MaxProcessors);
                 threadsCombo!.SelectedItem = windowVm.AvailableThreads[targetTestThreads - 1];

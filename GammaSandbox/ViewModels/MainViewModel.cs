@@ -615,8 +615,6 @@ namespace GammaSandbox.ViewModels
             {
                 int pct = (int)Math.Round((double)t / _maxProcessors * 100.0);
                 bool isMax = (t == _maxProcessors && _maxProcessors > 1);
-                bool isRec = (t == defaultThreads && _maxProcessors > 2);
-                bool isHigh = (t > defaultThreads && !isMax);
 
                 string badgeText;
                 string badgeBg;
@@ -626,39 +624,50 @@ namespace GammaSandbox.ViewModels
 
                 if (isMax)
                 {
-                    badgeText = "100% ⚠ Max";
-                    badgeBg = "#FEE2E2";
-                    badgeBorder = "#FCA5A5";
+                    // 100% Core Saturation (Red Warning)
+                    badgeText = "100% ⚠";
+                    badgeBg = "#FEF2F2";
+                    badgeBorder = "#FECACA";
                     badgeFg = "#DC2626";
                     toolTip = $"⚠ {t} of {_maxProcessors} CPU threads (100% Core Saturation)\n" +
-                              $"Full core saturation. Using all CPU threads leaves no cores for UI rendering, mouse events, and OS background tasks, " +
-                              $"which can cause the interface or system to stutter or hang.\n" +
-                              $"Recommended: {defaultThreads} threads (~80%) for high throughput without UI lag.";
+                              $"Full core saturation. Using all CPU threads may cause UI rendering, mouse events, " +
+                              $"and background tasks to stutter or lag due to zero free logical cores.";
                 }
-                else if (isRec)
+                else if (pct >= 86)
                 {
-                    badgeText = $"{pct}% ★ Rec";
-                    badgeBg = "#DCFCE7";
-                    badgeBorder = "#86EFAC";
-                    badgeFg = "#15803D";
-                    toolTip = $"★ {t} of {_maxProcessors} CPU threads ({pct}% CPU load)\n" +
-                              $"Recommended: Optimal parallel simulation speed while keeping the UI responsive and avoiding thermal/E-core bottlenecks.";
-                }
-                else if (isHigh)
-                {
+                    // 86% - 99% Heavy CPU Load (Amber)
                     badgeText = $"{pct}%";
-                    badgeBg = "#FEF3C7";
+                    badgeBg = "#FFFBEB";
                     badgeBorder = "#FDE68A";
-                    badgeFg = "#B45309";
-                    toolTip = $"{t} of {_maxProcessors} CPU threads ({pct}% CPU load - High Load)";
+                    badgeFg = "#D97706";
+                    toolTip = $"{t} of {_maxProcessors} CPU threads ({pct}% CPU load - Heavy Load)";
+                }
+                else if (pct >= 56)
+                {
+                    // 56% - 85% High Performance (Green)
+                    badgeText = $"{pct}%";
+                    badgeBg = "#ECFDF5";
+                    badgeBorder = "#A7F3D0";
+                    badgeFg = "#059669";
+                    toolTip = $"{t} of {_maxProcessors} CPU threads ({pct}% CPU load - High Simulation Throughput)";
+                }
+                else if (pct >= 26)
+                {
+                    // 26% - 55% Moderate Load (Light Blue)
+                    badgeText = $"{pct}%";
+                    badgeBg = "#F0F9FF";
+                    badgeBorder = "#BAE6FD";
+                    badgeFg = "#0284C7";
+                    toolTip = $"{t} of {_maxProcessors} CPU threads ({pct}% CPU load - Moderate Load)";
                 }
                 else
                 {
+                    // <= 25% Low Load (Pale White / Light Gray)
                     badgeText = $"{pct}%";
-                    badgeBg = "#F1F5F9";
-                    badgeBorder = "#CBD5E1";
-                    badgeFg = "#475569";
-                    toolTip = $"{t} of {_maxProcessors} CPU threads ({pct}% CPU load)";
+                    badgeBg = "#F8FAFC";
+                    badgeBorder = "#E2E8F0";
+                    badgeFg = "#64748B";
+                    toolTip = $"{t} of {_maxProcessors} CPU threads ({pct}% CPU load - Low Load)";
                 }
 
                 threadOptions.Add(new CpuThreadOption
@@ -666,7 +675,7 @@ namespace GammaSandbox.ViewModels
                     Threads = t,
                     MaxProcessors = _maxProcessors,
                     Percent = pct,
-                    IsRecommended = isRec,
+                    IsRecommended = false,
                     IsMaxLoad = isMax,
                     BadgeText = badgeText,
                     BadgeBackground = badgeBg,
@@ -730,11 +739,6 @@ namespace GammaSandbox.ViewModels
                 if (_threads == _maxProcessors && _maxProcessors > 1)
                 {
                     return $"CPU Threads: {_threads} / {_maxProcessors} ({pct}% load - ⚠ High CPU Saturation)";
-                }
-                int rec = Math.Clamp((int)Math.Floor(_maxProcessors * 0.80), 1, _maxProcessors);
-                if (_threads == rec && _maxProcessors > 2)
-                {
-                    return $"CPU Threads: {_threads} / {_maxProcessors} ({pct}% load - ★ Recommended)";
                 }
                 return $"CPU Threads: {_threads} / {_maxProcessors} ({pct}% load)";
             }
