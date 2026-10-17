@@ -26,6 +26,7 @@ internal static class Program
         try
         {
             await CheckCoordination();
+            CheckTrajectorySelection();
             await CheckStopResponsiveness();
             CheckUiState();
             if (args.Contains("--native")) await CheckNativeWorker();
@@ -33,6 +34,32 @@ internal static class Program
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+
+    private static void CheckTrajectorySelection()
+    {
+        var vm = new MainViewModel();
+        var firstEvent = new EventTrajectory { EventId = 0, TotalEdepKeV = 10 };
+        var secondEvent = new EventTrajectory { EventId = 1 };
+        vm.PopulateTrajectories(new List<EventTrajectory> { firstEvent, secondEvent });
+        Require(vm.Trajectories.Count(t => t.DisplayName == "All Events (Overlaid)") == 1,
+            "Event zero duplicated the All Events overlay option");
+        Require(firstEvent.DisplayName.StartsWith("Event #0 (") && !firstEvent.IsAllEvents,
+            "The first recorded event must retain its own label and identity");
+        Require(vm.ShowAllTrajectories && vm.Trajectories.Count(t => !t.IsAllEvents) == 2,
+            "Overlay must include every recorded event, including event zero");
+        vm.SelectNextTrajectory();
+        Require(ReferenceEquals(vm.SelectedTrajectoryEvent, firstEvent) && !vm.ShowAllTrajectories,
+            "Selecting event zero must display that event alone");
+        vm.SelectPreviousTrajectory();
+        Require(vm.ShowAllTrajectories, "Previous from event zero must return to the overlay option");
+        vm.AppendTrajectories(new List<EventTrajectory> { new EventTrajectory { EventId = 0 } });
+        Require(vm.Trajectories.Count(t => t.IsAllEvents) == 1 && vm.RawTrajectories.Count == 3,
+            "Appending tracks must retain one overlay option and all recorded events");
+        vm.FilterInteractingOnly = true;
+        Require(vm.Trajectories.Count == 2 && vm.Trajectories.Contains(firstEvent),
+            "Interacting filter must retain event zero alongside the overlay option");
+        Console.WriteLine("Passed zero-based event labels, overlay selection, navigation, append, and filtering checks.");
     }
 
     private static async Task CheckStopResponsiveness()
@@ -309,6 +336,24 @@ internal static class Program
                 view3dTabContent.Measure(new Size(1400, 840));
                 view3dTabContent.Arrange(new Rect(0, 0, 1400, 840));
                 double view3dCanvasTop = eventDisplay3D.Bounds.Top;
+                var traceInput = window.FindControl<NumericUpDown>("HistoriesToTraceInputBox")!;
+                traceInput.Text = "1.12E3";
+                Dispatcher.UIThread.RunJobs();
+                Require(windowVm.HistoriesToTrace == 1120 && windowVm.HistoriesToTraceInput == "1120",
+                    "3D numeric input did not preserve scientific notation or synchronize the simulation count");
+                traceInput.Value += traceInput.Increment;
+                Dispatcher.UIThread.RunJobs();
+                Require(windowVm.HistoriesToTrace == 1121,
+                    "3D numeric input increment did not update the simulation count");
+                traceInput.Text = "200000";
+                Dispatcher.UIThread.RunJobs();
+                Require(windowVm.HistoriesToTrace == 100000,
+                    "3D numeric input did not enforce the trajectory history limit");
+                windowVm.HistoriesToTrace = 25;
+                Dispatcher.UIThread.RunJobs();
+                Require(traceInput.Value == 25, "3D numeric input did not receive the bound history count");
+                view3dTabContent.Measure(new Size(1400, 840));
+                view3dTabContent.Arrange(new Rect(0, 0, 1400, 840));
                 Require(mcaCanvasTop > 0 && Math.Abs(mcaCanvasTop - view3dCanvasTop) < 1e-6,
                     $"Switching tabs shifted main canvas vertically (MCA top={mcaCanvasTop}, 3D top={view3dCanvasTop})");
 

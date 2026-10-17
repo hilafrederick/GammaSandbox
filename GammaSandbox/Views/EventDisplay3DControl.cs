@@ -1549,11 +1549,11 @@ namespace GammaSandbox.Views
         {
             if (vm == null || vm.Trajectories.Count == 0) return;
 
-            // Determine which events to draw (skipping sentinel EventId == 0)
+            // Skip only the overlay option; event zero is a real recorded event.
             IEnumerable<EventTrajectory> eventsToDraw;
-            if (vm.ShowAllTrajectories || vm.SelectedTrajectoryEvent == null || vm.SelectedTrajectoryEvent.EventId == 0)
+            if (vm.ShowAllTrajectories || vm.SelectedTrajectoryEvent == null)
             {
-                eventsToDraw = vm.Trajectories.Where(t => t.EventId != 0);
+                eventsToDraw = vm.Trajectories.Where(t => !t.IsAllEvents);
             }
             else
             {

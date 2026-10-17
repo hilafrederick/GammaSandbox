@@ -3405,7 +3405,7 @@ namespace GammaSandbox.ViewModels
 
         public bool ShowAllTrajectories
         {
-            get => _selectedTrajectoryEvent == null || _selectedTrajectoryEvent.EventId == 0;
+            get => _selectedTrajectoryEvent == null || _selectedTrajectoryEvent.IsAllEvents;
             set
             {
                 if (value && _trajectories.Count > 0)

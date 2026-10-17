@@ -1417,7 +1417,11 @@ namespace GammaSandbox.Models
         [JsonPropertyName("tracks")]
         public List<TrackTrajectory> Tracks { get; set; } = new();
 
-        public string DisplayName => EventId == 0 
+        // Geant4 event IDs start at zero; only this dedicated instance means "all".
+        [JsonIgnore]
+        public bool IsAllEvents => ReferenceEquals(this, AllEventsSentinel);
+
+        public string DisplayName => IsAllEvents
             ? "All Events (Overlaid)" 
             : $"Event #{EventId} ({TotalEdepKeV:F1} keV, {Tracks.Count} track{(Tracks.Count == 1 ? "" : "s")})";
     }

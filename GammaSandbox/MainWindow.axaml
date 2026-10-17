@@ -276,6 +276,7 @@
                                 <NumericUpDown x:Name="BatchIncrementInput" Value="{Binding BatchIncrementValue, Mode=TwoWay}"
                                                Minimum="0" Maximum="1000000000000000" Increment="{Binding BatchIncrementStep}"
                                                FormatString="{Binding BatchIncrementFormat}" Width="180" MinWidth="180" Height="28" MinHeight="28" FontSize="11"
+                                               Padding="6,3"
                                                HorizontalAlignment="Left"
                                                VerticalAlignment="Center" VerticalContentAlignment="Center"
                                                IsEnabled="{Binding CanEditParameters}"
@@ -304,7 +305,7 @@
                                         ToolTip.Tip="{Binding ContinuousButtonToolTip}"/>
 
                                 <Button x:Name="StopButton"
-                                        Content="⏹ Stop (Esc)" 
+                                        Content="⏹ Stop (Esc)"
                                         Background="#DC2626" Foreground="White" FontWeight="Bold" 
                                         Padding="10,5" FontSize="11"
                                         IsEnabled="{Binding IsSimulationBusy}"
@@ -537,23 +538,23 @@
                         <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
                             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,0">
                                 <TextBlock Text="Histories to Trace:" VerticalAlignment="Center" FontSize="11.5" FontWeight="SemiBold"/>
-                                <TextBox x:Name="HistoriesToTraceInputBox"
-                                         Text="{Binding HistoriesToTraceInput, Mode=TwoWay}" 
-                                         Width="125" Height="28" MinHeight="28"
-                                         Padding="6,3" 
-                                         FontSize="11.5" 
-                                         VerticalAlignment="Center" 
-                                         VerticalContentAlignment="Center" 
-                                         HorizontalContentAlignment="Center"
-                                         IsEnabled="{Binding CanTraceTrajectories}" 
-                                         ToolTip.Tip="Number of primary particle histories to simulate (supports integer or exponential notation, e.g. 25, 100, 1.12E3, 1.114E+3)"/>
+                                <NumericUpDown x:Name="HistoriesToTraceInputBox"
+                                               Value="{Binding HistoriesToTrace, Mode=TwoWay}"
+                                               Minimum="1" Maximum="100000" Increment="1"
+                                               ClipValueToMinMax="True" ParsingNumberStyle="Float, AllowThousands"
+                                               FormatString="N0" Width="180" MinWidth="180" Height="28" MinHeight="28" FontSize="11"
+                                               Padding="6,3"
+                                               HorizontalAlignment="Left"
+                                               VerticalAlignment="Center" VerticalContentAlignment="Center"
+                                               IsEnabled="{Binding CanTraceTrajectories}"
+                                               ToolTip.Tip="Number of primary particle histories to simulate (1–100,000). Use the arrows or type a count; scientific notation is supported, e.g. 1.12E3."/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,0,12,0">
                                 <Button x:Name="TraceButton"
                                         Content="🎲 Trace 3D Histories (F5)" 
                                         Padding="12,5" FontSize="11" FontWeight="Bold"
-                                        Background="#2563EB" Foreground="White"
+                                        Background="#059669" Foreground="White"
                                         Click="OnTraceTracksClicked" 
                                         IsEnabled="{Binding CanTraceTrajectories}"
                                         IsVisible="{Binding !IsTracingTrajectories}"
@@ -562,14 +563,14 @@
                                 <Button x:Name="AppendTracksButton"
                                         Content="➕ Append Tracks" 
                                         Padding="10,5" FontSize="11" FontWeight="SemiBold"
-                                        Background="#0D9488" Foreground="White"
+                                        Background="#2563EB" Foreground="White"
                                         Click="OnAppendTracksClicked" 
                                         IsEnabled="{Binding CanTraceTrajectories}"
                                         IsVisible="{Binding !IsTracingTrajectories}"
                                         ToolTip.Tip="Run another simulation batch and append tracks to active 3D view"/>
 
                                 <Button x:Name="StopTrajectoryButton"
-                                        Content="⏹ Stop" 
+                                        Content="⏹ Stop (Esc)"
                                         Padding="10,5" FontSize="11" FontWeight="Bold"
                                         Background="#DC2626" Foreground="White"
                                         Click="OnStopTrajectoryClicked" 
