@@ -1,3 +1,6 @@
+#include "PhysicsList.hh"
+#include "PhysicsReport.hh"
+#include "PhysicsCheckpoint.hh"
 #include "RunAction.hh"
 #include "Run.hh"
 #include "G4Run.hh"
@@ -91,6 +94,7 @@ void RunAction::EndOfRunAction(const G4Run* run)
 
         if (!fConfig.restorePrngAfterRun && !fConfig.saveEngineStatusPath.empty()) {
             G4Random::saveEngineStatus(fConfig.saveEngineStatusPath.c_str());
+            WritePhysicsCheckpoint(fConfig.saveEngineStatusPath, fConfig.physics);
         }
 
         if (fConfig.streamOutput) {
@@ -115,7 +119,7 @@ void RunAction::WriteStreamOutput(const Run* masterRun, double elapsedSeconds)
                           std::to_string(fConfig.detector.length_mm) + " mm)";
 
     std::ostringstream meta;
-    meta << "{"
+    meta << "{" << "\"physics\":{\"requested\":" << fConfig.physics.Json() << ",\"constructorDefaults\":" << dynamic_cast<const PhysicsList*>(G4RunManager::GetRunManager()->GetUserPhysicsList())->ConstructorDefaultsJson() << ",\"effective\":" << EffectivePhysicsJson() << "},"
          << "\"acquisitionClockVersion\":1,"
          << "\"primaryNuclideHistories\":{";
     bool firstPrimary = true;
@@ -249,6 +253,7 @@ void RunAction::WriteJsonOutput(const Run* masterRun, double elapsedSeconds)
 
     out << "{\n";
     out << "  \"metadata\": {\n";
+    out << "    \"physics\":{\"requested\":" << fConfig.physics.Json() << ",\"constructorDefaults\":" << dynamic_cast<const PhysicsList*>(G4RunManager::GetRunManager()->GetUserPhysicsList())->ConstructorDefaultsJson() << ",\"effective\":" << EffectivePhysicsJson() << "},\n";
     out << "    \"acquisitionClockVersion\": 1,\n";
     out << "    \"primaryNuclideHistories\": {";
     bool firstPrimary = true;

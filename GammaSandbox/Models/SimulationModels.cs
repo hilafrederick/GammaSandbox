@@ -2084,6 +2084,7 @@ namespace GammaSandbox.Models
 
     public class SimulationConfig
     {
+        public PhysicsConfiguration Physics { get; init; } = PhysicsConfiguration.Default;
         public long TotalEvents { get; set; } = 100_000;
         public long AcquisitionHistoryOffset { get; set; }
         public AcquisitionClock? AcquisitionClock { get; set; }
@@ -2170,6 +2171,8 @@ namespace GammaSandbox.Models
 
     public class SpectrumMetadata
     {
+        [JsonPropertyName("physics")]
+        public PhysicsProvenance? Physics { get; init; }
         [JsonPropertyName("primaryNuclideHistories")]
         public Dictionary<string, long> PrimaryNuclideHistories { get; set; } = new();
 
@@ -2511,9 +2514,16 @@ namespace GammaSandbox.Models
         {
         }
 
+        public void EnsureCompatiblePhysics(McaSpectrum additional)
+        {
+            if (Metadata.Physics != additional.Metadata.Physics)
+                throw new ArgumentException("Spectra from different or unknown physics configurations cannot accumulate.", nameof(additional));
+        }
+
         public void Accumulate(McaSpectrum additional, bool updateConvolution = true)
         {
             if (additional == null) return;
+            EnsureCompatiblePhysics(additional);
             if (Channels != additional.Channels || MaxEnergyKeV != additional.MaxEnergyKeV ||
                 !Clock.SameSource(additional.Clock))
                 throw new ArgumentException("Accumulated spectra must use the same calibration and initial source profile.", nameof(additional));

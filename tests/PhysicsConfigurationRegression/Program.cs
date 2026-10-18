@@ -1,0 +1,264 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using GammaSandbox.Models;
+using GammaSandbox.Services;
+using GammaSandbox.ViewModels;
+
+void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
+void Reject(Action action, string message) { try { action(); } catch (ArgumentException) { return; } throw new Exception(message); }
+const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+var defaults = PhysicsConfiguration.Default;
+defaults.Validate();
+Require(defaults.Constructor == EmConstructor.StandardOption4 && defaults.GammaCutMm == .1 && defaults.ElectronCutMm == .1 && defaults.PositronCutMm == .1, "Baseline changed");
+foreach (var constructor in Enum.GetValues<EmConstructor>())
+{
+    var p = defaults with { Constructor = constructor };
+    p.Validate();
+    Require(JsonSerializer.Deserialize<PhysicsConfiguration>(JsonSerializer.Serialize(p)) == p, "Configuration JSON round trip");
+}
+foreach (double v in new[] { 0, -1, double.Epsilon, double.NaN, double.PositiveInfinity, double.NegativeInfinity, 1001 })
+    foreach (var p in new[] { defaults with { GammaCutMm = v }, defaults with { ElectronCutMm = v }, defaults with { PositronCutMm = v } })
+        Reject(p.Validate, "Invalid range cut accepted");
+Reject((defaults with { Constructor = (EmConstructor)99 }).Validate, "Unknown constructor accepted");
+Reject((defaults with { Rayleigh = (ProcessOverride)99 }).Validate, "Unknown override accepted");
+Reject((defaults with { Constructor = EmConstructor.StandardOption1, Rayleigh = ProcessOverride.Enabled }).Validate, "Unsupported Rayleigh accepted");
+Reject((defaults with { Fluorescence = ProcessOverride.Disabled, Auger = ProcessOverride.Enabled }).Validate, "Ineffective Auger accepted");
+var vm = new MainViewModel();
+Require(vm.Physics == defaults, "Opening settings changed physics");
+foreach (var property in new[] { nameof(vm.IsRunning), nameof(vm.IsContinuousAcquiring), nameof(vm.IsTracingTrajectories) })
+{
+    typeof(MainViewModel).GetProperty(property)!.SetValue(vm, true);
+    bool blocked = false;
+    try { vm.Physics = defaults with { GammaCutMm = .2 }; } catch (InvalidOperationException) { blocked = true; }
+    Require(blocked && vm.Physics == defaults, "Physics editing not frozen: " + property);
+    typeof(MainViewModel).GetProperty(property)!.SetValue(vm, false);
+}
+vm.Physics = defaults with { GammaCutMm = .2 };
+Require(vm.CreateSimulationConfig().Physics == vm.Physics, "VM config lost physics");
+vm.ResetPhysicsDefaults(); Require(vm.Physics == defaults, "Reset failed");
+McaSpectrum Synthetic(PhysicsConfiguration p) => new(new SimulationResult {
+    Metadata = new SpectrumMetadata { Channels = 64, MaxEnergyKeV = 1000, Physics = new PhysicsProvenance { Requested = p, Effective = new() { Geant4Version = "test" } } },
+    EdepRaw = new long[64]
+}, 0, 0, 0);
+var old = Synthetic(defaults);
+Reject(() => old.Accumulate(Synthetic(defaults with { GammaCutMm = .2 })), "Mixed physics accumulated");
+typeof(MainViewModel).GetProperty(nameof(vm.CurrentSpectrum))!.SetValue(vm, old);
+var original = old.Metadata.Physics;
+vm.Physics = defaults with { Constructor = EmConstructor.Penelope };
+Require(ReferenceEquals(old, vm.CurrentSpectrum) && vm.IsSpectrumStale && !vm.CanContinue && old.Metadata.Physics == original, "Physics edit changed old spectrum or allowed continuation");
+Require(vm.GenerateSpectrumCsv().Contains("Standard EM Option 4"), "Export used GUI physics instead of spectrum provenance");
+Require(JsonSerializer.Deserialize<SpectrumMetadata>(JsonSerializer.Serialize(old.Metadata))!.Physics == original, "Metadata persistence failed");
+var stream = new MainViewModel();
+typeof(MainViewModel).GetProperty(nameof(vm.CurrentSpectrum))!.SetValue(stream, old);
+var queue = typeof(MainViewModel).GetField("_incomingBatchQueue", Private)!.GetValue(stream)!;
+var itemType = typeof(MainViewModel).GetNestedType("QueuedBatchItem", BindingFlags.NonPublic)!;
+queue.GetType().GetMethod("Enqueue")!.Invoke(queue, new[] { Activator.CreateInstance(itemType, new object?[] { Synthetic(defaults with { GammaCutMm = .2 }), null }) });
+bool mixedStreamRejected = false;
+try { typeof(MainViewModel).GetMethod("DrainStreamTick", Private)!.Invoke(stream, new object[] { .033 }); }
+catch (TargetInvocationException ex) when (ex.InnerException is ArgumentException) { mixedStreamRejected = true; }
+Require(mixedStreamRejected && old.TotalSimulatedHistories == 0, "Continuous consumer mixed physics before rejecting the batch");
+
+Console.WriteLine("PASS managed validation, serialization, immutable provenance, settings freeze, stale spectrum and reporting.");
+if (!args.Contains("--native")) return;
+
+using var service = new Geant4SimulationService();
+var fixtureDirectory = Directory.CreateTempSubdirectory("gamma-physics-regression-");
+async Task<(int Code, string Error, SimulationResult? Result)> NativeJson(string configuration)
+{
+    var engine = service.DiscoverEngine();
+    string configPath = Path.Combine(fixtureDirectory.FullName, "fixture.json");
+    string outputPath = Path.Combine(fixtureDirectory.FullName, "spectrum.json");
+    var root = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(configuration)!;
+    root["output"] = JsonSerializer.SerializeToElement(outputPath);
+    await File.WriteAllTextAsync(configPath, JsonSerializer.Serialize(root));
+    if (File.Exists(outputPath)) File.Delete(outputPath);
+    var psi = new ProcessStartInfo(engine.WorkerExePath) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true, WorkingDirectory = engine.EngineDir };
+    psi.ArgumentList.Add("--config"); psi.ArgumentList.Add(configPath);
+    typeof(Geant4SimulationService).GetMethod("ConfigureGeant4Environment", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, new object[] { psi.Environment, engine });
+    using var process = Process.Start(psi)!;
+    var stdout = process.StandardOutput.ReadToEndAsync(); var stderr = process.StandardError.ReadToEndAsync();
+    await process.WaitForExitAsync();
+    string error = await stderr; _ = await stdout;
+    return (process.ExitCode, error, File.Exists(outputPath) ? JsonSerializer.Deserialize<SimulationResult>(await File.ReadAllTextAsync(outputPath)) : null);
+}
+var legacy = await NativeJson("""
+{"run":{"events":20000,"threads":1,"seed":4321},"source":{"source_mode":"discrete_lines","type":"discrete","energy_kev":60},"record_trajectories":{"enabled":false,"max_events":0}}
+""");
+Require(legacy.Code == 0 && legacy.Result != null, "Native baseline fixture failed: " + legacy.Error);
+var legacyHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(",", legacy.Result!.EdepRaw))));
+Require(legacyHash == "1F81B90438CB1E55607CD25030630F82F4D16D2C87541C7DA86DD6FE0D58654E", "Default differs from measured pre-change 11.4.3 histogram");
+foreach (string invalid in new[] { "{\"constructor\":\"unknown\"}", "{\"gammaCutMm\":-1}", "{\"electronCutMm\":\"NaN\"}", "{\"constructor\":\"standard_option2\",\"rayleigh\":\"enabled\"}", "{\"fluorescence\":\"disabled\",\"auger\":\"enabled\"}", "{\"unimplemented\":true}" })
+{
+    var bad = await NativeJson("{\"physics\":" + invalid + "}");
+    Require(bad.Code != 0 && bad.Result == null && bad.Error.Contains("ERROR"), "Native invalid physics fell back or was silently accepted: " + invalid);
+}
+var fakeCheckpoint = Path.Combine(fixtureDirectory.FullName, "foreign.rndm");
+await File.WriteAllTextAsync(fakeCheckpoint, "not a valid random-engine state");
+await File.WriteAllTextAsync(fakeCheckpoint + ".physics.json", JsonSerializer.Serialize(new PhysicsProvenance { Requested = defaults, Effective = new() { Geant4Version = "foreign version" } }));
+var foreign = await NativeJson(JsonSerializer.Serialize(new { run = new { restore_engine_status = fakeCheckpoint } }));
+Require(foreign.Code != 0 && foreign.Result == null && foreign.Error.Contains("Geant4 version is incompatible"), "Native accepted a checkpoint from another Geant4 version");
+fixtureDirectory.Delete(true);
+Console.WriteLine("PASS measured pre-change histogram identity and native validation without fallback.");
+int Pid() => ((Process)typeof(Geant4SimulationService).GetField("_daemonProcess", Private)!.GetValue(service)!).Id;
+SimulationConfig Config(PhysicsConfiguration physics, long events = 1000, double energy = 60, bool tracks = false) => new() {
+    Physics = physics, Threads = 1, TotalEvents = events, Channels = 2048, MaxEnergyKeV = energy > 1000 ? 4000 : 100,
+    Seed = 4321, EmissionMode = SourceEmissionMode.DiscreteLines, MonoEnergyKeV = energy,
+    DiscreteLines = new() { new() { EnergyKeV = energy, Intensity = 1 } },
+    RecordTrajectories = tracks, MaxRecordedTrajectories = tracks ? (int)events : 0,
+    ResolutionCoeffA = 0, ResolutionCoeffB = 0, ResolutionCoeffC = 0
+};
+var first = await service.RunSimulationAsync(Config(defaults));
+var e = first.Metadata.Physics!.Effective;
+Require(e.Geant4Version.Contains("11-04-patch-03") && e.Fluorescence && e.Auger && e.AugerParameter && e.DeexcitationIgnoreCut && e.Rayleigh && e.ElectronBremsstrahlung && e.PositronBremsstrahlung && e.GammaGeneralProcess, "Native baseline differs");
+int firstPid = Pid();
+var repeat = await service.RunSimulationAsync(Config(defaults));
+Require(Pid() == firstPid && first.RawCounts.SequenceEqual(repeat.RawCounts), "Same config reuse or determinism failed");
+foreach (var constructor in Enum.GetValues<EmConstructor>())
+{
+    var p = defaults with { Constructor = constructor };
+    var spectrum = await service.RunSimulationAsync(Config(p));
+    var effective = spectrum.Metadata.Physics!.Effective;
+    var resolved = spectrum.Metadata.Physics.ConstructorDefaults!;
+    bool low = constructor is not (EmConstructor.StandardOption1 or EmConstructor.StandardOption2);
+    Require(spectrum.Metadata.Physics.Requested == p && effective.Fluorescence && effective.Rayleigh == low && effective.Auger && effective.AugerParameter && effective.DeexcitationIgnoreCut, "Constructor defaults wrong: " + constructor);
+    Require(effective.ConstructorName == p.NativeConstructorName, "Native constructor identity aliased: " + constructor);
+    Require(resolved.Fluorescence && resolved.Auger && resolved.DeexcitationIgnoreCut && resolved.Rayleigh == low && resolved.ElectronBremsstrahlung && resolved.PositronBremsstrahlung, "Resolved constructor defaults missing: " + constructor);
+    int pid = Pid();
+    var off = p with { Fluorescence = ProcessOverride.Disabled, Auger = ProcessOverride.Disabled, Rayleigh = ProcessOverride.Disabled, Bremsstrahlung = ProcessOverride.Disabled, GammaCutMm = .2, ElectronCutMm = .3, PositronCutMm = .4 };
+    var disabled = await service.RunSimulationAsync(Config(off, tracks: true));
+    var d = disabled.Metadata.Physics!.Effective;
+    Require(Pid() != pid && !d.Fluorescence && !d.AugerParameter && !d.Auger && !d.Rayleigh && !d.ElectronBremsstrahlung && !d.PositronBremsstrahlung && d.DeexcitationIgnoreCut && d.GammaCutMm == .2 && d.ElectronCutMm == .3 && d.PositronCutMm == .4, "Native overrides/cuts not applied: " + constructor);
+    Require(disabled.Metadata.Physics.ConstructorDefaults == resolved, "Override changed constructor-default provenance: " + constructor);
+    int offPid = Pid();
+    var restored = await service.RunSimulationAsync(Config(p));
+    Require(Pid() != offPid && restored.Metadata.Physics == spectrum.Metadata.Physics && restored.RawCounts.SequenceEqual(spectrum.RawCounts), "Override leaked after restart: " + constructor);
+    var enabled = p with { Fluorescence = ProcessOverride.Enabled, Auger = ProcessOverride.Enabled, Bremsstrahlung = ProcessOverride.Enabled, Rayleigh = low ? ProcessOverride.Enabled : ProcessOverride.ConstructorDefault };
+    var on = (await service.RunSimulationAsync(Config(enabled))).Metadata.Physics!.Effective;
+    Require(on.Fluorescence && on.Auger && on.ElectronBremsstrahlung && on.PositronBremsstrahlung && on.Rayleigh == low, "Native enabled flags failed: " + constructor);
+    Console.WriteLine($"PASS native {constructor}: defaults, explicit disable/enable, cuts, restart and restoration.");
+}
+
+var fluorescenceOnlyOff = await service.RunSimulationAsync(Config(defaults with { Fluorescence = ProcessOverride.Disabled }));
+var relaxationOff = fluorescenceOnlyOff.Metadata.Physics!.Effective;
+Require(!relaxationOff.Fluorescence && !relaxationOff.Auger && relaxationOff.AugerParameter && relaxationOff.DeexcitationIgnoreCut, "Fluorescence override changed cut policy or misreported Auger activity");
+
+var checkpoint = Path.Combine(Path.GetTempPath(), $"physics-{Guid.NewGuid():N}.rndm");
+try
+{
+    var save = Config(defaults); save.SaveEngineStatusPath = checkpoint;
+    await service.RunSimulationAsync(save);
+    Require(File.Exists(checkpoint + ".physics.json"), "Checkpoint provenance missing");
+    var restore = Config(defaults); restore.RestoreEngineStatusPath = checkpoint;
+    await service.RunSimulationAsync(restore);
+    var mismatch = Config(defaults with { GammaCutMm = .2 }); mismatch.RestoreEngineStatusPath = checkpoint;
+    bool rejected = false;
+    try { await service.RunSimulationAsync(mismatch); } catch (InvalidOperationException) { rejected = true; }
+    Require(rejected, "Checkpoint reused with changed physics");
+    File.Delete(checkpoint + ".physics.json");
+    rejected = false;
+    try { await service.RunSimulationAsync(restore); } catch (InvalidOperationException) { rejected = true; }
+    Require(rejected, "Unknown checkpoint physics accepted");
+}
+finally { File.Delete(checkpoint); File.Delete(checkpoint + ".physics.json"); }
+
+var concurrent = Config(defaults, 1000000);
+using (var cancellation = new CancellationTokenSource())
+{
+    var running = service.RunSimulationAsync(concurrent, cancellation.Token);
+    bool rejected = false;
+    try { await service.RunSimulationAsync(Config(defaults with { GammaCutMm = .2 })); } catch (InvalidOperationException) { rejected = true; }
+    cancellation.Cancel();
+    try { await running; } catch (OperationCanceledException) { }
+    Require(rejected, "Service allowed physics replacement during an active acquisition");
+}
+
+var disabledPhysics = defaults with { Rayleigh = ProcessOverride.Disabled, Bremsstrahlung = ProcessOverride.Disabled, Auger = ProcessOverride.Disabled };
+var beforeGeometry = await service.RunSimulationAsync(Config(disabledPhysics));
+var geometry = Config(disabledPhysics); geometry.DetectorMaterial = "G4_Ge"; geometry.DetectorDensityGcm3 = 5.323;
+int geometryPid = Pid();
+var afterGeometry = await service.RunSimulationAsync(geometry);
+Require(Pid() == geometryPid && afterGeometry.Metadata.Physics == beforeGeometry.Metadata.Physics, "Geometry/material reinitialization lost physics overrides");
+var multiThread = Config(disabledPhysics, 2000, 3000, tracks: true); multiThread.Threads = 2;
+var multiResult = await service.RunSimulationAsync(multiThread);
+Require(!multiResult.Metadata.Physics!.Effective.Rayleigh && !multiResult.Metadata.Physics.Effective.ElectronBremsstrahlung &&
+    !multiResult.Trajectories!.SelectMany(t => t.Tracks).SelectMany(t => t.Steps).Any(s => s.Process is "eBrem" or "Rayl"), "Overrides failed in multi-thread workers");
+
+using (var warm = new Geant4SimulationService())
+{
+    warm.StartBackgroundWarmup();
+    var p = defaults with { Constructor = EmConstructor.Penelope, GammaCutMm = .25 };
+    var result = await warm.RunSimulationAsync(Config(p));
+    Require(result.Metadata.Physics!.Requested == p && result.Metadata.Physics.Effective.GammaCutMm == .25, "Warmup physics leaked");
+}
+
+var live = new MainViewModel { Threads = 1, SelectedEmissionMode = SourceEmissionMode.DiscreteLines, SelectedPlaybackRate = "Uncapped", TotalEvents = 1000 };
+async Task Acquire(PhysicsConfiguration p)
+{
+    live.Physics = p;
+    var acquisition = live.ToggleContinuousAcquisitionAsync();
+    try {
+        var timeout = Stopwatch.StartNew();
+        while (live.CurrentSpectrum?.Metadata.Physics?.Requested != p || live.CurrentSpectrum.TotalSimulatedHistories == 0) {
+            if (acquisition.IsCompleted || timeout.Elapsed > TimeSpan.FromSeconds(60)) throw new Exception("Continuous startup failed: " + live.StatusText);
+            await Task.Delay(10);
+        }
+        bool blocked = false;
+        try { live.Physics = defaults with { GammaCutMm = .7 }; } catch (InvalidOperationException) { blocked = true; }
+        Require(blocked, "Live edit was accepted");
+    } finally { live.StopSimulation(); await acquisition; }
+    Require(live.CurrentSpectrum!.Metadata.Physics!.Requested == p, "Continuous mixed physics");
+}
+try { await Acquire(defaults); await Acquire(defaults with { Constructor = EmConstructor.Livermore, Rayleigh = ProcessOverride.Disabled }); }
+finally { ((Geant4SimulationService)typeof(MainViewModel).GetField("_simulationService", Private)!.GetValue(live)!).Dispose(); }
+Console.WriteLine("PASS native background warmup and continuous stop/change/restart.");
+if (args.Contains("--skip-benchmarks")) { Console.WriteLine("PASS all physics configuration native regressions (benchmarks skipped)."); return; }
+
+// Feature-specific photon fixtures: NaI photoelectric fluorescence at 60 keV,
+// low-energy coherent scattering, and bremsstrahlung from transported 3 MeV photo/Compton electrons.
+foreach (var (label, energy, changed) in new[] {
+    ("fluorescence", 60.0, defaults with { Fluorescence = ProcessOverride.Disabled, Auger = ProcessOverride.Disabled }),
+    ("coherent", 30.0, defaults with { Rayleigh = ProcessOverride.Disabled }),
+    ("bremsstrahlung", 3000.0, defaults with { Bremsstrahlung = ProcessOverride.Disabled }) })
+{
+    const int events = 100000;
+    var baseline = await service.RunSimulationAsync(Config(defaults, events, energy));
+    var variation = await service.RunSimulationAsync(Config(changed, events, energy));
+    var trace = await service.RunSimulationAsync(Config(defaults, 2000, energy, tracks: true));
+    var traceOff = await service.RunSimulationAsync(Config(changed, 2000, energy, tracks: true));
+    var steps = trace.Trajectories!.SelectMany(t => t.Tracks).SelectMany(t => t.Steps).ToList();
+    var offSteps = traceOff.Trajectories!.SelectMany(t => t.Tracks).SelectMany(t => t.Steps).ToList();
+    string process = label == "coherent" ? "Rayl" : "eBrem";
+    if (label != "fluorescence") {
+        Require(steps.Any(s => s.Process == process) && !offSteps.Any(s => s.Process == process), "Fixture did not exercise switch: " + label);
+    } else {
+        long Escape(McaSpectrum s) => s.RawCounts.Select((n, i) => (n, energy: i * s.KeVPerChannel)).Where(x => x.energy > 25 && x.energy < 35).Sum(x => x.n);
+        double diff = Escape(baseline) - Escape(variation);
+        Require(diff > 5 * Math.Sqrt(Escape(baseline) + Escape(variation) + 1), "Fluorescence escape comparison not significant");
+        Console.WriteLine($"Fluorescence escape region 25–35 keV: {Escape(baseline)}/{Escape(variation)} counts; difference / sqrt(sum) = {diff / Math.Sqrt(Escape(baseline) + Escape(variation)):F2}.");
+    }
+    long l1 = baseline.RawCounts.Zip(variation.RawCounts).Sum(x => Math.Abs(x.First - x.Second));
+    Console.WriteLine($"BENCH {label}: {events} histories, 1 thread, seed 4321, {energy} keV photons, NaI 76.2x76.2 mm, cuts 0.1 mm; native seconds baseline={baseline.Metadata.ElapsedSeconds:F4}, override={variation.Metadata.ElapsedSeconds:F4}; hits={baseline.RawCounts.Sum()}/{variation.RawCounts.Sum()}, histogram L1={l1}; trace {process} steps={steps.Count(s => s.Process == process)}/{offSteps.Count(s => s.Process == process)}");
+}
+var augerOn = await service.RunSimulationAsync(Config(defaults, 2000, 60, tracks: true));
+var augerOff = await service.RunSimulationAsync(Config(defaults with { Auger = ProcessOverride.Disabled }, 2000, 60, tracks: true));
+int LowElectrons(McaSpectrum s) => s.Trajectories!.SelectMany(t => t.Tracks).Count(t => t.Particle == "e-" && t.InitialEnergyKeV < 5);
+Require(LowElectrons(augerOn) > LowElectrons(augerOff) + 50, "Auger fixture did not change low-energy secondary electrons");
+Console.WriteLine($"AUGER 2000 histories, 60 keV, electron tracks <5 keV enabled/disabled={LowElectrons(augerOn)}/{LowElectrons(augerOff)}");
+
+var comparisonBaseline = await service.RunSimulationAsync(Config(defaults, 100000));
+foreach (var constructor in Enum.GetValues<EmConstructor>())
+{
+    var times = new List<double>();
+    McaSpectrum? sample = null;
+    for (int trial = 0; trial < 3; trial++) {
+        sample = await service.RunSimulationAsync(Config(defaults with { Constructor = constructor }, 100000));
+        times.Add(sample.Metadata.ElapsedSeconds);
+    }
+    var ordered = times.Order().ToArray();
+    long l1 = comparisonBaseline.RawCounts.Zip(sample!.RawCounts).Sum(x => Math.Abs(x.First - x.Second));
+    Console.WriteLine($"CONSTRUCTOR {constructor}: 100000 histories, 60 keV, seed 4321, 1 thread, cuts 0.1 mm; native seconds median={ordered[1]:F4}, range={ordered[0]:F4}..{ordered[2]:F4}; hits={sample.RawCounts.Sum()}, baseline={comparisonBaseline.RawCounts.Sum()}, histogram L1={l1}");
+}
+Console.WriteLine("PASS all physics configuration native regressions and feature benchmarks.");

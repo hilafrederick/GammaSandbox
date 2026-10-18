@@ -3,6 +3,8 @@
 #include "Randomize.hh"
 #include "DetectorConstruction.hh"
 #include "PhysicsList.hh"
+#include "PhysicsReport.hh"
+#include "PhysicsCheckpoint.hh"
 #include "ActionInitialization.hh"
 #include "SimConfig.hh"
 #if defined(G4MULTITHREADED)
@@ -125,7 +127,8 @@ int main(int argc, char** argv)
         if (arg == "--config" && i + 1 < argc) {
             std::string configPath = argv[++i];
             if (!config.LoadFromJson(configPath)) {
-                std::cerr << "[WARNING] Failed loading config file '" << configPath << "', using defaults." << std::endl;
+                std::cerr << "[ERROR] Invalid config file: " << configPath << std::endl;
+                return 1;
             }
         }
     }
@@ -249,7 +252,7 @@ int main(int argc, char** argv)
                 runManager->SetNumberOfThreads(config.nThreads);
                 detector = new DetectorConstruction(config.detector, config.source, config.environment);
                 runManager->SetUserInitialization(detector);
-                runManager->SetUserInitialization(new PhysicsList());
+                runManager->SetUserInitialization(new PhysicsList(config.physics));
                 runManager->SetUserInitialization(new ActionInitialization(detector, config));
                 g_ActiveSimConfig = config;
                 g_ConfigEpoch.fetch_add(1, std::memory_order_release);
@@ -296,6 +299,15 @@ int main(int argc, char** argv)
                     continue;
                 }
                 nextConfig.streamOutput = true;
+                if (isInitialized && config.physics != nextConfig.physics) {
+                    std::cout << "ERROR:Physics change requires a fresh worker process" << std::endl;
+                    continue;
+                }
+                try { ValidatePhysicsCheckpoint(nextConfig.restoreEngineStatusPath, nextConfig.physics); }
+                catch (const std::exception& ex) {
+                    std::cout << "ERROR:" << ex.what() << std::endl;
+                    continue;
+                }
 
                 if (nextConfig.restorePrngAfterRun) {
                     std::ostringstream oss;
@@ -385,7 +397,12 @@ int main(int argc, char** argv)
             } else if (cmdLine.rfind("SAVE_PRNG ", 0) == 0) {
                 std::string path = cmdLine.substr(10);
                 if (!path.empty()) {
+                    if (!isInitialized) {
+                        std::cout << "ERROR:Initialize physics before saving a checkpoint" << std::endl;
+                        continue;
+                    }
                     G4Random::saveEngineStatus(path.c_str());
+                    WritePhysicsCheckpoint(path, config.physics);
                     std::cout << "OK:SAVE_PRNG" << std::endl;
                 } else {
                     std::cout << "ERROR:Missing SAVE_PRNG path" << std::endl;
@@ -405,6 +422,11 @@ int main(int argc, char** argv)
                 std::ifstream testFile(path);
                 if (!path.empty() && testFile.good()) {
                     testFile.close();
+                    try { ValidatePhysicsCheckpoint(path, config.physics); }
+                    catch (const std::exception& ex) {
+                        std::cout << "ERROR:" << ex.what() << std::endl;
+                        continue;
+                    }
                     G4Random::restoreEngineStatus(path.c_str());
                     std::cout << "OK:RESTORE_PRNG" << std::endl;
                 } else {
@@ -421,6 +443,11 @@ int main(int argc, char** argv)
         return 0;
     }
 
+    try { ValidatePhysicsCheckpoint(config.restoreEngineStatusPath, config.physics); }
+    catch (const std::exception& ex) {
+        std::cerr << "[ERROR] " << ex.what() << std::endl;
+        return 1;
+    }
     if (!config.restoreEngineStatusPath.empty()) {
         std::ifstream testFile(config.restoreEngineStatusPath);
         if (testFile.good()) {
@@ -445,7 +472,7 @@ int main(int argc, char** argv)
     // Register parameterized detector geometry and physics
     auto detector = new DetectorConstruction(config.detector, config.source, config.environment);
     runManager->SetUserInitialization(detector);
-    runManager->SetUserInitialization(new PhysicsList());
+    runManager->SetUserInitialization(new PhysicsList(config.physics));
     runManager->SetUserInitialization(new ActionInitialization(detector, config));
 #if defined(G4MULTITHREADED)
     G4MTRunManager::SetSeedOncePerCommunication(0);

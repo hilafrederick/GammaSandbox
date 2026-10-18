@@ -58,6 +58,31 @@ namespace GammaSandbox.Services
 
         public long Seed { get; set; } = 42;
 
+        private void ValidateCheckpointPhysics(string path, PhysicsConfiguration requested)
+        {
+            var metadataPath = path + ".physics.json";
+            if (!File.Exists(metadataPath))
+                throw new InvalidOperationException("This random-engine checkpoint has no physics provenance. Start a new acquisition.");
+            var provenance = JsonSerializer.Deserialize<PhysicsProvenance>(File.ReadAllText(metadataPath));
+            if (provenance?.Requested != requested || (_lastPhysicsProvenance != null && provenance.Effective.Geant4Version != _lastPhysicsProvenance.Effective.Geant4Version))
+                throw new InvalidOperationException("The random-engine checkpoint belongs to different physics. Start a new acquisition.");
+        }
+
+        private static void VerifyPhysics(PhysicsConfiguration requested, PhysicsProvenance? applied)
+        {
+            if (applied == null || applied.Requested != requested || applied.ConstructorDefaults == null ||
+                string.IsNullOrWhiteSpace(applied.Effective.Geant4Version) || applied.Effective.ConstructorName != requested.NativeConstructorName)
+                throw new InvalidOperationException("The native worker did not report the requested physics configuration. Rebuild or update g4_worker_nai.");
+            var e = applied.Effective;
+            var d = applied.ConstructorDefaults;
+            bool Matches(ProcessOverride p, bool value, bool constructorDefault) => value == (p == ProcessOverride.ConstructorDefault ? constructorDefault : p == ProcessOverride.Enabled);
+            if (e.GammaCutMm != requested.GammaCutMm || e.ElectronCutMm != requested.ElectronCutMm || e.PositronCutMm != requested.PositronCutMm ||
+                !Matches(requested.Fluorescence, e.Fluorescence, d.Fluorescence) || !Matches(requested.Auger, e.AugerParameter, d.Auger) ||
+                e.Auger != (e.Fluorescence && e.AugerParameter) || e.DeexcitationIgnoreCut != d.DeexcitationIgnoreCut ||
+                !Matches(requested.Rayleigh, e.Rayleigh, d.Rayleigh) || !Matches(requested.Bremsstrahlung, e.ElectronBremsstrahlung, d.ElectronBremsstrahlung) || !Matches(requested.Bremsstrahlung, e.PositronBremsstrahlung, d.PositronBremsstrahlung))
+                throw new InvalidOperationException("Native effective physics differs from the requested cuts or process overrides.");
+        }
+
         public event Action<double, double>? ProgressChanged; // percent, elapsedSeconds
         public event Action<bool>? InitializationChanged;
         public event Action<EngineWarmupStatus>? WarmupStatusChanged;
@@ -71,9 +96,13 @@ namespace GammaSandbox.Services
         private Process? _daemonProcess;
         private Channel<string>? _daemonChannel;
         private int _daemonThreads;
+        private PhysicsConfiguration? _daemonPhysics;
+        private PhysicsProvenance? _lastPhysicsProvenance;
+        private int _activeAcquisition;
         private string? _lastCommittedPrngB64;
 
         public string? LastCommittedPrngB64 => _lastCommittedPrngB64;
+        public PhysicsProvenance? LastCommittedPhysics => _lastPhysicsProvenance;
 
         public void SetCommittedPrngB64(string? prngB64)
         {
@@ -205,25 +234,38 @@ namespace GammaSandbox.Services
 
         public async Task<McaSpectrum> RunSimulationAsync(SimulationConfig config, CancellationToken cancellationToken = default)
         {
-            InitializationChanged?.Invoke(true);
+            ArgumentNullException.ThrowIfNull(config);
+            if (config.Physics == null) throw new ArgumentException("Physics configuration cannot be null. Omit it to use defaults.", nameof(config));
+            config.Physics.Validate();
+            if (Interlocked.CompareExchange(ref _activeAcquisition, 1, 0) != 0)
+                throw new InvalidOperationException("An acquisition or trajectory run is already active in this simulation service. Physics is frozen until it finishes.");
             try
             {
+                InitializationChanged?.Invoke(true);
                 await _warmup.StopAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 // Process.Start can itself stall on a cold DLL load or virus scan.
                 // Keep discovery, serialization, and process launch off the UI thread.
                 var result = await Task.Run(() => RunSimulationCoreAsync(config, cancellationToken), cancellationToken)
                     .ConfigureAwait(false);
+                if (!config.RestorePrngAfterRun)
+                {
+                    _lastPhysicsProvenance = result.Metadata.Physics;
+                    if (!string.IsNullOrEmpty(config.SaveEngineStatusPath))
+                        await File.WriteAllTextAsync(config.SaveEngineStatusPath + ".physics.json", JsonSerializer.Serialize(result.Metadata.Physics), cancellationToken).ConfigureAwait(false);
+                }
                 _hasCompletedInitialization = true;
                 return result;
             }
-            finally { InitializationChanged?.Invoke(false); }
+            finally { Interlocked.Exchange(ref _activeAcquisition, 0); InitializationChanged?.Invoke(false); }
         }
 
         private async Task<McaSpectrum> RunSimulationCoreAsync(SimulationConfig config,
             CancellationToken cancellationToken, string? warmupDirectory = null)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (!string.IsNullOrEmpty(config.RestoreEngineStatusPath) && File.Exists(config.RestoreEngineStatusPath))
+                ValidateCheckpointPhysics(config.RestoreEngineStatusPath, config.Physics);
             var engine = DiscoverEngine();
             string workerExe = engine.WorkerExePath;
             string outputJson = config.OutputPath ?? Path.Combine(Path.GetTempPath(), $"g4_spec_{Guid.NewGuid():N}.json");
@@ -425,6 +467,7 @@ namespace GammaSandbox.Services
             // Serialize structured JSON configuration for C++ worker (isolated warm-up path)
             var configObject = new
             {
+                physics = config.Physics,
                 run = new
                 {
                     events = config.TotalEvents,
@@ -643,6 +686,7 @@ namespace GammaSandbox.Services
                 try { File.Delete(outputJson); } catch { }
             }
 
+            VerifyPhysics(config.Physics, simResult.Metadata.Physics);
             if (simResult.Metadata.AcquisitionClockVersion != 1 || (config.RecordPulses && simResult.Pulses == null))
                 throw new InvalidOperationException("The native worker does not support decay-aware acquisition. Rebuild or update g4_worker_nai.");
             cancellationToken.ThrowIfCancellationRequested();
@@ -833,7 +877,11 @@ namespace GammaSandbox.Services
                 while (true)
                 {
                     string line = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-                    if (line == "OK:SAVE_PRNG") break;
+                    if (line == "OK:SAVE_PRNG")
+                    {
+                        ValidateCheckpointPhysics(path, _daemonPhysics ?? throw new InvalidOperationException("Cannot checkpoint a worker without physics provenance."));
+                        break;
+                    }
                     if (line.StartsWith("ERROR:", StringComparison.Ordinal))
                         throw new InvalidOperationException(line);
                     LogReceived?.Invoke(line);
@@ -851,6 +899,8 @@ namespace GammaSandbox.Services
             await _daemonLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                if (_daemonPhysics == null) throw new InvalidOperationException("Initialize the requested physics before restoring a checkpoint.");
+                ValidateCheckpointPhysics(path, _daemonPhysics);
                 var engine = DiscoverEngine();
                 await EnsureDaemonProcessAsync(engine, Math.Max(1, _daemonThreads), cancellationToken).ConfigureAwait(false);
                 var proc = _daemonProcess!;
@@ -886,14 +936,21 @@ namespace GammaSandbox.Services
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
+                if (_daemonPhysics != null && _daemonPhysics != config.Physics)
+                {
+                    if (config.PreservePrngState)
+                        throw new InvalidOperationException("A changed physics configuration requires a new acquisition; it cannot continue the previous worker's random stream.");
+                    _lastCommittedPrngB64 = null;
+                }
                 if (_daemonProcess != null && !_daemonProcess.HasExited &&
-                    _daemonThreads != Math.Max(1, config.Threads))
+                    (_daemonThreads != Math.Max(1, config.Threads) || _daemonPhysics != config.Physics))
                 {
                     ShutdownDaemon();
                 }
 
                 bool wasRespawned = (_daemonProcess == null || _daemonProcess.HasExited);
                 await EnsureDaemonProcessAsync(engine, config.Threads, cancellationToken).ConfigureAwait(false);
+                _daemonPhysics = config.Physics;
 
                 var proc = _daemonProcess!;
                 var chan = _daemonChannel!;
@@ -918,6 +975,7 @@ namespace GammaSandbox.Services
 
                 var configObject = new
                 {
+                    physics = config.Physics,
                     run = new
                     {
                         events = config.TotalEvents,
@@ -1207,11 +1265,6 @@ namespace GammaSandbox.Services
                     throw new InvalidOperationException("Geant4 daemon did not return a valid FRAME_SPECTRUM.");
                 }
 
-                if (!config.RestorePrngAfterRun && !string.IsNullOrEmpty(prngB64))
-                {
-                    _lastCommittedPrngB64 = prngB64;
-                }
-
                 var simResult = new SimulationResult
                 {
                     Metadata = metadata,
@@ -1220,8 +1273,17 @@ namespace GammaSandbox.Services
                     Trajectories = trajectories
                 };
 
+                try { VerifyPhysics(config.Physics, simResult.Metadata.Physics); }
+                catch
+                {
+                    KillDaemonProcess();
+                    _lastCommittedPrngB64 = null;
+                    throw;
+                }
                 if (simResult.Metadata.AcquisitionClockVersion != 1 || (config.RecordPulses && simResult.Pulses == null))
                     throw new InvalidOperationException("The native worker does not support decay-aware acquisition. Rebuild or update g4_worker_nai.");
+
+                if (!config.RestorePrngAfterRun && !string.IsNullOrEmpty(prngB64)) _lastCommittedPrngB64 = prngB64;
 
                 cancellationToken.ThrowIfCancellationRequested();
                 var spectrum = new McaSpectrum(

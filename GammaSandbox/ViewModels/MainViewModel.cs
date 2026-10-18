@@ -16,7 +16,7 @@ using GammaSandbox.Services;
 
 namespace GammaSandbox.ViewModels
 {
-    public class MainViewModel : INotifyPropertyChanged
+    public partial class MainViewModel : INotifyPropertyChanged
     {
         private readonly Geant4SimulationService _simulationService;
         private readonly Dispatcher? _uiDispatcher;
@@ -1370,6 +1370,7 @@ namespace GammaSandbox.ViewModels
                 {
                     File.Delete(_sharedEngineStatusPath);
                 }
+                if (File.Exists(_sharedEngineStatusPath + ".physics.json")) File.Delete(_sharedEngineStatusPath + ".physics.json");
             }
             catch { }
         }
@@ -1383,6 +1384,8 @@ namespace GammaSandbox.ViewModels
                 if (statusBytes != null && statusBytes.Length > 0)
                 {
                     File.WriteAllBytes(_sharedEngineStatusPath, statusBytes);
+                    var physics = _currentSpectrum?.Metadata.Physics ?? _simulationService.LastCommittedPhysics;
+                    if (physics != null) File.WriteAllText(_sharedEngineStatusPath + ".physics.json", System.Text.Json.JsonSerializer.Serialize(physics));
                 }
                 else if (File.Exists(_sharedEngineStatusPath))
                 {
@@ -3385,12 +3388,12 @@ namespace GammaSandbox.ViewModels
 
         public bool IsSpectrumStale
         {
-            get => false;
-            set { }
+            get => _spectrumPhysicsInvalidated || (_currentSpectrum?.Metadata.Physics is { } provenance && provenance.Requested != Physics);
+            set { OnPropertyChanged(); }
         }
 
         public bool CanAdjustResolution => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories;
-        public bool CanContinue => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories && HasSpectrum;
+        public bool CanContinue => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories && HasSpectrum && !IsSpectrumStale;
         public bool CanClear => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories && HasSpectrum;
         public bool CanClearTracks => !IsRunning && !IsContinuousAcquiring && !IsTracingTrajectories && HasTrajectories;
 
@@ -3425,6 +3428,9 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _currentSpectrum, value))
                 {
+                    _spectrumPhysicsInvalidated = false;
+                    OnPropertyChanged(nameof(SpectrumPhysicsSummary));
+                    OnPropertyChanged(nameof(IsSpectrumStale));
                     if (value == null) UpdateRoiSeedingForCurrentMode();
                     UpdateMarkerForSpectrumChange();
                     RefreshExpectedEmissionLines();
@@ -3864,6 +3870,7 @@ namespace GammaSandbox.ViewModels
             var nuclide = SelectedNuclide;
             return new SimulationConfig
             {
+                Physics = Physics,
                 TotalEvents = totalEvents ?? TotalEvents,
                 AcquisitionHistoryOffset = acquisitionHistoryOffset,
                 AcquisitionClock = acquisitionClock,
@@ -4269,6 +4276,7 @@ namespace GammaSandbox.ViewModels
 
         private static void MergePrimaryHistories(McaSpectrum target, McaSpectrum batch)
         {
+            target.EnsureCompatiblePhysics(batch);
             foreach (var item in batch.Metadata.PrimaryNuclideHistories)
                 target.Metadata.PrimaryNuclideHistories[item.Key] = target.Metadata.PrimaryNuclideHistories.GetValueOrDefault(item.Key) + item.Value;
         }
@@ -4365,6 +4373,7 @@ namespace GammaSandbox.ViewModels
             {
                 Metadata = new SpectrumMetadata
                 {
+                    Physics = batch.Metadata.Physics,
                     AcquisitionClockVersion = batch.Metadata.AcquisitionClockVersion,
                     Channels = batch.Channels,
                     MaxEnergyKeV = batch.MaxEnergyKeV,
@@ -4411,6 +4420,7 @@ namespace GammaSandbox.ViewModels
                     if (_incomingBatchQueue.TryPeek(out var nextItem))
                     {
                         var nextBatch = nextItem.Spectrum;
+                        CurrentSpectrum?.EnsureCompatiblePhysics(nextBatch);
                         if (CurrentSpectrum == null)
                         {
                             CurrentSpectrum = CreateEmptySpectrumTemplate(nextBatch);
@@ -4889,6 +4899,7 @@ namespace GammaSandbox.ViewModels
             sb.AppendLine($"# Simulation Time: {_currentSpectrum.Metadata.ElapsedSeconds:F3} s");
             sb.AppendLine($"# Worker Threads: {_currentSpectrum.Metadata.Threads}");
             sb.AppendLine($"# Detector: {_currentSpectrum.Metadata.Detector}");
+            sb.AppendLine($"# Physics: {_currentSpectrum.Metadata.Physics?.Summary ?? "Unknown (legacy spectrum)"}");
             sb.AppendLine($"# Resolution Model: FWHM(E_MeV) = a + b * sqrt(max(0, E + c * E^2))");
             sb.AppendLine($"# Coeff a: {_currentSpectrum.CoeffA:G6}");
             sb.AppendLine($"# Coeff b: {_currentSpectrum.CoeffB:G6}");
@@ -5284,6 +5295,7 @@ namespace GammaSandbox.ViewModels
             sb.AppendLine($"# Generated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
             sb.AppendLine($"# Source: {_currentSpectrum.Nuclide?.DisplayName ?? _currentSpectrum.Metadata.Source}");
             sb.AppendLine($"# Detector: {_currentSpectrum.Metadata.Detector}");
+            sb.AppendLine($"# Physics: {_currentSpectrum.Metadata.Physics?.Summary ?? "Unknown (legacy spectrum)"}");
             sb.AppendLine($"# Total Primary MC Events: {_currentSpectrum.Metadata.TotalEvents:N0}");
             sb.AppendLine($"# Scored Detector Hits: {_currentSpectrum.Metadata.ScoredEvents:N0} ({_currentSpectrum.AbsoluteEfficiencyPct:F2}% absolute efficiency)");
             sb.AppendLine($"# Initial Activity (A0): {_currentSpectrum.ActivityKBq:F3} kBq");
@@ -5786,6 +5798,7 @@ namespace GammaSandbox.ViewModels
             sb.AppendLine("# GammaSandbox MCA Expected Emission Lines & Spectrometry Tally");
             sb.AppendLine($"# Generated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
             sb.AppendLine($"# Source: {_currentSpectrum?.Nuclide?.DisplayName ?? _currentSpectrum?.Metadata.Source ?? SelectedNuclide.DisplayName}");
+            sb.AppendLine($"# Physics: {_currentSpectrum?.Metadata.Physics?.Summary ?? "Unknown (legacy spectrum)"}");
             sb.AppendLine($"# Detector: {_currentSpectrum?.Metadata.Detector ?? (_selectedPresetIndex >= 0 && _selectedPresetIndex < Presets.Count ? Presets[_selectedPresetIndex].Name : "Detector")}");
             sb.AppendLine($"# Total Decays / MC Events: {_currentSpectrum?.TotalSimulatedHistories ?? TotalEvents:N0}");
             sb.AppendLine($"# Acquisition Live Time: {_currentSpectrum?.LiveTimeSeconds ?? 0.0:F1} s");

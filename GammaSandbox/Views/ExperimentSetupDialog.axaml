@@ -770,6 +770,45 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
+            <TabItem Header="Physics Settings">
+                <ScrollViewer>
+                    <StackPanel Spacing="14" Margin="4,8">
+                        <StackPanel Spacing="12" IsEnabled="{Binding CanEditParameters}">
+                            <TextBlock Text="Electromagnetic physics" FontSize="17" FontWeight="SemiBold"/>
+                            <TextBlock Text="Select a model family for controlled experiments. Suitability depends on energy, material, geometry and the observable being measured." TextWrapping="Wrap"/>
+                            <ComboBox ItemsSource="{Binding EmConstructorNames}" SelectedIndex="{Binding EmConstructorIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
+                            <TextBlock Text="Production range cuts (mm)" FontWeight="SemiBold"/>
+                            <Grid ColumnDefinitions="*,*,*">
+                                <StackPanel Margin="0,0,8,0"><TextBlock Text="Gamma (mm)"/><NumericUpDown Value="{Binding GammaProductionCutMm, Mode=TwoWay}" Minimum="0.000001" Maximum="1000" Increment="0.01" FormatString="0.######"/></StackPanel>
+                                <StackPanel Grid.Column="1" Margin="0,0,8,0"><TextBlock Text="Electron (mm)"/><NumericUpDown Value="{Binding ElectronProductionCutMm, Mode=TwoWay}" Minimum="0.000001" Maximum="1000" Increment="0.01" FormatString="0.######"/></StackPanel>
+                                <StackPanel Grid.Column="2"><TextBlock Text="Positron (mm)"/><NumericUpDown Value="{Binding PositronProductionCutMm, Mode=TwoWay}" Minimum="0.000001" Maximum="1000" Increment="0.01" FormatString="0.######"/></StackPanel>
+                            </Grid>
+                            <TextBlock Text="Atomic relaxation" FontWeight="SemiBold"/>
+                            <Grid ColumnDefinitions="*,*">
+                                <StackPanel Margin="0,0,8,0"><TextBlock Text="Fluorescence / atomic relaxation"/><ComboBox ItemsSource="{Binding ProcessOverrideNames}" SelectedIndex="{Binding FluorescenceOverrideIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/></StackPanel>
+                                <StackPanel Grid.Column="1"><TextBlock Text="Auger emission"/><ComboBox ItemsSource="{Binding ProcessOverrideNames}" SelectedIndex="{Binding AugerOverrideIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/></StackPanel>
+                            </Grid>
+                            <TextBlock Text="Constructor default includes the retained radioactive-decay constructor. In Geant4 11.4.3 it enables fluorescence, Auger and de-excitation ignoring production cuts in all six combined lists. Explicit fluorescence Disabled also prevents Auger emission, without changing the ignore-cuts policy." TextWrapping="Wrap" FontSize="12"/>
+                            <TextBlock Text="Advanced process controls" FontWeight="SemiBold"/>
+                            <Grid ColumnDefinitions="*,*">
+                                <StackPanel Margin="0,0,8,0"><TextBlock Text="Rayleigh / coherent scattering"/><ComboBox ItemsSource="{Binding ProcessOverrideNames}" SelectedIndex="{Binding RayleighOverrideIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/></StackPanel>
+                                <StackPanel Grid.Column="1"><TextBlock Text="Electron + positron bremsstrahlung"/><ComboBox ItemsSource="{Binding ProcessOverrideNames}" SelectedIndex="{Binding BremsstrahlungOverrideIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/></StackPanel>
+                            </Grid>
+                            <TextBlock Text="Rayleigh Enabled is unsupported for Options 1 and 2. Disabling Rayleigh on the other constructors separates the gamma processes to deactivate only coherent scattering. Bremsstrahlung controls both electrons and positrons, including secondaries; all other transport continues." TextWrapping="Wrap" FontSize="12"/>
+                            <TextBlock Text="{Binding PhysicsDescription}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding PhysicsValidationMessage}" TextWrapping="Wrap" Foreground="#B91C1C"/>
+                            <Button Content="Reset to Defaults" Click="OnResetPhysicsClicked" HorizontalAlignment="Left"/>
+                        </StackPanel>
+                        <Border Padding="12" Background="#EFF6FF" CornerRadius="8">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Displayed spectrum — applied native physics" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding SpectrumPhysicsSummary}" TextWrapping="Wrap" FontSize="12"/>
+                                <TextBlock Text="Requested settings above are applied on the next worker run. Changing physics starts a new spectrum; the displayed spectrum keeps its original provenance. Settings are frozen during acquisition and trajectory generation." TextWrapping="Wrap" FontSize="12"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
         </TabControl>
     </DockPanel>
 </Window>

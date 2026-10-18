@@ -103,7 +103,7 @@ if (args.Contains("--native"))
         Require(full.RawCounts.SequenceEqual(split.RawCounts), "Evolving mixture changed when split into batches");
         Near(full.LiveTimeSeconds, split.LiveTimeSeconds, "Split mixture clock");
     }
-    finally { if (File.Exists(checkpoint)) File.Delete(checkpoint); }
+    finally { File.Delete(checkpoint); File.Delete(checkpoint + ".physics.json"); }
 
     var live = new MainViewModel { Threads = 4, SelectedPlaybackRate = "Uncapped" };
     live.SelectedNuclideIndex = live.Nuclides.ToList().FindIndex(n => n.Id == indium.Id);

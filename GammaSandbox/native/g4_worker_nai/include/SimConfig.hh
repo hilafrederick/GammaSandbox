@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SimpleJson.hh"
+#include "PhysicsConfig.hh"
 #include <string>
 #include <vector>
 #include <fstream>
@@ -217,6 +218,7 @@ struct EnvironmentConfig {
 };
 
 struct SimConfig {
+    PhysicsConfig physics;
     long long nEvents = 100000;
     int nThreads = 4;
     long long seed = 12345;
@@ -326,6 +328,7 @@ struct SimConfig {
     bool LoadFromJsonString(const std::string& content) {
         try {
             auto root = json::Parser::parse(content);
+            if (root.has("physics")) physics.Load(root["physics"]);
             if (!root.is_object()) return false;
 
             // 1. run section

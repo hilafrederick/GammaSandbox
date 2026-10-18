@@ -86,6 +86,8 @@ namespace GammaSandbox.Views
             if (ViewModel != null) ViewModel.MaxEnergyKeV = 3000.0;
         }
 
+        private void OnResetPhysicsClicked(object? sender, RoutedEventArgs e) => ViewModel?.ResetPhysicsDefaults();
+
         private void OnCloseClicked(object? sender, RoutedEventArgs e)
         {
             Close();

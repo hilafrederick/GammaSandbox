@@ -2,6 +2,8 @@
 
 **GammaSandbox** is a desktop simulation and analysis platform for gamma-ray spectrometry, radiation detector engineering, and multi-channel analyzer (MCA) physics. It pairs a reactive **Avalonia 11 (.NET 10)** desktop user interface and **ScottPlot 5** real-time charting with a headless, multi-threaded **native C++ Geant4 Monte Carlo transport engine (`g4_worker_nai`)**.
 
+Electromagnetic physics can be configured from **Physics → Physics Models & Transport Settings**: six native EM constructors, separate gamma/electron/positron production range cuts, and explicit atomic-relaxation, coherent-scattering, and bremsstrahlung overrides. The established Option 4 / 0.1 mm configuration remains the default. Spectra retain immutable requested/default/effective physics provenance, and physics changes require a new acquisition and worker initialization. See [Physics settings, baseline audit, regression coverage and measured comparisons](docs/physics-settings.md).
+
 ---
 
 ## 🏗️ System Architecture
@@ -54,14 +56,14 @@ flowchart LR
 
 ### 1. Headless Multi-Threaded Geant4 Transport Engine (`g4_worker_nai`)
 - **Zero GUI Bloat in Native Worker**: Runs headless without Qt, OpenGL, or X11 runtime dependencies, streaming real-time progress and structured JSON outputs back to the .NET host.
-- **First-Principles Electromagnetic Physics (`G4EmStandardPhysics`)**:
+- **Configurable Electromagnetic Physics (Option 4 by default)**:
   - Photoelectric absorption with atomic relaxation (characteristic X-ray fluorescence and Auger electrons)
   - Compton (incoherent) and Rayleigh (coherent) scattering
   - Pair production ($\gamma \rightarrow e^- + e^+$) and positron annihilation ($2 \times 511\text{ keV}$ coincidence quanta)
   - Continuous electron/positron ionization ($\text{d}E/\text{d}x$), multiple Coulomb scattering, and bremsstrahlung radiation
 - **Deterministic Reproducibility & Linear Additivity**:
   - Per-event deterministic seed hashing (`SetSeedOncePerCommunication(0)`) ensures multi-threaded runs ($T \ge 1$) are invariant to thread scheduling and batch partitioning.
-  - Unified CLHEP engine status persistence (`--save-engine-status` / `--restore-engine-status`) chains PRNG state across consecutive **Single Runs**, **Continuous Mode** streaming batches, and mixed-mode runs—so a `100k + 50k` split run (in either Single or Continuous mode) produces the **exact same integer channel counts** as a monolithic `150k` run.
+  - Unified CLHEP engine status persistence (`--save-engine-status` / `--restore-engine-status`, with a `.physics.json` companion) chains PRNG state across consecutive **Single Runs**, **Continuous Mode** streaming batches, and mixed-mode runs with compatible physics—so a `100k + 50k` split run (in either Single or Continuous mode) produces the **exact same integer channel counts** as a monolithic `150k` run. Physics changes require a new acquisition; incompatible or untagged existing checkpoints are rejected.
 
 ---
 

@@ -1922,20 +1922,7 @@ namespace GammaSandbox
                 $"Coefficients can be directly calibrated in Experiment Setup (Ctrl+, → Detector Assembly).");
         }
 
-        private async void OnPhysicsSettingsClicked(object? sender, RoutedEventArgs e)
-        {
-            await ShowInfoDialogAsync(
-                "Geant4 Physics Settings",
-                "⚛️ Geant4 Native Physics & Transport Models",
-                "GammaSandbox Tiered Physics Engine Pipeline:\n\n" +
-                "• EM Physics: G4EmStandardPhysics_option4 (high-accuracy low-energy EM)\n" +
-                "• Photoelectric & Compton: Livermore / Penelope low-energy models\n" +
-                "• Characteristic X-Rays: Atomic de-excitation, fluorescence yield & Auger emission active\n" +
-                "• Radioactive Decay: G4RadioactiveDecayBase with full branching tables & decay chains\n" +
-                "• Scintillation Broadening: Decoupled statistical Monte Carlo energy smearing\n" +
-                "• Transport Geometry: Geant4 CSG solid navigation with accurate material density\n\n" +
-                "[Tiered Physics Dialog Placeholder: Secondary particle production cuts and custom physics list selections will be configurable in an upcoming release.]");
-        }
+        private void OnPhysicsSettingsClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(4);
 
         private async void OnAboutClicked(object? sender, RoutedEventArgs e)
         {
