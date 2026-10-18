@@ -230,7 +230,6 @@
                     <MenuItem Header="Shielding &amp; Environment Setup..." Click="OnOpenEnvironmentSetupClicked" InputGesture="Ctrl+3"/>
                     <MenuItem Header="Acquisition &amp; MCA Parameters..." Click="OnOpenAcquisitionSetupClicked" InputGesture="Ctrl+4"/>
                     <Separator/>
-                    <MenuItem Header="Show Coordinate Gridlines" Click="OnToggleGridlinesMenuItemClicked"/>
                     <MenuItem Header="Streaming Playback Speed">
                         <MenuItem Header="0.25×" Click="OnPlaybackSpeedMenuItemClicked" Tag="0.25x"/>
                         <MenuItem Header="0.5×" Click="OnPlaybackSpeedMenuItemClicked" Tag="0.5x"/>
@@ -414,28 +413,24 @@
                     <!-- Row 1: Series Visibility Strip Directly Above Canvas -->
                     <Border Grid.Row="1" Margin="0,0,0,6" Padding="10,5" Height="42"
                             Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
-                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,*,Auto">
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto">
                             <CheckBox Grid.Column="0" 
                                       Content="Broadened Spectrum (MC Sampled)"
                                       IsChecked="{Binding ShowBroadenedSpectrum, Mode=TwoWay}"
                                       Margin="0,0,14,0" FontSize="11.5" FontWeight="SemiBold"/>
                             <CheckBox Grid.Column="1"
-                                      Content="Analytical Convolution Curve"
-                                      IsChecked="{Binding ShowConvolvedCurve, Mode=TwoWay}"
-                                      Margin="0,0,14,0" FontSize="11.5"/>
-                            <CheckBox Grid.Column="2"
                                       Content="Raw Unbroadened Deposition"
                                       IsChecked="{Binding ShowRawOverlay, Mode=TwoWay}"
                                       Margin="0,0,14,0" FontSize="11.5"/>
-                            <CheckBox Grid.Column="3"
+                            <CheckBox Grid.Column="2"
                                       Content="ROI Centroids &amp; Windows"
                                       IsChecked="{Binding ShowRoiWindows, Mode=TwoWay}"
                                       Margin="0,0,14,0" FontSize="11.5"/>
-                            <CheckBox Grid.Column="4"
+                            <CheckBox Grid.Column="3"
                                       Content="Gaussian Peak Fits"
                                       IsChecked="{Binding ShowGaussianFits, Mode=TwoWay}"
                                       Margin="0,0,14,0" FontSize="11.5"/>
-                            <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" Margin="0,0,14,0" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" Margin="0,0,14,0" VerticalAlignment="Center">
                                 <CheckBox Content="Expected Emission Lines"
                                           IsChecked="{Binding ShowExpectedLines, Mode=TwoWay}"
                                           FontSize="11.5" FontWeight="SemiBold"
@@ -449,18 +444,13 @@
                                     <ComboBoxItem Content="Photopeaks Only (Exclude X-Rays/Sums)"/>
                                 </ComboBox>
                             </StackPanel>
-                            <CheckBox Grid.Column="6"
+                            <CheckBox Grid.Column="5"
                                       Content="Interactive Marker"
                                       IsChecked="{Binding ShowInteractiveMarker, Mode=TwoWay}"
                                       Margin="0,0,14,0" FontSize="11.5" FontWeight="SemiBold"
                                       ToolTip.Tip="Toggle interactive channel cursor marker line and readout (snap with Left Click, nudge with Left/Right arrows)"/>
-                            <CheckBox Grid.Column="7"
-                                      Content="Gridlines"
-                                      IsChecked="{Binding ShowGridlines, Mode=TwoWay}"
-                                      Margin="0,0,14,0" FontSize="11.5"
-                                      ToolTip.Tip="Toggle background coordinate gridlines on MCA plot"/>
                             <!-- Channel Cursor Readout Badge in Upper Series Strip -->
-                            <Border Grid.Column="8" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0"
+                            <Border Grid.Column="6" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0"
                                     Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1"
                                     CornerRadius="13" Padding="10,2.5" Height="26"
                                     IsVisible="{Binding IsMarkerReadoutVisible}"
@@ -486,7 +476,7 @@
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
-                            <TextBlock Grid.Column="8" Text="Series Visibility" FontSize="10.5" Opacity="0.6" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="7" Text="Series Visibility" FontSize="10.5" Opacity="0.6" VerticalAlignment="Center"/>
                         </Grid>
                     </Border>
 
@@ -582,7 +572,7 @@
                                             <TextBlock Grid.Column="6" Text="Gross (cts)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
                                             <TextBlock Grid.Column="7" Text="Net Area ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
                                             <TextBlock Grid.Column="8" Text="Net CPS ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                            <TextBlock Grid.Column="9" Text="Photons Emitted" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="9" Text="Photons Emitted" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" ToolTip.Tip="Total photons emitted for this isolated gamma line: N_emitted = N_decays × Yield (displays '—' for multi-line, sum, or non-isolated ROIs)"/>
                                             <TextBlock Grid.Column="10" Text="FEPE ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
                                             <TextBlock Grid.Column="11" Text="" FontSize="10.5"/>
                                         </Grid>
@@ -724,7 +714,7 @@
                                             <TextBlock Grid.Column="3" Text="Transition / Label" FontWeight="SemiBold" FontSize="10.5" Margin="8,0,0,0"/>
                                             <TextBlock Grid.Column="4" Text="Type" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center"/>
                                             <TextBlock Grid.Column="5" Text="Yield (%)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                            <TextBlock Grid.Column="6" Text="Emitted Photons" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="6" Text="Photons Emitted" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" ToolTip.Tip="Total photons emitted by source for this line: N_emitted = N_decays × Yield"/>
                                             <TextBlock Grid.Column="7" Text="Matching ROI" FontWeight="SemiBold" FontSize="10.5" Margin="8,0,0,0"/>
                                             <TextBlock Grid.Column="8" Text="Net Counts ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
                                             <TextBlock Grid.Column="9" Text="FEPE ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
@@ -733,6 +723,7 @@
 
                                     <!-- Table Rows ListBox -->
                                     <ListBox Grid.Row="2" ItemsSource="{Binding ExpectedEmissionLines}"
+                                             SelectedItem="{Binding SelectedExpectedLine, Mode=TwoWay}"
                                              Background="Transparent" Padding="0">
                                         <ListBox.ItemTemplate>
                                             <DataTemplate x:DataType="models:ExpectedEmissionLineItem">

@@ -1076,7 +1076,7 @@ namespace GammaSandbox
                 Console.WriteLine($" - ViewModel Continuous Mode: Bins = {modeVm.SpectrumBins.Count}, Range = {modeVm.SpectrumEnergyRangeText}");
                 if (modeVm.SpectrumBins.Count == 0) throw new Exception("Expected spectrum bins in preset!");
 
-                // 10. Test Event-by-Event Sampling vs Analytical Convolution Overlay
+                // 10. Test event sampling and the internal convolution used by peak analysis.
                 Console.WriteLine("\n[IPC Test 10: Event-by-Event Sampling vs. Analytical Convolution]");
                 long[] testRaw = new long[1024];
                 testRaw[662] = 10_000; // 10,000 raw counts in 662 keV channel
@@ -1114,10 +1114,6 @@ namespace GammaSandbox
                 if (testSpec.SmearedCounts.Sum() != 10_000) throw new Exception("McaSpectrum SmearedCounts must conserve counts!");
                 if (testSpec.ConvolvedCounts.Sum() == 0) throw new Exception("McaSpectrum ConvolvedCounts must be populated!");
 
-                // Verify ViewModel ShowConvolvedCurve property
-                modeVm.ShowConvolvedCurve = true;
-                if (!modeVm.ShowConvolvedCurve) throw new Exception("ViewModel ShowConvolvedCurve failed to set!");
-                modeVm.ShowConvolvedCurve = false;
                 // 11. Test 2D Canvas Clipping, Continuous Mode UX, and Expander Badges
                 Console.WriteLine("\n[IPC Test 11: 2D Canvas Clipping, Continuous Mode UX & Badges]");
                 var schematicCtrl = new Views.DetectorSchematicControl();

@@ -603,7 +603,12 @@ if (args.Contains("--native"))
     Require(cs662 != null, "Cs-137 661.7 keV photopeak line missing from expected lines");
     Require(cs662!.TransitionType == "Photopeak", $"Cs-137 661.7 keV transition type expected Photopeak, got {cs662.TransitionType}");
     Near(cs662.YieldPercent, 85.1, "Cs-137 661.7 keV branching yield mismatch");
-    Near(cs662.EmittedPhotons, 50_000 * 0.851, "Cs-137 emitted photons mismatch for 50k decays");
+    Near(cs662.ExpectedDecays, 0, "Requested events must not count as acquired decays");
+    Near(cs662.EmittedPhotons, 0, "Photons emitted must be zero before acquisition");
+    Require(cs662.EmittedPhotonsDisplay == "—", "Unacquired lines must display a dash");
+    expVm.UpdateExpectedEmissionLineCounts();
+    Require(expVm.ExpectedEmissionLines.All(l => l.ExpectedDecays == 0 && l.EmittedPhotons == 0),
+        "Refreshing live tallies before acquisition must retain zero counts");
     Require(cs662.LineColorHex == "#06B6D4", "Cs-137 Photopeak color hex mismatch");
 
     var csXray = expVm.ExpectedEmissionLines.FirstOrDefault(l => l.TransitionType == "X-Ray");
@@ -670,6 +675,7 @@ if (args.Contains("--native"))
 
     // Before ROI placed: HasMatchingRoi must be false
     var csLine = expVm.ExpectedEmissionLines.First(l => Math.Abs(l.EnergyKeV - 661.66) < 1.0);
+    Near(csLine.EmittedPhotons, 50_000 * 0.851, "Cs-137 emitted photons mismatch after 50k acquired decays");
     Require(!csLine.HasMatchingRoi && csLine.DetectedNetCountsDisplay == "—", "Expected line should not have matching ROI before placement");
 
     // Add ROI covering 661.7 keV (640 - 685 keV)

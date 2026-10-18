@@ -95,16 +95,12 @@ namespace GammaSandbox
             PlotControl.Plot.Axes.Rules.Add(new BoundedXAxisRule(
                 PlotControl.Plot.Axes.Bottom,
                 () => _viewModel.CurrentSpectrum?.MaxEnergyKeV ?? _viewModel.MaxEnergyKeV));
-            ApplyGridlinesVisibility();
+            // ScottPlot 5.0.47 controls coordinate gridlines through the axis styles.
+            PlotControl.Plot.Grid.IsVisible = false;
+            PlotControl.Plot.Grid.XAxisStyle.IsVisible = false;
+            PlotControl.Plot.Grid.YAxisStyle.IsVisible = false;
         }
 
-        private void ApplyGridlinesVisibility()
-        {
-            bool show = _viewModel.ShowGridlines;
-            PlotControl.Plot.Grid.IsVisible = show;
-            PlotControl.Plot.Grid.XAxisStyle.IsVisible = show;
-            PlotControl.Plot.Grid.YAxisStyle.IsVisible = show;
-        }
         private bool _continuousYLimitsLocked = false;
         private bool _wasContinuousAcquiring = false;
 
@@ -131,21 +127,18 @@ namespace GammaSandbox
         // In-place plotting cache & plottables
         private ScottPlot.Plottables.Scatter? _rawPlottable = null;
         private ScottPlot.Plottables.Scatter? _broadenedPlottable = null;
-        private ScottPlot.Plottables.Scatter? _convolvedPlottable = null;
         private ScottPlot.Plottables.VerticalLine? _markerPlottable = null;
         private readonly List<IPlottable> _roiPlottables = new();
         private readonly List<IPlottable> _gaussianFitPlottables = new();
         private readonly List<IPlottable> _expectedLinePlottables = new();
         private double[] _plotXs = Array.Empty<double>();
         private double[] _plotYsSmeared = Array.Empty<double>();
-        private double[] _plotYsConvolved = Array.Empty<double>();
         private double[] _plotYsRaw = Array.Empty<double>();
         private bool _plotStructureValid = false;
         private string? _currentNuclideId = null;
         private string? _currentTopology = null;
         private bool _lastLogScale = false;
         private bool _lastRawOverlay = false;
-        private bool _lastConvolvedCurve = false;
         private bool _lastBroadenedSpectrum = true;
 
         // Axis Dragging
@@ -333,7 +326,6 @@ namespace GammaSandbox
                         for (int i = 0; i < _plotYsSmeared.Length; i++)
                         {
                             if (_viewModel.ShowBroadenedSpectrum && _plotYsSmeared[i] > maxBroadened) maxBroadened = _plotYsSmeared[i];
-                            if (_viewModel.ShowConvolvedCurve && _plotYsConvolved[i] > maxBroadened) maxBroadened = _plotYsConvolved[i];
                             if (_viewModel.ShowRawOverlay && _plotYsRaw[i] > maxBroadened) maxBroadened = _plotYsRaw[i];
                         }
                         RebuildRoiAndFitPlottables(_viewModel.CurrentSpectrum, _viewModel.IsLogScale, maxBroadened, _viewModel.CurrentSpectrum.KeVPerChannel);
@@ -356,7 +348,6 @@ namespace GammaSandbox
         {
             lock (PlotControl.Plot.Sync)
             {
-                ApplyGridlinesVisibility();
                 if (_broadenedPlottable != null)
                     _broadenedPlottable.IsVisible = _viewModel.ShowBroadenedSpectrum;
                 if (_rawPlottable != null)
@@ -366,7 +357,7 @@ namespace GammaSandbox
                 foreach (var p in _gaussianFitPlottables)
                     p.IsVisible = _viewModel.ShowGaussianFits;
                 foreach (var p in _expectedLinePlottables)
-                    p.IsVisible = _viewModel.ShowExpectedLines;
+                    p.IsVisible = _viewModel.ShowExpectedLines && _viewModel.HasSpectrum;
                 if (_markerPlottable != null)
                     _markerPlottable.IsVisible = _viewModel.ShowInteractiveMarker && _viewModel.HasSpectrum;
             }
@@ -389,7 +380,6 @@ namespace GammaSandbox
                     _plotStructureValid = false;
                     _rawPlottable = null;
                     _broadenedPlottable = null;
-                    _convolvedPlottable = null;
                     _markerPlottable = null;
                     _roiPlottables.Clear();
                     _gaussianFitPlottables.Clear();
@@ -427,17 +417,14 @@ namespace GammaSandbox
                 // Do NOT call Plot.Clear() or re-create plottables on every 25ms timer tick.
                 bool canUpdateInPlace = _plotStructureValid
                     && _broadenedPlottable != null
-                    && _convolvedPlottable != null
                     && _rawPlottable != null
                     && _plotXs.Length == ptCount
                     && _plotYsSmeared.Length == ptCount
-                    && _plotYsConvolved.Length == ptCount
                     && _plotYsRaw.Length == ptCount
                     && _currentNuclideId == nuclideId
                     && _currentTopology == topology
                     && _lastLogScale == isLog
                     && _lastRawOverlay == showRaw
-                    && _lastConvolvedCurve == _viewModel.ShowConvolvedCurve
                     && _lastBroadenedSpectrum == _viewModel.ShowBroadenedSpectrum;
 
                 if (!canUpdateInPlace)
@@ -468,43 +455,32 @@ namespace GammaSandbox
                 _plotXs[i] = i * deltaE;
 
                 double sCount = spectrum.SmearedCounts[i];
-                double cCount = (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0);
                 double rCount = spectrum.RawCounts[i];
 
                 if (isLog)
                 {
                     _plotYsSmeared[i] = sCount > 0 ? Math.Log10(sCount) : 0.0;
-                    _plotYsConvolved[i] = cCount > 0 ? Math.Log10(cCount) : 0.0;
                     _plotYsRaw[i] = rCount > 0 ? Math.Log10(rCount) : 0.0;
                 }
                 else
                 {
                     _plotYsSmeared[i] = sCount;
-                    _plotYsConvolved[i] = cCount;
                     _plotYsRaw[i] = rCount;
                 }
 
                 if (_viewModel.ShowBroadenedSpectrum && _plotYsSmeared[i] > maxBroadened) maxBroadened = _plotYsSmeared[i];
-                if (_viewModel.ShowConvolvedCurve && _plotYsConvolved[i] > maxBroadened) maxBroadened = _plotYsConvolved[i];
                 if (_viewModel.ShowRawOverlay && _plotYsRaw[i] > maxBroadened) maxBroadened = _plotYsRaw[i];
             }
 
             // Drop vertically to baseline at outer edge of final channel
             _plotXs[n] = n * deltaE;
             _plotYsSmeared[n] = 0.0;
-            _plotYsConvolved[n] = 0.0;
             _plotYsRaw[n] = 0.0;
 
             if (_rawPlottable != null)
             {
                 _rawPlottable.IsVisible = showRaw;
                 _rawPlottable.LegendText = "Raw Unbroadened Deposition";
-            }
-
-            if (_convolvedPlottable != null)
-            {
-                _convolvedPlottable.IsVisible = _viewModel.ShowConvolvedCurve;
-                _convolvedPlottable.LegendText = "Analytical Convolution Curve";
             }
 
             if (_broadenedPlottable != null)
@@ -541,12 +517,10 @@ namespace GammaSandbox
             string topology)
         {
             PlotControl.Plot.Clear();
-            ApplyGridlinesVisibility();
 
             int ptCount = n + 1;
             if (_plotXs.Length != ptCount) _plotXs = new double[ptCount];
             if (_plotYsSmeared.Length != ptCount) _plotYsSmeared = new double[ptCount];
-            if (_plotYsConvolved.Length != ptCount) _plotYsConvolved = new double[ptCount];
             if (_plotYsRaw.Length != ptCount) _plotYsRaw = new double[ptCount];
 
             double maxBroadened = 0.0;
@@ -557,31 +531,26 @@ namespace GammaSandbox
                 _plotXs[i] = i * deltaE;
 
                 double sCount = spectrum.SmearedCounts[i];
-                double cCount = (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0);
                 double rCount = spectrum.RawCounts[i];
 
                 if (isLog)
                 {
                     _plotYsSmeared[i] = sCount > 0 ? Math.Log10(sCount) : 0.0;
-                    _plotYsConvolved[i] = cCount > 0 ? Math.Log10(cCount) : 0.0;
                     _plotYsRaw[i] = rCount > 0 ? Math.Log10(rCount) : 0.0;
                 }
                 else
                 {
                     _plotYsSmeared[i] = sCount;
-                    _plotYsConvolved[i] = cCount;
                     _plotYsRaw[i] = rCount;
                 }
 
                 if (_viewModel.ShowBroadenedSpectrum && _plotYsSmeared[i] > maxBroadened) maxBroadened = _plotYsSmeared[i];
-                if (_viewModel.ShowConvolvedCurve && _plotYsConvolved[i] > maxBroadened) maxBroadened = _plotYsConvolved[i];
                 if (_viewModel.ShowRawOverlay && _plotYsRaw[i] > maxBroadened) maxBroadened = _plotYsRaw[i];
             }
 
             // Outer boundary of channel N-1 drops vertically to 0
             _plotXs[n] = n * deltaE;
             _plotYsSmeared[n] = 0.0;
-            _plotYsConvolved[n] = 0.0;
             _plotYsRaw[n] = 0.0;
 
             // 1. Raw deposition overlay (unbroadened physical energy deposition stepped histogram)
@@ -593,16 +562,7 @@ namespace GammaSandbox
             _rawPlottable.IsVisible = _viewModel.ShowRawOverlay;
             EnsurePlottableAxes(_rawPlottable);
 
-            // 2. Analytical convolution curve (Theoretical / Convolved fit envelope)
-            _convolvedPlottable = PlotControl.Plot.Add.ScatterLine(_plotXs, _plotYsConvolved);
-            _convolvedPlottable.ConnectStyle = ScottPlot.ConnectStyle.Straight;
-            _convolvedPlottable.Color = new Color(245, 158, 11, 230); // Amber 500 (#F59E0B)
-            _convolvedPlottable.LineWidth = 1.6f;
-            _convolvedPlottable.LegendText = "Analytical Convolution Curve";
-            _convolvedPlottable.IsVisible = _viewModel.ShowConvolvedCurve;
-            EnsurePlottableAxes(_convolvedPlottable);
-
-            // 3. MC Event-Sampled broadened pulse height stepped MCA histogram with translucent fill
+            // 2. MC Event-Sampled broadened pulse height stepped MCA histogram with translucent fill
             _broadenedPlottable = PlotControl.Plot.Add.ScatterLine(_plotXs, _plotYsSmeared);
             _broadenedPlottable.ConnectStyle = ScottPlot.ConnectStyle.StepHorizontal;
             _broadenedPlottable.FillY = true;
@@ -616,7 +576,6 @@ namespace GammaSandbox
 
             // 3. Shaded Quantitative ROI Spans, Background Trapezoids, and Gaussian Fit Overlays
             RebuildRoiAndFitPlottables(spectrum, isLog, maxBroadened, deltaE);
-            RebuildExpectedLinePlottables();
 
 
             PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
@@ -630,6 +589,7 @@ namespace GammaSandbox
                 : Math.Max(10.0, maxBroadened * 1.15);
 
             ApplyAxisLimits(spectrum, maxBroadened, yUpper, isLog);
+            RebuildExpectedLinePlottables();
 
             _markerPlottable = null;
             UpdateMarkerPlottable();
@@ -640,7 +600,6 @@ namespace GammaSandbox
             _currentTopology = topology;
             _lastLogScale = isLog;
             _lastRawOverlay = showRaw;
-            _lastConvolvedCurve = _viewModel.ShowConvolvedCurve;
             _lastBroadenedSpectrum = _viewModel.ShowBroadenedSpectrum;
             _plotStructureValid = true;
         }
@@ -798,7 +757,7 @@ namespace GammaSandbox
         {
             ClearExpectedLinePlottables();
 
-            if (!_viewModel.ShowExpectedLines) return;
+            if (!_viewModel.ShowExpectedLines || !_viewModel.HasSpectrum) return;
 
             var rawLines = _viewModel.ExpectedEmissionLines.Where(l => l.EnergyKeV > 0.0);
 
@@ -812,13 +771,14 @@ namespace GammaSandbox
                 rawLines = rawLines.Where(l => l.TransitionType == "Photopeak" || l.TransitionType == "Annihilation");
             }
 
+            var selectedLine = _viewModel.SelectedExpectedLine;
             var lines = rawLines.ToList();
+            // Row selection can reveal even a minor line excluded by the chart filter.
+            if (selectedLine != null && !lines.Contains(selectedLine))
+                lines.Add(selectedLine);
             if (lines.Count == 0) return;
 
-            // 2. Anti-collision threshold in energy coordinates:
-            // When two lines are closer than 25 pixels along X-axis in current plot coordinates
-            // (or equivalent delta E in current visible range xSpan * (25.0 / plotWidthPx)),
-            // only draw the text badge for the higher-yield line.
+            // Reserve enough horizontal space for compact energy badges in two staggered lanes.
             var limits = PlotControl.Plot.Axes.GetLimits();
             double xMin = limits.Left;
             double xMax = limits.Right;
@@ -826,21 +786,31 @@ namespace GammaSandbox
             if (xSpan <= 0.0 || double.IsNaN(xSpan)) xSpan = 3000.0;
 
             double dataWidth = PlotControl.Plot.RenderManager.LastRender.DataRect.Width;
-            double plotWidthPx = dataWidth > 50.0 ? dataWidth : Math.Max(100.0, PlotControl.Bounds.Width);
-            double minDeltaKeV = xSpan * (25.0 / plotWidthPx);
+            double plotWidthPx = dataWidth > 50.0 ? dataWidth : Math.Max(600.0, PlotControl.Bounds.Width);
+            double minDeltaKeV = xSpan * (48.0 / plotWidthPx);
+            double fullSpan = _viewModel.CurrentSpectrum?.MaxEnergyKeV ?? _viewModel.MaxEnergyKeV;
+            bool isZoomedIn = xSpan <= fullSpan / 4.0;
 
-            // Sort lines by YieldPercent descending so that higher-yield lines claim label space first
-            var yieldSorted = lines.OrderByDescending(l => l.TransitionType == "Photopeak" ? 1000.0 + l.YieldPercent : l.YieldPercent).ToList();
-            var labeledEnergies = new List<double>();
-            var showLabelSet = new HashSet<int>();
+            var yieldSorted = lines
+                .Where(l => l.EnergyKeV >= xMin && l.EnergyKeV <= xMax)
+                .Where(l => l == selectedLine || isZoomedIn ||
+                    (l.YieldPercent >= 5.0 && (l.TransitionType == "Photopeak" || l.TransitionType == "Annihilation")))
+                .OrderByDescending(l => l == selectedLine)
+                .ThenBy(l => l.EnergyKeV);
+            var labeledEnergies = new[] { new List<double>(), new List<double>() };
+            var labelLanes = new Dictionary<int, int>();
+            int nextLane = 0;
 
             foreach (var line in yieldSorted)
             {
-                bool collides = labeledEnergies.Any(e => Math.Abs(e - line.EnergyKeV) < minDeltaKeV);
-                if (!collides)
+                for (int attempt = 0; attempt < 2; attempt++)
                 {
-                    labeledEnergies.Add(line.EnergyKeV);
-                    showLabelSet.Add(line.Id);
+                    int lane = (nextLane + attempt) % 2;
+                    if (labeledEnergies[lane].Any(e => Math.Abs(e - line.EnergyKeV) < minDeltaKeV)) continue;
+                    labeledEnergies[lane].Add(line.EnergyKeV);
+                    labelLanes.Add(line.Id, lane);
+                    nextLane = 1 - lane;
+                    break;
                 }
             }
 
@@ -853,8 +823,16 @@ namespace GammaSandbox
                 bool isMinor = line.YieldPercent < 5.0 && line.TransitionType != "Cascade Sum";
                 bool isXRay = line.TransitionType == "X-Ray";
                 bool isCascadeSum = line.TransitionType == "Cascade Sum";
+                bool isSelected = line == selectedLine;
 
-                if (isMinor || isXRay)
+                if (isSelected)
+                {
+                    baseColor = ScottPlot.Color.FromHex("#C026D3");
+                    vLine.Color = baseColor;
+                    vLine.LineWidth = 2.5f;
+                    vLine.LinePattern = LinePattern.Solid;
+                }
+                else if (isMinor || isXRay)
                 {
                     // Style minor lines and X-rays with lighter alpha (0.35f) and thin dotted lines so they don't overpower photopeaks
                     vLine.Color = baseColor.WithAlpha(0.35f);
@@ -874,17 +852,18 @@ namespace GammaSandbox
                     vLine.LinePattern = LinePattern.Solid;
                 }
 
-                // Compact single-line label format: "{EnergyKeV:F1} ({Nuclide})" or "{EnergyKeV:F1}"
-                if (showLabelSet.Contains(line.Id))
+                if (labelLanes.TryGetValue(line.Id, out int labelLane))
                 {
-                    string nName = !string.IsNullOrWhiteSpace(line.NuclideName) && line.NuclideName != "Discrete"
-                        ? $" ({line.NuclideName})"
-                        : "";
-                    vLine.Text = $"{line.EnergyKeV:F1} keV{nName}";
+                    vLine.Text = isSelected ? $"▶ {line.EnergyKeV:F1}" : $"{line.EnergyKeV:F1}";
                     vLine.LabelOppositeAxis = true;
-                    vLine.LabelFontSize = 9.0f;
+                    // Keep both badge lanes inside the canvas, below the top border.
+                    vLine.LabelOffsetY = 18.0f + labelLane * 26.0f;
+                    vLine.LabelFontSize = isSelected ? 11.0f : 9.0f;
                     vLine.LabelBold = true;
-                    vLine.LabelFontColor = (isMinor || isXRay) ? baseColor.WithAlpha(0.60f) : baseColor;
+                    vLine.LabelFontColor = ScottPlot.Color.FromHex(isSelected ? "#FFFFFF" : "#0F172A");
+                    vLine.LabelBackgroundColor = isSelected ? baseColor : ScottPlot.Color.FromHex("#F0F9FF");
+                    vLine.LabelBorderColor = baseColor;
+                    vLine.LabelBorderWidth = 1;
                 }
                 else
                 {
@@ -892,6 +871,7 @@ namespace GammaSandbox
                 }
 
                 vLine.IsVisible = _viewModel.ShowExpectedLines;
+                vLine.ExcludeFromLegend = true;
                 EnsurePlottableAxes(vLine);
                 _expectedLinePlottables.Add(vLine);
             }
@@ -941,15 +921,12 @@ namespace GammaSandbox
                     for (int i = 0; i < spectrum.Channels; i++)
                     {
                         double sCount = spectrum.SmearedCounts[i];
-                        double cCount = (spectrum.ConvolvedCounts != null && i < spectrum.ConvolvedCounts.Length ? spectrum.ConvolvedCounts[i] : 0);
                         double rCount = spectrum.RawCounts[i];
 
                         double yS = isLog ? (sCount > 0 ? Math.Log10(sCount) : 0.0) : sCount;
-                        double yC = isLog ? (cCount > 0 ? Math.Log10(cCount) : 0.0) : cCount;
                         double yR = isLog ? (rCount > 0 ? Math.Log10(rCount) : 0.0) : rCount;
 
                         if (_viewModel.ShowBroadenedSpectrum && yS > maxB) maxB = yS;
-                        if (_viewModel.ShowConvolvedCurve && yC > maxB) maxB = yC;
                         if (_viewModel.ShowRawOverlay && yR > maxB) maxB = yR;
                     }
                     double yUpper = maxB > 0 ? maxB * 1.15 : 1.0;
@@ -959,6 +936,7 @@ namespace GammaSandbox
                         _continuousYLimitsLocked = true;
                     }
                 }
+                RebuildExpectedLinePlottables();
                 GuardAllPlottables();
             }
             SafeRefreshPlot(force: true);
@@ -1824,11 +1802,6 @@ namespace GammaSandbox
                 _viewModel.SelectedPlaybackRate = speed;
                 _viewModel.StatusText = $"Streaming playback speed set to: {speed}";
             }
-        }
-
-        private void OnToggleGridlinesMenuItemClicked(object? sender, RoutedEventArgs e)
-        {
-            _viewModel.ShowGridlines = !_viewModel.ShowGridlines;
         }
 
         private void OnSelectNuclideMenuItemClicked(object? sender, RoutedEventArgs e)

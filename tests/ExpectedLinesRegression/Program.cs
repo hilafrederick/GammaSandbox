@@ -1,0 +1,126 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Avalonia;
+using Avalonia.Controls;
+using GammaSandbox;
+using GammaSandbox.Models;
+using GammaSandbox.Services;
+using GammaSandbox.ViewModels;
+using ScottPlot.Plottables;
+
+internal static class Program
+{
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
+        var window = new MainWindow();
+        var vm = (MainViewModel)window.DataContext!;
+        var plot = window.FindControl<ScottPlot.Avalonia.AvaPlot>("PlotControl")!.Plot;
+        void Invoke(string method) => typeof(MainWindow).GetMethod(method,
+            BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
+        void Render() => Invoke("RenderSpectrum");
+        VerticalLine[] Lines() => plot.PlottableList.OfType<VerticalLine>().Where(l => l.ExcludeFromLegend).ToArray();
+        void SetSpectrum(McaSpectrum? spectrum)
+        {
+            typeof(MainViewModel).GetProperty(nameof(MainViewModel.CurrentSpectrum))!.SetValue(vm, spectrum);
+            Render();
+        }
+
+        Require(plot.PlottableList.Count == 0 && !plot.Grid.IsVisible &&
+            !plot.Grid.XAxisStyle.IsVisible && !plot.Grid.YAxisStyle.IsVisible, "Startup canvas must be empty with gridlines disabled");
+        Require(vm.ExpectedEmissionLines.All(l => l.ExpectedDecays == 0 && l.EmittedPhotons == 0 && l.EmittedPhotonsDisplay == "—"),
+            "Startup table must not show photons from requested histories");
+        vm.ShowExpectedLines = false;
+        vm.ShowExpectedLines = true;
+        Require(plot.PlottableList.Count == 0, "Toggling expected lines before acquisition must leave the canvas clean");
+
+        foreach (string source in new[] { "Co-60", "Eu-152" })
+        {
+            vm.SelectedNuclide = RadionuclideLibrary.GetById(source);
+            vm.MaxEnergyKeV = 3000;
+            McaSpectrum spectrum;
+            if (args.Contains("--native"))
+            {
+                spectrum = new Geant4SimulationService().RunSimulationAsync(new SimulationConfig
+                {
+                    Source = source, Nuclide = vm.SelectedNuclide, TotalEvents = 10_000,
+                    Channels = 4096, MaxEnergyKeV = 3000, Threads = 2, ActivityKBq = 37
+                }).GetAwaiter().GetResult();
+            }
+            else
+            {
+                spectrum = MakeSpectrum(vm.SelectedNuclide, 10_000);
+            }
+            SetSpectrum(spectrum);
+            Require(vm.ExpectedEmissionLines.Where(l => l.TransitionType == "Photopeak").All(l => l.EmittedPhotons > 0),
+                $"{source}: acquired photons did not populate");
+            Require(plot.PlottableList.OfType<Scatter>().Count() == 2, "Only raw and sampled spectra should be plotted");
+            Require(!plot.Grid.IsVisible, "Acquisition re-enabled coordinate gridlines");
+            if (source == "Co-60")
+            {
+                Require(Lines().Count(l => l.Text == "1173.2" || l.Text == "1332.5") == 2,
+                    "Both Co-60 labels must survive the unmeasured-width fallback");
+            }
+
+            vm.ExpectedLinesFilter = ExpectedLinesFilterMode.AllLines;
+            var minor = vm.ExpectedEmissionLines.FirstOrDefault(l => l.TransitionType == "X-Ray" || l.YieldPercent < 5);
+            Require(Lines().All(l => !l.Text.Contains("keV") && !l.Text.Contains('\n')), "Expected labels must contain compact nominal energies only");
+            if (minor != null)
+            {
+                Require(Lines().Single(l => l.X == minor.EnergyKeV).Text == "", "Minor lines should not have a full-view badge");
+                vm.ExpectedLinesFilter = ExpectedLinesFilterMode.PhotopeaksOnly;
+                vm.SelectedExpectedLine = minor;
+                Require(Lines().Any(l => l.X == minor.EnergyKeV && l.LineWidth == 2.5f && l.Text.StartsWith("▶")),
+                    "Selecting a filtered-out line must reveal a distinct marker badge");
+                vm.RefreshExpectedEmissionLines();
+                Require(vm.SelectedExpectedLine?.EnergyKeV == minor.EnergyKeV &&
+                    vm.ExpectedEmissionLines.Contains(vm.SelectedExpectedLine), "Refreshing rows lost the selected line identity");
+                vm.SelectedExpectedLine = null;
+                vm.ExpectedLinesFilter = ExpectedLinesFilterMode.AllLines;
+                plot.Axes.SetLimitsX(Math.Max(0, minor.EnergyKeV - 30), minor.EnergyKeV + 30);
+                Invoke("RebuildExpectedLinePlottables");
+                Require(Lines().Single(l => l.X == minor.EnergyKeV).Text.Length > 0, "Zooming in should reveal minor-line labels");
+            }
+
+            plot.Axes.SetLimits(0, 3000, 0, 100);
+            Invoke("RebuildExpectedLinePlottables");
+            plot.SavePng(Path.Combine(AppContext.BaseDirectory, source + ".png"), 1200, 400);
+            var badges = Lines().Where(l => l.Text.Length > 0).ToArray();
+            Require(badges.Select(l => l.LabelOffsetY).Distinct().Count() > 1, "Labels must use staggered heights");
+            for (int i = 0; i < badges.Length; i++)
+                for (int j = i + 1; j < badges.Length; j++)
+                {
+                    var a = badges[i].LabelLastRenderPixelRect;
+                    var b = badges[j].LabelLastRenderPixelRect;
+                    Require(!(a.Left < b.Right && a.Right > b.Left && a.Top < b.Bottom && a.Bottom > b.Top),
+                        $"{source}: badges overlap at {badges[i].X} and {badges[j].X}");
+                }
+            vm.ShowExpectedLines = false;
+            Require(Lines().Length == 0, "Disabling expected lines must remove all expected markers");
+            vm.ShowExpectedLines = true;
+            SetSpectrum(null);
+            Require(plot.PlottableList.Count == 0, "Clearing a spectrum left premature markers");
+        }
+
+        SetSpectrum(MakeSpectrum(vm.SelectedNuclide, 0));
+        vm.UpdateExpectedEmissionLineCounts();
+        Require(vm.ExpectedEmissionLines.All(l => l.ExpectedDecays == 0 && l.EmittedPhotons == 0 && l.EmittedPhotonsDisplay == "—"),
+            "An empty spectrum must not emit photons");
+        Console.WriteLine("Passed startup/clear, Co-60 and Eu-152 acquisition, compact/staggered badges, selection, zoom, filters, and zero-history tallies.");
+        window.Close();
+    }
+
+    private static McaSpectrum MakeSpectrum(NuclideDefinition nuclide, long histories) => new(new SimulationResult
+    {
+        Metadata = new SpectrumMetadata { Channels = 64, MaxEnergyKeV = 3000, TotalEvents = histories, Source = nuclide.Name },
+        EdepRaw = new long[64], EdepSmeared = new long[64]
+    }, 0, 0, 0, nuclide: nuclide);
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new Exception(message);
+    }
+}

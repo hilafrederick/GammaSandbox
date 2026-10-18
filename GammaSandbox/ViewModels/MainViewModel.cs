@@ -310,13 +310,11 @@ namespace GammaSandbox.ViewModels
 
         private McaSpectrum? _currentSpectrum;
         private bool _showBroadenedSpectrum = true;
-        private bool _showConvolvedCurve = false;
         private bool _showRawOverlay = false;
         private bool _showRoiWindows = true;
         private bool _showGaussianFits = false;
         private bool _isLogScale = false;
         private bool _showInteractiveMarker = true;
-        private bool _showGridlines = false;
         private bool _showExpectedLines = true;
         private ExpectedLinesFilterMode _expectedLinesFilter = ExpectedLinesFilterMode.MajorLinesOnly;
         private int _markerChannel = -1;
@@ -3460,18 +3458,6 @@ namespace GammaSandbox.ViewModels
             }
         }
 
-        public bool ShowConvolvedCurve
-        {
-            get => _showConvolvedCurve;
-            set
-            {
-                if (SetField(ref _showConvolvedCurve, value))
-                {
-                    SpectrumDisplayOptionsChanged?.Invoke();
-                }
-            }
-        }
-
         public bool ShowRawOverlay
         {
             get => _showRawOverlay;
@@ -3516,18 +3502,6 @@ namespace GammaSandbox.ViewModels
                 if (SetField(ref _showInteractiveMarker, value))
                 {
                     OnPropertyChanged(nameof(IsMarkerReadoutVisible));
-                    SpectrumDisplayOptionsChanged?.Invoke();
-                }
-            }
-        }
-
-        public bool ShowGridlines
-        {
-            get => _showGridlines;
-            set
-            {
-                if (SetField(ref _showGridlines, value))
-                {
                     SpectrumDisplayOptionsChanged?.Invoke();
                 }
             }
@@ -5465,6 +5439,17 @@ namespace GammaSandbox.ViewModels
         }
 
         public ObservableCollection<ExpectedEmissionLineItem> ExpectedEmissionLines => _expectedEmissionLines;
+        private ExpectedEmissionLineItem? _selectedExpectedLine;
+        public ExpectedEmissionLineItem? SelectedExpectedLine
+        {
+            get => _selectedExpectedLine;
+            set
+            {
+                if (SetField(ref _selectedExpectedLine, value))
+                    SpectrumDisplayOptionsChanged?.Invoke();
+            }
+        }
+
         public bool HasExpectedLines => _expectedEmissionLines.Count > 0;
 
         public string ExpectedLinesSummaryBadge
@@ -5505,6 +5490,18 @@ namespace GammaSandbox.ViewModels
             if (_expectedEmissionLines.Count == 0)
             {
                 RefreshExpectedEmissionLines();
+                return;
+            }
+
+            if (_currentSpectrum == null || _currentSpectrum.TotalSimulatedHistories == 0)
+            {
+                foreach (var line in _expectedEmissionLines)
+                {
+                    line.ExpectedDecays = 0;
+                    line.EmittedPhotons = 0;
+                    line.NotifyMetricsChanged();
+                }
+                UpdateExpectedLinesMatchingRois();
                 return;
             }
 
@@ -5624,6 +5621,7 @@ namespace GammaSandbox.ViewModels
 
         public void RefreshExpectedEmissionLines()
         {
+            var previousSelection = SelectedExpectedLine;
             _expectedEmissionLines.Clear();
 
             double maxEnergy = _currentSpectrum?.MaxEnergyKeV ?? MaxEnergyKeV;
@@ -5829,6 +5827,19 @@ namespace GammaSandbox.ViewModels
                 }
             }
 
+            if (_currentSpectrum == null || _currentSpectrum.TotalSimulatedHistories == 0)
+            {
+                foreach (var line in _expectedEmissionLines)
+                {
+                    line.ExpectedDecays = 0;
+                    line.EmittedPhotons = 0;
+                }
+            }
+
+            SelectedExpectedLine = previousSelection == null ? null : _expectedEmissionLines.FirstOrDefault(line =>
+                line.NuclideId == previousSelection.NuclideId &&
+                line.EnergyKeV == previousSelection.EnergyKeV &&
+                line.TransitionType == previousSelection.TransitionType);
             UpdateExpectedLinesMatchingRois();
             OnPropertyChanged(nameof(HasExpectedLines));
             OnPropertyChanged(nameof(ExpectedLinesSummaryBadge));

@@ -1004,7 +1004,7 @@ namespace GammaSandbox.Models
             }
         }
 
-        public string EmittedPhotonsDisplay => EmittedPhotons > 0.0 ? $"{EmittedPhotons:N0}" : (TransitionType == "Cascade Sum" ? "Coincidence Sum" : "—");
+        public string EmittedPhotonsDisplay => EmittedPhotons > 0.0 ? $"{EmittedPhotons:N0}" : "—";
 
         public void NotifyMetricsChanged()
         {
