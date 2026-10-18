@@ -697,6 +697,19 @@ if (args.Contains("--native"))
     Require(expVm.HasRois, "SeedRoisFromExpectedLines failed to populate ROIs");
     Require(csLine.HasMatchingRoi, "SeedRoisFromExpectedLines should match 661.7 keV line");
 
+    // Verify manual ROI preservation during SeedRoisFromExpectedLines and AutoFindPeaks
+    expVm.RoiStartEnergyKeV = 200.0;
+    expVm.RoiEndEnergyKeV = 250.0;
+    expVm.AddManualRoi();
+    Require(expVm.Rois.Any(r => r.IsManual && Math.Abs(r.CentroidEnergyKeV - 225.0) < 10.0), "Manual ROI not added");
+
+    expVm.SeedRoisFromExpectedLines();
+    Require(expVm.Rois.Any(r => r.IsManual && Math.Abs(r.CentroidEnergyKeV - 225.0) < 10.0), "SeedRoisFromExpectedLines wiped out manual ROI");
+    Require(csLine.HasMatchingRoi, "Cs-137 line lost its matching ROI after seeding");
+
+    expVm.AutoFindPeaks();
+    Require(expVm.Rois.Any(r => r.IsManual && Math.Abs(r.CentroidEnergyKeV - 225.0) < 10.0), "AutoFindPeaks wiped out manual ROI");
+
     // 7. CSV Export verification
     string csv = expVm.GenerateExpectedLinesReportCsv();
     Require(!string.IsNullOrEmpty(csv), "GenerateExpectedLinesReportCsv returned empty string");

@@ -2182,9 +2182,9 @@ namespace GammaSandbox.ViewModels
                     var nuclide = SelectedNuclide;
                     MaxEnergyKeV = nuclide.DefaultMaxEnergyKeV;
                     NotifyCalculatedActivityProperties();
-                    SeedRoisForNuclide(nuclide);
                     SyncActiveNuclides();
                     RefreshExpectedEmissionLines();
+                    SeedRoisForNuclide(nuclide);
                     InvalidateDetectorSpectrum();
                 }
             }
@@ -2293,8 +2293,8 @@ namespace GammaSandbox.ViewModels
                             break;
                     }
 
-                    UpdateRoiSeedingForCurrentMode();
                     RefreshExpectedEmissionLines();
+                    UpdateRoiSeedingForCurrentMode();
                     InvalidateDetectorSpectrum();
                     NotifyBatchIncrement();
                 }
@@ -5068,11 +5068,50 @@ namespace GammaSandbox.ViewModels
         {
             if (_currentSpectrum == null) return;
             var detected = _currentSpectrum.AutoFindPeaks(sensitivitySigma, useSmeared: true);
-            _rois.Clear();
-            foreach (var r in detected)
+            if (detected.Count == 0) return;
+
+            string[] palette = { "#38BDF8", "#F59E0B", "#10B981", "#A855F7", "#EC4899", "#06B6D4", "#F97316" };
+
+            if (_rois.Count == 0)
             {
-                _rois.Add(r);
+                int id = 1;
+                foreach (var r in detected)
+                {
+                    r.Id = id;
+                    r.ColorHex = palette[(id - 1) % palette.Length];
+                    _rois.Add(r);
+                    id++;
+                }
             }
+            else
+            {
+                // Preserve existing ROIs (manual and existing library ROIs).
+                // Add any newly discovered empirical peak not already covered by an existing ROI.
+                foreach (var peak in detected)
+                {
+                    double peakCentroid = peak.CentroidEnergyKeV;
+                    bool alreadyCovered = _rois.Any(r =>
+                        (r.LowerEnergyKeV <= peakCentroid && peakCentroid <= r.UpperEnergyKeV) ||
+                        Math.Abs(r.CentroidEnergyKeV - peakCentroid) < Math.Max(2.0, 0.5 * r.FwhmKeV));
+
+                    if (!alreadyCovered)
+                    {
+                        _rois.Add(peak);
+                    }
+                }
+
+                var sorted = _rois.OrderBy(r => r.LowerEnergyKeV).ToList();
+                _rois.Clear();
+                int id = 1;
+                foreach (var r in sorted)
+                {
+                    r.Id = id;
+                    r.ColorHex = palette[(id - 1) % palette.Length];
+                    _rois.Add(r);
+                    id++;
+                }
+            }
+
             OnPropertyChanged(nameof(HasRois));
             UpdateExpectedLinesMatchingRois();
             SpectrumDisplayOptionsChanged?.Invoke();
@@ -5099,161 +5138,17 @@ namespace GammaSandbox.ViewModels
 
         public void UpdateRoiSeedingForCurrentMode()
         {
-            _rois.Clear();
-            SelectedRoi = null;
             if (_currentSpectrum == null)
             {
+                _rois.Clear();
+                SelectedRoi = null;
                 OnPropertyChanged(nameof(HasRois));
+                UpdateExpectedLinesMatchingRois();
                 SpectrumDisplayOptionsChanged?.Invoke();
                 return;
             }
-            string[] palette = { "#38BDF8", "#F59E0B", "#10B981", "#A855F7", "#EC4899", "#06B6D4", "#F97316" };
 
-            double coeffA = _currentSpectrum?.CoeffA ?? _coeffA;
-            double coeffB = _currentSpectrum?.CoeffB ?? _coeffB;
-            double coeffC = _currentSpectrum?.CoeffC ?? _coeffC;
-            double maxEnergy = _currentSpectrum?.MaxEnergyKeV ?? MaxEnergyKeV;
-            int id = 1;
-
-            if (SelectedEmissionMode == SourceEmissionMode.DiscreteLines)
-            {
-                var linesToSeed = new List<(double Energy, string? Label)>();
-                foreach (var line in DiscreteLines)
-                {
-                    if (line.EnergyKeV > 0 && line.EnergyKeV <= maxEnergy)
-                    {
-                        linesToSeed.Add((line.EnergyKeV, null));
-                    }
-                }
-
-                // Auto-seed coincidence group sum peaks for groups with >= 2 lines
-                var groups = DiscreteLines.Where(l => l.CascadeGroup > 0).GroupBy(l => l.CascadeGroup);
-                foreach (var g in groups)
-                {
-                    var gLines = g.Where(l => l.EnergyKeV > 0).ToList();
-                    if (gLines.Count >= 2)
-                    {
-                        double sumE = gLines.Sum(l => l.EnergyKeV);
-                        if (sumE > 0 && sumE <= maxEnergy)
-                        {
-                            linesToSeed.Add((sumE, $"Group {g.Key} Sum Peak ({sumE:F1} keV)"));
-                        }
-                    }
-                }
-
-                var sorted = linesToSeed.OrderBy(l => l.Energy).ToList();
-                var deduplicated = new List<(double Energy, string? Label)>();
-                foreach (var item in sorted)
-                {
-                    if (deduplicated.Count == 0 || Math.Abs(item.Energy - deduplicated.Last().Energy) > 2.0)
-                    {
-                        deduplicated.Add(item);
-                    }
-                }
-
-                foreach (var item in deduplicated)
-                {
-                    double energy = item.Energy;
-                    double fwhm = McaSpectrum.CalculateFwhmKeV(energy, coeffA, coeffB, coeffC);
-                    if (fwhm <= 0) fwhm = 0.075 * energy;
-
-                    double deltaE = 1.25 * fwhm;
-                    double eMin = Math.Max(0.0, energy - deltaE);
-                    double eMax = Math.Min(maxEnergy, energy + deltaE);
-
-                    RoiRecord roi = (_currentSpectrum != null)
-                        ? _currentSpectrum.CalculateRoiByEnergy(eMin, eMax, _roiBackgroundWidthChannels)
-                        : new RoiRecord
-                        {
-                            LowerEnergyKeV = eMin,
-                            UpperEnergyKeV = eMax,
-                            CentroidEnergyKeV = energy,
-                            FwhmKeV = fwhm,
-                            ResolutionPercent = (fwhm / energy) * 100.0
-                        };
-
-                    roi.Id = id;
-                    roi.Label = item.Label ?? DetermineRoiLabel(roi);
-                    roi.ColorHex = palette[(id - 1) % palette.Length];
-                    _rois.Add(roi);
-                    id++;
-                }
-            }
-            else if (SelectedEmissionMode == SourceEmissionMode.RadioactiveDecay)
-            {
-                var enabledNuclides = ActiveNuclides.Where(n => n.IsEnabled).ToList();
-                var linesToSeed = new List<(double Energy, string Label)>();
-
-                if (enabledNuclides.Count > 0)
-                {
-                    foreach (var item in enabledNuclides)
-                    {
-                        var n = item.Nuclide;
-                        n.SynchronizeCollections();
-                        foreach (var tl in n.TargetLines)
-                        {
-                            if (tl.EnergyKeV > 0 && tl.EnergyKeV <= maxEnergy)
-                            {
-                                string lbl = enabledNuclides.Count > 1 ? $"{n.Name}: {tl.Label}" : tl.Label;
-                                linesToSeed.Add((tl.EnergyKeV, lbl));
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    var n = SelectedNuclide;
-                    n.SynchronizeCollections();
-                    foreach (var tl in n.TargetLines)
-                    {
-                        if (tl.EnergyKeV > 0 && tl.EnergyKeV <= maxEnergy)
-                        {
-                            linesToSeed.Add((tl.EnergyKeV, tl.Label));
-                        }
-                    }
-                }
-
-                var sorted = linesToSeed.OrderBy(l => l.Energy).ToList();
-                var deduplicated = new List<(double Energy, string Label)>();
-                foreach (var line in sorted)
-                {
-                    if (deduplicated.Count == 0 || Math.Abs(line.Energy - deduplicated.Last().Energy) > 2.0)
-                    {
-                        deduplicated.Add((line.Energy, line.Label));
-                    }
-                }
-
-                foreach (var (energy, label) in deduplicated)
-                {
-                    double fwhm = McaSpectrum.CalculateFwhmKeV(energy, coeffA, coeffB, coeffC);
-                    if (fwhm <= 0) fwhm = 0.075 * energy;
-
-                    double deltaE = 1.25 * fwhm;
-                    double eMin = Math.Max(0.0, energy - deltaE);
-                    double eMax = Math.Min(maxEnergy, energy + deltaE);
-
-                    RoiRecord roi = (_currentSpectrum != null)
-                        ? _currentSpectrum.CalculateRoiByEnergy(eMin, eMax, _roiBackgroundWidthChannels)
-                        : new RoiRecord
-                        {
-                            LowerEnergyKeV = eMin,
-                            UpperEnergyKeV = eMax,
-                            CentroidEnergyKeV = energy,
-                            FwhmKeV = fwhm,
-                            ResolutionPercent = (fwhm / energy) * 100.0
-                        };
-
-                    roi.Id = id;
-                    roi.Label = DetermineRoiLabel(roi);
-                    roi.ColorHex = palette[(id - 1) % palette.Length];
-                    _rois.Add(roi);
-                    id++;
-                }
-            }
-
-            OnPropertyChanged(nameof(HasRois));
-            UpdateExpectedEmissionLineCounts();
-            SpectrumDisplayOptionsChanged?.Invoke();
+            SeedRoisFromExpectedLines(preserveManual: true);
         }
 
         public void RecalculateRois()
@@ -5822,7 +5717,7 @@ namespace GammaSandbox.ViewModels
             OnPropertyChanged(nameof(ExpectedLinesSummaryBadge));
         }
 
-        public void SeedRoisFromExpectedLines()
+        public void SeedRoisFromExpectedLines(bool preserveManual = true)
         {
             if (_expectedEmissionLines.Count == 0)
             {
@@ -5830,6 +5725,8 @@ namespace GammaSandbox.ViewModels
             }
             if (_expectedEmissionLines.Count == 0) return;
 
+            // Preserve any custom user-added manual ROIs
+            var manualRois = preserveManual ? _rois.Where(r => r.IsManual).ToList() : new List<RoiRecord>();
             _rois.Clear();
             SelectedRoi = null;
 
@@ -5849,10 +5746,21 @@ namespace GammaSandbox.ViewModels
                 }
             }
 
-            int id = 1;
+            foreach (var m in manualRois)
+            {
+                _rois.Add(m);
+            }
+
             foreach (var item in deduplicated)
             {
                 double energy = item.EnergyKeV;
+
+                // If an existing manual ROI already covers this library line, do not create a duplicate overlapping ROI
+                if (manualRois.Any(m => m.LowerEnergyKeV <= energy && energy <= m.UpperEnergyKeV))
+                {
+                    continue;
+                }
+
                 double fwhm = McaSpectrum.CalculateFwhmKeV(energy, coeffA, coeffB, coeffC);
                 if (fwhm <= 0) fwhm = 0.075 * energy;
 
@@ -5871,10 +5779,22 @@ namespace GammaSandbox.ViewModels
                         ResolutionPercent = (fwhm / energy) * 100.0
                     };
 
-                roi.Id = id;
-                roi.Label = !string.IsNullOrWhiteSpace(item.Label) ? item.Label : $"{item.EnergyKeV:F1} keV";
-                roi.ColorHex = palette[(id - 1) % palette.Length];
+                string detLabel = DetermineRoiLabel(roi);
+                roi.Label = !string.IsNullOrWhiteSpace(detLabel) && !detLabel.StartsWith("ROI", StringComparison.OrdinalIgnoreCase)
+                    ? detLabel
+                    : (!string.IsNullOrWhiteSpace(item.Label) ? item.Label : $"{item.EnergyKeV:F1} keV");
+
                 _rois.Add(roi);
+            }
+
+            var sortedRois = _rois.OrderBy(r => r.LowerEnergyKeV).ToList();
+            _rois.Clear();
+            int id = 1;
+            foreach (var r in sortedRois)
+            {
+                r.Id = id;
+                r.ColorHex = palette[(id - 1) % palette.Length];
+                _rois.Add(r);
                 id++;
             }
 
