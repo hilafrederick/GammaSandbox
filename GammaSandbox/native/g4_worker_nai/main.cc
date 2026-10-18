@@ -154,15 +154,12 @@ int main(int argc, char** argv)
             config.source.isotope = src;
             if (src == "cascade" || src == "co60" || src == "Co60") {
                 config.source.type = "discrete";
-                config.source.is_cascade = true;
                 config.source.discrete_lines = { { 1173.228, 0.9985 }, { 1332.492, 0.9998 } };
             } else if (src == "cs137" || src == "Cs137") {
                 config.source.type = "discrete";
-                config.source.is_cascade = false;
                 config.source.discrete_lines = { { 661.657, 0.851 } };
             } else if (src == "mono") {
                 config.source.type = "discrete";
-                config.source.is_cascade = false;
                 config.source.discrete_lines.clear();
             } else {
                 config.source.type = "discrete";

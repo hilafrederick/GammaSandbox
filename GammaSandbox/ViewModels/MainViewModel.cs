@@ -297,7 +297,6 @@ namespace GammaSandbox.ViewModels
         private int _selectedDiscretePresetIndex = 0;
         private double _newLineEnergyKeV = 661.657;
         private double _newLineIntensity = 1.0;
-        private int _newLineCascadeGroup = 0;
         private string _newLineDescription = "Photopeak";
         private string _discreteLinesTextInput = string.Empty;
         private int _selectedSpectrumPresetIndex = 0;
@@ -2283,9 +2282,7 @@ namespace GammaSandbox.ViewModels
                             if (DiscreteLines.Count > 0)
                             {
                                 double maxLine = DiscreteLines.Max(l => l.EnergyKeV);
-                                var groups = DiscreteLines.Where(l => l.CascadeGroup > 0).GroupBy(l => l.CascadeGroup);
-                                double maxGroupSum = groups.Any() ? groups.Max(g => g.Sum(l => l.EnergyKeV)) : 0.0;
-                                double maxE = Math.Max(maxLine, maxGroupSum) * 1.25;
+                                double maxE = maxLine * 1.25;
                                 MaxEnergyKeV = Math.Ceiling(maxE / 500.0) * 500.0;
                             }
                             break;
@@ -2479,17 +2476,11 @@ namespace GammaSandbox.ViewModels
             set => SetField(ref _newLineDescription, value);
         }
 
-        public int NewLineCascadeGroup
-        {
-            get => _newLineCascadeGroup;
-            set => SetField(ref _newLineCascadeGroup, value);
-        }
-
         public void AddDiscreteLine()
         {
             if (NewLineEnergyKeV > 0 && NewLineIntensity > 0)
             {
-                var line = new DiscreteLineItem(NewLineEnergyKeV, NewLineIntensity, NewLineDescription, NewLineCascadeGroup);
+                var line = new DiscreteLineItem(NewLineEnergyKeV, NewLineIntensity, NewLineDescription);
                 line.PropertyChanged += (s, e) => { FormatDiscreteLinesAsText(); UpdateRoiSeedingForCurrentMode(); RefreshExpectedEmissionLines(); SpectrumDisplayOptionsChanged?.Invoke(); };
                 DiscreteLines.Add(line);
                 FormatDiscreteLinesAsText();
@@ -2529,16 +2520,10 @@ namespace GammaSandbox.ViewModels
             double maxE = 1000.0;
             foreach (var l in preset.Lines)
             {
-                var item = new DiscreteLineItem(l.EnergyKeV, l.Intensity, l.Description, l.CascadeGroup, l.BranchWeight);
+                var item = new DiscreteLineItem(l.EnergyKeV, l.Intensity, l.Description);
                 item.PropertyChanged += (s, e) => { FormatDiscreteLinesAsText(); UpdateRoiSeedingForCurrentMode(); RefreshExpectedEmissionLines(); SpectrumDisplayOptionsChanged?.Invoke(); };
                 DiscreteLines.Add(item);
                 if (l.EnergyKeV * 1.25 > maxE) maxE = l.EnergyKeV * 1.25;
-            }
-            var groups = preset.Lines.Where(l => l.CascadeGroup > 0).GroupBy(l => l.CascadeGroup);
-            foreach (var g in groups)
-            {
-                double sum = g.Sum(l => l.EnergyKeV);
-                if (sum * 1.25 > maxE) maxE = sum * 1.25;
             }
             MaxEnergyKeV = Math.Ceiling(maxE / 500.0) * 500.0;
             FormatDiscreteLinesAsText();
@@ -2575,15 +2560,14 @@ namespace GammaSandbox.ViewModels
                             intensity = parsedInt;
                         }
 
-                        int cascadeGroup = 0;
                         string desc = $"{energy:F1} keV";
 
                         if (parts.Length >= 3)
                         {
                             string p2 = parts[2].Trim();
-                            if (int.TryParse(p2, out int parsedGroup))
+                            // Accept the obsolete group column in saved text, without changing photon multiplicity.
+                            if (int.TryParse(p2, out _))
                             {
-                                cascadeGroup = parsedGroup;
                                 if (parts.Length >= 4)
                                 {
                                     desc = string.Join(",", parts.Skip(3)).Trim();
@@ -2594,7 +2578,7 @@ namespace GammaSandbox.ViewModels
                                 desc = string.Join(",", parts.Skip(2)).Trim();
                             }
                         }
-                        parsed.Add(new DiscreteLineItem(energy, intensity, desc, cascadeGroup));
+                        parsed.Add(new DiscreteLineItem(energy, intensity, desc));
                     }
                 }
                 else
@@ -2603,7 +2587,6 @@ namespace GammaSandbox.ViewModels
                     if (tokens.Length >= 1 && double.TryParse(tokens[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double energy))
                     {
                         double intensity = 1.0;
-                        int cascadeGroup = 0;
                         string desc = $"{energy:F1} keV";
                         if (tokens.Length >= 2 && double.TryParse(tokens[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedInt))
                         {
@@ -2611,9 +2594,8 @@ namespace GammaSandbox.ViewModels
                         }
                         if (tokens.Length >= 3)
                         {
-                            if (int.TryParse(tokens[2], out int parsedGroup))
+                            if (int.TryParse(tokens[2], out _))
                             {
-                                cascadeGroup = parsedGroup;
                                 if (tokens.Length >= 4)
                                     desc = string.Join(" ", tokens.Skip(3));
                             }
@@ -2622,7 +2604,7 @@ namespace GammaSandbox.ViewModels
                                 desc = string.Join(" ", tokens.Skip(2));
                             }
                         }
-                        parsed.Add(new DiscreteLineItem(energy, intensity, desc, cascadeGroup));
+                        parsed.Add(new DiscreteLineItem(energy, intensity, desc));
                     }
                 }
             }
@@ -2636,9 +2618,7 @@ namespace GammaSandbox.ViewModels
                     DiscreteLines.Add(item);
                 }
                 double maxLine = DiscreteLines.Max(l => l.EnergyKeV);
-                var groups = DiscreteLines.Where(l => l.CascadeGroup > 0).GroupBy(l => l.CascadeGroup);
-                double maxGroupSum = groups.Any() ? groups.Max(g => g.Sum(l => l.EnergyKeV)) : 0.0;
-                double maxE = Math.Max(maxLine, maxGroupSum) * 1.25;
+                double maxE = maxLine * 1.25;
                 if (maxE > MaxEnergyKeV) MaxEnergyKeV = Math.Ceiling(maxE / 500.0) * 500.0;
                 FormatDiscreteLinesAsText();
                 UpdateRoiSeedingForCurrentMode();
@@ -2653,7 +2633,7 @@ namespace GammaSandbox.ViewModels
             var sb = new StringBuilder();
             foreach (var l in DiscreteLines)
             {
-                sb.AppendLine($"{l.EnergyKeV:F2}, {l.Intensity:F3}, {l.CascadeGroup}, {l.Description}");
+                sb.AppendLine($"{l.EnergyKeV:F2}, {l.Intensity:G17}, {l.Description}");
             }
             _discreteLinesTextInput = sb.ToString();
             OnPropertyChanged(nameof(DiscreteLinesTextInput));
@@ -5497,7 +5477,7 @@ namespace GammaSandbox.ViewModels
                 foreach (var line in _expectedEmissionLines)
                 {
                     line.ExpectedDecays = totalHistories;
-                    line.EmittedPhotons = (line.TransitionType == "Cascade Sum") ? 0.0 : (totalHistories * (line.YieldPercent / 100.0));
+                    line.EmittedPhotons = totalHistories * (line.YieldPercent / 100.0);
                 }
             }
 
@@ -5659,16 +5639,17 @@ namespace GammaSandbox.ViewModels
 
                 var linesToAdd = new List<ExpectedEmissionLineItem>();
 
+                double totalWeight = DiscreteLines.Sum(l => l.SamplingWeight);
                 foreach (var dl in DiscreteLines)
                 {
-                    if (dl.EnergyKeV <= 0.0 || dl.EnergyKeV > maxEnergy) continue;
+                    if (dl.SamplingWeight <= 0 || dl.EnergyKeV > maxEnergy) continue;
 
                     string desc = dl.Description ?? string.Empty;
                     bool isAnn = TargetLine.DetectAnnihilationLine(dl.EnergyKeV, desc);
                     bool isXRay = TargetLine.DetectXRayLabel(desc);
 
                     string transType = isAnn ? "Annihilation" : (isXRay ? "X-Ray" : "Photopeak");
-                    double yieldPct = dl.Intensity <= 1.0 ? dl.Intensity * 100.0 : dl.Intensity;
+                    double yieldPct = 100.0 * dl.SamplingWeight / totalWeight;
                     double emitted = totalHistories * (yieldPct / 100.0);
 
                     linesToAdd.Add(new ExpectedEmissionLineItem
@@ -5682,30 +5663,6 @@ namespace GammaSandbox.ViewModels
                         ExpectedDecays = totalHistories,
                         EmittedPhotons = emitted
                     });
-                }
-
-                var groups = DiscreteLines.Where(l => l.CascadeGroup > 0).GroupBy(l => l.CascadeGroup);
-                foreach (var g in groups)
-                {
-                    var gLines = g.Where(l => l.EnergyKeV > 0).ToList();
-                    if (gLines.Count >= 2)
-                    {
-                        double sumE = gLines.Sum(l => l.EnergyKeV);
-                        if (sumE > 0 && sumE <= maxEnergy)
-                        {
-                            linesToAdd.Add(new ExpectedEmissionLineItem
-                            {
-                                NuclideId = "Discrete",
-                                NuclideName = "Discrete",
-                                EnergyKeV = sumE,
-                                Label = $"Group {g.Key} Sum Peak ({sumE:F1} keV)",
-                                TransitionType = "Cascade Sum",
-                                YieldPercent = 0.0,
-                                ExpectedDecays = totalHistories,
-                                EmittedPhotons = 0.0
-                            });
-                        }
-                    }
                 }
 
                 var sorted = linesToAdd.OrderBy(l => l.EnergyKeV).ToList();

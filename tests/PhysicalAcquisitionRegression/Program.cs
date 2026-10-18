@@ -321,52 +321,49 @@ foreach (var mode in Enum.GetValues<SourceEmissionMode>())
     }
 }
 
-// Verify Discrete Lines Cascade Groups (Branching Cascades) parsing, group badges, and ROI seeding
+// Legacy group columns remain importable but cannot create coincidence peaks.
 {
     var dVm = new MainViewModel { SelectedEmissionMode = SourceEmissionMode.DiscreteLines };
-    dVm.DiscreteLinesTextInput =
-@"2000, 1.0, 1, 2 MeV Gamma (Group 1)
-10000, 1.0, 1, 10 MeV Gamma (Group 1)
-4000, 1.0, 2, 4 MeV Gamma (Group 2)
-6000, 1.0, 2, 6 MeV Gamma (Group 2)
-15000, 1.0, 0, 15 MeV Independent";
+    dVm.DiscreteLinesTextInput = "200, 1.0, 1, Low line\n400, 3.0, 1, High line\n600, 0, Disabled line";
     dVm.ApplyDiscreteLinesFromText();
-    Require(dVm.DiscreteLines.Count == 5, "Discrete lines text parsing failed to produce 5 lines");
-    Require(dVm.DiscreteLines[0].CascadeGroup == 1 && dVm.DiscreteLines[0].IsCoincidenceGroup && dVm.DiscreteLines[0].GroupDisplay == "Group 1", "Group 1 parsing mismatch");
-    Require(dVm.DiscreteLines[1].CascadeGroup == 1 && dVm.DiscreteLines[1].IsCoincidenceGroup && dVm.DiscreteLines[1].GroupDisplay == "Group 1", "Group 1 parsing mismatch");
-    Require(dVm.DiscreteLines[2].CascadeGroup == 2 && dVm.DiscreteLines[2].IsCoincidenceGroup && dVm.DiscreteLines[2].GroupDisplay == "Group 2", "Group 2 parsing mismatch");
-    Require(dVm.DiscreteLines[3].CascadeGroup == 2 && dVm.DiscreteLines[3].IsCoincidenceGroup && dVm.DiscreteLines[3].GroupDisplay == "Group 2", "Group 2 parsing mismatch");
-    Require(dVm.DiscreteLines[4].CascadeGroup == 0 && !dVm.DiscreteLines[4].IsCoincidenceGroup && dVm.DiscreteLines[4].GroupDisplay == "—", "Independent line parsing mismatch");
+    Require(dVm.DiscreteLines.Count == 3 && dVm.DiscreteLines[0].Description == "Low line" &&
+        dVm.DiscreteLines[1].Description == "High line", "Legacy line import lost its energies or labels");
+    Require(dVm.DiscreteLinesTextInput.Split('\n')[0].Split(',').Length == 3,
+        "Export retained the obsolete group column");
 
-    var dRaw = new long[32000];
-    var dResult = new SimulationResult
+    var dRaw = new long[1000];
+    dRaw[200] = 100;
+    dRaw[400] = 300;
+    var dSpec = new McaSpectrum(new SimulationResult
     {
-        Metadata = new SpectrumMetadata
-        {
-            Channels = 32000,
-            MaxEnergyKeV = 32000.0,
-            KeVPerChannel = 1.0,
-            TotalEvents = 10_000,
-            ScoredEvents = 1000,
-            Source = "DiscreteLines"
-        },
-        EdepRaw = dRaw,
-        EdepSmeared = (long[])dRaw.Clone()
-    };
-    var dSpec = new McaSpectrum(dResult, 0.0, 0.0, 0.0, discreteLines: dVm.DiscreteLines.ToList(), emissionMode: SourceEmissionMode.DiscreteLines);
+        Metadata = new SpectrumMetadata { Channels = 1000, MaxEnergyKeV = 1000, KeVPerChannel = 1,
+            TotalEvents = 10_000, ScoredEvents = 400, Source = "Discrete" },
+        EdepRaw = dRaw, EdepSmeared = (long[])dRaw.Clone()
+    }, 0, 0, 0, discreteLines: dVm.DiscreteLines.ToList(), emissionMode: SourceEmissionMode.DiscreteLines);
     typeof(MainViewModel).GetField("_currentSpectrum", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(dVm, dSpec);
-
+    dVm.RefreshExpectedEmissionLines();
+    Require(dVm.ExpectedEmissionLines.Count == 2, "Disabled line or synthetic sum entered the expected-line table");
+    var low = dVm.ExpectedEmissionLines.Single(l => l.EnergyKeV == 200);
+    var high = dVm.ExpectedEmissionLines.Single(l => l.EnergyKeV == 400);
+    Near(low.YieldPercent, 25, "Low line sampling probability");
+    Near(high.YieldPercent, 75, "High line sampling probability");
+    Near(low.EmittedPhotons, 2500, "Low line emitted tally");
+    Near(high.EmittedPhotons, 7500, "High line emitted tally");
     dVm.UpdateRoiSeedingForCurrentMode();
-    var roiCentroids = dVm.Rois.Select(r => Math.Round(r.CentroidEnergyKeV, 0)).ToList();
-    Require(roiCentroids.Contains(2000), "Missing 2000 keV ROI");
-    Require(roiCentroids.Contains(4000), "Missing 4000 keV ROI");
-    Require(roiCentroids.Contains(6000), "Missing 6000 keV ROI");
-    Require(roiCentroids.Contains(10000), "Missing 10000 keV ROI");
-    Require(roiCentroids.Contains(12000), "Missing 12000 keV Group 1 Sum Peak ROI");
-    Require(roiCentroids.Contains(15000), "Missing 15000 keV ROI");
+    Require(dVm.Rois.Count == 2 && dVm.Rois.All(r => !r.Label.Contains("Sum")),
+        "Discrete ROI seeding included an artificial coincidence sum");
+    var lowRoi = dSpec.CalculateRoiByEnergy(180, 220, 1, useSmeared: false, snapToValleys: false);
+    Near(lowRoi.ExpectedPhotonsEmitted, 2500, "ROI emitted tally ignored relative line weights");
+    Near(lowRoi.Fepe, 100.0 / 2500, "ROI efficiency used an unnormalized line yield");
+    dSpec.Metadata.TotalEvents = 20_000;
+    dVm.UpdateExpectedEmissionLineCounts();
+    Near(low.EmittedPhotons, 5000, "Live low line tally");
+    Near(high.EmittedPhotons, 15000, "Live high line tally");
 
-    var sumRoi = dVm.Rois.FirstOrDefault(r => Math.Abs(r.CentroidEnergyKeV - 12000) < 5);
-    Require(sumRoi != null && sumRoi.Label.Contains("Group 1 Sum Peak"), $"12000 keV ROI label mismatch: '{sumRoi?.Label}'");
+    dVm.DiscreteLinesTextInput = "200, 1, New label\n400 3 Whitespace label";
+    dVm.ApplyDiscreteLinesFromText();
+    Require(dVm.DiscreteLines.Count == 2 && dVm.DiscreteLines[0].Description == "New label" &&
+        dVm.DiscreteLines[1].Description == "Whitespace label", "Three-column independent line import failed");
 }
 
 vm = new MainViewModel { SelectedEmissionMode = SourceEmissionMode.DiscreteLines, EffectiveEmissionRate = 1234 };
@@ -484,103 +481,53 @@ if (args.Contains("--native"))
     Require(testVm.CurrentSpectrum?.TotalScoredEvents == firstRunHits,
         $"Simulation after Stop did not score hits (runAborted stuck): got {testVm.CurrentSpectrum?.TotalScoredEvents}, expected {firstRunHits}");
 
-    // Verify user-defined Coincidence / Cascade Groups (Branching Cascades) in Discrete Lines mode
+    // Custom photon sources must remain independent of the selected decay isotope.
     {
-        var cascadeVm = new MainViewModel
+        var service = new GammaSandbox.Services.Geant4SimulationService();
+        McaSpectrum RunPhotonSource(SourceEmissionMode mode, string isotope)
         {
-            SelectedEmissionMode = SourceEmissionMode.DiscreteLines,
-            Channels = 32000,
-            MaxEnergyKeV = 32000.0,
-            Threads = 4,
-            SelectedPlaybackRate = "Uncapped"
-        };
-        cascadeVm.ApplyPreset(2); // 3"×3" Well-Type NaI(Tl) Counter for high geometric efficiency
-        cascadeVm.StandoffDistanceMm = 2.0;
-        cascadeVm.DiscreteLinesTextInput =
-@"2000, 1.0, 1, 2 MeV Gamma (Group 1)
-10000, 1.0, 1, 10 MeV Gamma (Group 1)
-4000, 1.0, 2, 4 MeV Gamma (Group 2)
-6000, 1.0, 2, 6 MeV Gamma (Group 2)
-15000, 1.0, 0, 15 MeV Independent";
-        cascadeVm.ApplyDiscreteLinesFromText();
-        cascadeVm.Channels = 32000;
-        cascadeVm.MaxEnergyKeV = 32000.0;
-        cascadeVm.TotalEvents = 8000;
-
-        cascadeVm.RunSimulationAsync(false).GetAwaiter().GetResult();
-        Require(cascadeVm.CurrentSpectrum != null, "Discrete lines simulation returned null spectrum");
-        var raw = cascadeVm.CurrentSpectrum!.RawCounts;
-        Require(cascadeVm.CurrentSpectrum.TotalScoredEvents > 0, "Simulation scored 0 hits");
-
-        double keVPerCh = cascadeVm.CurrentSpectrum!.KeVPerChannel;
-        long WindowCounts(double eTargetKeV, double halfWidthKeV)
-        {
-            int chMin = Math.Max(0, (int)Math.Floor((eTargetKeV - halfWidthKeV) / keVPerCh));
-            int chMax = Math.Min(raw.Length - 1, (int)Math.Ceiling((eTargetKeV + halfWidthKeV) / keVPerCh));
-            long sum = 0;
-            for (int ch = chMin; ch <= chMax; ch++) sum += raw[ch];
-            return sum;
+            var config = new SimulationConfig
+            {
+                Source = isotope, Nuclide = RadionuclideLibrary.GetById(isotope), EmissionMode = mode,
+                TotalEvents = 2000, Threads = 2, Channels = 1000, MaxEnergyKeV = 1000,
+                Topology = "well_type", SourceInWell = true, StandoffDistanceMm = 2,
+                SourceDiskRadiusMm = 0.1, RecordTrajectories = true, MaxRecordedTrajectories = 1000,
+                DiscreteLines = new List<DiscreteLineItem> { new(200, 1, "Low"), new(400, 3, "High") },
+                SpectrumBins = new List<SpectrumBinItem> { new(200, 400, 1) }
+            };
+            var spectrum = service.RunSimulationAsync(config).GetAwaiter().GetResult();
+            Require(spectrum.TotalSimulatedHistories == 2000 && spectrum.TotalScoredEvents > 0,
+                $"{mode} acquisition did not complete or score");
+            Require(spectrum.RawCounts.Skip(402).Sum() == 0, $"{mode} emitted a false coincidence sum");
+            Require(spectrum.Trajectories != null && spectrum.Trajectories.Count >= 500,
+                $"{mode} did not record enough histories to check primary multiplicity");
+            foreach (var history in spectrum.Trajectories!)
+                Require(history.Tracks.Count(t => t.ParentId == 0 && t.Particle == "gamma") == 1,
+                    $"{mode} must emit exactly one primary photon per history");
+            return spectrum;
         }
+        var discreteCo = RunPhotonSource(SourceEmissionMode.DiscreteLines, "Co-60");
+        var discreteCs = RunPhotonSource(SourceEmissionMode.DiscreteLines, "Cs-137");
+        Require(discreteCo.RawCounts.SequenceEqual(discreteCs.RawCounts),
+            "The selected decay isotope changed the discrete photon source");
+        var photons = discreteCo.Trajectories!.Select(e => e.Tracks.Single(t => t.ParentId == 0)).ToList();
+        double highFraction = photons.Count(t => Math.Abs(t.InitialEnergyKeV - 400) < 0.01) / (double)photons.Count;
+        Require(Math.Abs(highFraction - 0.75) < 0.05, $"Relative intensity 1:3 sampled as {highFraction:P1}");
+        var continuum = RunPhotonSource(SourceEmissionMode.HistogramSpectrum, "Co-60");
+        Require(continuum.Trajectories!.SelectMany(e => e.Tracks.Where(t => t.ParentId == 0))
+            .All(t => t.InitialEnergyKeV >= 200 && t.InitialEnergyKeV <= 400), "Continuous source escaped its energy interval");
 
-        // 1. Photopeaks
-        long c2000 = WindowCounts(2000, 10);
-        long c4000 = WindowCounts(4000, 10);
-        long c6000 = WindowCounts(6000, 10);
-        long c10000 = WindowCounts(10000, 10);
-        long c15000 = WindowCounts(15000, 10);
-
-        Require(c2000 > 0, $"Expected photopeak counts at 2000 keV, got {c2000}");
-        Require(c4000 > 0, $"Expected photopeak counts at 4000 keV, got {c4000}");
-        Require(c6000 > 0, $"Expected photopeak counts at 6000 keV, got {c6000}");
-        Require(c10000 > 0, $"Expected photopeak counts at 10000 keV, got {c10000}");
-        Require(c15000 > 0, $"Expected photopeak counts at 15000 keV, got {c15000}");
-
-        // 2. Sum peak at 12000 keV from Group 1 (2000 + 10000 in coincidence)
-        long c12000 = WindowCounts(12000, 10);
-        Require(c12000 > 0, $"Expected sum peak at 12000 keV from Group 1 (2000+10000), got {c12000}");
-
-        // 3. Peak at 10000 keV includes sum from Group 2 (4000 + 6000 in coincidence) as well as Group 1 single photon
-        // Verify that Group 2 contributes (c10000 > 0 verified above)
-
-        // 4. Clean 15000 keV peak: NO counts above 15050 keV up to 32000 keV
-        int ch15050 = (int)Math.Ceiling(15050.0 / keVPerCh);
-        long countsAbove15050 = 0;
-        for (int ch = ch15050; ch < raw.Length; ch++) countsAbove15050 += raw[ch];
-        Require(countsAbove15050 == 0, $"Expected 0 counts above 15050 keV (no cascade sum above 15 MeV), got {countsAbove15050}");
-
-        // 5. No cross-group sum peak at 16000 keV (Group 1 10 MeV + Group 2 6 MeV)
-        long c16000 = WindowCounts(16000, 15);
-        Require(c16000 == 0, $"Expected 0 counts at 16000 keV (cross-group sum 10+6), got {c16000}");
-
-        // 6. Verify that independent groups do not cross-sum at 6000 keV (Group 1 2000 + Group 2 4000)
-        var crossVm = new MainViewModel
+        var decay = service.RunSimulationAsync(new SimulationConfig
         {
-            SelectedEmissionMode = SourceEmissionMode.DiscreteLines,
-            Channels = 16000,
-            MaxEnergyKeV = 16000.0,
-            Threads = 4,
-            SelectedPlaybackRate = "Uncapped"
-        };
-        crossVm.ApplyPreset(2);
-        crossVm.StandoffDistanceMm = 2.0;
-        crossVm.DiscreteLinesTextInput =
-@"2000, 1.0, 1, 2 MeV Gamma (Group 1)
-4000, 1.0, 2, 4 MeV Gamma (Group 2)";
-        crossVm.ApplyDiscreteLinesFromText();
-        crossVm.Channels = 16000;
-        crossVm.MaxEnergyKeV = 16000.0;
-        crossVm.TotalEvents = 4000;
-        crossVm.RunSimulationAsync(false).GetAwaiter().GetResult();
-        var rawCross = crossVm.CurrentSpectrum!.RawCounts;
-        double keVChCross = crossVm.CurrentSpectrum.KeVPerChannel;
-        int chMin6 = Math.Max(0, (int)Math.Floor((6000 - 15) / keVChCross));
-        int chMax6 = Math.Min(rawCross.Length - 1, (int)Math.Ceiling((6000 + 15) / keVChCross));
-        long cCross6000 = 0;
-        for (int ch = chMin6; ch <= chMax6; ch++) cCross6000 += rawCross[ch];
-        Require(cCross6000 == 0, $"Expected 0 counts at 6000 keV from (2+4) cross-group sum, got {cCross6000}");
-
-        Console.WriteLine($"Passed discrete lines cascade groups verification: 2000={c2000}, 4000={c4000}, 6000={c6000}, 10000={c10000}, 12000={c12000}, 15000={c15000}, >15050={countsAbove15050}, 16000={c16000}, cross(2+4)={cCross6000}.");
+            Source = "Co-60", Nuclide = RadionuclideLibrary.GetById("Co-60"),
+            EmissionMode = SourceEmissionMode.RadioactiveDecay, TotalEvents = 5000, Threads = 2,
+            Channels = 3000, MaxEnergyKeV = 3000, Topology = "well_type", SourceInWell = true,
+            StandoffDistanceMm = 2, SourceDiskRadiusMm = 0.1
+        }).GetAwaiter().GetResult();
+        Require(decay.RawCounts.Skip(2504).Take(5).Sum() > 0, "Physical Co-60 decay lost its coincidence sum peak");
+        Console.WriteLine($"Passed native independent photon sources: 1 primary/history, 1:3 intensity sampled {highFraction:P1}, no false sums; Co-60 physical sum preserved.");
     }
+
 }
 
 // =========================================================================================
@@ -724,9 +671,10 @@ if (args.Contains("--native"))
     expVm.ApplyDiscreteLinesFromText();
     expVm.RefreshExpectedEmissionLines();
 
-    Require(expVm.ExpectedEmissionLines.Count == 4, $"Expected 4 lines (3 primary + 1 cascade sum), got {expVm.ExpectedEmissionLines.Count}");
+    Require(expVm.ExpectedEmissionLines.Count == 3, $"Expected 3 independent lines, got {expVm.ExpectedEmissionLines.Count}");
     var sum12 = expVm.ExpectedEmissionLines.FirstOrDefault(l => Math.Abs(l.EnergyKeV - 12000) < 1.0);
-    Require(sum12 != null && sum12.TransitionType == "Cascade Sum", "Discrete lines cascade group sum peak missing or wrong type");
+    Require(sum12 == null, "Discrete lines must not synthesize a coincidence sum");
+    Near(expVm.ExpectedEmissionLines.Sum(l => l.YieldPercent), 100, "Discrete line probabilities are not normalized");
 
     // 9. Live updating of Emitted Photons & FEPE without collection recreation
     expVm.SelectedEmissionMode = SourceEmissionMode.RadioactiveDecay;
@@ -764,7 +712,7 @@ if (args.Contains("--native"))
         Near(csRoi.ExpectedPhotonsEmitted, 100_000 * 0.851, "ROI ExpectedPhotonsEmitted did not accumulate");
     }
 
-    Console.WriteLine("Passed Expected Emission Lines & Spectrometry Tally Table verification (Cs-137, Co-60, Na-22, Ba-133, ROI matching, FEPE, auto-seed, CSV, discrete cascade groups, and live updates).");
+    Console.WriteLine("Passed Expected Emission Lines & Spectrometry Tally Table verification (Cs-137, Co-60, Na-22, Ba-133, ROI matching, FEPE, auto-seed, CSV, independent discrete lines, and live updates).");
 }
 // Resolution priors must prevent single-channel spikes at both low and high statistics.
 foreach (var detector in new[] { (A: 0.0, B: 0.05599, C: 0.289452),

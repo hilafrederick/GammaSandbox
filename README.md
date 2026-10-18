@@ -88,7 +88,7 @@ Sources can be configured in three distinct emission modes:
      - **Calibration & Reference**: **Cs-137** ($661.7\text{ keV}$ + Ba K X-rays), **Co-60** ($1173.2, 1332.5\text{ keV}$ cascade), **Na-22** ($511.0\text{ keV }\beta^+ + 1274.5\text{ keV}$), **Am-241** ($59.5\text{ keV} + 26.3\text{ keV} + \text{Np L X-rays}$), **Cd-109** ($88.0\text{ keV} + \text{Ag K X-rays}$), **Ba-133** ($31\text{–}383.8\text{ keV}$ multi-line), **Eu-152** ($40.1\text{–}1408.0\text{ keV}$ 11-line cascade), **Co-57** ($122.1, 136.5\text{ keV}$), **Mn-54** ($834.8\text{ keV}$).
      - **Natural Decay Chains & Environmental Progeny**: **K-40** ($1460.8\text{ keV}$), **Ra-226** ($186.2\text{ keV}$ + progeny), **U-238 Series** (secular equilibrium progeny including **Pb-214** and **Bi-214** from $295.2\text{ keV}$ to $1764.5\text{ keV}$), **Th-232 Series** (secular equilibrium progeny including **Ac-228**, **Pb-212**, **Tl-208** up to $2614.5\text{ keV}$).
      - **Isomers, Fission & Medical**: **In-116m** (metastable isomer at $127.3\text{ keV}$ emitting $1293.6, 1097.3, 416.9, 138.3\text{ keV}$), **Cs-134** ($563.2\text{–}1365.2\text{ keV}$ cascade), **I-131** ($80.2\text{–}722.9\text{ keV}$).
-   - **True Coincidence Summing (TCS)**: Isotopes with `isCascade: true` emit correlated cascade photons simultaneously within the same Geant4 event, physically reproducing sum peaks (e.g., $2505.7\text{ keV}$ in Co-60 or $1785.5\text{ keV}$ in Na-22) as a function of solid angle.
+   - **True Coincidence Summing (TCS)**: Radioactive Decay transports emissions from Geant4 nuclear decay schemes within the same event, physically reproducing sum peaks (e.g., $2505.7\text{ keV}$ in Co-60 or $1785.5\text{ keV}$ in Na-22) as a function of solid angle.
    - **Multi-Nuclide Cocktails & Decay Kinetics**: Cooling sets each isotope's activity at acquisition start. Activity then decreases with simulated acquisition time, and the native worker updates isotope selection for every primary history. Mixture proportions therefore evolve during both batch and continuous acquisition:
      $$A_i(t)=A_{i,0}e^{-\lambda_i t},\qquad N(t)=\sum_i\frac{A_{i,0}}{\lambda_i}\left(1-e^{-\lambda_i t}\right)$$
      The shared clock inverts this integrated exposure to obtain time from cumulative histories. Native selection uses each isotope's integrated contribution across the next one-history interval, independent of worker batch boundaries. Photon-only modes retain $T=N/R$.
@@ -96,8 +96,10 @@ Sources can be configured in three distinct emission modes:
    - **Physical playback**: Worker pulses retain their history order. Playback advances through the integrated acquisition time, including intervals with no detector hits. Playback speed and computer wall time do not change source physics. Current isotope activities and decay fractions appear in Acquisition Setup and exports.
 2. **Custom Discrete Gamma Lines Mode**:
    - Define arbitrary monoenergetic or multi-line photon sources with custom energies ($\text{keV}$) and relative intensities, including presets for calibration ladders and annihilation benchmarks.
+   - Each history emits one independent primary photon. Positive intensities are normalized into sampling probabilities; for example, weights 1 and 3 give 25% and 75%. Expected photon tallies and ROI efficiencies use those same probabilities. Legacy text imports may contain a Group column, which is ignored. Use Radioactive Decay for physical coincidence cascades.
 3. **Continuous Histogram Spectrum Mode**:
    - Sample continuous energy distributions via piecewise bin histograms ($E_{\text{min}}, E_{\text{max}}, w_i$), with presets for $150\text{ kVp}$ Tungsten Bremsstrahlung X-ray tubes, terrestrial environmental backgrounds, and flat efficiency response sweeps.
+   - Each history emits one independent primary photon sampled from the weighted bins. Both photon-only modes retain transport-generated secondary particles.
 
 ---
 

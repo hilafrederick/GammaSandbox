@@ -476,8 +476,6 @@ namespace GammaSandbox.Models
         private double _energyKeV = 661.657;
         private double _intensity = 1.0;
         private string _description = string.Empty;
-        private int _cascadeGroup = 0;
-        private double _branchWeight = 1.0;
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -520,60 +518,16 @@ namespace GammaSandbox.Models
             }
         }
 
-        public int CascadeGroup
-        {
-            get => _cascadeGroup;
-            set
-            {
-                if (_cascadeGroup != value)
-                {
-                    _cascadeGroup = value;
-                    OnPropertyChanged(nameof(CascadeGroup));
-                    OnPropertyChanged(nameof(GroupDisplay));
-                    OnPropertyChanged(nameof(GroupColorHex));
-                    OnPropertyChanged(nameof(IsCoincidenceGroup));
-                }
-            }
-        }
-
-        public double BranchWeight
-        {
-            get => _branchWeight;
-            set
-            {
-                if (Math.Abs(_branchWeight - value) > 1e-6)
-                {
-                    _branchWeight = value;
-                    OnPropertyChanged(nameof(BranchWeight));
-                }
-            }
-        }
-
-        public bool IsCoincidenceGroup => _cascadeGroup > 0;
-
-        public string GroupDisplay => _cascadeGroup > 0 ? $"Group {_cascadeGroup}" : "—";
-
-        public string GroupColorHex => _cascadeGroup switch
-        {
-            1 => "#38BDF8", // sky
-            2 => "#F59E0B", // amber
-            3 => "#10B981", // emerald
-            4 => "#A855F7", // purple
-            5 => "#EC4899", // pink
-            6 => "#06B6D4", // cyan
-            7 => "#F97316", // orange
-            _ => _cascadeGroup > 0 ? "#6366F1" : "#6B7280" // indigo or gray
-        };
+        public double SamplingWeight => double.IsFinite(EnergyKeV) && EnergyKeV > 0 &&
+            double.IsFinite(Intensity) && Intensity > 0 ? Intensity : 0;
 
         public DiscreteLineItem() { }
 
-        public DiscreteLineItem(double energyKeV, double intensity, string description = "", int cascadeGroup = 0, double branchWeight = 1.0)
+        public DiscreteLineItem(double energyKeV, double intensity, string description = "")
         {
             _energyKeV = energyKeV;
             _intensity = intensity;
             _description = description;
-            _cascadeGroup = cascadeGroup;
-            _branchWeight = branchWeight;
         }
 
         protected virtual void OnPropertyChanged(string propertyName)
@@ -852,20 +806,16 @@ namespace GammaSandbox.Models
         public string Description { get; set; } = string.Empty;
         public bool IsXRay { get; set; } = false;
         public bool IsAnnihilation { get; set; } = false;
-        public int CascadeGroup { get; set; } = 0;
-        public double BranchWeight { get; set; } = 1.0;
 
         public GammaLine() { }
 
-        public GammaLine(double energyKeV, double yield, string description = "", bool isXRay = false, bool isAnnihilation = false, int cascadeGroup = 0, double branchWeight = 1.0)
+        public GammaLine(double energyKeV, double yield, string description = "", bool isXRay = false, bool isAnnihilation = false)
         {
             EnergyKeV = energyKeV;
             Yield = yield;
             Description = description;
             IsXRay = isXRay || TargetLine.DetectXRayLabel(description);
             IsAnnihilation = isAnnihilation || TargetLine.DetectAnnihilationLine(energyKeV, description);
-            CascadeGroup = cascadeGroup;
-            BranchWeight = branchWeight;
         }
     }
 
@@ -2173,7 +2123,6 @@ namespace GammaSandbox.Models
 
         // Source Emission Mode & Multi-Nuclide / Continuous Configurations
         public SourceEmissionMode EmissionMode { get; set; } = SourceEmissionMode.RadioactiveDecay;
-        public bool IsCascade { get; set; } = false;
         public List<SourceNuclideItem> NuclideMixture { get; set; } = new();
         public List<DiscreteLineItem> DiscreteLines { get; set; } = new();
         public List<SpectrumBinItem> SpectrumBins { get; set; } = new();
@@ -2877,16 +2826,7 @@ namespace GammaSandbox.Models
             bool Matches(double energy) => energy >= lowerKeV && energy <= upperKeV &&
                 Math.Abs(centroidKeV - energy) <= Math.Max(FwhmToSigma * detectorSigma, KeVPerChannel);
 
-            if (EmissionMode == SourceEmissionMode.DiscreteLines && DiscreteLines != null)
-            {
-                foreach (var group in DiscreteLines.Where(l => l.CascadeGroup > 0 && l.EnergyKeV > 0).GroupBy(l => l.CascadeGroup))
-                {
-                    if (group.Count() < 2 || !Matches(group.Sum(l => l.EnergyKeV))) continue;
-                    matchedSum = true;
-                    prior = Math.Max(prior, Math.Sqrt(group.Sum(l => Math.Pow(DetectorSigmaKeV(l.EnergyKeV), 2))));
-                }
-            }
-            else if (EmissionMode == SourceEmissionMode.RadioactiveDecay &&
+            if (EmissionMode == SourceEmissionMode.RadioactiveDecay &&
                 (Nuclide != null || NuclideMixture?.Any(n => n.IsEnabled) == true))
             {
                 foreach (var nuclide in GetActiveNuclidesForRoiLabeling())
@@ -3246,10 +3186,11 @@ namespace GammaSandbox.Models
             if (EmissionMode == SourceEmissionMode.DiscreteLines)
             {
                 if (DiscreteLines == null || DiscreteLines.Count == 0) return;
+                double totalWeight = DiscreteLines.Sum(l => l.SamplingWeight);
                 foreach (var dl in DiscreteLines)
                 {
-                    if (dl.EnergyKeV <= 0.0) continue;
-                    double yield = dl.Intensity <= 1.0 ? dl.Intensity : dl.Intensity / 100.0;
+                    if (dl.SamplingWeight <= 0) continue;
+                    double yield = dl.SamplingWeight / totalWeight;
                     string desc = dl.Description ?? string.Empty;
                     bool isAnn = TargetLine.DetectAnnihilationLine(dl.EnergyKeV, desc);
                     bool isXRay = TargetLine.DetectXRayLabel(desc);
@@ -3271,15 +3212,6 @@ namespace GammaSandbox.Models
                             escapePeakEnergies.Add(dl.EnergyKeV - 1022.0);
                             annihilationEnergies.Add(511.0);
                         }
-                    }
-                }
-                var groups = DiscreteLines.Where(l => l.CascadeGroup > 0).GroupBy(l => l.CascadeGroup);
-                foreach (var g in groups)
-                {
-                    var gLines = g.Where(l => l.EnergyKeV > 0).ToList();
-                    if (gLines.Count >= 2)
-                    {
-                        otherInterferenceEnergies.Add(gLines.Sum(l => l.EnergyKeV));
                     }
                 }
             }
@@ -3639,7 +3571,7 @@ namespace GammaSandbox.Models
             if (emissionMode == SourceEmissionMode.DiscreteLines)
             {
                 var linesInRoi = discreteLines?
-                    .Where(dl => dl.EnergyKeV >= (eLow - 0.05) && dl.EnergyKeV <= (eHigh + 0.05))
+                    .Where(dl => dl.SamplingWeight > 0 && dl.EnergyKeV >= (eLow - 0.05) && dl.EnergyKeV <= (eHigh + 0.05))
                     .OrderBy(dl => dl.EnergyKeV)
                     .ToList() ?? new List<DiscreteLineItem>();
 
@@ -3656,21 +3588,6 @@ namespace GammaSandbox.Models
                 }
                 else
                 {
-                    if (discreteLines != null)
-                    {
-                        foreach (var g in discreteLines.Where(l => l.CascadeGroup > 0).GroupBy(l => l.CascadeGroup))
-                        {
-                            var gLines = g.Where(l => l.EnergyKeV > 0).ToList();
-                            if (gLines.Count > 1)
-                            {
-                                double sumE = gLines.Sum(l => l.EnergyKeV);
-                                if (sumE >= (eLow - 0.05) && sumE <= (eHigh + 0.05))
-                                {
-                                    return $"Group {g.Key} Sum Peak ({sumE:F1} keV)";
-                                }
-                            }
-                        }
-                    }
                     return defaultLabel;
                 }
             }

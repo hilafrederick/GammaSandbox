@@ -59,8 +59,6 @@ struct DiscreteLine {
     double energy_keV = 661.657;
     double intensity = 1.0;
     double yield = 1.0;
-    int cascade_group = 0;
-    double branch_weight = 1.0;
 };
 
 struct SpectrumBin {
@@ -144,7 +142,6 @@ struct SourceConfig {
     int a = 60;
     int isomer_level = 0;
     double isomer_energy_kev = 0.0;
-    bool is_cascade = true;
     bool in_well = false;
     double disk_radius_mm = 2.5;
     std::vector<NuclideSourceConfig> nuclides;
@@ -405,7 +402,6 @@ struct SimConfig {
                 if (src.has("isomer_level")) source.isomer_level = src["isomer_level"].get_int(source.isomer_level);
                 if (src.has("isomer_energy_kev")) source.isomer_energy_kev = src["isomer_energy_kev"].get_double(source.isomer_energy_kev);
                 if (src.has("isomerEnergyKeV")) source.isomer_energy_kev = src["isomerEnergyKeV"].get_double(source.isomer_energy_kev);
-                if (src.has("is_cascade")) source.is_cascade = src["is_cascade"].get_bool(source.is_cascade);
                 if (src.has("in_well")) source.in_well = src["in_well"].get_bool(source.in_well);
                 if (src.has("disk_radius_mm")) source.disk_radius_mm = src["disk_radius_mm"].get_double(source.disk_radius_mm);
                 if (src.has("standoff_distance_mm")) source.standoff_distance_mm = src["standoff_distance_mm"].get_double(source.standoff_distance_mm);
@@ -489,16 +485,13 @@ struct SimConfig {
                     if (mode == "cascade") {
                         source.type = "discrete";
                         source.source_mode = "discrete_lines";
-                        source.is_cascade = true;
                     } else if (mode == "cs137") {
                         source.type = "discrete";
                         source.source_mode = "discrete_lines";
-                        source.is_cascade = false;
                         source.discrete_lines = { { 661.657, 0.851, 0.851 } };
                     } else if (mode == "mono") {
                         source.type = "discrete";
                         source.source_mode = "discrete_lines";
-                        source.is_cascade = false;
                     }
                 }
 
@@ -522,17 +515,7 @@ struct SimConfig {
                                 line.intensity = line.yield;
                             }
 
-                            if (item.has("cascade_group")) {
-                                line.cascade_group = (int)item["cascade_group"].get_int64(0);
-                            } else if (item.has("group")) {
-                                line.cascade_group = (int)item["group"].get_int64(0);
-                            }
-
-                            if (item.has("branch_weight")) {
-                                line.branch_weight = item["branch_weight"].get_double(1.0);
-                            } else if (item.has("weight")) {
-                                line.branch_weight = item["weight"].get_double(1.0);
-                            }
+                            // Obsolete cascade/group fields in saved configs are ignored.
                             source.discrete_lines.push_back(line);
                         }
                     }

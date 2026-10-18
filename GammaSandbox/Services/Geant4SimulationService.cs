@@ -239,11 +239,15 @@ namespace GammaSandbox.Services
             object sourceObj;
             if (config.EmissionMode == SourceEmissionMode.DiscreteLines)
             {
+                // One photon per history. Older workers use branch_weight to choose the
+                // independent line and yield as a subsequent acceptance probability.
                 var lines = (config.DiscreteLines != null && config.DiscreteLines.Count > 0)
-                    ? config.DiscreteLines.Select(l => new { energy_keV = l.EnergyKeV, intensity = l.Intensity, yield = l.Intensity, description = l.Description, cascade_group = l.CascadeGroup, branch_weight = l.BranchWeight }).ToArray()
+                    ? config.DiscreteLines.Where(l => l.SamplingWeight > 0).Select(l => new { energy_keV = l.EnergyKeV, intensity = l.SamplingWeight, yield = 1.0, description = l.Description, branch_weight = l.SamplingWeight }).ToArray()
                     : (nuclide.DiscreteLines.Count > 0
-                        ? nuclide.DiscreteLines.Select(l => new { energy_keV = l.EnergyKeV, intensity = l.Yield, yield = l.Yield, description = l.Description, cascade_group = l.CascadeGroup, branch_weight = l.BranchWeight }).ToArray()
-                        : new[] { new { energy_keV = config.MonoEnergyKeV > 0 ? config.MonoEnergyKeV : 661.657, intensity = 1.0, yield = 1.0, description = "Mono", cascade_group = 0, branch_weight = 1.0 } });
+                        ? nuclide.DiscreteLines.Where(l => l.EnergyKeV > 0 && l.Yield > 0).Select(l => new { energy_keV = l.EnergyKeV, intensity = l.Yield, yield = 1.0, description = l.Description, branch_weight = l.Yield }).ToArray()
+                        : new[] { new { energy_keV = config.MonoEnergyKeV > 0 ? config.MonoEnergyKeV : 661.657, intensity = 1.0, yield = 1.0, description = "Mono", branch_weight = 1.0 } });
+                if (lines.Length == 0)
+                    throw new InvalidOperationException("Discrete sources require at least one positive energy and intensity.");
 
                 sourceObj = new
                 {
@@ -251,8 +255,8 @@ namespace GammaSandbox.Services
                     record_pulses = config.RecordPulses,
                     geometry = config.SourceGeometry,
                     type = "discrete",
-                    isotope = nuclide.Name,
-                    is_cascade = config.IsCascade || (nuclide != null && nuclide.IsCascade),
+                    isotope = "Discrete",
+                    is_cascade = false,
                     in_well = config.SourceInWell,
                     disk_radius_mm = config.SourceDiskRadiusMm,
                     standoff_distance_mm = config.StandoffDistanceMm,
