@@ -2426,6 +2426,7 @@ namespace GammaSandbox.ViewModels
                 Math.Abs(_currentSpectrum.InitialEmissionRate - rate) > 1e-9)
                 InvalidateDetectorSpectrum();
             NotifyBatchIncrement();
+            RefreshExpectedEmissionLines();
             OnPropertyChanged(nameof(TotalCocktailActivityKBq));
             OnPropertyChanged(nameof(TotalCocktailActivityText));
             OnPropertyChanged(nameof(TotalCocktailExpectedDecays));
@@ -2433,6 +2434,7 @@ namespace GammaSandbox.ViewModels
             OnPropertyChanged(nameof(CurrentActivityText));
             OnPropertyChanged(nameof(ExpectedDecaysText));
             OnPropertyChanged(nameof(SourceSummaryBadge));
+            SpectrumDisplayOptionsChanged?.Invoke();
         }
 
         // Discrete Photon Lines Mode
@@ -2483,11 +2485,13 @@ namespace GammaSandbox.ViewModels
             if (NewLineEnergyKeV > 0 && NewLineIntensity > 0)
             {
                 var line = new DiscreteLineItem(NewLineEnergyKeV, NewLineIntensity, NewLineDescription, NewLineCascadeGroup);
-                line.PropertyChanged += (s, e) => { FormatDiscreteLinesAsText(); UpdateRoiSeedingForCurrentMode(); };
+                line.PropertyChanged += (s, e) => { FormatDiscreteLinesAsText(); UpdateRoiSeedingForCurrentMode(); RefreshExpectedEmissionLines(); SpectrumDisplayOptionsChanged?.Invoke(); };
                 DiscreteLines.Add(line);
                 FormatDiscreteLinesAsText();
                 UpdateRoiSeedingForCurrentMode();
+                RefreshExpectedEmissionLines();
                 InvalidateDetectorSpectrum();
+                SpectrumDisplayOptionsChanged?.Invoke();
             }
         }
 
@@ -2498,7 +2502,9 @@ namespace GammaSandbox.ViewModels
                 DiscreteLines.Remove(line);
                 FormatDiscreteLinesAsText();
                 UpdateRoiSeedingForCurrentMode();
+                RefreshExpectedEmissionLines();
                 InvalidateDetectorSpectrum();
+                SpectrumDisplayOptionsChanged?.Invoke();
             }
         }
 
@@ -2507,7 +2513,9 @@ namespace GammaSandbox.ViewModels
             DiscreteLines.Clear();
             FormatDiscreteLinesAsText();
             UpdateRoiSeedingForCurrentMode();
+            RefreshExpectedEmissionLines();
             InvalidateDetectorSpectrum();
+            SpectrumDisplayOptionsChanged?.Invoke();
         }
 
         public void ApplyDiscreteLinesPreset(DiscreteLinesPreset preset)
@@ -2517,7 +2525,7 @@ namespace GammaSandbox.ViewModels
             foreach (var l in preset.Lines)
             {
                 var item = new DiscreteLineItem(l.EnergyKeV, l.Intensity, l.Description, l.CascadeGroup, l.BranchWeight);
-                item.PropertyChanged += (s, e) => { FormatDiscreteLinesAsText(); UpdateRoiSeedingForCurrentMode(); };
+                item.PropertyChanged += (s, e) => { FormatDiscreteLinesAsText(); UpdateRoiSeedingForCurrentMode(); RefreshExpectedEmissionLines(); SpectrumDisplayOptionsChanged?.Invoke(); };
                 DiscreteLines.Add(item);
                 if (l.EnergyKeV * 1.25 > maxE) maxE = l.EnergyKeV * 1.25;
             }
@@ -2530,7 +2538,9 @@ namespace GammaSandbox.ViewModels
             MaxEnergyKeV = Math.Ceiling(maxE / 500.0) * 500.0;
             FormatDiscreteLinesAsText();
             UpdateRoiSeedingForCurrentMode();
+            RefreshExpectedEmissionLines();
             InvalidateDetectorSpectrum();
+            SpectrumDisplayOptionsChanged?.Invoke();
         }
 
         public string DiscreteLinesTextInput
@@ -2617,7 +2627,7 @@ namespace GammaSandbox.ViewModels
                 DiscreteLines.Clear();
                 foreach (var item in parsed)
                 {
-                    item.PropertyChanged += (s, e) => { FormatDiscreteLinesAsText(); UpdateRoiSeedingForCurrentMode(); };
+                    item.PropertyChanged += (s, e) => { FormatDiscreteLinesAsText(); UpdateRoiSeedingForCurrentMode(); RefreshExpectedEmissionLines(); SpectrumDisplayOptionsChanged?.Invoke(); };
                     DiscreteLines.Add(item);
                 }
                 double maxLine = DiscreteLines.Max(l => l.EnergyKeV);
@@ -2627,7 +2637,9 @@ namespace GammaSandbox.ViewModels
                 if (maxE > MaxEnergyKeV) MaxEnergyKeV = Math.Ceiling(maxE / 500.0) * 500.0;
                 FormatDiscreteLinesAsText();
                 UpdateRoiSeedingForCurrentMode();
+                RefreshExpectedEmissionLines();
                 InvalidateDetectorSpectrum();
+                SpectrumDisplayOptionsChanged?.Invoke();
             }
         }
 

@@ -1627,15 +1627,6 @@ namespace GammaSandbox
             }
         }
 
-        private void OnRefreshExpectedLinesClicked(object? sender, RoutedEventArgs e)
-        {
-            _viewModel.RefreshExpectedEmissionLines();
-            lock (PlotControl.Plot.Sync)
-            {
-                RebuildExpectedLinePlottables();
-            }
-            SafeRefreshPlot(force: true);
-        }
 
         private void OnZoomToExpectedLineRowClicked(object? sender, RoutedEventArgs e)
         {
