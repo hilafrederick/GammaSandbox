@@ -10,6 +10,7 @@
 #include "Randomize.hh"
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 PrimaryGeneratorAction::PrimaryGeneratorAction(const DetectorConstruction* detector, const SimConfig& config)
 : G4VUserPrimaryGeneratorAction(),
@@ -40,8 +41,8 @@ void PrimaryGeneratorAction::SyncConfiguration(const SimConfig& config)
     fNuclideList.clear();
     fNuclideCdf.clear();
     fAcquisitionClock.components.clear();
-    fLineEnergiesKeV.clear();
-    fLineCdf.clear();
+    fDiscreteBranches.clear();
+    fDiscreteBranchCdf.clear();
     fBinEMinKeV.clear();
     fBinEMaxKeV.clear();
     fBinCdf.clear();
@@ -106,27 +107,87 @@ void PrimaryGeneratorAction::SyncConfiguration(const SimConfig& config)
         }
     }
 
-    // 2. Setup Mode 2 (Discrete Lines)
+    // 2. Setup Mode 2 (Discrete Lines & Coincidence Cascade Groups)
     if (fConfig.source.source_mode == "discrete_lines" || fConfig.source.source_mode == "discrete") {
-        double totalYield = 0.0;
+        fDiscreteBranches.clear();
+        fDiscreteBranchCdf.clear();
+
         if (!fConfig.source.discrete_lines.empty()) {
+            bool hasCascadeGroups = false;
             for (const auto& line : fConfig.source.discrete_lines) {
-                double w = (line.intensity > 0.0) ? line.intensity : line.yield;
-                if (w > 0.0) {
-                    totalYield += w;
-                    fLineEnergiesKeV.push_back(line.energy_keV);
-                    fLineCdf.push_back(totalYield);
+                if (line.cascade_group > 0) {
+                    hasCascadeGroups = true;
+                    break;
+                }
+            }
+
+            if (!hasCascadeGroups && fConfig.source.is_cascade && fConfig.source.discrete_lines.size() > 1) {
+                // Legacy cascade mode: all lines in one monolithic cascade group
+                DiscreteEmissionBranch branch;
+                branch.cascade_group = 1;
+                branch.branch_weight = 1.0;
+                for (const auto& line : fConfig.source.discrete_lines) {
+                    branch.lines.push_back(line);
+                }
+                fDiscreteBranches.push_back(branch);
+            } else {
+                std::map<int, std::vector<DiscreteLine>> groupMap;
+                std::map<int, double> groupWeightMap;
+                std::vector<int> groupOrder;
+
+                for (const auto& line : fConfig.source.discrete_lines) {
+                    if (line.cascade_group > 0) {
+                        int g = line.cascade_group;
+                        if (groupMap.find(g) == groupMap.end()) {
+                            groupOrder.push_back(g);
+                            double bw = (line.branch_weight > 0.0) ? line.branch_weight : 1.0;
+                            groupWeightMap[g] = bw;
+                        }
+                        groupMap[g].push_back(line);
+                    } else {
+                        // Independent line (cascade_group <= 0)
+                        DiscreteEmissionBranch branch;
+                        branch.cascade_group = 0;
+                        double w = (line.branch_weight > 0.0) ? line.branch_weight : ((line.intensity > 0.0) ? line.intensity : line.yield);
+                        branch.branch_weight = (w > 0.0) ? w : 1.0;
+                        branch.lines.push_back(line);
+                        fDiscreteBranches.push_back(branch);
+                    }
+                }
+
+                for (int g : groupOrder) {
+                    DiscreteEmissionBranch branch;
+                    branch.cascade_group = g;
+                    branch.branch_weight = groupWeightMap[g];
+                    branch.lines = groupMap[g];
+                    fDiscreteBranches.push_back(branch);
                 }
             }
         }
-        if (fLineEnergiesKeV.empty()) {
-            fLineEnergiesKeV.push_back(fConfig.source.mono_energy_kev);
-            fLineCdf.push_back(1.0);
-            totalYield = 1.0;
+
+        if (fDiscreteBranches.empty()) {
+            DiscreteLine fallbackLine;
+            fallbackLine.energy_keV = fConfig.source.mono_energy_kev > 0 ? fConfig.source.mono_energy_kev : 661.657;
+            fallbackLine.intensity = 1.0;
+            fallbackLine.yield = 1.0;
+            fallbackLine.cascade_group = 0;
+            fallbackLine.branch_weight = 1.0;
+
+            DiscreteEmissionBranch branch;
+            branch.cascade_group = 0;
+            branch.branch_weight = 1.0;
+            branch.lines.push_back(fallbackLine);
+            fDiscreteBranches.push_back(branch);
         }
-        if (totalYield > 0.0) {
-            for (auto& val : fLineCdf) {
-                val /= totalYield;
+
+        double totalBranchWeight = 0.0;
+        for (const auto& branch : fDiscreteBranches) {
+            totalBranchWeight += branch.branch_weight;
+            fDiscreteBranchCdf.push_back(totalBranchWeight);
+        }
+        if (totalBranchWeight > 0.0) {
+            for (auto& val : fDiscreteBranchCdf) {
+                val /= totalBranchWeight;
             }
         }
     }
@@ -314,15 +375,42 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
         }
     }
     else {
-        // Mode 2: Discrete Photon Line Emission (Single photon per history, no coincidence cascades)
-        if (fConfig.source.is_cascade && fConfig.source.discrete_lines.size() > 1) {
-            // Optional cascade mode for backward compatibility
+        // Mode 2: Discrete Photon Line Emission with Coincidence / Cascade Groups
+        if (!fDiscreteBranches.empty()) {
+            size_t branchIdx = 0;
+            if (fDiscreteBranches.size() > 1 && !fDiscreteBranchCdf.empty()) {
+                double roll = G4UniformRand();
+                auto it = std::upper_bound(fDiscreteBranchCdf.begin(), fDiscreteBranchCdf.end(), roll);
+                branchIdx = std::distance(fDiscreteBranchCdf.begin(), it);
+                if (branchIdx >= fDiscreteBranches.size()) branchIdx = fDiscreteBranches.size() - 1;
+            }
+
+            const auto& branch = fDiscreteBranches[branchIdx];
+
             fParticleGun->SetParticleDefinition(fGammaDef);
             fParticleGun->SetParticlePosition(pos);
 
-            for (const auto& line : fConfig.source.discrete_lines) {
-                double w = (line.intensity > 0.0) ? line.intensity : line.yield;
-                if (G4UniformRand() <= w) {
+            if (branch.cascade_group > 0) {
+                // Coincidence Cascade Group: emit all lines in this group coincidentally in the same event
+                for (const auto& line : branch.lines) {
+                    double y = (line.yield > 0.0) ? line.yield : ((line.intensity > 0.0) ? line.intensity : 1.0);
+                    if (G4UniformRand() <= y) {
+                        G4double cosTheta = 2.0 * G4UniformRand() - 1.0;
+                        G4double sinTheta = std::sqrt(std::max(0.0, 1.0 - cosTheta * cosTheta));
+                        G4double phiLine  = twopi * G4UniformRand();
+                        G4ThreeVector dir(sinTheta * std::cos(phiLine), sinTheta * std::sin(phiLine), cosTheta);
+                        if (hasSrcRot) dir = rotSrc * dir;
+
+                        fParticleGun->SetParticleEnergy(line.energy_keV * keV);
+                        fParticleGun->SetParticleMomentumDirection(dir);
+                        fParticleGun->GeneratePrimaryVertex(anEvent);
+                    }
+                }
+            } else if (!branch.lines.empty()) {
+                // Independent line: emit only that single photon
+                const auto& line = branch.lines[0];
+                double y = (line.yield > 0.0) ? line.yield : ((line.intensity > 0.0) ? line.intensity : 1.0);
+                if (G4UniformRand() <= y) {
                     G4double cosTheta = 2.0 * G4UniformRand() - 1.0;
                     G4double sinTheta = std::sqrt(std::max(0.0, 1.0 - cosTheta * cosTheta));
                     G4double phiLine  = twopi * G4UniformRand();
@@ -334,26 +422,6 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
                     fParticleGun->GeneratePrimaryVertex(anEvent);
                 }
             }
-        } else if (!fLineEnergiesKeV.empty()) {
-            // Clean single-photon line emission according to relative intensity
-            double roll = G4UniformRand();
-            auto it = std::upper_bound(fLineCdf.begin(), fLineCdf.end(), roll);
-            size_t idx = std::distance(fLineCdf.begin(), it);
-            if (idx >= fLineEnergiesKeV.size()) idx = fLineEnergiesKeV.size() - 1;
-
-            double energyKeV = fLineEnergiesKeV[idx];
-
-            G4double cosTheta = 2.0 * G4UniformRand() - 1.0;
-            G4double sinTheta = std::sqrt(std::max(0.0, 1.0 - cosTheta * cosTheta));
-            G4double phiLine  = twopi * G4UniformRand();
-            G4ThreeVector dir(sinTheta * std::cos(phiLine), sinTheta * std::sin(phiLine), cosTheta);
-            if (hasSrcRot) dir = rotSrc * dir;
-
-            fParticleGun->SetParticleDefinition(fGammaDef);
-            fParticleGun->SetParticlePosition(pos);
-            fParticleGun->SetParticleEnergy(energyKeV * keV);
-            fParticleGun->SetParticleMomentumDirection(dir);
-            fParticleGun->GeneratePrimaryVertex(anEvent);
         }
     }
 }

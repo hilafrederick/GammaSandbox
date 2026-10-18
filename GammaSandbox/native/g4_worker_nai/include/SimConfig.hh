@@ -59,6 +59,8 @@ struct DiscreteLine {
     double energy_keV = 661.657;
     double intensity = 1.0;
     double yield = 1.0;
+    int cascade_group = 0;
+    double branch_weight = 1.0;
 };
 
 struct SpectrumBin {
@@ -518,6 +520,18 @@ struct SimConfig {
                             } else if (item.has("yield")) {
                                 line.yield = item["yield"].get_double(1.0);
                                 line.intensity = line.yield;
+                            }
+
+                            if (item.has("cascade_group")) {
+                                line.cascade_group = (int)item["cascade_group"].get_int64(0);
+                            } else if (item.has("group")) {
+                                line.cascade_group = (int)item["group"].get_int64(0);
+                            }
+
+                            if (item.has("branch_weight")) {
+                                line.branch_weight = item["branch_weight"].get_double(1.0);
+                            } else if (item.has("weight")) {
+                                line.branch_weight = item["weight"].get_double(1.0);
                             }
                             source.discrete_lines.push_back(line);
                         }

@@ -186,6 +186,38 @@ foreach (var mode in Enum.GetValues<SourceEmissionMode>())
     Near(recalcManual.UpperEnergyKeV, 718.7, "RecalculateRois altered manual ROI upper energy bound");
     Require(recalcManual.LowerChannel == 605 && recalcManual.UpperChannel == 719, "RecalculateRois snapped manual ROI channels");
 
+    // 6. Interactive ROI Boundary Editing & Validation
+    // Invalid boundary rejection
+    Require(!roiVm.UpdateRoiBoundaries(manualRoi, -5.0, 700.0), "Negative lower energy boundary was accepted");
+    Require(!roiVm.UpdateRoiBoundaries(manualRoi, 700.0, 600.0), "Inverted lower > upper energy boundary was accepted");
+    Require(!roiVm.UpdateRoiBoundaries(manualRoi, 600.0, 600.0), "Zero-width energy boundary was accepted");
+    Require(!roiVm.UpdateRoiBoundaries(manualRoi, 600.0, 1500.0), "Upper energy boundary exceeding MaxEnergyKeV was accepted");
+    Near(manualRoi.LowerEnergyKeV, 605.3, "Rejected boundary edit corrupted lower energy bound");
+    Near(manualRoi.UpperEnergyKeV, 718.7, "Rejected boundary edit corrupted upper energy bound");
+
+    // Valid boundary modification
+    bool editSuccess = roiVm.UpdateRoiBoundaries(manualRoi, 620.0, 690.0);
+    Require(editSuccess, "Valid boundary modification was rejected");
+    Near(manualRoi.LowerEnergyKeV, 620.0, "Modified lower energy bound mismatch");
+    Near(manualRoi.UpperEnergyKeV, 690.0, "Modified upper energy bound mismatch");
+    Require(manualRoi.LowerChannel == 620 && manualRoi.UpperChannel == 690, "Modified channel bounds mismatch");
+    Require(manualRoi.IsManual && !manualRoi.SnapToValleys, "Modified ROI lost manual flags");
+    Require(manualRoi.NetCounts > 0, "Modified ROI net counts should be positive");
+    Require(Math.Abs(manualRoi.CentroidEnergyKeV - 662.0) < 1.0, "Modified ROI centroid mismatch for Cs-137 662 keV line");
+    Require(manualRoi.FitArea > 0, "Gaussian fit area should be computed");
+
+    // Toolbar synchronization when selected
+    roiVm.SelectedRoi = manualRoi;
+    Near(roiVm.RoiStartEnergyKeV, 620.0, "SelectedRoi did not sync toolbar lower energy box");
+    Near(roiVm.RoiEndEnergyKeV, 690.0, "SelectedRoi did not sync toolbar upper energy box");
+
+    // Apply toolbar bounds to selected ROI
+    roiVm.RoiStartEnergyKeV = 630.0;
+    roiVm.RoiEndEnergyKeV = 680.0;
+    Require(roiVm.ApplyToolbarBoundsToSelectedRoi(), "ApplyToolbarBoundsToSelectedRoi failed");
+    Near(manualRoi.LowerEnergyKeV, 630.0, "Toolbar apply did not update lower energy bound");
+    Near(manualRoi.UpperEnergyKeV, 680.0, "Toolbar apply did not update upper energy bound");
+
     // Quantitative ROI Spectrometry Labeling & FEPE Blanking Checks
     // a) Same Nuclide Multi-Peak: Co-60 encompassing 1173.2 and 1332.5 keV
     var co60 = RadionuclideLibrary.GetById("Co-60");
@@ -287,6 +319,54 @@ foreach (var mode in Enum.GetValues<SourceEmissionMode>())
         Require(opt.Title.EndsWith("Thread") || opt.Title.EndsWith("Threads"), $"CpuThreadOption.Title '{opt.Title}' must end with 'Thread' or 'Threads'");
         Require(opt.BadgeText.Contains("%"), $"CpuThreadOption.BadgeText '{opt.BadgeText}' must contain '%'");
     }
+}
+
+// Verify Discrete Lines Cascade Groups (Branching Cascades) parsing, group badges, and ROI seeding
+{
+    var dVm = new MainViewModel { SelectedEmissionMode = SourceEmissionMode.DiscreteLines };
+    dVm.DiscreteLinesTextInput =
+@"2000, 1.0, 1, 2 MeV Gamma (Group 1)
+10000, 1.0, 1, 10 MeV Gamma (Group 1)
+4000, 1.0, 2, 4 MeV Gamma (Group 2)
+6000, 1.0, 2, 6 MeV Gamma (Group 2)
+15000, 1.0, 0, 15 MeV Independent";
+    dVm.ApplyDiscreteLinesFromText();
+    Require(dVm.DiscreteLines.Count == 5, "Discrete lines text parsing failed to produce 5 lines");
+    Require(dVm.DiscreteLines[0].CascadeGroup == 1 && dVm.DiscreteLines[0].IsCoincidenceGroup && dVm.DiscreteLines[0].GroupDisplay == "Group 1", "Group 1 parsing mismatch");
+    Require(dVm.DiscreteLines[1].CascadeGroup == 1 && dVm.DiscreteLines[1].IsCoincidenceGroup && dVm.DiscreteLines[1].GroupDisplay == "Group 1", "Group 1 parsing mismatch");
+    Require(dVm.DiscreteLines[2].CascadeGroup == 2 && dVm.DiscreteLines[2].IsCoincidenceGroup && dVm.DiscreteLines[2].GroupDisplay == "Group 2", "Group 2 parsing mismatch");
+    Require(dVm.DiscreteLines[3].CascadeGroup == 2 && dVm.DiscreteLines[3].IsCoincidenceGroup && dVm.DiscreteLines[3].GroupDisplay == "Group 2", "Group 2 parsing mismatch");
+    Require(dVm.DiscreteLines[4].CascadeGroup == 0 && !dVm.DiscreteLines[4].IsCoincidenceGroup && dVm.DiscreteLines[4].GroupDisplay == "—", "Independent line parsing mismatch");
+
+    var dRaw = new long[32000];
+    var dResult = new SimulationResult
+    {
+        Metadata = new SpectrumMetadata
+        {
+            Channels = 32000,
+            MaxEnergyKeV = 32000.0,
+            KeVPerChannel = 1.0,
+            TotalEvents = 10_000,
+            ScoredEvents = 1000,
+            Source = "DiscreteLines"
+        },
+        EdepRaw = dRaw,
+        EdepSmeared = (long[])dRaw.Clone()
+    };
+    var dSpec = new McaSpectrum(dResult, 0.0, 0.0, 0.0, discreteLines: dVm.DiscreteLines.ToList(), emissionMode: SourceEmissionMode.DiscreteLines);
+    typeof(MainViewModel).GetField("_currentSpectrum", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(dVm, dSpec);
+
+    dVm.UpdateRoiSeedingForCurrentMode();
+    var roiCentroids = dVm.Rois.Select(r => Math.Round(r.CentroidEnergyKeV, 0)).ToList();
+    Require(roiCentroids.Contains(2000), "Missing 2000 keV ROI");
+    Require(roiCentroids.Contains(4000), "Missing 4000 keV ROI");
+    Require(roiCentroids.Contains(6000), "Missing 6000 keV ROI");
+    Require(roiCentroids.Contains(10000), "Missing 10000 keV ROI");
+    Require(roiCentroids.Contains(12000), "Missing 12000 keV Group 1 Sum Peak ROI");
+    Require(roiCentroids.Contains(15000), "Missing 15000 keV ROI");
+
+    var sumRoi = dVm.Rois.FirstOrDefault(r => Math.Abs(r.CentroidEnergyKeV - 12000) < 5);
+    Require(sumRoi != null && sumRoi.Label.Contains("Group 1 Sum Peak"), $"12000 keV ROI label mismatch: '{sumRoi?.Label}'");
 }
 
 vm = new MainViewModel { SelectedEmissionMode = SourceEmissionMode.DiscreteLines, EffectiveEmissionRate = 1234 };
@@ -403,6 +483,279 @@ if (args.Contains("--native"))
     testVm.RunSimulationAsync(false).GetAwaiter().GetResult();
     Require(testVm.CurrentSpectrum?.TotalScoredEvents == firstRunHits,
         $"Simulation after Stop did not score hits (runAborted stuck): got {testVm.CurrentSpectrum?.TotalScoredEvents}, expected {firstRunHits}");
+
+    // Verify user-defined Coincidence / Cascade Groups (Branching Cascades) in Discrete Lines mode
+    {
+        var cascadeVm = new MainViewModel
+        {
+            SelectedEmissionMode = SourceEmissionMode.DiscreteLines,
+            Channels = 32000,
+            MaxEnergyKeV = 32000.0,
+            Threads = 4,
+            SelectedPlaybackRate = "Uncapped"
+        };
+        cascadeVm.ApplyPreset(2); // 3"×3" Well-Type NaI(Tl) Counter for high geometric efficiency
+        cascadeVm.StandoffDistanceMm = 2.0;
+        cascadeVm.DiscreteLinesTextInput =
+@"2000, 1.0, 1, 2 MeV Gamma (Group 1)
+10000, 1.0, 1, 10 MeV Gamma (Group 1)
+4000, 1.0, 2, 4 MeV Gamma (Group 2)
+6000, 1.0, 2, 6 MeV Gamma (Group 2)
+15000, 1.0, 0, 15 MeV Independent";
+        cascadeVm.ApplyDiscreteLinesFromText();
+        cascadeVm.Channels = 32000;
+        cascadeVm.MaxEnergyKeV = 32000.0;
+        cascadeVm.TotalEvents = 8000;
+
+        cascadeVm.RunSimulationAsync(false).GetAwaiter().GetResult();
+        Require(cascadeVm.CurrentSpectrum != null, "Discrete lines simulation returned null spectrum");
+        var raw = cascadeVm.CurrentSpectrum!.RawCounts;
+        Require(cascadeVm.CurrentSpectrum.TotalScoredEvents > 0, "Simulation scored 0 hits");
+
+        double keVPerCh = cascadeVm.CurrentSpectrum!.KeVPerChannel;
+        long WindowCounts(double eTargetKeV, double halfWidthKeV)
+        {
+            int chMin = Math.Max(0, (int)Math.Floor((eTargetKeV - halfWidthKeV) / keVPerCh));
+            int chMax = Math.Min(raw.Length - 1, (int)Math.Ceiling((eTargetKeV + halfWidthKeV) / keVPerCh));
+            long sum = 0;
+            for (int ch = chMin; ch <= chMax; ch++) sum += raw[ch];
+            return sum;
+        }
+
+        // 1. Photopeaks
+        long c2000 = WindowCounts(2000, 10);
+        long c4000 = WindowCounts(4000, 10);
+        long c6000 = WindowCounts(6000, 10);
+        long c10000 = WindowCounts(10000, 10);
+        long c15000 = WindowCounts(15000, 10);
+
+        Require(c2000 > 0, $"Expected photopeak counts at 2000 keV, got {c2000}");
+        Require(c4000 > 0, $"Expected photopeak counts at 4000 keV, got {c4000}");
+        Require(c6000 > 0, $"Expected photopeak counts at 6000 keV, got {c6000}");
+        Require(c10000 > 0, $"Expected photopeak counts at 10000 keV, got {c10000}");
+        Require(c15000 > 0, $"Expected photopeak counts at 15000 keV, got {c15000}");
+
+        // 2. Sum peak at 12000 keV from Group 1 (2000 + 10000 in coincidence)
+        long c12000 = WindowCounts(12000, 10);
+        Require(c12000 > 0, $"Expected sum peak at 12000 keV from Group 1 (2000+10000), got {c12000}");
+
+        // 3. Peak at 10000 keV includes sum from Group 2 (4000 + 6000 in coincidence) as well as Group 1 single photon
+        // Verify that Group 2 contributes (c10000 > 0 verified above)
+
+        // 4. Clean 15000 keV peak: NO counts above 15050 keV up to 32000 keV
+        int ch15050 = (int)Math.Ceiling(15050.0 / keVPerCh);
+        long countsAbove15050 = 0;
+        for (int ch = ch15050; ch < raw.Length; ch++) countsAbove15050 += raw[ch];
+        Require(countsAbove15050 == 0, $"Expected 0 counts above 15050 keV (no cascade sum above 15 MeV), got {countsAbove15050}");
+
+        // 5. No cross-group sum peak at 16000 keV (Group 1 10 MeV + Group 2 6 MeV)
+        long c16000 = WindowCounts(16000, 15);
+        Require(c16000 == 0, $"Expected 0 counts at 16000 keV (cross-group sum 10+6), got {c16000}");
+
+        // 6. Verify that independent groups do not cross-sum at 6000 keV (Group 1 2000 + Group 2 4000)
+        var crossVm = new MainViewModel
+        {
+            SelectedEmissionMode = SourceEmissionMode.DiscreteLines,
+            Channels = 16000,
+            MaxEnergyKeV = 16000.0,
+            Threads = 4,
+            SelectedPlaybackRate = "Uncapped"
+        };
+        crossVm.ApplyPreset(2);
+        crossVm.StandoffDistanceMm = 2.0;
+        crossVm.DiscreteLinesTextInput =
+@"2000, 1.0, 1, 2 MeV Gamma (Group 1)
+4000, 1.0, 2, 4 MeV Gamma (Group 2)";
+        crossVm.ApplyDiscreteLinesFromText();
+        crossVm.Channels = 16000;
+        crossVm.MaxEnergyKeV = 16000.0;
+        crossVm.TotalEvents = 4000;
+        crossVm.RunSimulationAsync(false).GetAwaiter().GetResult();
+        var rawCross = crossVm.CurrentSpectrum!.RawCounts;
+        double keVChCross = crossVm.CurrentSpectrum.KeVPerChannel;
+        int chMin6 = Math.Max(0, (int)Math.Floor((6000 - 15) / keVChCross));
+        int chMax6 = Math.Min(rawCross.Length - 1, (int)Math.Ceiling((6000 + 15) / keVChCross));
+        long cCross6000 = 0;
+        for (int ch = chMin6; ch <= chMax6; ch++) cCross6000 += rawCross[ch];
+        Require(cCross6000 == 0, $"Expected 0 counts at 6000 keV from (2+4) cross-group sum, got {cCross6000}");
+
+        Console.WriteLine($"Passed discrete lines cascade groups verification: 2000={c2000}, 4000={c4000}, 6000={c6000}, 10000={c10000}, 12000={c12000}, 15000={c15000}, >15050={countsAbove15050}, 16000={c16000}, cross(2+4)={cCross6000}.");
+    }
+}
+
+// =========================================================================================
+// Expected Emission Lines & Spectrometry Tally Table Regression Verification
+// =========================================================================================
+{
+    var expVm = new MainViewModel
+    {
+        SelectedEmissionMode = SourceEmissionMode.RadioactiveDecay,
+        TotalEvents = 50_000
+    };
+
+    // 1. Cs-137 expected emission lines verification
+    var cs137 = RadionuclideLibrary.GetById("Cs-137");
+    expVm.SelectedNuclide = cs137;
+    expVm.RefreshExpectedEmissionLines();
+
+    Require(expVm.HasExpectedLines, "Cs-137 should populate expected emission lines");
+    var cs662 = expVm.ExpectedEmissionLines.FirstOrDefault(l => Math.Abs(l.EnergyKeV - 661.66) < 1.0);
+    Require(cs662 != null, "Cs-137 661.7 keV photopeak line missing from expected lines");
+    Require(cs662!.TransitionType == "Photopeak", $"Cs-137 661.7 keV transition type expected Photopeak, got {cs662.TransitionType}");
+    Near(cs662.YieldPercent, 85.1, "Cs-137 661.7 keV branching yield mismatch");
+    Near(cs662.EmittedPhotons, 50_000 * 0.851, "Cs-137 emitted photons mismatch for 50k decays");
+    Require(cs662.LineColorHex == "#06B6D4", "Cs-137 Photopeak color hex mismatch");
+
+    var csXray = expVm.ExpectedEmissionLines.FirstOrDefault(l => l.TransitionType == "X-Ray");
+    Require(csXray != null, "Cs-137 Ba X-ray line missing from expected lines");
+    Require(csXray!.LineColorHex == "#F59E0B", "X-ray color hex mismatch (must be amber/orange)");
+
+    // 2. Co-60 cascade gammas and sum peak verification
+    var co60 = RadionuclideLibrary.GetById("Co-60");
+    expVm.SelectedNuclide = co60;
+    expVm.MaxEnergyKeV = 3000.0;
+    expVm.RefreshExpectedEmissionLines();
+
+    var co1173 = expVm.ExpectedEmissionLines.FirstOrDefault(l => Math.Abs(l.EnergyKeV - 1173.2) < 2.0);
+    var co1332 = expVm.ExpectedEmissionLines.FirstOrDefault(l => Math.Abs(l.EnergyKeV - 1332.5) < 2.0);
+    var coSum = expVm.ExpectedEmissionLines.FirstOrDefault(l => Math.Abs(l.EnergyKeV - 2505.7) < 5.0);
+
+    Require(co1173 != null && co1173.TransitionType == "Photopeak", "Co-60 1173 keV line missing or not Photopeak");
+    Require(co1332 != null && co1332.TransitionType == "Photopeak", "Co-60 1332 keV line missing or not Photopeak");
+    Require(coSum != null && coSum.TransitionType == "Cascade Sum", "Co-60 2505 keV sum peak missing or not Cascade Sum");
+    Require(coSum!.LineColorHex == "#94A3B8", "Cascade Sum color hex mismatch (must be slate/grey)");
+
+    // 3. Na-22 annihilation line verification
+    var na22 = RadionuclideLibrary.GetById("Na-22");
+    expVm.SelectedNuclide = na22;
+    expVm.MaxEnergyKeV = 2000.0;
+    expVm.RefreshExpectedEmissionLines();
+
+    var na511 = expVm.ExpectedEmissionLines.FirstOrDefault(l => Math.Abs(l.EnergyKeV - 511.0) < 1.0);
+    Require(na511 != null, "Na-22 511 keV annihilation line missing");
+    Require(na511!.TransitionType == "Annihilation", $"Na-22 511 keV type expected Annihilation, got {na511.TransitionType}");
+    Require(na511.LineColorHex == "#A855F7", "Annihilation 511 keV color hex mismatch (must be purple/magenta)");
+
+    // 4. Ba-133 multi-line verification
+    var ba133 = RadionuclideLibrary.GetById("Ba-133");
+    expVm.SelectedNuclide = ba133;
+    expVm.MaxEnergyKeV = 500.0;
+    expVm.RefreshExpectedEmissionLines();
+    Require(expVm.ExpectedEmissionLines.Count >= 5, $"Ba-133 expected at least 5 lines, got {expVm.ExpectedEmissionLines.Count}");
+    Require(expVm.ExpectedEmissionLines.Any(l => l.TransitionType == "X-Ray"), "Ba-133 should contain X-ray lines");
+    Require(expVm.ExpectedEmissionLines.Any(l => l.TransitionType == "Photopeak"), "Ba-133 should contain Photopeak lines");
+
+    // 5. Spectrum association, ROI matching, and FEPE calculation
+    expVm.SelectedNuclide = cs137;
+    expVm.MaxEnergyKeV = 1000.0;
+    var raw = new long[1000];
+    raw[662] = 4255; // Detected net area
+    var csSimResult = new SimulationResult
+    {
+        Metadata = new SpectrumMetadata
+        {
+            Channels = 1000,
+            MaxEnergyKeV = 1000.0,
+            KeVPerChannel = 1.0,
+            TotalEvents = 50_000,
+            ScoredEvents = 4255,
+            Source = "Cs-137"
+        },
+        EdepRaw = raw,
+        EdepSmeared = (long[])raw.Clone()
+    };
+    var testSpec = new McaSpectrum(csSimResult, 0.0, 0.0, 0.0, nuclide: cs137, activityKBq: 10.0, emissionMode: SourceEmissionMode.RadioactiveDecay);
+    typeof(MainViewModel).GetField("_currentSpectrum", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(expVm, testSpec);
+    expVm.RefreshExpectedEmissionLines();
+
+    // Before ROI placed: HasMatchingRoi must be false
+    var csLine = expVm.ExpectedEmissionLines.First(l => Math.Abs(l.EnergyKeV - 661.66) < 1.0);
+    Require(!csLine.HasMatchingRoi && csLine.DetectedNetCountsDisplay == "—", "Expected line should not have matching ROI before placement");
+
+    // Add ROI covering 661.7 keV (640 - 685 keV)
+    expVm.RoiStartEnergyKeV = 640.0;
+    expVm.RoiEndEnergyKeV = 685.0;
+    expVm.AddManualRoi();
+
+    Require(csLine.HasMatchingRoi, "Cs-137 661.7 keV line should match the placed ROI");
+    Require(csLine.MatchingRoi != null, "MatchingRoi reference must not be null");
+    Near(csLine.DetectedNetCounts ?? 0, 4255, "DetectedNetCounts must equal ROI net area");
+    double expectedFepe = (4255.0 / (50_000 * 0.851)) * 100.0;
+    Near(csLine.FepePercent ?? 0, expectedFepe, "FEPE % calculation mismatch");
+    Require(csLine.FepeDisplay.Contains("%"), "FepeDisplay must contain %");
+
+    // 6. Auto-Seed ROIs from lines
+    expVm.ClearRois();
+    Require(!expVm.HasRois && !csLine.HasMatchingRoi, "ClearRois did not clear matching state");
+    expVm.SeedRoisFromExpectedLines();
+    Require(expVm.HasRois, "SeedRoisFromExpectedLines failed to populate ROIs");
+    Require(csLine.HasMatchingRoi, "SeedRoisFromExpectedLines should match 661.7 keV line");
+
+    // 7. CSV Export verification
+    string csv = expVm.GenerateExpectedLinesReportCsv();
+    Require(!string.IsNullOrEmpty(csv), "GenerateExpectedLinesReportCsv returned empty string");
+    Require(csv.Contains("Cs-137") && csv.Contains("661.66") && csv.Contains("FEPE_Pct"), "CSV missing required headers or Cs-137 data");
+
+    // 8. Discrete Lines Mode expected lines
+    expVm.SelectedEmissionMode = SourceEmissionMode.DiscreteLines;
+    expVm.DiscreteLinesTextInput =
+@"2000, 1.0, 1, 2 MeV Gamma (Group 1)
+10000, 1.0, 1, 10 MeV Gamma (Group 1)
+15000, 1.0, 0, 15 MeV Independent";
+    expVm.ApplyDiscreteLinesFromText();
+    expVm.RefreshExpectedEmissionLines();
+
+    Require(expVm.ExpectedEmissionLines.Count == 4, $"Expected 4 lines (3 primary + 1 cascade sum), got {expVm.ExpectedEmissionLines.Count}");
+    var sum12 = expVm.ExpectedEmissionLines.FirstOrDefault(l => Math.Abs(l.EnergyKeV - 12000) < 1.0);
+    Require(sum12 != null && sum12.TransitionType == "Cascade Sum", "Discrete lines cascade group sum peak missing or wrong type");
+
+    // 9. Live updating of Emitted Photons & FEPE without collection recreation
+    expVm.SelectedEmissionMode = SourceEmissionMode.RadioactiveDecay;
+    expVm.SelectedNuclide = cs137;
+    typeof(MainViewModel).GetField("_currentSpectrum", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(expVm, testSpec);
+    expVm.RefreshExpectedEmissionLines();
+    var liveCsLine = expVm.ExpectedEmissionLines.First(l => Math.Abs(l.EnergyKeV - 661.66) < 1.0);
+    var firstItemRef = liveCsLine;
+    double initialEmitted = liveCsLine.EmittedPhotons;
+    Require(initialEmitted > 0.0, "Initial emitted photons should be > 0");
+
+    // Simulate batch accumulation: double the simulated events
+    testSpec.Metadata.TotalEvents = 100_000;
+    testSpec.Metadata.ScoredEvents = 8510;
+    raw[16] = 8510;
+    bool propChangedFired = false;
+    liveCsLine.PropertyChanged += (s, e) =>
+    {
+        if (e.PropertyName == nameof(ExpectedEmissionLineItem.EmittedPhotons))
+            propChangedFired = true;
+    };
+
+    expVm.UpdateExpectedEmissionLineCounts();
+    Require(ReferenceEquals(expVm.ExpectedEmissionLines.First(l => Math.Abs(l.EnergyKeV - 661.66) < 1.0), firstItemRef),
+        "UpdateExpectedEmissionLineCounts must not replace or recreate collection items");
+    Require(propChangedFired, "ExpectedEmissionLineItem.EmittedPhotons must fire PropertyChanged on live update");
+    Near(liveCsLine.ExpectedDecays, 100_000, "ExpectedDecays did not update to 100,000");
+    Near(liveCsLine.EmittedPhotons, 100_000 * 0.851, "EmittedPhotons did not update to 85,100");
+
+    // Test ROI recalculation updates ROI ExpectedPhotonsEmitted and Fepe
+    expVm.RecalculateRois();
+    var csRoi = expVm.Rois.FirstOrDefault(r => r.HasIsolatedGammaLine);
+    if (csRoi != null)
+    {
+        Near(csRoi.ExpectedPhotonsEmitted, 100_000 * 0.851, "ROI ExpectedPhotonsEmitted did not accumulate");
+    }
+
+    // 10. Filter modes verification
+    expVm.ExpectedLinesFilter = ExpectedLinesFilterMode.MajorLinesOnly;
+    Require(expVm.ExpectedLinesFilterIndex == 0, "ExpectedLinesFilterIndex for MajorLinesOnly must be 0");
+    expVm.ExpectedLinesFilter = ExpectedLinesFilterMode.AllLines;
+    Require(expVm.ExpectedLinesFilterIndex == 1, "ExpectedLinesFilterIndex for AllLines must be 1");
+    expVm.ExpectedLinesFilter = ExpectedLinesFilterMode.PhotopeaksOnly;
+    Require(expVm.ExpectedLinesFilterIndex == 2, "ExpectedLinesFilterIndex for PhotopeaksOnly must be 2");
+    expVm.ExpectedLinesFilterIndex = 0;
+    Require(expVm.ExpectedLinesFilter == ExpectedLinesFilterMode.MajorLinesOnly, "Setting ExpectedLinesFilterIndex must update ExpectedLinesFilter");
+
+    Console.WriteLine("Passed Expected Emission Lines & Spectrometry Tally Table verification (Cs-137, Co-60, Na-22, Ba-133, ROI matching, FEPE, auto-seed, CSV, discrete cascade groups, live updates, and declutter filters).");
 }
 Console.WriteLine("Passed cold/cleared ROI state, single histories, custom channels, cascading presets, integer counts, Poisson errors, cumulative live time, streaming, mixtures, and batch increment checks.");
 

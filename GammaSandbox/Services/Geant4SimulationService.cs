@@ -240,10 +240,10 @@ namespace GammaSandbox.Services
             if (config.EmissionMode == SourceEmissionMode.DiscreteLines)
             {
                 var lines = (config.DiscreteLines != null && config.DiscreteLines.Count > 0)
-                    ? config.DiscreteLines.Select(l => new { energy_keV = l.EnergyKeV, intensity = l.Intensity, yield = l.Intensity, description = l.Description }).ToArray()
+                    ? config.DiscreteLines.Select(l => new { energy_keV = l.EnergyKeV, intensity = l.Intensity, yield = l.Intensity, description = l.Description, cascade_group = l.CascadeGroup, branch_weight = l.BranchWeight }).ToArray()
                     : (nuclide.DiscreteLines.Count > 0
-                        ? nuclide.DiscreteLines.Select(l => new { energy_keV = l.EnergyKeV, intensity = l.Yield, yield = l.Yield, description = l.Description }).ToArray()
-                        : new[] { new { energy_keV = config.MonoEnergyKeV > 0 ? config.MonoEnergyKeV : 661.657, intensity = 1.0, yield = 1.0, description = "Mono" } });
+                        ? nuclide.DiscreteLines.Select(l => new { energy_keV = l.EnergyKeV, intensity = l.Yield, yield = l.Yield, description = l.Description, cascade_group = l.CascadeGroup, branch_weight = l.BranchWeight }).ToArray()
+                        : new[] { new { energy_keV = config.MonoEnergyKeV > 0 ? config.MonoEnergyKeV : 661.657, intensity = 1.0, yield = 1.0, description = "Mono", cascade_group = 0, branch_weight = 1.0 } });
 
                 sourceObj = new
                 {

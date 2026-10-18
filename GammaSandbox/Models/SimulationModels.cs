@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using System.Threading;
 
@@ -475,6 +476,8 @@ namespace GammaSandbox.Models
         private double _energyKeV = 661.657;
         private double _intensity = 1.0;
         private string _description = string.Empty;
+        private int _cascadeGroup = 0;
+        private double _branchWeight = 1.0;
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -517,13 +520,60 @@ namespace GammaSandbox.Models
             }
         }
 
+        public int CascadeGroup
+        {
+            get => _cascadeGroup;
+            set
+            {
+                if (_cascadeGroup != value)
+                {
+                    _cascadeGroup = value;
+                    OnPropertyChanged(nameof(CascadeGroup));
+                    OnPropertyChanged(nameof(GroupDisplay));
+                    OnPropertyChanged(nameof(GroupColorHex));
+                    OnPropertyChanged(nameof(IsCoincidenceGroup));
+                }
+            }
+        }
+
+        public double BranchWeight
+        {
+            get => _branchWeight;
+            set
+            {
+                if (Math.Abs(_branchWeight - value) > 1e-6)
+                {
+                    _branchWeight = value;
+                    OnPropertyChanged(nameof(BranchWeight));
+                }
+            }
+        }
+
+        public bool IsCoincidenceGroup => _cascadeGroup > 0;
+
+        public string GroupDisplay => _cascadeGroup > 0 ? $"Group {_cascadeGroup}" : "—";
+
+        public string GroupColorHex => _cascadeGroup switch
+        {
+            1 => "#38BDF8", // sky
+            2 => "#F59E0B", // amber
+            3 => "#10B981", // emerald
+            4 => "#A855F7", // purple
+            5 => "#EC4899", // pink
+            6 => "#06B6D4", // cyan
+            7 => "#F97316", // orange
+            _ => _cascadeGroup > 0 ? "#6366F1" : "#6B7280" // indigo or gray
+        };
+
         public DiscreteLineItem() { }
 
-        public DiscreteLineItem(double energyKeV, double intensity, string description = "")
+        public DiscreteLineItem(double energyKeV, double intensity, string description = "", int cascadeGroup = 0, double branchWeight = 1.0)
         {
             _energyKeV = energyKeV;
             _intensity = intensity;
             _description = description;
+            _cascadeGroup = cascadeGroup;
+            _branchWeight = branchWeight;
         }
 
         protected virtual void OnPropertyChanged(string propertyName)
@@ -802,16 +852,20 @@ namespace GammaSandbox.Models
         public string Description { get; set; } = string.Empty;
         public bool IsXRay { get; set; } = false;
         public bool IsAnnihilation { get; set; } = false;
+        public int CascadeGroup { get; set; } = 0;
+        public double BranchWeight { get; set; } = 1.0;
 
         public GammaLine() { }
 
-        public GammaLine(double energyKeV, double yield, string description = "", bool isXRay = false, bool isAnnihilation = false)
+        public GammaLine(double energyKeV, double yield, string description = "", bool isXRay = false, bool isAnnihilation = false, int cascadeGroup = 0, double branchWeight = 1.0)
         {
             EnergyKeV = energyKeV;
             Yield = yield;
             Description = description;
             IsXRay = isXRay || TargetLine.DetectXRayLabel(description);
             IsAnnihilation = isAnnihilation || TargetLine.DetectAnnihilationLine(energyKeV, description);
+            CascadeGroup = cascadeGroup;
+            BranchWeight = branchWeight;
         }
     }
 
@@ -891,6 +945,177 @@ namespace GammaSandbox.Models
             }
             return false;
         }
+    }
+
+    public enum ExpectedLinesFilterMode
+    {
+        MajorLinesOnly = 0, // Yield >= 2.0% (Default)
+        AllLines = 1,       // All lines in library
+        PhotopeaksOnly = 2  // Exclude X-Rays and Cascade Sums
+    }
+
+    public class ExpectedEmissionLineItem : INotifyPropertyChanged
+    {
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        private void OnPropertyChanged([CallerMemberName] string? propName = null)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propName));
+        }
+
+        public int Id { get; set; }
+        public string NuclideId { get; set; } = string.Empty;
+        public string NuclideName { get; set; } = string.Empty;
+        public double EnergyKeV { get; set; }
+        public string EnergyDisplay => $"{EnergyKeV:F2} keV";
+        public string Label { get; set; } = string.Empty;
+        public string TransitionType { get; set; } = "Photopeak"; // Photopeak, X-Ray, Annihilation, Cascade Sum
+        public double YieldPercent { get; set; }
+        public string YieldDisplay => YieldPercent > 0.0 ? $"{YieldPercent:F2}%" : (TransitionType == "Cascade Sum" ? "Coincidence" : "—");
+        private double _expectedDecays;
+        public double ExpectedDecays
+        {
+            get => _expectedDecays;
+            set
+            {
+                if (Math.Abs(_expectedDecays - value) > 1e-9)
+                {
+                    _expectedDecays = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        private double _emittedPhotons;
+        public double EmittedPhotons
+        {
+            get => _emittedPhotons;
+            set
+            {
+                if (Math.Abs(_emittedPhotons - value) > 1e-9)
+                {
+                    _emittedPhotons = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(EmittedPhotonsDisplay));
+                    OnPropertyChanged(nameof(FepePercent));
+                    OnPropertyChanged(nameof(FepeUncertainty));
+                    OnPropertyChanged(nameof(FepeDisplay));
+                }
+            }
+        }
+
+        public string EmittedPhotonsDisplay => EmittedPhotons > 0.0 ? $"{EmittedPhotons:N0}" : (TransitionType == "Cascade Sum" ? "Coincidence Sum" : "—");
+
+        public void NotifyMetricsChanged()
+        {
+            OnPropertyChanged(nameof(MatchingRoi));
+            OnPropertyChanged(nameof(MatchingRoiDisplay));
+            OnPropertyChanged(nameof(HasMatchingRoi));
+            OnPropertyChanged(nameof(DetectedNetCounts));
+            OnPropertyChanged(nameof(DetectedNetCountsUncertainty));
+            OnPropertyChanged(nameof(DetectedNetCountsDisplay));
+            OnPropertyChanged(nameof(FepePercent));
+            OnPropertyChanged(nameof(FepeUncertainty));
+            OnPropertyChanged(nameof(FepeDisplay));
+        }
+
+        private RoiRecord? _matchingRoi;
+        public RoiRecord? MatchingRoi
+        {
+            get => _matchingRoi;
+            set
+            {
+                if (_matchingRoi != value)
+                {
+                    _matchingRoi = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(MatchingRoiDisplay));
+                    OnPropertyChanged(nameof(DetectedNetCountsDisplay));
+                    OnPropertyChanged(nameof(FepeDisplay));
+                    OnPropertyChanged(nameof(HasMatchingRoi));
+                    OnPropertyChanged(nameof(FepePercent));
+                    OnPropertyChanged(nameof(FepeUncertainty));
+                }
+            }
+        }
+
+        public bool HasMatchingRoi => _matchingRoi != null;
+
+        public string MatchingRoiDisplay => _matchingRoi != null
+            ? $"ROI #{_matchingRoi.Id} ({_matchingRoi.LowerEnergyKeV:F1}–{_matchingRoi.UpperEnergyKeV:F1} keV)"
+            : "—";
+
+        public double? DetectedNetCounts => _matchingRoi?.NetCounts;
+        public double? DetectedNetCountsUncertainty => _matchingRoi?.NetCountsUncertainty;
+
+        public string DetectedNetCountsDisplay => _matchingRoi != null
+            ? $"{_matchingRoi.NetCounts:N0} ± {_matchingRoi.NetCountsUncertainty:F0}"
+            : "—";
+
+        public double? FepePercent
+        {
+            get
+            {
+                if (_matchingRoi == null || EmittedPhotons <= 0.0) return null;
+                return Math.Max(0.0, (_matchingRoi.NetCounts / EmittedPhotons) * 100.0);
+            }
+        }
+
+        public double? FepeUncertainty
+        {
+            get
+            {
+                if (_matchingRoi == null || EmittedPhotons <= 0.0) return null;
+                return Math.Max(0.0, (_matchingRoi.NetCountsUncertainty / EmittedPhotons) * 100.0);
+            }
+        }
+
+        public string FepeDisplay
+        {
+            get
+            {
+                if (_matchingRoi == null || EmittedPhotons <= 0.0) return "—";
+                double val = FepePercent ?? 0.0;
+                double unc = FepeUncertainty ?? 0.0;
+                if (val >= 1.0)
+                    return $"{val:F2}% ± {unc:F2}%";
+                if (val >= 0.01 || val <= 0.0)
+                    return $"{val:F3}% ± {unc:F3}%";
+                return $"{val:E2}% ± {unc:E2}%";
+            }
+        }
+
+        public string LineColorHex => TransitionType switch
+        {
+            "Annihilation" => "#A855F7", // Purple/Magenta
+            "X-Ray" => "#F59E0B",        // Orange/Amber
+            "Cascade Sum" => "#94A3B8",  // Slate/Grey
+            _ => "#06B6D4"               // Cyan/Blue (Photopeak)
+        };
+
+        public string TypeBadgeBackground => TransitionType switch
+        {
+            "Annihilation" => "#FAF5FF",
+            "X-Ray" => "#FFFBEB",
+            "Cascade Sum" => "#F8FAFC",
+            _ => "#ECFEFF"
+        };
+
+        public string TypeBadgeBorder => TransitionType switch
+        {
+            "Annihilation" => "#E9D5FF",
+            "X-Ray" => "#FDE68A",
+            "Cascade Sum" => "#CBD5E1",
+            _ => "#A5F3FC"
+        };
+
+        public string TypeBadgeForeground => TransitionType switch
+        {
+            "Annihilation" => "#7E22CE",
+            "X-Ray" => "#B45309",
+            "Cascade Sum" => "#475569",
+            _ => "#0E7490"
+        };
     }
 
     public enum NuclideSourceType
@@ -2060,8 +2285,70 @@ namespace GammaSandbox.Models
         public List<EventTrajectory>? Trajectories { get; set; }
     }
 
-    public class RoiRecord
+    public class RoiRecord : INotifyPropertyChanged
     {
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+
+        public void NotifyAllPropertiesChanged()
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+        }
+
+        public void CopyFrom(RoiRecord other)
+        {
+            if (other == null) return;
+            Id = other.Id;
+            Label = other.Label;
+            LowerChannel = other.LowerChannel;
+            UpperChannel = other.UpperChannel;
+            LowerEnergyKeV = other.LowerEnergyKeV;
+            UpperEnergyKeV = other.UpperEnergyKeV;
+            NominalLowerEnergyKeV = other.NominalLowerEnergyKeV;
+            NominalUpperEnergyKeV = other.NominalUpperEnergyKeV;
+            IsManual = other.IsManual;
+            SnapToValleys = other.SnapToValleys;
+
+            GrossCounts = other.GrossCounts;
+            BackgroundCounts = other.BackgroundCounts;
+            LeftBaselineCounts = other.LeftBaselineCounts;
+            RightBaselineCounts = other.RightBaselineCounts;
+            NetCounts = other.NetCounts;
+            NetCountsUncertainty = other.NetCountsUncertainty;
+
+            CentroidChannel = other.CentroidChannel;
+            CentroidEnergyKeV = other.CentroidEnergyKeV;
+            FwhmChannels = other.FwhmChannels;
+            FwhmKeV = other.FwhmKeV;
+            ResolutionPercent = other.ResolutionPercent;
+
+            FitAmplitude = other.FitAmplitude;
+            FitMeanEnergyKeV = other.FitMeanEnergyKeV;
+            FitSigmaKeV = other.FitSigmaKeV;
+            FitArea = other.FitArea;
+            FitChiSquare = other.FitChiSquare;
+
+            PhysicalNetCounts = other.PhysicalNetCounts;
+            PhysicalNetUncertainty = other.PhysicalNetUncertainty;
+            NetCPS = other.NetCPS;
+            NetCPSUncertainty = other.NetCPSUncertainty;
+
+            HasIsolatedGammaLine = other.HasIsolatedGammaLine;
+            IsolatedGammaEnergyKeV = other.IsolatedGammaEnergyKeV;
+            IsolatedGammaYield = other.IsolatedGammaYield;
+            ExpectedPhotonsEmitted = other.ExpectedPhotonsEmitted;
+            Fepe = other.Fepe;
+            FepeUncertainty = other.FepeUncertainty;
+
+            ColorHex = other.ColorHex;
+
+            NotifyAllPropertiesChanged();
+        }
+
         public int Id { get; set; }
         public string Label { get; set; } = string.Empty;
         public int LowerChannel { get; set; }
@@ -2890,49 +3177,10 @@ namespace GammaSandbox.Models
             roi.Fepe = 0.0;
             roi.FepeUncertainty = 0.0;
 
-            if (EmissionMode != SourceEmissionMode.RadioactiveDecay || ExpectedDecays <= 0.0)
+            if (ExpectedDecays <= 0.0)
                 return;
 
-            var activeNuclides = new List<(NuclideDefinition Nuclide, double ExpectedDecays)>();
-            var enabledMixture = NuclideMixture?
-                .Where(m => m != null && m.IsEnabled && m.CurrentActivityKBq > 0.0 && m.Nuclide != null)
-                .ToList();
-
-            if (enabledMixture != null && enabledMixture.Count > 0)
-            {
-                if (enabledMixture.Count == 1)
-                {
-                    activeNuclides.Add((enabledMixture[0].Nuclide!, ExpectedDecays));
-                }
-                else
-                {
-                    double t0 = Clock.TimeAtHistories(AcquisitionHistoryOffset);
-                    double tLive = Math.Max(LiveTimeSeconds, 1e-9);
-                    var weights = new double[enabledMixture.Count];
-                    double weightSum = 0.0;
-                    for (int idx = 0; idx < enabledMixture.Count; idx++)
-                    {
-                        var item = enabledMixture[idx];
-                        double actBq = item.CurrentActivityKBq * 1000.0;
-                        double hl = item.Nuclide!.HalfLifeSeconds;
-                        double w = NuclideDefinition.CalculateExpectedDecays(actBq, hl, t0, tLive);
-                        weights[idx] = w;
-                        weightSum += w;
-                    }
-
-                    for (int idx = 0; idx < enabledMixture.Count; idx++)
-                    {
-                        double frac = weightSum > 0.0 ? weights[idx] / weightSum : (1.0 / enabledMixture.Count);
-                        activeNuclides.Add((enabledMixture[idx].Nuclide!, ExpectedDecays * frac));
-                    }
-                }
-            }
-            else if (Nuclide != null)
-            {
-                activeNuclides.Add((Nuclide, ExpectedDecays));
-            }
-
-            if (activeNuclides.Count == 0)
+            if (EmissionMode != SourceEmissionMode.RadioactiveDecay && EmissionMode != SourceEmissionMode.DiscreteLines)
                 return;
 
             var gammaLines = new List<(double EnergyKeV, double Yield, double ExpectedDecays, string Label)>();
@@ -2941,82 +3189,197 @@ namespace GammaSandbox.Models
             var annihilationEnergies = new List<double>();
             var otherInterferenceEnergies = new List<double>();
 
-            foreach (var (nuclide, nuclideDecays) in activeNuclides)
+            if (EmissionMode == SourceEmissionMode.DiscreteLines)
             {
-                if (nuclide.TargetLines.Count == 0 && (nuclide.DiscreteLines.Count > 0 || nuclide.CharacteristicPeaks.Count > 0))
+                if (DiscreteLines == null || DiscreteLines.Count == 0) return;
+                foreach (var dl in DiscreteLines)
                 {
-                    nuclide.SynchronizeCollections();
-                }
-
-                if (nuclide.TargetLines.Count == 0 && nuclide.DiscreteLines.Count == 0)
-                {
-                    // Radionuclide does not have known discrete photon emission data
-                    return;
-                }
-
-                var combinedLines = new List<TargetLine>(nuclide.TargetLines);
-                foreach (var dl in nuclide.DiscreteLines)
-                {
-                    if (!combinedLines.Any(tl => Math.Abs(tl.EnergyKeV - dl.EnergyKeV) < 0.05))
+                    if (dl.EnergyKeV <= 0.0) continue;
+                    double yield = dl.Intensity <= 1.0 ? dl.Intensity : dl.Intensity / 100.0;
+                    string desc = dl.Description ?? string.Empty;
+                    bool isAnn = TargetLine.DetectAnnihilationLine(dl.EnergyKeV, desc);
+                    bool isXRay = TargetLine.DetectXRayLabel(desc);
+                    if (isAnn)
                     {
-                        combinedLines.Add(new TargetLine(
-                            dl.EnergyKeV,
-                            dl.Yield * 100.0,
-                            isSumPeak: !string.IsNullOrEmpty(dl.Description) && dl.Description.Contains("Sum", StringComparison.OrdinalIgnoreCase),
-                            label: dl.Description,
-                            isXRay: dl.IsXRay,
-                            isAnnihilation: dl.IsAnnihilation));
-                    }
-                }
-
-                foreach (var line in combinedLines)
-                {
-                    double e = line.EnergyKeV;
-                    if (e <= 0.0) continue;
-
-                    string lbl = line.Label ?? string.Empty;
-                    bool isSum = line.IsSumPeak || lbl.Contains("Sum", StringComparison.OrdinalIgnoreCase);
-                    bool isXRay = line.IsXRay || TargetLine.DetectXRayLabel(lbl);
-                    bool isAnn = line.IsAnnihilation || TargetLine.DetectAnnihilationLine(e, lbl);
-                    double yield = line.Intensity > 0.0 ? line.Intensity / 100.0 : 0.0;
-
-                    if (isSum)
-                    {
-                        otherInterferenceEnergies.Add(e);
+                        annihilationEnergies.Add(dl.EnergyKeV);
+                        if (Math.Abs(dl.EnergyKeV - 511.0) > 1e-4) annihilationEnergies.Add(511.0);
                     }
                     else if (isXRay)
                     {
-                        xRayEnergies.Add(e);
-                    }
-                    else if (isAnn)
-                    {
-                        annihilationEnergies.Add(e);
-                        if (Math.Abs(e - 511.0) > 1e-4)
-                            annihilationEnergies.Add(511.0);
+                        xRayEnergies.Add(dl.EnergyKeV);
                     }
                     else if (yield > 0.0)
                     {
-                        gammaLines.Add((e, yield, nuclideDecays, lbl));
-
-                        // Check if label indicates unresolved annihilation overlap (e.g. Tl-208 "510.8 keV (Ann. / γ)")
-                        if (lbl.Contains("Ann.", StringComparison.OrdinalIgnoreCase) ||
-                            lbl.Contains("Annihilation", StringComparison.OrdinalIgnoreCase))
+                        gammaLines.Add((dl.EnergyKeV, yield, ExpectedDecays, desc));
+                        if (dl.EnergyKeV > 1022.0)
                         {
-                            annihilationEnergies.Add(511.0);
-                            annihilationEnergies.Add(e);
-                        }
-
-                        // Pair-production threshold (E_gamma > 2 * m_e * c^2 = 1022.0 keV) produces SE, DE, and 511 keV peaks
-                        if (e > 1022.0)
-                        {
-                            escapePeakEnergies.Add(e - 511.0);
-                            escapePeakEnergies.Add(e - 1022.0);
+                            escapePeakEnergies.Add(dl.EnergyKeV - 511.0);
+                            escapePeakEnergies.Add(dl.EnergyKeV - 1022.0);
                             annihilationEnergies.Add(511.0);
                         }
                     }
+                }
+                var groups = DiscreteLines.Where(l => l.CascadeGroup > 0).GroupBy(l => l.CascadeGroup);
+                foreach (var g in groups)
+                {
+                    var gLines = g.Where(l => l.EnergyKeV > 0).ToList();
+                    if (gLines.Count >= 2)
+                    {
+                        otherInterferenceEnergies.Add(gLines.Sum(l => l.EnergyKeV));
+                    }
+                }
+            }
+            else
+            {
+                var activeNuclides = new List<(NuclideDefinition Nuclide, double ExpectedDecays)>();
+                var enabledMixture = NuclideMixture?
+                    .Where(m => m != null && m.IsEnabled && m.CurrentActivityKBq > 0.0 && m.Nuclide != null)
+                    .ToList();
+
+                if (enabledMixture != null && enabledMixture.Count > 0)
+                {
+                    if (enabledMixture.Count == 1)
+                    {
+                        var n = enabledMixture[0].Nuclide!;
+                        double nuclideDecays = ExpectedDecays;
+                        if (Metadata.PrimaryNuclideHistories != null)
+                        {
+                            if (Metadata.PrimaryNuclideHistories.TryGetValue(n.Name, out long h) && h > 0)
+                                nuclideDecays = h;
+                            else if (Metadata.PrimaryNuclideHistories.TryGetValue(n.Id, out long hid) && hid > 0)
+                                nuclideDecays = hid;
+                        }
+                        activeNuclides.Add((n, nuclideDecays));
+                    }
                     else
                     {
-                        otherInterferenceEnergies.Add(e);
+                        double t0 = Clock.TimeAtHistories(AcquisitionHistoryOffset);
+                        double tLive = Math.Max(LiveTimeSeconds, 1e-9);
+                        var weights = new double[enabledMixture.Count];
+                        double weightSum = 0.0;
+                        for (int idx = 0; idx < enabledMixture.Count; idx++)
+                        {
+                            var item = enabledMixture[idx];
+                            double actBq = item.CurrentActivityKBq * 1000.0;
+                            double hl = item.Nuclide!.HalfLifeSeconds;
+                            double w = NuclideDefinition.CalculateExpectedDecays(actBq, hl, t0, tLive);
+                            weights[idx] = w;
+                            weightSum += w;
+                        }
+
+                        for (int idx = 0; idx < enabledMixture.Count; idx++)
+                        {
+                            var n = enabledMixture[idx].Nuclide!;
+                            double nuclideDecays = 0;
+                            if (Metadata.PrimaryNuclideHistories != null)
+                            {
+                                if (Metadata.PrimaryNuclideHistories.TryGetValue(n.Name, out long h) && h > 0)
+                                    nuclideDecays = h;
+                                else if (Metadata.PrimaryNuclideHistories.TryGetValue(n.Id, out long hid) && hid > 0)
+                                    nuclideDecays = hid;
+                            }
+                            if (nuclideDecays <= 0)
+                            {
+                                double frac = weightSum > 0.0 ? weights[idx] / weightSum : (1.0 / enabledMixture.Count);
+                                nuclideDecays = ExpectedDecays * frac;
+                            }
+                            activeNuclides.Add((n, nuclideDecays));
+                        }
+                    }
+                }
+                else if (Nuclide != null)
+                {
+                    double nuclideDecays = ExpectedDecays;
+                    if (Metadata.PrimaryNuclideHistories != null)
+                    {
+                        if (Metadata.PrimaryNuclideHistories.TryGetValue(Nuclide.Name, out long h) && h > 0)
+                            nuclideDecays = h;
+                        else if (Metadata.PrimaryNuclideHistories.TryGetValue(Nuclide.Id, out long hid) && hid > 0)
+                            nuclideDecays = hid;
+                    }
+                    activeNuclides.Add((Nuclide, nuclideDecays));
+                }
+
+                if (activeNuclides.Count == 0)
+                    return;
+
+                foreach (var (nuclide, nuclideDecays) in activeNuclides)
+                {
+                    if (nuclide.TargetLines.Count == 0 && (nuclide.DiscreteLines.Count > 0 || nuclide.CharacteristicPeaks.Count > 0))
+                    {
+                        nuclide.SynchronizeCollections();
+                    }
+
+                    if (nuclide.TargetLines.Count == 0 && nuclide.DiscreteLines.Count == 0)
+                    {
+                        // Radionuclide does not have known discrete photon emission data
+                        continue;
+                    }
+
+                    var combinedLines = new List<TargetLine>(nuclide.TargetLines);
+                    foreach (var dl in nuclide.DiscreteLines)
+                    {
+                        if (!combinedLines.Any(tl => Math.Abs(tl.EnergyKeV - dl.EnergyKeV) < 0.05))
+                        {
+                            combinedLines.Add(new TargetLine(
+                                dl.EnergyKeV,
+                                dl.Yield * 100.0,
+                                isSumPeak: !string.IsNullOrEmpty(dl.Description) && dl.Description.Contains("Sum", StringComparison.OrdinalIgnoreCase),
+                                label: dl.Description,
+                                isXRay: dl.IsXRay,
+                                isAnnihilation: dl.IsAnnihilation));
+                        }
+                    }
+
+                    foreach (var line in combinedLines)
+                    {
+                        double e = line.EnergyKeV;
+                        if (e <= 0.0) continue;
+
+                        string lbl = line.Label ?? string.Empty;
+                        bool isSum = line.IsSumPeak || lbl.Contains("Sum", StringComparison.OrdinalIgnoreCase);
+                        bool isXRay = line.IsXRay || TargetLine.DetectXRayLabel(lbl);
+                        bool isAnn = line.IsAnnihilation || TargetLine.DetectAnnihilationLine(e, lbl);
+                        double yield = line.Intensity > 0.0 ? line.Intensity / 100.0 : 0.0;
+
+                        if (isSum)
+                        {
+                            otherInterferenceEnergies.Add(e);
+                        }
+                        else if (isXRay)
+                        {
+                            xRayEnergies.Add(e);
+                        }
+                        else if (isAnn)
+                        {
+                            annihilationEnergies.Add(e);
+                            if (Math.Abs(e - 511.0) > 1e-4)
+                                annihilationEnergies.Add(511.0);
+                        }
+                        else if (yield > 0.0)
+                        {
+                            gammaLines.Add((e, yield, nuclideDecays, lbl));
+
+                            // Check if label indicates unresolved annihilation overlap (e.g. Tl-208 "510.8 keV (Ann. / γ)")
+                            if (lbl.Contains("Ann.", StringComparison.OrdinalIgnoreCase) ||
+                                lbl.Contains("Annihilation", StringComparison.OrdinalIgnoreCase))
+                            {
+                                annihilationEnergies.Add(511.0);
+                                annihilationEnergies.Add(e);
+                            }
+
+                            // Pair-production threshold (E_gamma > 2 * m_e * c^2 = 1022.0 keV) produces SE, DE, and 511 keV peaks
+                            if (e > 1022.0)
+                            {
+                                escapePeakEnergies.Add(e - 511.0);
+                                escapePeakEnergies.Add(e - 1022.0);
+                                annihilationEnergies.Add(511.0);
+                            }
+                        }
+                        else
+                        {
+                            otherInterferenceEnergies.Add(e);
+                        }
                     }
                 }
             }
@@ -3239,6 +3602,21 @@ namespace GammaSandbox.Models
                 }
                 else
                 {
+                    if (discreteLines != null)
+                    {
+                        foreach (var g in discreteLines.Where(l => l.CascadeGroup > 0).GroupBy(l => l.CascadeGroup))
+                        {
+                            var gLines = g.Where(l => l.EnergyKeV > 0).ToList();
+                            if (gLines.Count > 1)
+                            {
+                                double sumE = gLines.Sum(l => l.EnergyKeV);
+                                if (sumE >= (eLow - 0.05) && sumE <= (eHigh + 0.05))
+                                {
+                                    return $"Group {g.Key} Sum Peak ({sumE:F1} keV)";
+                                }
+                            }
+                        }
+                    }
                     return defaultLabel;
                 }
             }

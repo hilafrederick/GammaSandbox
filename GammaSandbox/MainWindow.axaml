@@ -414,7 +414,7 @@
                     <!-- Row 1: Series Visibility Strip Directly Above Canvas -->
                     <Border Grid.Row="1" Margin="0,0,0,6" Padding="10,5" Height="42"
                             Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
-                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*,Auto">
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,*,Auto">
                             <CheckBox Grid.Column="0" 
                                       Content="Broadened Spectrum (MC Sampled)"
                                       IsChecked="{Binding ShowBroadenedSpectrum, Mode=TwoWay}"
@@ -435,18 +435,32 @@
                                       Content="Gaussian Peak Fits"
                                       IsChecked="{Binding ShowGaussianFits, Mode=TwoWay}"
                                       Margin="0,0,14,0" FontSize="11.5"/>
-                            <CheckBox Grid.Column="5"
+                            <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" Margin="0,0,14,0" VerticalAlignment="Center">
+                                <CheckBox Content="Expected Emission Lines"
+                                          IsChecked="{Binding ShowExpectedLines, Mode=TwoWay}"
+                                          FontSize="11.5" FontWeight="SemiBold"
+                                          ToolTip.Tip="Toggle expected gamma and X-ray transition energy indicator lines and top labels on MCA plot"/>
+                                <ComboBox SelectedIndex="{Binding ExpectedLinesFilterIndex, Mode=TwoWay}"
+                                          IsEnabled="{Binding ShowExpectedLines}"
+                                          Height="24" Padding="6,1" FontSize="11" VerticalAlignment="Center"
+                                          ToolTip.Tip="Filter expected emission lines displayed on chart">
+                                    <ComboBoxItem Content="Major Lines Only (Yield ≥ 2%)"/>
+                                    <ComboBoxItem Content="Show All Lines"/>
+                                    <ComboBoxItem Content="Photopeaks Only (Exclude X-Rays/Sums)"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <CheckBox Grid.Column="6"
                                       Content="Interactive Marker"
                                       IsChecked="{Binding ShowInteractiveMarker, Mode=TwoWay}"
                                       Margin="0,0,14,0" FontSize="11.5" FontWeight="SemiBold"
                                       ToolTip.Tip="Toggle interactive channel cursor marker line and readout (snap with Left Click, nudge with Left/Right arrows)"/>
-                            <CheckBox Grid.Column="6"
+                            <CheckBox Grid.Column="7"
                                       Content="Gridlines"
                                       IsChecked="{Binding ShowGridlines, Mode=TwoWay}"
                                       Margin="0,0,14,0" FontSize="11.5"
                                       ToolTip.Tip="Toggle background coordinate gridlines on MCA plot"/>
                             <!-- Channel Cursor Readout Badge in Upper Series Strip -->
-                            <Border Grid.Column="7" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0"
+                            <Border Grid.Column="8" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0"
                                     Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1"
                                     CornerRadius="13" Padding="10,2.5" Height="26"
                                     IsVisible="{Binding IsMarkerReadoutVisible}"
@@ -508,124 +522,286 @@
                     <GridSplitter Grid.Row="3" Height="6" HorizontalAlignment="Stretch"
                                   Background="Transparent" ResizeDirection="Rows"/>
 
-                    <!-- Row 5: Quantitative ROI Spectrometry & Peak Fitting Panel -->
-                    <Border Grid.Row="4" Margin="0,4,0,0" Padding="10,8"
+                    <!-- Row 5: Spectrometry Quantitative Analysis & Expected Lines TabControl -->
+                    <Border Grid.Row="4" Margin="0,4,0,0" Padding="6,4"
                             Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
-                        <Grid RowDefinitions="Auto,Auto,*">
-                            <!-- ROI Action Bar -->
-                            <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8">
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                    <TextBlock Text="🎯 Quantitative ROI Spectrometry &amp; Peak Fitting" FontWeight="Bold" FontSize="13"/>
-                                    <Border Background="{DynamicResource SystemAccentColor}" Padding="6,2" CornerRadius="10">
-                                        <TextBlock Text="{Binding Rois.Count, StringFormat='{}{0} Peak(s)'}" FontSize="10.5" Foreground="White" FontWeight="SemiBold"/>
-                                    </Border>
-                                </StackPanel>
-
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
-                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                        <TextBlock Text="ROI (keV):" FontSize="11" VerticalAlignment="Center" Opacity="0.8"/>
-                                        <TextBox Text="{Binding RoiStartEnergyKeV, Mode=TwoWay}" 
-                                                 Width="56" FontSize="11" Padding="4,2"
-                                                 VerticalContentAlignment="Center" 
-                                                 HorizontalContentAlignment="Center"/>
-                                        <TextBlock Text="–" FontSize="11" VerticalAlignment="Center"/>
-                                        <TextBox Text="{Binding RoiEndEnergyKeV, Mode=TwoWay}" 
-                                                 Width="56" FontSize="11" Padding="4,2"
-                                                 VerticalContentAlignment="Center" 
-                                                 HorizontalContentAlignment="Center"/>
-                                        <Button Content="+ Add ROI" Padding="8,4" FontSize="11" FontWeight="SemiBold" Click="OnAddRoiClicked" IsEnabled="{Binding HasSpectrum}"/>
-                                    </StackPanel>
-
-                                    <Button Content="🔍 Auto-Find Peaks" Padding="8,4" FontSize="11" FontWeight="SemiBold" Click="OnAutoFindPeaksClicked" IsEnabled="{Binding HasSpectrum}"/>
-                                    <Button Content="Clear ROIs" Padding="8,4" FontSize="11" Click="OnClearRoisClicked" IsEnabled="{Binding HasRois}"/>
-                                    <Button Content="💾 Export Report CSV" Padding="8,4" FontSize="11" FontWeight="SemiBold" Click="OnExportRoiReportClicked" IsEnabled="{Binding HasRois}"/>
-                                </StackPanel>
-                            </Grid>
-
-                            <!-- Table Column Headers -->
-                            <Border Grid.Row="1" Background="{DynamicResource SystemChromeLowColor}" Padding="8,5" CornerRadius="4,4,0,0">
-                                <Grid ColumnDefinitions="32,155,98,78,68,62,78,115,120,105,130,32">
-                                    <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center"/>
-                                    <TextBlock Grid.Column="1" Text="Nuclide / Peak" FontWeight="SemiBold" FontSize="10.5"/>
-                                    <TextBlock Grid.Column="2" Text="Range (keV)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                    <TextBlock Grid.Column="3" Text="Centroid" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                    <TextBlock Grid.Column="4" Text="FWHM" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                    <TextBlock Grid.Column="5" Text="Res (%)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                    <TextBlock Grid.Column="6" Text="Gross (cts)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                    <TextBlock Grid.Column="7" Text="Net Area ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                    <TextBlock Grid.Column="8" Text="Net CPS ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                    <TextBlock Grid.Column="9" Text="Photons Emitted" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                    <TextBlock Grid.Column="10" Text="FEPE ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                    <TextBlock Grid.Column="11" Text="" FontSize="10.5"/>
-                                </Grid>
-                            </Border>
-
-                            <!-- Table Rows ListBox -->
-                            <ListBox Grid.Row="2" ItemsSource="{Binding Rois}" 
-                                     SelectedItem="{Binding SelectedRoi, Mode=TwoWay}"
-                                     Background="Transparent" Padding="0">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate x:DataType="models:RoiRecord">
-                                        <Border Padding="4,3" BorderBrush="{DynamicResource SystemChromeLowColor}" BorderThickness="0,0,0,1">
-                                            <Grid ColumnDefinitions="32,155,98,78,68,62,78,115,120,105,130,32">
-                                                <!-- Color Badge ID -->
-                                                <Border Grid.Column="0" Background="{Binding ColorHex}" CornerRadius="10" 
-                                                        Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Id}" FontSize="10" FontWeight="Bold" Foreground="White" 
-                                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                </Border>
-
-                                                <!-- Label -->
-                                                <TextBlock Grid.Column="1" Text="{Binding Label}" FontWeight="SemiBold" FontSize="11" 
-                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                                           ToolTip.Tip="{Binding Label}"/>
-
-                                                <!-- Energy Range -->
-                                                <TextBlock Grid.Column="2" Text="{Binding RangeDisplay}" FontSize="11" 
-                                                           HorizontalAlignment="Right" VerticalAlignment="Center"/>
-
-                                                <!-- Centroid -->
-                                                <TextBlock Grid.Column="3" Text="{Binding CentroidDisplay}" FontWeight="SemiBold" FontSize="11" 
-                                                           HorizontalAlignment="Right" VerticalAlignment="Center"/>
-
-                                                <!-- FWHM -->
-                                                <TextBlock Grid.Column="4" Text="{Binding FwhmDisplay}" FontSize="11" 
-                                                           HorizontalAlignment="Right" VerticalAlignment="Center"/>
-
-                                                <!-- Resolution -->
-                                                <TextBlock Grid.Column="5" Text="{Binding ResolutionDisplay}" FontSize="11" 
-                                                           HorizontalAlignment="Right" VerticalAlignment="Center"/>
-
-                                                <!-- Gross -->
-                                                <TextBlock Grid.Column="6" Text="{Binding GrossDisplay}" FontSize="11" 
-                                                           HorizontalAlignment="Right" VerticalAlignment="Center"/>
-
-                                                <!-- Net Area ± Uncertainty -->
-                                                <TextBlock Grid.Column="7" Text="{Binding NetAreaDisplay}" FontWeight="SemiBold" FontSize="11" 
-                                                           Foreground="{DynamicResource SystemAccentColor}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-
-                                                <!-- Net CPS ± Uncertainty -->
-                                                <TextBlock Grid.Column="8" Text="{Binding NetCpsDisplay}" FontSize="11" 
-                                                           HorizontalAlignment="Right" VerticalAlignment="Center"/>
-
-                                                <!-- Expected Photons Emitted -->
-                                                <TextBlock Grid.Column="9" Text="{Binding ExpectedPhotonsDisplay}" FontSize="11" 
-                                                           HorizontalAlignment="Right" VerticalAlignment="Center"/>
-
-                                                <!-- Full-Energy Peak Efficiency (FEPE) ± Uncertainty -->
-                                                <TextBlock Grid.Column="10" Text="{Binding FepeDisplay}" FontWeight="SemiBold" FontSize="11" 
-                                                           Foreground="{DynamicResource SystemAccentColor}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-
-                                                <!-- Delete button -->
-                                                <Button Grid.Column="11" Content="✕" Padding="3,1" FontSize="9.5" 
-                                                        HorizontalAlignment="Center" VerticalAlignment="Center" 
-                                                        Click="OnRemoveRoiClicked" Tag="{Binding}"/>
-                                            </Grid>
+                        <TabControl>
+                            <!-- Sub-Tab 1: Quantitative ROI Spectrometry & Peak Fitting -->
+                            <TabItem>
+                                <TabItem.Header>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="🎯 Quantitative ROIs &amp; Peak Fitting" FontWeight="SemiBold" FontSize="11.5"/>
+                                        <Border Background="{DynamicResource SystemAccentColor}" Padding="5,1" CornerRadius="8">
+                                            <TextBlock Text="{Binding Rois.Count, StringFormat='{}{0} Peak(s)'}" FontSize="10" Foreground="White" FontWeight="Bold"/>
                                         </Border>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </Grid>
+                                    </StackPanel>
+                                </TabItem.Header>
+                                <Grid RowDefinitions="Auto,Auto,*" Margin="2,4,2,2">
+                                    <!-- ROI Action Bar -->
+                                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,6">
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <TextBlock Text="🎯 Quantitative ROI Spectrometry &amp; Peak Fitting" FontWeight="Bold" FontSize="12"/>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                <TextBlock Text="ROI (keV):" FontSize="11" VerticalAlignment="Center" Opacity="0.8"/>
+                                                <TextBox Text="{Binding RoiStartEnergyKeV, Mode=TwoWay}" 
+                                                         Width="56" FontSize="11" Padding="4,2"
+                                                         VerticalContentAlignment="Center" 
+                                                         HorizontalContentAlignment="Center"
+                                                         KeyDown="OnToolbarRoiTextBoxKeyDown"/>
+                                                <TextBlock Text="–" FontSize="11" VerticalAlignment="Center"/>
+                                                <TextBox Text="{Binding RoiEndEnergyKeV, Mode=TwoWay}" 
+                                                         Width="56" FontSize="11" Padding="4,2"
+                                                         VerticalContentAlignment="Center" 
+                                                         HorizontalContentAlignment="Center"
+                                                         KeyDown="OnToolbarRoiTextBoxKeyDown"/>
+                                                <Button Content="✓ Apply to ROI" Padding="8,4" FontSize="11" FontWeight="SemiBold" 
+                                                        Click="OnApplyRoiBoundsClicked" 
+                                                        IsEnabled="{Binding SelectedRoi, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                        ToolTip.Tip="Apply the toolbar energy bounds to the currently selected ROI"/>
+                                                <Button Content="+ Add ROI" Padding="8,4" FontSize="11" FontWeight="SemiBold" Click="OnAddRoiClicked" IsEnabled="{Binding HasSpectrum}"/>
+                                            </StackPanel>
+
+                                            <Button Content="🔍 Auto-Find Peaks" Padding="8,4" FontSize="11" FontWeight="SemiBold" Click="OnAutoFindPeaksClicked" IsEnabled="{Binding HasSpectrum}"/>
+                                            <Button Content="Clear ROIs" Padding="8,4" FontSize="11" Click="OnClearRoisClicked" IsEnabled="{Binding HasRois}"/>
+                                            <Button Content="💾 Export Report CSV" Padding="8,4" FontSize="11" FontWeight="SemiBold" Click="OnExportRoiReportClicked" IsEnabled="{Binding HasRois}"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- Table Column Headers -->
+                                    <Border Grid.Row="1" Background="{DynamicResource SystemChromeLowColor}" Padding="8,5" CornerRadius="4,4,0,0">
+                                        <Grid ColumnDefinitions="32,140,113,78,68,62,78,115,120,105,130,32">
+                                            <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="Nuclide / Peak" FontWeight="SemiBold" FontSize="10.5"/>
+                                            <TextBlock Grid.Column="2" Text="Range (keV)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center"/>
+                                            <TextBlock Grid.Column="3" Text="Centroid" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="4" Text="FWHM" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="5" Text="Res (%)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="6" Text="Gross (cts)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="7" Text="Net Area ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="8" Text="Net CPS ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="9" Text="Photons Emitted" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="10" Text="FEPE ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="11" Text="" FontSize="10.5"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Table Rows ListBox -->
+                                    <ListBox Grid.Row="2" ItemsSource="{Binding Rois}" 
+                                             SelectedItem="{Binding SelectedRoi, Mode=TwoWay}"
+                                             Background="Transparent" Padding="0">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="models:RoiRecord">
+                                                <Border Padding="4,3" BorderBrush="{DynamicResource SystemChromeLowColor}" BorderThickness="0,0,0,1">
+                                                    <Border.ContextMenu>
+                                                        <ContextMenu>
+                                                            <MenuItem Header="Apply Toolbar Bounds to ROI" Click="OnApplyToolbarBoundsToRoiRowClicked"/>
+                                                            <MenuItem Header="Zoom to ROI" Click="OnZoomToRoiRowClicked"/>
+                                                            <Separator/>
+                                                            <MenuItem Header="Remove ROI" Click="OnRemoveRoiContextMenuClicked"/>
+                                                        </ContextMenu>
+                                                    </Border.ContextMenu>
+                                                    <Grid ColumnDefinitions="32,140,113,78,68,62,78,115,120,105,130,32">
+                                                        <!-- Color Badge ID -->
+                                                        <Border Grid.Column="0" Background="{Binding ColorHex}" CornerRadius="10" 
+                                                                Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Id}" FontSize="10" FontWeight="Bold" Foreground="White" 
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        </Border>
+
+                                                        <!-- Label -->
+                                                        <TextBlock Grid.Column="1" Text="{Binding Label}" FontWeight="SemiBold" FontSize="11" 
+                                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                                   ToolTip.Tip="{Binding Label}"/>
+
+                                                        <!-- Energy Range (Inline Editable) -->
+                                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <TextBox Text="{Binding LowerEnergyKeV, Mode=OneWay, StringFormat='{}{0:F1}'}" 
+                                                                     Width="48" Height="22" MinHeight="22" FontSize="10.5" Padding="2,1"
+                                                                     VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                                                     KeyDown="OnRoiBoundaryTextBoxKeyDown"
+                                                                     LostFocus="OnRoiBoundaryTextBoxLostFocus"
+                                                                     GotFocus="OnRoiBoundaryTextBoxGotFocus"
+                                                                     Tag="Lower"
+                                                                     ToolTip.Tip="Lower energy boundary in keV. Edit and press Enter or tab out to commit."/>
+                                                            <TextBlock Text="–" FontSize="10.5" VerticalAlignment="Center" Opacity="0.7"/>
+                                                            <TextBox Text="{Binding UpperEnergyKeV, Mode=OneWay, StringFormat='{}{0:F1}'}" 
+                                                                     Width="48" Height="22" MinHeight="22" FontSize="10.5" Padding="2,1"
+                                                                     VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                                                     KeyDown="OnRoiBoundaryTextBoxKeyDown"
+                                                                     LostFocus="OnRoiBoundaryTextBoxLostFocus"
+                                                                     GotFocus="OnRoiBoundaryTextBoxGotFocus"
+                                                                     Tag="Upper"
+                                                                     ToolTip.Tip="Upper energy boundary in keV. Edit and press Enter or tab out to commit."/>
+                                                        </StackPanel>
+
+                                                        <!-- Centroid -->
+                                                        <TextBlock Grid.Column="3" Text="{Binding CentroidDisplay}" FontWeight="SemiBold" FontSize="11" 
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- FWHM -->
+                                                        <TextBlock Grid.Column="4" Text="{Binding FwhmDisplay}" FontSize="11" 
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- Resolution -->
+                                                        <TextBlock Grid.Column="5" Text="{Binding ResolutionDisplay}" FontSize="11" 
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- Gross -->
+                                                        <TextBlock Grid.Column="6" Text="{Binding GrossDisplay}" FontSize="11" 
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- Net Area ± Uncertainty -->
+                                                        <TextBlock Grid.Column="7" Text="{Binding NetAreaDisplay}" FontWeight="SemiBold" FontSize="11" 
+                                                                   Foreground="{DynamicResource SystemAccentColor}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- Net CPS ± Uncertainty -->
+                                                        <TextBlock Grid.Column="8" Text="{Binding NetCpsDisplay}" FontSize="11" 
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- Expected Photons Emitted -->
+                                                        <TextBlock Grid.Column="9" Text="{Binding ExpectedPhotonsDisplay}" FontSize="11" 
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- Full-Energy Peak Efficiency (FEPE) ± Uncertainty -->
+                                                        <TextBlock Grid.Column="10" Text="{Binding FepeDisplay}" FontWeight="SemiBold" FontSize="11" 
+                                                                   Foreground="{DynamicResource SystemAccentColor}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- Delete button -->
+                                                        <Button Grid.Column="11" Content="✕" Padding="3,1" FontSize="9.5" 
+                                                                HorizontalAlignment="Center" VerticalAlignment="Center" 
+                                                                Click="OnRemoveRoiClicked" Tag="{Binding}"/>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Grid>
+                            </TabItem>
+
+                            <!-- Sub-Tab 2: Expected Emission Lines & Tally Table -->
+                            <TabItem>
+                                <TabItem.Header>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="📊 Expected Emission Lines &amp; Tally" FontWeight="SemiBold" FontSize="11.5"/>
+                                        <Border Background="#0284C7" Padding="5,1" CornerRadius="8">
+                                            <TextBlock Text="{Binding ExpectedLinesSummaryBadge}" FontSize="10" Foreground="White" FontWeight="Bold"/>
+                                        </Border>
+                                    </StackPanel>
+                                </TabItem.Header>
+                                <Grid RowDefinitions="Auto,Auto,*" Margin="2,4,2,2">
+                                    <!-- Action Bar -->
+                                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,6">
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <TextBlock Text="📊 Expected Gamma &amp; X-Ray Emission Lines" FontWeight="Bold" FontSize="12"/>
+                                            <Border Background="#F1F5F9" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="6,1.5">
+                                                <TextBlock Text="Theoretical Nuclear Decay Data" FontSize="10.5" Foreground="#64748B"/>
+                                            </Border>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                                            <Button Content="⚡ Auto-Seed ROIs from Lines" Padding="8,4" FontSize="11" FontWeight="SemiBold"
+                                                    Click="OnSeedRoisFromExpectedLinesClicked"
+                                                    ToolTip.Tip="Create and align quantitative ROIs for each expected gamma and X-ray emission line"/>
+                                            <Button Content="⟲ Refresh Lines" Padding="8,4" FontSize="11"
+                                                    Click="OnRefreshExpectedLinesClicked"
+                                                    ToolTip.Tip="Re-query radionuclide library target lines and re-match ROIs"/>
+                                            <Button Content="💾 Export Lines CSV" Padding="8,4" FontSize="11" FontWeight="SemiBold"
+                                                    Click="OnExportExpectedLinesReportClicked"
+                                                    IsEnabled="{Binding HasExpectedLines}"
+                                                    ToolTip.Tip="Export expected emission lines and detection efficiency table to CSV"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- Table Column Headers -->
+                                    <Border Grid.Row="1" Background="{DynamicResource SystemChromeLowColor}" Padding="8,5" CornerRadius="4,4,0,0">
+                                        <Grid ColumnDefinitions="32,75,90,170,100,75,100,145,115,115">
+                                            <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="Nuclide" FontWeight="SemiBold" FontSize="10.5"/>
+                                            <TextBlock Grid.Column="2" Text="Energy (keV)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="3" Text="Transition / Label" FontWeight="SemiBold" FontSize="10.5" Margin="8,0,0,0"/>
+                                            <TextBlock Grid.Column="4" Text="Type" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center"/>
+                                            <TextBlock Grid.Column="5" Text="Yield (%)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="6" Text="Emitted Photons" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="7" Text="Matching ROI" FontWeight="SemiBold" FontSize="10.5" Margin="8,0,0,0"/>
+                                            <TextBlock Grid.Column="8" Text="Net Counts ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="9" Text="FEPE ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Table Rows ListBox -->
+                                    <ListBox Grid.Row="2" ItemsSource="{Binding ExpectedEmissionLines}"
+                                             Background="Transparent" Padding="0">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="models:ExpectedEmissionLineItem">
+                                                <Border Padding="4,3" BorderBrush="{DynamicResource SystemChromeLowColor}" BorderThickness="0,0,0,1">
+                                                    <Border.ContextMenu>
+                                                        <ContextMenu>
+                                                            <MenuItem Header="Zoom to Line" Click="OnZoomToExpectedLineRowClicked"/>
+                                                        </ContextMenu>
+                                                    </Border.ContextMenu>
+                                                    <Grid ColumnDefinitions="32,75,90,170,100,75,100,145,115,115">
+                                                        <!-- Color Badge ID -->
+                                                        <Border Grid.Column="0" Background="{Binding LineColorHex}" CornerRadius="10" 
+                                                                Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Id}" FontSize="10" FontWeight="Bold" Foreground="White" 
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        </Border>
+
+                                                        <!-- Nuclide Name -->
+                                                        <TextBlock Grid.Column="1" Text="{Binding NuclideName}" FontWeight="SemiBold" FontSize="11"
+                                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+
+                                                        <!-- Energy -->
+                                                        <TextBlock Grid.Column="2" Text="{Binding EnergyDisplay}" FontWeight="Bold" FontSize="11"
+                                                                   Foreground="{DynamicResource SystemAccentColor}"
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- Label -->
+                                                        <TextBlock Grid.Column="3" Text="{Binding Label}" FontSize="11" Margin="8,0,0,0"
+                                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                                   ToolTip.Tip="{Binding Label}"/>
+
+                                                        <!-- Type Badge -->
+                                                        <Border Grid.Column="4" Background="{Binding TypeBadgeBackground}" 
+                                                                BorderBrush="{Binding TypeBadgeBorder}" BorderThickness="1"
+                                                                CornerRadius="10" Padding="6,1.5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding TransitionType}" FontSize="10" FontWeight="SemiBold"
+                                                                       Foreground="{Binding TypeBadgeForeground}"/>
+                                                        </Border>
+
+                                                        <!-- Yield -->
+                                                        <TextBlock Grid.Column="5" Text="{Binding YieldDisplay}" FontSize="11"
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- Emitted Photons -->
+                                                        <TextBlock Grid.Column="6" Text="{Binding EmittedPhotonsDisplay}" FontSize="11"
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- Matching ROI -->
+                                                        <TextBlock Grid.Column="7" Text="{Binding MatchingRoiDisplay}" FontSize="10.5" Margin="8,0,0,0"
+                                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                                   ToolTip.Tip="{Binding MatchingRoiDisplay}"/>
+
+                                                        <!-- Net Counts -->
+                                                        <TextBlock Grid.Column="8" Text="{Binding DetectedNetCountsDisplay}" FontWeight="SemiBold" FontSize="11"
+                                                                   Foreground="{DynamicResource SystemAccentColor}"
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+
+                                                        <!-- FEPE -->
+                                                        <TextBlock Grid.Column="9" Text="{Binding FepeDisplay}" FontWeight="Bold" FontSize="11"
+                                                                   Foreground="#059669"
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Grid>
+                            </TabItem>
+                        </TabControl>
                     </Border>
                 </Grid>
             </TabItem>

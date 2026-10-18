@@ -33,9 +33,14 @@ private:
 
     G4ParticleDefinition* GetOrInstantiateIon(const NuclideSourceConfig& n);
 
-    // Mode 2: Discrete Lines energies & CDF
-    std::vector<double> fLineEnergiesKeV;
-    std::vector<double> fLineCdf;
+    // Mode 2: Discrete Lines & Coincidence Cascade Groups
+    struct DiscreteEmissionBranch {
+        int cascade_group = 0;
+        double branch_weight = 1.0;
+        std::vector<DiscreteLine> lines;
+    };
+    std::vector<DiscreteEmissionBranch> fDiscreteBranches;
+    std::vector<double> fDiscreteBranchCdf;
 
     // Mode 3: Continuous Binned Spectrum bins & CDF
     std::vector<double> fBinEMinKeV;

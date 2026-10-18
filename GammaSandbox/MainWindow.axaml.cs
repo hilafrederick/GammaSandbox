@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
@@ -134,6 +135,7 @@ namespace GammaSandbox
         private ScottPlot.Plottables.VerticalLine? _markerPlottable = null;
         private readonly List<IPlottable> _roiPlottables = new();
         private readonly List<IPlottable> _gaussianFitPlottables = new();
+        private readonly List<IPlottable> _expectedLinePlottables = new();
         private double[] _plotXs = Array.Empty<double>();
         private double[] _plotYsSmeared = Array.Empty<double>();
         private double[] _plotYsConvolved = Array.Empty<double>();
@@ -282,6 +284,8 @@ namespace GammaSandbox
                 _broadenedPlottable = null;
                 _roiPlottables.Clear();
                 _gaussianFitPlottables.Clear();
+                _expectedLinePlottables.Clear();
+                RebuildExpectedLinePlottables();
 
                 ConfigureAxisRules();
 
@@ -333,6 +337,11 @@ namespace GammaSandbox
                             if (_viewModel.ShowRawOverlay && _plotYsRaw[i] > maxBroadened) maxBroadened = _plotYsRaw[i];
                         }
                         RebuildRoiAndFitPlottables(_viewModel.CurrentSpectrum, _viewModel.IsLogScale, maxBroadened, _viewModel.CurrentSpectrum.KeVPerChannel);
+                        RebuildExpectedLinePlottables();
+                    }
+                    else
+                    {
+                        RebuildExpectedLinePlottables();
                     }
                 }
                 UpdateSeriesVisibility();
@@ -356,6 +365,8 @@ namespace GammaSandbox
                     p.IsVisible = _viewModel.ShowRoiWindows;
                 foreach (var p in _gaussianFitPlottables)
                     p.IsVisible = _viewModel.ShowGaussianFits;
+                foreach (var p in _expectedLinePlottables)
+                    p.IsVisible = _viewModel.ShowExpectedLines;
                 if (_markerPlottable != null)
                     _markerPlottable.IsVisible = _viewModel.ShowInteractiveMarker && _viewModel.HasSpectrum;
             }
@@ -382,6 +393,8 @@ namespace GammaSandbox
                     _markerPlottable = null;
                     _roiPlottables.Clear();
                     _gaussianFitPlottables.Clear();
+                    _expectedLinePlottables.Clear();
+                    RebuildExpectedLinePlottables();
                 }
                 SafeRefreshPlot(force: true);
                 return;
@@ -511,6 +524,7 @@ namespace GammaSandbox
             ApplyAxisLimits(spectrum, maxBroadened, yUpper, isLog);
 
             RebuildRoiAndFitPlottables(spectrum, isLog, maxBroadened, deltaE);
+            RebuildExpectedLinePlottables();
 
             UpdateMarkerPlottable();
 
@@ -602,6 +616,7 @@ namespace GammaSandbox
 
             // 3. Shaded Quantitative ROI Spans, Background Trapezoids, and Gaussian Fit Overlays
             RebuildRoiAndFitPlottables(spectrum, isLog, maxBroadened, deltaE);
+            RebuildExpectedLinePlottables();
 
 
             PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
@@ -767,6 +782,118 @@ namespace GammaSandbox
                 roiTxt.IsVisible = _viewModel.ShowRoiWindows;
                 EnsurePlottableAxes(roiTxt);
                 _roiPlottables.Add(roiTxt);
+            }
+        }
+
+        private void ClearExpectedLinePlottables()
+        {
+            foreach (var p in _expectedLinePlottables)
+            {
+                PlotControl.Plot.PlottableList.Remove(p);
+            }
+            _expectedLinePlottables.Clear();
+        }
+
+        private void RebuildExpectedLinePlottables()
+        {
+            ClearExpectedLinePlottables();
+
+            if (!_viewModel.ShowExpectedLines) return;
+
+            var rawLines = _viewModel.ExpectedEmissionLines.Where(l => l.EnergyKeV > 0.0);
+
+            // 1. Line Visibility & Intensity Filter
+            if (_viewModel.ExpectedLinesFilter == ExpectedLinesFilterMode.MajorLinesOnly)
+            {
+                rawLines = rawLines.Where(l => l.YieldPercent >= 2.0 || l.TransitionType == "Cascade Sum");
+            }
+            else if (_viewModel.ExpectedLinesFilter == ExpectedLinesFilterMode.PhotopeaksOnly)
+            {
+                rawLines = rawLines.Where(l => l.TransitionType == "Photopeak" || l.TransitionType == "Annihilation");
+            }
+
+            var lines = rawLines.ToList();
+            if (lines.Count == 0) return;
+
+            // 2. Anti-collision threshold in energy coordinates:
+            // When two lines are closer than 25 pixels along X-axis in current plot coordinates
+            // (or equivalent delta E in current visible range xSpan * (25.0 / plotWidthPx)),
+            // only draw the text badge for the higher-yield line.
+            var limits = PlotControl.Plot.Axes.GetLimits();
+            double xMin = limits.Left;
+            double xMax = limits.Right;
+            double xSpan = (xMax > xMin) ? (xMax - xMin) : (_viewModel.CurrentSpectrum?.MaxEnergyKeV ?? _viewModel.MaxEnergyKeV);
+            if (xSpan <= 0.0 || double.IsNaN(xSpan)) xSpan = 3000.0;
+
+            double dataWidth = PlotControl.Plot.RenderManager.LastRender.DataRect.Width;
+            double plotWidthPx = dataWidth > 50.0 ? dataWidth : Math.Max(100.0, PlotControl.Bounds.Width);
+            double minDeltaKeV = xSpan * (25.0 / plotWidthPx);
+
+            // Sort lines by YieldPercent descending so that higher-yield lines claim label space first
+            var yieldSorted = lines.OrderByDescending(l => l.TransitionType == "Photopeak" ? 1000.0 + l.YieldPercent : l.YieldPercent).ToList();
+            var labeledEnergies = new List<double>();
+            var showLabelSet = new HashSet<int>();
+
+            foreach (var line in yieldSorted)
+            {
+                bool collides = labeledEnergies.Any(e => Math.Abs(e - line.EnergyKeV) < minDeltaKeV);
+                if (!collides)
+                {
+                    labeledEnergies.Add(line.EnergyKeV);
+                    showLabelSet.Add(line.Id);
+                }
+            }
+
+            // 3. Render vertical lines and labels
+            foreach (var line in lines)
+            {
+                var vLine = PlotControl.Plot.Add.VerticalLine(line.EnergyKeV);
+                var baseColor = ScottPlot.Color.FromHex(line.LineColorHex);
+
+                bool isMinor = line.YieldPercent < 5.0 && line.TransitionType != "Cascade Sum";
+                bool isXRay = line.TransitionType == "X-Ray";
+                bool isCascadeSum = line.TransitionType == "Cascade Sum";
+
+                if (isMinor || isXRay)
+                {
+                    // Style minor lines and X-rays with lighter alpha (0.35f) and thin dotted lines so they don't overpower photopeaks
+                    vLine.Color = baseColor.WithAlpha(0.35f);
+                    vLine.LineWidth = 1.0f;
+                    vLine.LinePattern = LinePattern.Dotted;
+                }
+                else if (isCascadeSum)
+                {
+                    vLine.Color = baseColor.WithAlpha(0.55f);
+                    vLine.LineWidth = 1.2f;
+                    vLine.LinePattern = LinePattern.Dashed;
+                }
+                else
+                {
+                    vLine.Color = baseColor.WithAlpha(0.75f);
+                    vLine.LineWidth = 1.3f;
+                    vLine.LinePattern = LinePattern.Solid;
+                }
+
+                // Compact single-line label format: "{EnergyKeV:F1} ({Nuclide})" or "{EnergyKeV:F1}"
+                if (showLabelSet.Contains(line.Id))
+                {
+                    string nName = !string.IsNullOrWhiteSpace(line.NuclideName) && line.NuclideName != "Discrete"
+                        ? $" ({line.NuclideName})"
+                        : "";
+                    vLine.Text = $"{line.EnergyKeV:F1} keV{nName}";
+                    vLine.LabelOppositeAxis = true;
+                    vLine.LabelFontSize = 9.0f;
+                    vLine.LabelBold = true;
+                    vLine.LabelFontColor = (isMinor || isXRay) ? baseColor.WithAlpha(0.60f) : baseColor;
+                }
+                else
+                {
+                    vLine.Text = string.Empty;
+                }
+
+                vLine.IsVisible = _viewModel.ShowExpectedLines;
+                EnsurePlottableAxes(vLine);
+                _expectedLinePlottables.Add(vLine);
             }
         }
 
@@ -988,6 +1115,7 @@ namespace GammaSandbox
                 {
                     PlotControl.Plot.Axes.SetLimitsX(left, right);
                     GuardAllPlottables();
+                    RebuildExpectedLinePlottables();
                 }
                 SafeRefreshPlot(force: true);
             }
@@ -1067,6 +1195,7 @@ namespace GammaSandbox
                 }
                 PlotControl.Plot.Axes.SetLimitsX(left, right);
                 GuardAllPlottables();
+                RebuildExpectedLinePlottables();
             }
             SafeRefreshPlot(force: true);
         }
@@ -1272,6 +1401,7 @@ namespace GammaSandbox
                 double xMax = Math.Min(_viewModel.CurrentSpectrum.MaxEnergyKeV, roi.UpperEnergyKeV + margin);
                 PlotControl.Plot.Axes.SetLimitsX(xMin, xMax);
                 GuardAllPlottables();
+                RebuildExpectedLinePlottables();
             }
             SafeRefreshPlot(force: true);
         }
@@ -1297,6 +1427,146 @@ namespace GammaSandbox
             {
                 _viewModel.RemoveRoi(roi);
             }
+        }
+
+        private void OnApplyRoiBoundsClicked(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.ApplyToolbarBoundsToSelectedRoi();
+        }
+
+        private void OnToolbarRoiTextBoxKeyDown(object? sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                if (_viewModel.SelectedRoi != null)
+                {
+                    _viewModel.ApplyToolbarBoundsToSelectedRoi();
+                }
+                else if (_viewModel.HasSpectrum)
+                {
+                    _viewModel.AddManualRoi();
+                }
+                e.Handled = true;
+            }
+        }
+
+        private void OnRoiBoundaryTextBoxKeyDown(object? sender, KeyEventArgs e)
+        {
+            if (sender is not TextBox box || box.DataContext is not RoiRecord roi) return;
+
+            if (e.Key == Key.Enter)
+            {
+                CommitRoiBoundaryEdit(box, roi);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                RevertRoiBoundaryEdit(box, roi);
+                e.Handled = true;
+            }
+        }
+
+        private void OnRoiBoundaryTextBoxLostFocus(object? sender, RoutedEventArgs e)
+        {
+            if (sender is not TextBox box || box.DataContext is not RoiRecord roi) return;
+            CommitRoiBoundaryEdit(box, roi);
+        }
+
+        private void OnRoiBoundaryTextBoxGotFocus(object? sender, GotFocusEventArgs e)
+        {
+            if (sender is TextBox box && box.DataContext is RoiRecord roi && _viewModel.SelectedRoi != roi)
+            {
+                _viewModel.SelectedRoi = roi;
+            }
+        }
+
+        private void OnApplyToolbarBoundsToRoiRowClicked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem item && item.DataContext is RoiRecord roi)
+            {
+                double low = Math.Min(_viewModel.RoiStartEnergyKeV, _viewModel.RoiEndEnergyKeV);
+                double high = Math.Max(_viewModel.RoiStartEnergyKeV, _viewModel.RoiEndEnergyKeV);
+                _viewModel.UpdateRoiBoundaries(roi, low, high);
+            }
+        }
+
+        private void OnZoomToRoiRowClicked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem item && item.DataContext is RoiRecord roi)
+            {
+                _viewModel.SelectedRoi = roi;
+                OnRoiSelected(roi);
+            }
+        }
+
+        private void OnRemoveRoiContextMenuClicked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem item && item.DataContext is RoiRecord roi)
+            {
+                _viewModel.RemoveRoi(roi);
+            }
+        }
+
+        private (TextBox? lowerBox, TextBox? upperBox) FindBoundaryBoxes(TextBox currentBox)
+        {
+            if (currentBox.Parent is StackPanel panel)
+            {
+                TextBox? lower = panel.Children.OfType<TextBox>().FirstOrDefault(tb => (string?)tb.Tag == "Lower");
+                TextBox? upper = panel.Children.OfType<TextBox>().FirstOrDefault(tb => (string?)tb.Tag == "Upper");
+                return (lower, upper);
+            }
+            return (null, null);
+        }
+
+        private void CommitRoiBoundaryEdit(TextBox box, RoiRecord roi)
+        {
+            var (lowerBox, upperBox) = FindBoundaryBoxes(box);
+            if (lowerBox == null || upperBox == null) return;
+
+            string textLow = (lowerBox.Text ?? string.Empty).Trim();
+            string textHigh = (upperBox.Text ?? string.Empty).Trim();
+
+            if (!double.TryParse(textLow, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double newLower) &&
+                !double.TryParse(textLow, out newLower))
+            {
+                RevertRoiBoundaryEdit(box, roi);
+                return;
+            }
+
+            if (!double.TryParse(textHigh, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double newUpper) &&
+                !double.TryParse(textHigh, out newUpper))
+            {
+                RevertRoiBoundaryEdit(box, roi);
+                return;
+            }
+
+            // If unchanged within 0.05 keV, reformat cleanly
+            if (Math.Abs(newLower - roi.LowerEnergyKeV) < 0.05 && Math.Abs(newUpper - roi.UpperEnergyKeV) < 0.05)
+            {
+                lowerBox.Text = roi.LowerEnergyKeV.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+                upperBox.Text = roi.UpperEnergyKeV.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+                return;
+            }
+
+            bool success = _viewModel.UpdateRoiBoundaries(roi, newLower, newUpper);
+            if (success)
+            {
+                lowerBox.Text = roi.LowerEnergyKeV.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+                upperBox.Text = roi.UpperEnergyKeV.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                RevertRoiBoundaryEdit(box, roi);
+            }
+        }
+
+        private void RevertRoiBoundaryEdit(TextBox box, RoiRecord roi)
+        {
+            var (lowerBox, upperBox) = FindBoundaryBoxes(box);
+            if (lowerBox != null)
+                lowerBox.Text = roi.LowerEnergyKeV.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+            if (upperBox != null)
+                upperBox.Text = roi.UpperEnergyKeV.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
         }
 
         private void OnAddNuclideToCocktailClicked(object? sender, RoutedEventArgs e)
@@ -1359,6 +1629,66 @@ namespace GammaSandbox
                 using var writer = new StreamWriter(stream);
                 await writer.WriteAsync(reportContent);
                 _viewModel.StatusText = $"Exported ROI analysis report to: {file.Name}";
+            }
+        }
+
+        private void OnSeedRoisFromExpectedLinesClicked(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.SeedRoisFromExpectedLines();
+        }
+
+        private async void OnExportExpectedLinesReportClicked(object? sender, RoutedEventArgs e)
+        {
+            if (!_viewModel.HasExpectedLines) return;
+
+            string reportContent = _viewModel.GenerateExpectedLinesReportCsv();
+            if (string.IsNullOrEmpty(reportContent)) return;
+
+            var topLevel = TopLevel.GetTopLevel(this);
+            if (topLevel == null) return;
+
+            string sourceName = _viewModel.CurrentSpectrum?.Metadata.Source ?? _viewModel.SelectedNuclide.Name;
+            var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Export Expected Emission Lines Report (CSV)",
+                DefaultExtension = "csv",
+                SuggestedFileName = $"expected_lines_{sourceName}_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
+            });
+
+            if (file != null)
+            {
+                using var stream = await file.OpenWriteAsync();
+                using var writer = new StreamWriter(stream);
+                await writer.WriteAsync(reportContent);
+                _viewModel.StatusText = $"Exported expected emission lines report to: {file.Name}";
+            }
+        }
+
+        private void OnRefreshExpectedLinesClicked(object? sender, RoutedEventArgs e)
+        {
+            _viewModel.RefreshExpectedEmissionLines();
+            lock (PlotControl.Plot.Sync)
+            {
+                RebuildExpectedLinePlottables();
+            }
+            SafeRefreshPlot(force: true);
+        }
+
+        private void OnZoomToExpectedLineRowClicked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem menuItem && menuItem.DataContext is ExpectedEmissionLineItem line)
+            {
+                lock (PlotControl.Plot.Sync)
+                {
+                    double margin = Math.Max(25.0, line.EnergyKeV * 0.15);
+                    double maxEnergy = _viewModel.CurrentSpectrum?.MaxEnergyKeV ?? _viewModel.MaxEnergyKeV;
+                    double xMin = Math.Max(0.0, line.EnergyKeV - margin);
+                    double xMax = Math.Min(maxEnergy, line.EnergyKeV + margin);
+                    PlotControl.Plot.Axes.SetLimitsX(xMin, xMax);
+                    GuardAllPlottables();
+                    RebuildExpectedLinePlottables();
+                }
+                SafeRefreshPlot(force: true);
             }
         }
 
