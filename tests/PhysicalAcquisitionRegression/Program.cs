@@ -751,19 +751,81 @@ if (args.Contains("--native"))
         Near(csRoi.ExpectedPhotonsEmitted, 100_000 * 0.851, "ROI ExpectedPhotonsEmitted did not accumulate");
     }
 
-    // 10. Filter modes verification
-    expVm.ExpectedLinesFilter = ExpectedLinesFilterMode.MajorLinesOnly;
-    Require(expVm.ExpectedLinesFilterIndex == 0, "ExpectedLinesFilterIndex for MajorLinesOnly must be 0");
-    expVm.ExpectedLinesFilter = ExpectedLinesFilterMode.AllLines;
-    Require(expVm.ExpectedLinesFilterIndex == 1, "ExpectedLinesFilterIndex for AllLines must be 1");
-    expVm.ExpectedLinesFilter = ExpectedLinesFilterMode.PhotopeaksOnly;
-    Require(expVm.ExpectedLinesFilterIndex == 2, "ExpectedLinesFilterIndex for PhotopeaksOnly must be 2");
-    expVm.ExpectedLinesFilterIndex = 0;
-    Require(expVm.ExpectedLinesFilter == ExpectedLinesFilterMode.MajorLinesOnly, "Setting ExpectedLinesFilterIndex must update ExpectedLinesFilter");
-
-    Console.WriteLine("Passed Expected Emission Lines & Spectrometry Tally Table verification (Cs-137, Co-60, Na-22, Ba-133, ROI matching, FEPE, auto-seed, CSV, discrete cascade groups, live updates, and declutter filters).");
+    Console.WriteLine("Passed Expected Emission Lines & Spectrometry Tally Table verification (Cs-137, Co-60, Na-22, Ba-133, ROI matching, FEPE, auto-seed, CSV, discrete cascade groups, and live updates).");
 }
+// Resolution priors must prevent single-channel spikes at both low and high statistics.
+foreach (var detector in new[] { (A: 0.0, B: 0.05599, C: 0.289452),
+    (A: 0.000579606, B: 0.00077485, C: 0.0), (A: 0.0, B: 0.0, C: 0.0) })
+{
+    foreach (double binWidth in new[] { 0.5, 1.0, 2.5 })
+    {
+        foreach (int counts in new[] { 1, 20, 99, 100, 1000 })
+        {
+            var spectrum = FitSpectrum(1173, counts, binWidth, detector.A, detector.B, detector.C);
+            var roi = spectrum.CalculateRoiByEnergy(1050, 1250, snapToValleys: false);
+            double expectedFwhm = McaSpectrum.CalculateFwhmKeV(roi.CentroidEnergyKeV, detector.A, detector.B, detector.C);
+            if (expectedFwhm <= 0) expectedFwhm = 2.354820045 * 0.03 * Math.Sqrt(roi.CentroidEnergyKeV * 662);
+            Require(roi.FwhmKeV >= 0.75 * expectedFwhm - 1e-9, "Fitted width fell below the detector floor");
+            if (0.75 * expectedFwhm > binWidth)
+                Near(roi.FwhmKeV, expectedFwhm, "A sub-resolution spike must use the detector width");
+            else
+                Require(roi.FwhmKeV <= Math.Max(binWidth, expectedFwhm) + 1e-9,
+                    "A detector narrower than one channel must retain its sampled channel width");
+            CheckFitArea(roi, binWidth);
+        }
+    }
+}
+
+// High-statistics broad peaks must retain their measured width instead of being clamped to the prior.
+{
+    var spectrum = FitSpectrum(1173, 0, 1, 0, 0.05599, 0.289452);
+    for (int i = 0; i < spectrum.Channels; i++)
+        spectrum.SmearedCounts[i] = (long)Math.Round(1000 * Math.Exp(-0.5 * Math.Pow((i - 1173) / 50.0, 2)));
+    var roi = spectrum.CalculateRoiByEnergy(950, 1400, snapToValleys: false);
+    Require(roi.FwhmKeV > 110 && roi.FwhmKeV < 125, "Regularization suppressed a well-measured broad peak");
+    CheckFitArea(roi, 1);
+}
+
+// Constant detector width makes the quadrature floor stricter than the width at the sum energy.
+foreach (var line in new[] { (Source: "Co-60", Energy: 2505.72), (Source: "Na-22", Energy: 1785.53) })
+{
+    var spectrum = FitSpectrum(line.Energy, 10, 0.5, 0.01, 0, 0, RadionuclideLibrary.GetById(line.Source));
+    var roi = spectrum.CalculateRoiByEnergy(line.Energy - 40, line.Energy + 40, snapToValleys: false);
+    Require(roi.FwhmKeV >= Math.Sqrt(2) * 10 - 1e-9, "Coincidence sum width collapsed below its component convolution");
+    CheckFitArea(roi, 0.5);
+}
+
+// Background subtraction can produce non-positive net area; it must not invent a positive Gaussian.
+{
+    var spectrum = FitSpectrum(1173, 0, 1, 0, 0, 0);
+    Array.Fill(spectrum.SmearedCounts, 10L);
+    spectrum.SmearedCounts[1173] = 0;
+    var roi = spectrum.CalculateRoiByEnergy(1160, 1185, snapToValleys: false);
+    Require(roi.NetCounts < 0 && roi.FitAmplitude == 0 && roi.FitArea == 0 && double.IsFinite(roi.FitSigmaKeV),
+        "A background-only ROI produced a positive or invalid Gaussian fit");
+}
+Console.WriteLine("Passed detector resolution floors, zero-coefficient fallback, low/high-count spikes, broad peaks, sum convolution widths, and Gaussian area conservation.");
 Console.WriteLine("Passed cold/cleared ROI state, single histories, custom channels, cascading presets, integer counts, Poisson errors, cumulative live time, streaming, mixtures, and batch increment checks.");
+
+static McaSpectrum FitSpectrum(double energy, long counts, double binWidth, double a, double b, double c, NuclideDefinition? nuclide = null)
+{
+    int channels = (int)(3000 / binWidth);
+    var raw = new long[channels];
+    raw[(int)Math.Round(energy / binWidth)] = counts;
+    return new McaSpectrum(new SimulationResult
+    {
+        Metadata = new SpectrumMetadata { Channels = channels, MaxEnergyKeV = 3000, KeVPerChannel = binWidth, TotalEvents = 5000, ScoredEvents = counts },
+        EdepRaw = raw, EdepSmeared = (long[])raw.Clone()
+    }, a, b, c, nuclide: nuclide);
+}
+
+static void CheckFitArea(RoiRecord roi, double binWidth)
+{
+    Near(roi.FitArea, roi.NetCounts, "Gaussian area must equal integrated net counts");
+    Near(roi.FitAmplitude * roi.FitSigmaKeV * Math.Sqrt(2 * Math.PI) / binWidth, roi.NetCounts,
+        "Gaussian amplitude did not conserve net counts");
+    Near(roi.FwhmKeV, roi.FitSigmaKeV * 2.354820045, "Reported FWHM and plotted Gaussian width diverged");
+}
 
 static SimulationResult Result(long histories, long hits)
 {

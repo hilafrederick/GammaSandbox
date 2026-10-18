@@ -947,13 +947,6 @@ namespace GammaSandbox.Models
         }
     }
 
-    public enum ExpectedLinesFilterMode
-    {
-        MajorLinesOnly = 0, // Yield >= 2.0% (Default)
-        AllLines = 1,       // All lines in library
-        PhotopeaksOnly = 2  // Exclude X-Rays and Cascade Sums
-    }
-
     public class ExpectedEmissionLineItem : INotifyPropertyChanged
     {
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -2864,6 +2857,62 @@ namespace GammaSandbox.Models
             return result;
         }
 
+        private const double FwhmToSigma = 2.354820045;
+
+        private double DetectorSigmaKeV(double energyKeV)
+        {
+            // The stored coefficients describe FWHM in MeV, just as in SampleResolution.
+            // Reusing that model keeps fitted widths consistent with detector presets.
+            double sigma = CalculateFwhmKeV(energyKeV, CoeffA, CoeffB, CoeffC) / FwhmToSigma;
+            return double.IsFinite(sigma) && sigma > 0
+                ? sigma
+                : 0.03 * Math.Sqrt(Math.Max(energyKeV, KeVPerChannel) * 662.0);
+        }
+
+        private double PeakSigmaPriorKeV(double centroidKeV, double lowerKeV, double upperKeV, out bool isSumPeak)
+        {
+            double detectorSigma = DetectorSigmaKeV(centroidKeV);
+            double prior = detectorSigma;
+            bool matchedSum = false;
+            bool Matches(double energy) => energy >= lowerKeV && energy <= upperKeV &&
+                Math.Abs(centroidKeV - energy) <= Math.Max(FwhmToSigma * detectorSigma, KeVPerChannel);
+
+            if (EmissionMode == SourceEmissionMode.DiscreteLines && DiscreteLines != null)
+            {
+                foreach (var group in DiscreteLines.Where(l => l.CascadeGroup > 0 && l.EnergyKeV > 0).GroupBy(l => l.CascadeGroup))
+                {
+                    if (group.Count() < 2 || !Matches(group.Sum(l => l.EnergyKeV))) continue;
+                    matchedSum = true;
+                    prior = Math.Max(prior, Math.Sqrt(group.Sum(l => Math.Pow(DetectorSigmaKeV(l.EnergyKeV), 2))));
+                }
+            }
+            else if (EmissionMode == SourceEmissionMode.RadioactiveDecay &&
+                (Nuclide != null || NuclideMixture?.Any(n => n.IsEnabled) == true))
+            {
+                foreach (var nuclide in GetActiveNuclidesForRoiLabeling())
+                {
+                    var components = nuclide.TargetLines.Where(l => !l.IsSumPeak && !l.IsXRay && l.EnergyKeV > 0).ToList();
+                    foreach (var sum in nuclide.TargetLines.Where(l => l.IsSumPeak && Matches(l.EnergyKeV)))
+                    {
+                        matchedSum = true;
+                        for (int i = 0; i < components.Count; i++)
+                        {
+                            for (int j = i; j < components.Count; j++)
+                            {
+                                if (i == j && !components[i].IsAnnihilation) continue;
+                                if (Math.Abs(components[i].EnergyKeV + components[j].EnergyKeV - sum.EnergyKeV) > 1.0) continue;
+                                double sigma1 = DetectorSigmaKeV(components[i].EnergyKeV);
+                                double sigma2 = DetectorSigmaKeV(components[j].EnergyKeV);
+                                prior = Math.Max(prior, Math.Sqrt(sigma1 * sigma1 + sigma2 * sigma2));
+                            }
+                        }
+                    }
+                }
+            }
+            isSumPeak = matchedSum;
+            return prior;
+        }
+
         public RoiRecord CalculateRoiByEnergy(double lowerKeV, double upperKeV, int bgWidth = 3, bool useSmeared = true, bool snapToValleys = true)
         {
             double minE = Math.Clamp(Math.Min(lowerKeV, upperKeV), 0.0, MaxEnergyKeV > 0 ? MaxEnergyKeV : double.MaxValue);
@@ -3082,29 +3131,34 @@ namespace GammaSandbox.Models
             double fwhmCh = (fwhmInterp > 0.5 && Math.Abs(fwhmInterp - fwhmMoment) < fwhmMoment * 1.5)
                 ? fwhmInterp
                 : (fwhmMoment > 0.5 ? fwhmMoment : 1.0);
+
+            double sigmaPrior = PeakSigmaPriorKeV(centroidEnergy, L * KeVPerChannel, R * KeVPerChannel, out bool isSumPeak);
+            double sigmaMin = (isSumPeak ? 1.0 : 0.75) * sigmaPrior;
+            double fitSigmaKeV = fwhmCh * KeVPerChannel / FwhmToSigma;
+            bool collapsedWidth = fwhmInterp * KeVPerChannel < FwhmToSigma * sigmaMin;
+            if (net < 100 || collapsedWidth)
+            {
+                // Blend variances toward the detector prior as count statistics weaken.
+                // A sub-resolution half-max crossing is noise, regardless of total counts.
+                double dataWeight = collapsedWidth ? 0.0 : Math.Clamp(net / 100.0, 0.0, 1.0);
+                fitSigmaKeV = Math.Sqrt(dataWeight * fitSigmaKeV * fitSigmaKeV +
+                    (1.0 - dataWeight) * sigmaPrior * sigmaPrior);
+            }
+            fitSigmaKeV = Math.Max(sigmaMin, fitSigmaKeV);
+            fwhmCh = FwhmToSigma * fitSigmaKeV / KeVPerChannel;
             double fwhmKeV = fwhmCh * KeVPerChannel;
             double resPct = centroidEnergy > 0 ? (fwhmKeV / centroidEnergy) * 100.0 : 0.0;
 
             // Gaussian Curve Fitting: y(E) = B(E) + A * exp(-0.5 * ((E - mu) / sigma)^2)
             double fitAmplitude = 0.0;
             double fitMeanKeV = centroidEnergy;
-            double fitSigmaKeV = Math.Max(0.5, (fwhmCh / 2.354820045) * KeVPerChannel);
             double fitArea = 0.0;
             double fitChiSq = 0.0;
 
-            if (sumNet > 0 && fitSigmaKeV > 0)
+            if (net > 0 && fitSigmaKeV > 0)
             {
-                double sumNum = 0.0;
-                double sumDen = 0.0;
-                for (int i = L; i <= R; i++)
-                {
-                    double eCh = (i + 0.5) * KeVPerChannel;
-                    double g = Math.Exp(-0.5 * Math.Pow((eCh - fitMeanKeV) / fitSigmaKeV, 2));
-                    sumNum += netDist[i - L] * g;
-                    sumDen += g * g;
-                }
-                fitAmplitude = sumDen > 1e-9 ? sumNum / sumDen : (maxNet > 0 ? maxNet : 0.0);
-                fitArea = (fitAmplitude * fitSigmaKeV * Math.Sqrt(2.0 * Math.PI)) / KeVPerChannel;
+                fitArea = net;
+                fitAmplitude = net * KeVPerChannel / (fitSigmaKeV * Math.Sqrt(2.0 * Math.PI));
 
                 for (int i = L; i <= R; i++)
                 {

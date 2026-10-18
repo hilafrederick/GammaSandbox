@@ -315,8 +315,7 @@ namespace GammaSandbox.ViewModels
         private bool _showGaussianFits = false;
         private bool _isLogScale = false;
         private bool _showInteractiveMarker = true;
-        private bool _showExpectedLines = true;
-        private ExpectedLinesFilterMode _expectedLinesFilter = ExpectedLinesFilterMode.MajorLinesOnly;
+        private bool _showExpectedLines = false;
         private int _markerChannel = -1;
         private double _markerEnergyKeV = 0.0;
         private long _markerCounts = 0;
@@ -3515,40 +3514,6 @@ namespace GammaSandbox.ViewModels
                 if (SetField(ref _showExpectedLines, value))
                 {
                     SpectrumDisplayOptionsChanged?.Invoke();
-                }
-            }
-        }
-
-        public ExpectedLinesFilterMode ExpectedLinesFilter
-        {
-            get => _expectedLinesFilter;
-            set
-            {
-                if (_expectedLinesFilter != value)
-                {
-                    _expectedLinesFilter = value;
-                    OnPropertyChanged();
-                    OnPropertyChanged(nameof(ExpectedLinesFilterMode));
-                    OnPropertyChanged(nameof(ExpectedLinesFilterIndex));
-                    SpectrumDisplayOptionsChanged?.Invoke();
-                }
-            }
-        }
-
-        public ExpectedLinesFilterMode ExpectedLinesFilterMode
-        {
-            get => _expectedLinesFilter;
-            set => ExpectedLinesFilter = value;
-        }
-
-        public int ExpectedLinesFilterIndex
-        {
-            get => (int)_expectedLinesFilter;
-            set
-            {
-                if (value >= 0 && value <= 2 && (int)_expectedLinesFilter != value)
-                {
-                    ExpectedLinesFilter = (ExpectedLinesFilterMode)value;
                 }
             }
         }

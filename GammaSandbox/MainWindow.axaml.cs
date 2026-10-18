@@ -759,23 +759,8 @@ namespace GammaSandbox
 
             if (!_viewModel.ShowExpectedLines || !_viewModel.HasSpectrum) return;
 
-            var rawLines = _viewModel.ExpectedEmissionLines.Where(l => l.EnergyKeV > 0.0);
-
-            // 1. Line Visibility & Intensity Filter
-            if (_viewModel.ExpectedLinesFilter == ExpectedLinesFilterMode.MajorLinesOnly)
-            {
-                rawLines = rawLines.Where(l => l.YieldPercent >= 2.0 || l.TransitionType == "Cascade Sum");
-            }
-            else if (_viewModel.ExpectedLinesFilter == ExpectedLinesFilterMode.PhotopeaksOnly)
-            {
-                rawLines = rawLines.Where(l => l.TransitionType == "Photopeak" || l.TransitionType == "Annihilation");
-            }
-
             var selectedLine = _viewModel.SelectedExpectedLine;
-            var lines = rawLines.ToList();
-            // Row selection can reveal even a minor line excluded by the chart filter.
-            if (selectedLine != null && !lines.Contains(selectedLine))
-                lines.Add(selectedLine);
+            var lines = _viewModel.ExpectedEmissionLines.Where(l => l.EnergyKeV > 0.0).ToList();
             if (lines.Count == 0) return;
 
             // Reserve enough horizontal space for compact energy badges in two staggered lanes.
@@ -791,7 +776,7 @@ namespace GammaSandbox
             double fullSpan = _viewModel.CurrentSpectrum?.MaxEnergyKeV ?? _viewModel.MaxEnergyKeV;
             bool isZoomedIn = xSpan <= fullSpan / 4.0;
 
-            var yieldSorted = lines
+            var labelCandidates = lines
                 .Where(l => l.EnergyKeV >= xMin && l.EnergyKeV <= xMax)
                 .Where(l => l == selectedLine || isZoomedIn ||
                     (l.YieldPercent >= 5.0 && (l.TransitionType == "Photopeak" || l.TransitionType == "Annihilation")))
@@ -801,7 +786,7 @@ namespace GammaSandbox
             var labelLanes = new Dictionary<int, int>();
             int nextLane = 0;
 
-            foreach (var line in yieldSorted)
+            foreach (var line in labelCandidates)
             {
                 for (int attempt = 0; attempt < 2; attempt++)
                 {

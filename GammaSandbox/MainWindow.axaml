@@ -430,20 +430,10 @@
                                       Content="Gaussian Peak Fits"
                                       IsChecked="{Binding ShowGaussianFits, Mode=TwoWay}"
                                       Margin="0,0,14,0" FontSize="11.5"/>
-                            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" Margin="0,0,14,0" VerticalAlignment="Center">
-                                <CheckBox Content="Expected Emission Lines"
+                            <CheckBox Grid.Column="4" Content="Expected Emission Lines"
                                           IsChecked="{Binding ShowExpectedLines, Mode=TwoWay}"
-                                          FontSize="11.5" FontWeight="SemiBold"
+                                          Margin="0,0,14,0" FontSize="11.5" FontWeight="SemiBold"
                                           ToolTip.Tip="Toggle expected gamma and X-ray transition energy indicator lines and top labels on MCA plot"/>
-                                <ComboBox SelectedIndex="{Binding ExpectedLinesFilterIndex, Mode=TwoWay}"
-                                          IsEnabled="{Binding ShowExpectedLines}"
-                                          Height="24" Padding="6,1" FontSize="11" VerticalAlignment="Center"
-                                          ToolTip.Tip="Filter expected emission lines displayed on chart">
-                                    <ComboBoxItem Content="Major Lines Only (Yield ≥ 2%)"/>
-                                    <ComboBoxItem Content="Show All Lines"/>
-                                    <ComboBoxItem Content="Photopeaks Only (Exclude X-Rays/Sums)"/>
-                                </ComboBox>
-                            </StackPanel>
                             <CheckBox Grid.Column="5"
                                       Content="Interactive Marker"
                                       IsChecked="{Binding ShowInteractiveMarker, Mode=TwoWay}"

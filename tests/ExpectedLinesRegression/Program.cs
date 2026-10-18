@@ -65,21 +65,20 @@ internal static class Program
                     "Both Co-60 labels must survive the unmeasured-width fallback");
             }
 
-            vm.ExpectedLinesFilter = ExpectedLinesFilterMode.AllLines;
+            Require(Lines().Length == vm.ExpectedEmissionLines.Count(l => l.EnergyKeV > 0),
+                "Every expected emission line should have a chart marker");
             var minor = vm.ExpectedEmissionLines.FirstOrDefault(l => l.TransitionType == "X-Ray" || l.YieldPercent < 5);
             Require(Lines().All(l => !l.Text.Contains("keV") && !l.Text.Contains('\n')), "Expected labels must contain compact nominal energies only");
             if (minor != null)
             {
                 Require(Lines().Single(l => l.X == minor.EnergyKeV).Text == "", "Minor lines should not have a full-view badge");
-                vm.ExpectedLinesFilter = ExpectedLinesFilterMode.PhotopeaksOnly;
                 vm.SelectedExpectedLine = minor;
                 Require(Lines().Any(l => l.X == minor.EnergyKeV && l.LineWidth == 2.5f && l.Text.StartsWith("▶")),
-                    "Selecting a filtered-out line must reveal a distinct marker badge");
+                    "Selecting a minor line must reveal a distinct marker badge");
                 vm.RefreshExpectedEmissionLines();
                 Require(vm.SelectedExpectedLine?.EnergyKeV == minor.EnergyKeV &&
                     vm.ExpectedEmissionLines.Contains(vm.SelectedExpectedLine), "Refreshing rows lost the selected line identity");
                 vm.SelectedExpectedLine = null;
-                vm.ExpectedLinesFilter = ExpectedLinesFilterMode.AllLines;
                 plot.Axes.SetLimitsX(Math.Max(0, minor.EnergyKeV - 30), minor.EnergyKeV + 30);
                 Invoke("RebuildExpectedLinePlottables");
                 Require(Lines().Single(l => l.X == minor.EnergyKeV).Text.Length > 0, "Zooming in should reveal minor-line labels");
@@ -109,7 +108,7 @@ internal static class Program
         vm.UpdateExpectedEmissionLineCounts();
         Require(vm.ExpectedEmissionLines.All(l => l.ExpectedDecays == 0 && l.EmittedPhotons == 0 && l.EmittedPhotonsDisplay == "—"),
             "An empty spectrum must not emit photons");
-        Console.WriteLine("Passed startup/clear, Co-60 and Eu-152 acquisition, compact/staggered badges, selection, zoom, filters, and zero-history tallies.");
+        Console.WriteLine("Passed startup/clear, Co-60 and Eu-152 acquisition, compact/staggered badges, selection, zoom, all-line visibility, and zero-history tallies.");
         window.Close();
     }
 
