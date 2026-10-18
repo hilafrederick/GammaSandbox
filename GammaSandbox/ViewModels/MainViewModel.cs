@@ -19,6 +19,7 @@ namespace GammaSandbox.ViewModels
     public class MainViewModel : INotifyPropertyChanged
     {
         private readonly Geant4SimulationService _simulationService;
+        private readonly Dispatcher? _uiDispatcher;
         private CancellationTokenSource? _cts;
         private Task _batchCancellationTask = Task.CompletedTask;
         private Task _continuousCancellationTask = Task.CompletedTask;
@@ -616,6 +617,10 @@ namespace GammaSandbox.ViewModels
 
         public MainViewModel()
         {
+            // UI-owned view models publish spectrum and collection changes on that dispatcher.
+            // Standalone/headless acquisition callers do not need a dispatcher pump.
+            _uiDispatcher = Avalonia.Application.Current != null && Dispatcher.UIThread.CheckAccess()
+                ? Dispatcher.UIThread : null;
             int defaultThreads = Math.Clamp((int)Math.Floor(_maxProcessors * 0.80), 1, _maxProcessors);
             var threadOptions = new List<CpuThreadOption>();
             for (int t = 1; t <= _maxProcessors; t++)
@@ -4677,6 +4682,21 @@ namespace GammaSandbox.ViewModels
             }
         }
 
+        private async Task RunContinuousUiUpdateAsync(Action update, CancellationToken cancellationToken = default)
+        {
+            if (_uiDispatcher == null || _uiDispatcher.CheckAccess())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                update();
+            }
+            else
+            {
+                // Await each update so ticks cannot queue up or outlive cancellation.
+                // Input keeps priority over playback work and chart/table updates share one owner.
+                await _uiDispatcher.InvokeAsync(update, DispatcherPriority.Background, cancellationToken);
+            }
+        }
+
         private async Task ContinuousConsumerLoopAsync(CancellationToken cancelToken)
         {
             const int targetBatches = 1;
@@ -4690,7 +4710,7 @@ namespace GammaSandbox.ViewModels
                         break;
                     await Task.Delay(20, cancelToken);
                 }
-                IsContinuousInitializing = false;
+                await RunContinuousUiUpdateAsync(() => IsContinuousInitializing = false, cancelToken);
 
                 long lastTickTime = Environment.TickCount64;
 
@@ -4700,7 +4720,9 @@ namespace GammaSandbox.ViewModels
                     double dt = Math.Max(0.001, (now - lastTickTime) / 1000.0);
                     lastTickTime = now;
 
-                    DrainStreamTick(dt);
+                    // DrainStreamTick also seeds/recalculates ROIs and expected-line tallies.
+                    // Those bound collections must not change while the UI renders them.
+                    await RunContinuousUiUpdateAsync(() => DrainStreamTick(dt), cancelToken);
 
                     // A healthy producer runs until Stop. Allow a failed producer to finish cleanly.
                     if (_continuousProducerTask?.IsCompleted == true && _incomingBatchQueue.IsEmpty &&
@@ -4727,7 +4749,7 @@ namespace GammaSandbox.ViewModels
             }
             finally
             {
-                IsContinuousInitializing = false;
+                await RunContinuousUiUpdateAsync(() => IsContinuousInitializing = false);
             }
         }
 
@@ -4830,40 +4852,36 @@ namespace GammaSandbox.ViewModels
             {
                 await _continuousCancellationTask;
                 _continuousCancellationTask = Task.CompletedTask;
-                // Merge buffered counts and compute the final spectrum away from
-                // the UI thread and only after the worker has stopped writing checkpoints.
-                await Task.Run(() => FinalizeContinuousData(refreshDisplay: false));
-                _continuousCts?.Dispose();
-                _continuousCts = null;
-                IsContinuousInitializing = false;
-                IsContinuousAcquiring = false;
-
-                if (CurrentSpectrum != null)
+                // Finalization can create the first spectrum and seed its bound collections.
+                // Serialize it with rendering, after both loops and cancellation have completed.
+                await RunContinuousUiUpdateAsync(() =>
                 {
-                    var nuclide = CurrentSpectrum.Nuclide ?? SelectedNuclide;
-                    RecalculateRois();
-                    NotifyLiveAcquisitionProperties();
-                    StatusText = $"Continuous Acquisition Stopped ({CurrentSpectrum.Metadata.TotalEvents:N0} total events). Ready.";
-                    SummaryText = $"✓ Continuous Acquisition Stopped: {CurrentSpectrum.Metadata.TotalEvents:N0} events ({CurrentSpectrum.TotalScoredEvents:N0} scored hits) " +
-                                  $"in {CurrentSpectrum.Metadata.ElapsedSeconds:F2}s simulation time ({Threads} threads, {CurrentSpectrum.LiveTimeSeconds:G6}s cumulative effective live time, {CurrentSpectrum.TotalCPS:F1} CPS)\n" +
-                                  $"• Source: {nuclide.DisplayName} (d={StandoffDistanceMm:F1} mm)\n" +
-                                  $"• Physical Yield: {CurrentSpectrum.TotalPhysicalCounts:N0} counts\n" +
-                                  $"• Absolute Efficiency: {CurrentSpectrum.AbsoluteEfficiencyPct:F2}%";
-                    ProgressValue = 100.0;
-                    if (Dispatcher.UIThread.CheckAccess())
+                    FinalizeContinuousData(refreshDisplay: false);
+                    _continuousCts?.Dispose();
+                    _continuousCts = null;
+                    IsContinuousInitializing = false;
+                    IsContinuousAcquiring = false;
+
+                    if (CurrentSpectrum != null)
                     {
-                        SpectrumUpdated?.Invoke(CurrentSpectrum);
-                    }
-                    else
-                    {
+                        var nuclide = CurrentSpectrum.Nuclide ?? SelectedNuclide;
+                        RecalculateRois();
+                        NotifyLiveAcquisitionProperties();
+                        StatusText = $"Continuous Acquisition Stopped ({CurrentSpectrum.Metadata.TotalEvents:N0} total events). Ready.";
+                        SummaryText = $"✓ Continuous Acquisition Stopped: {CurrentSpectrum.Metadata.TotalEvents:N0} events ({CurrentSpectrum.TotalScoredEvents:N0} scored hits) " +
+                                      $"in {CurrentSpectrum.Metadata.ElapsedSeconds:F2}s simulation time ({Threads} threads, {CurrentSpectrum.LiveTimeSeconds:G6}s cumulative effective live time, {CurrentSpectrum.TotalCPS:F1} CPS)\n" +
+                                      $"• Source: {nuclide.DisplayName} (d={StandoffDistanceMm:F1} mm)\n" +
+                                      $"• Physical Yield: {CurrentSpectrum.TotalPhysicalCounts:N0} counts\n" +
+                                      $"• Absolute Efficiency: {CurrentSpectrum.AbsoluteEfficiencyPct:F2}%";
+                        ProgressValue = 100.0;
                         Dispatcher.UIThread.Post(() => SpectrumUpdated?.Invoke(CurrentSpectrum));
                     }
-                }
-                else StatusText = "Continuous Acquisition Stopped. Ready.";
+                    else StatusText = "Continuous Acquisition Stopped. Ready.";
 
-                OnPropertyChanged(nameof(CanContinue));
-                OnPropertyChanged(nameof(CanClear));
-                OnPropertyChanged(nameof(ContinuousButtonText));
+                    OnPropertyChanged(nameof(CanContinue));
+                    OnPropertyChanged(nameof(CanClear));
+                    OnPropertyChanged(nameof(ContinuousButtonText));
+                });
             }
         }
 

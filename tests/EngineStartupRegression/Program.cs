@@ -390,13 +390,15 @@ internal static class Program
                 mcaTabContent.DataContext = windowVm;
                 mcaTabContent.Measure(new Size(1400, 840));
                 mcaTabContent.Arrange(new Rect(0, 0, 1400, 840));
-                double mcaCanvasTop = chartOverlay.Bounds.Top;
+                // Compare positions in each tab's coordinates; the MCA plot is nested
+                // inside a grid that also holds its separate cursor readout.
+                double mcaCanvasTop = chartOverlay.TranslatePoint(new Point(), mcaTabContent)!.Value.Y;
 
                 var view3dTabContent = (Control)((TabItem)mainTabs.Items[1]!).Content!;
                 view3dTabContent.DataContext = windowVm;
                 view3dTabContent.Measure(new Size(1400, 840));
                 view3dTabContent.Arrange(new Rect(0, 0, 1400, 840));
-                double view3dCanvasTop = eventDisplay3D.Bounds.Top;
+                double view3dCanvasTop = eventDisplay3D.TranslatePoint(new Point(), view3dTabContent)!.Value.Y;
                 var traceInput = window.FindControl<NumericUpDown>("HistoriesToTraceInputBox")!;
                 traceInput.Text = "1.12E3";
                 Dispatcher.UIThread.RunJobs();

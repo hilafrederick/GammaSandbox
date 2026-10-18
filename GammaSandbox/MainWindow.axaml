@@ -410,37 +410,74 @@
                         </Grid>
                     </Border>
 
-                    <!-- Row 1: Series Visibility Strip Directly Above Canvas -->
-                    <Border Grid.Row="1" Margin="0,0,0,6" Padding="10,5" Height="42"
+                    <!-- Row 1: Grouped plot display controls -->
+                    <Border x:Name="McaSeriesToolbar" Grid.Row="1" Margin="0,0,0,6" Padding="10,5" Height="42"
                             Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
-                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto">
-                            <CheckBox Grid.Column="0" 
-                                      Content="Broadened Spectrum (MC Sampled)"
-                                      IsChecked="{Binding ShowBroadenedSpectrum, Mode=TwoWay}"
-                                      Margin="0,0,14,0" FontSize="11.5" FontWeight="SemiBold"/>
-                            <CheckBox Grid.Column="1"
-                                      Content="Raw Unbroadened Deposition"
-                                      IsChecked="{Binding ShowRawOverlay, Mode=TwoWay}"
-                                      Margin="0,0,14,0" FontSize="11.5"/>
-                            <CheckBox Grid.Column="2"
-                                      Content="ROI Centroids &amp; Windows"
-                                      IsChecked="{Binding ShowRoiWindows, Mode=TwoWay}"
-                                      Margin="0,0,14,0" FontSize="11.5"/>
-                            <CheckBox Grid.Column="3"
-                                      Content="Gaussian Peak Fits"
-                                      IsChecked="{Binding ShowGaussianFits, Mode=TwoWay}"
-                                      Margin="0,0,14,0" FontSize="11.5"/>
-                            <CheckBox Grid.Column="4" Content="Expected Emission Lines"
+                        <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <TextBlock Text="Spectrum" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center"/>
+                                <CheckBox Content="MC spectrum"
+                                          IsChecked="{Binding ShowBroadenedSpectrum, Mode=TwoWay}"
+                                          FontSize="11.5" FontWeight="SemiBold"
+                                          ToolTip.Tip="Show the detector-broadened spectrum sampled event by event by Monte Carlo"/>
+                                <CheckBox Content="Raw deposition"
+                                          IsChecked="{Binding ShowRawOverlay, Mode=TwoWay}" FontSize="11.5"
+                                          ToolTip.Tip="Show raw, unbroadened energy deposition before detector resolution is applied"/>
+                            </StackPanel>
+                            <Border Width="1" Height="20" Background="{DynamicResource SystemChromeLowColor}"/>
+                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <TextBlock Text="Overlays" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center"/>
+                                <CheckBox Content="ROIs"
+                                          IsChecked="{Binding ShowRoiWindows, Mode=TwoWay}" FontSize="11.5"
+                                          ToolTip.Tip="Show quantitative ROI centroids and energy windows"/>
+                                <CheckBox Content="Gaussian fits"
+                                          IsChecked="{Binding ShowGaussianFits, Mode=TwoWay}" FontSize="11.5"
+                                          ToolTip.Tip="Show Gaussian peak fits constrained by the detector energy resolution"/>
+                                <CheckBox Content="Expected lines"
                                           IsChecked="{Binding ShowExpectedLines, Mode=TwoWay}"
-                                          Margin="0,0,14,0" FontSize="11.5" FontWeight="SemiBold"
-                                          ToolTip.Tip="Toggle expected gamma and X-ray transition energy indicator lines and top labels on MCA plot"/>
-                            <CheckBox Grid.Column="5"
-                                      Content="Interactive Marker"
-                                      IsChecked="{Binding ShowInteractiveMarker, Mode=TwoWay}"
-                                      Margin="0,0,14,0" FontSize="11.5" FontWeight="SemiBold"
-                                      ToolTip.Tip="Toggle interactive channel cursor marker line and readout (snap with Left Click, nudge with Left/Right arrows)"/>
-                            <!-- Channel Cursor Readout Badge in Upper Series Strip -->
-                            <Border Grid.Column="6" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0"
+                                          FontSize="11.5" FontWeight="SemiBold"
+                                          ToolTip.Tip="Show expected gamma and X-ray emission energies with compact labels"/>
+                            </StackPanel>
+                            <Border Width="1" Height="20" Background="{DynamicResource SystemChromeLowColor}"/>
+                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <TextBlock Text="Interaction" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center"/>
+                                <CheckBox Content="Cursor"
+                                          IsChecked="{Binding ShowInteractiveMarker, Mode=TwoWay}"
+                                          FontSize="11.5" FontWeight="SemiBold"
+                                          ToolTip.Tip="Show the interactive channel cursor and readout below the chart. Click the chart to snap; use Left/Right arrows to nudge (Shift = ×10)."/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Row 2: Plot and separate channel cursor readout -->
+                    <Grid Grid.Row="2" RowDefinitions="*,Auto">
+                        <Grid Background="White">
+                            <sp:AvaPlot x:Name="PlotControl" MinHeight="220" Margin="0,32,0,0" Focusable="True" />
+                            <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
+                                    Background="#CCF1F5F9" BorderBrush="#CBD5E1" BorderThickness="1"
+                                    CornerRadius="16" Padding="3,2">
+                                <StackPanel Orientation="Horizontal" Spacing="1">
+                                    <StackPanel.Styles>
+                                        <Style Selector="Button, ToggleButton">
+                                            <Setter Property="Height" Value="24"/>
+                                            <Setter Property="MinWidth" Value="24"/>
+                                            <Setter Property="Padding" Value="6,0"/>
+                                            <Setter Property="FontSize" Value="11"/>
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Setter Property="BorderThickness" Value="0"/>
+                                            <Setter Property="CornerRadius" Value="12"/>
+                                            <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                        </Style>
+                                    </StackPanel.Styles>
+                                    <Button Content="⟲ Fit" Click="OnResetViewClicked" ToolTip.Tip="Autoscale View (A)"/>
+                                    <Button Content="+" Click="OnZoomInXClicked" ToolTip.Tip="Zoom In Energy Axis (+)"/>
+                                    <Button Content="−" Click="OnZoomOutXClicked" ToolTip.Tip="Zoom Out Energy Axis (-)"/>
+                                    <ToggleButton Content="{Binding LogScaleButtonText}" IsChecked="{Binding IsLogScale, Mode=TwoWay}"
+                                                  ToolTip.Tip="Toggle Logarithmic/Linear Counts (L)"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                        <Border x:Name="McaCursorReadout" Grid.Row="1" HorizontalAlignment="Left" Margin="0,4,0,0"
                                     Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1"
                                     CornerRadius="13" Padding="10,2.5" Height="26"
                                     IsVisible="{Binding IsMarkerReadoutVisible}"
@@ -448,7 +485,7 @@
                                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                         <Border Background="#DC2626" CornerRadius="4" Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,2,0"/>
-                                        <TextBlock Text="Marker:" FontSize="11" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Cursor:" FontSize="11" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                                         <TextBlock Text="Ch:" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center"/>
@@ -465,36 +502,6 @@
                                         <TextBlock Text="{Binding MarkerCountsDisplay}" FontSize="11" FontWeight="Bold" Foreground="#059669" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </StackPanel>
-                            </Border>
-                            <TextBlock Grid.Column="7" Text="Series Visibility" FontSize="10.5" Opacity="0.6" VerticalAlignment="Center"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- Row 3: Interactive ScottPlot Canvas -->
-                    <Grid Grid.Row="2" Background="White">
-                        <sp:AvaPlot x:Name="PlotControl" MinHeight="220" Margin="0,32,0,0" Focusable="True" />
-                        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
-                                Background="#CCF1F5F9" BorderBrush="#CBD5E1" BorderThickness="1"
-                                CornerRadius="16" Padding="3,2">
-                            <StackPanel Orientation="Horizontal" Spacing="1">
-                                <StackPanel.Styles>
-                                    <Style Selector="Button, ToggleButton">
-                                        <Setter Property="Height" Value="24"/>
-                                        <Setter Property="MinWidth" Value="24"/>
-                                        <Setter Property="Padding" Value="6,0"/>
-                                        <Setter Property="FontSize" Value="11"/>
-                                        <Setter Property="Background" Value="Transparent"/>
-                                        <Setter Property="BorderThickness" Value="0"/>
-                                        <Setter Property="CornerRadius" Value="12"/>
-                                        <Setter Property="VerticalContentAlignment" Value="Center"/>
-                                    </Style>
-                                </StackPanel.Styles>
-                                <Button Content="⟲ Fit" Click="OnResetViewClicked" ToolTip.Tip="Autoscale View (A)"/>
-                                <Button Content="+" Click="OnZoomInXClicked" ToolTip.Tip="Zoom In Energy Axis (+)"/>
-                                <Button Content="−" Click="OnZoomOutXClicked" ToolTip.Tip="Zoom Out Energy Axis (-)"/>
-                                <ToggleButton Content="{Binding LogScaleButtonText}" IsChecked="{Binding IsLogScale, Mode=TwoWay}"
-                                              ToolTip.Tip="Toggle Logarithmic/Linear Counts (L)"/>
-                            </StackPanel>
                         </Border>
                     </Grid>
 
