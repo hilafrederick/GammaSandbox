@@ -506,7 +506,18 @@ namespace GammaSandbox.Services
                         core_depth_mm = config.Coaxial.CoreDepthMm,
                         outer_dead_layer_mm = config.Coaxial.OuterDeadLayerMm,
                         inner_dead_layer_mm = config.Coaxial.InnerDeadLayerMm,
-                        bullet_radius_mm = config.Coaxial.BulletRadiusMm
+                        bullet_radius_mm = config.Coaxial.BulletRadiusMm,
+                        bore_tip_radius_mm = config.Coaxial.BoreTipRadiusMm,
+                        contact_pin_radius_mm = config.Coaxial.ContactPinRadiusMm,
+                        contact_pin_length_mm = config.Coaxial.ContactPinLengthMm
+                    },
+                    scintillator = new
+                    {
+                        optical_window_thickness_mm = config.Scintillator.OpticalWindowThicknessMm,
+                        optical_window_material = config.Scintillator.OpticalWindowMaterial,
+                        enable_pmt_backscatter = config.Scintillator.EnablePmtBackscatter,
+                        pmt_length_mm = config.Scintillator.PmtLengthMm,
+                        pmt_density_g_cm3 = config.Scintillator.PmtDensityGcm3
                     }
                 },
                 source = sourceObj,
@@ -1016,7 +1027,18 @@ namespace GammaSandbox.Services
                             core_depth_mm = config.Coaxial.CoreDepthMm,
                             outer_dead_layer_mm = config.Coaxial.OuterDeadLayerMm,
                             inner_dead_layer_mm = config.Coaxial.InnerDeadLayerMm,
-                            bullet_radius_mm = config.Coaxial.BulletRadiusMm
+                            bullet_radius_mm = config.Coaxial.BulletRadiusMm,
+                            bore_tip_radius_mm = config.Coaxial.BoreTipRadiusMm,
+                            contact_pin_radius_mm = config.Coaxial.ContactPinRadiusMm,
+                            contact_pin_length_mm = config.Coaxial.ContactPinLengthMm
+                        },
+                        scintillator = new
+                        {
+                            optical_window_thickness_mm = config.Scintillator.OpticalWindowThicknessMm,
+                            optical_window_material = config.Scintillator.OpticalWindowMaterial,
+                            enable_pmt_backscatter = config.Scintillator.EnablePmtBackscatter,
+                            pmt_length_mm = config.Scintillator.PmtLengthMm,
+                            pmt_density_g_cm3 = config.Scintillator.PmtDensityGcm3
                         }
                     },
                     source = sourceObj,

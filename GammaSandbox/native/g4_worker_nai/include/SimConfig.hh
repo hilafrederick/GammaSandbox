@@ -2,6 +2,7 @@
 
 #include "SimpleJson.hh"
 #include "PhysicsConfig.hh"
+#include "DetectorConfig.hh"
 #include <string>
 #include <vector>
 #include <fstream>
@@ -10,40 +11,6 @@
 #include <cstdint>
 #include <cmath>
 
-struct WellConfig {
-    double radius_mm = 8.0;
-    double depth_mm = 40.0;
-    double liner_thickness_mm = 0.5;
-    std::string liner_material = "G4_Al"; // "G4_Al", "G4_POLYETHYLENE", "G4_PLEXIGLASS", "G4_Be"
-};
-
-struct CoaxialConfig {
-    double core_radius_mm = 5.0;
-    double core_depth_mm = 50.0;
-    double outer_dead_layer_mm = 0.7;
-    double inner_dead_layer_mm = 0.3;
-    double bullet_radius_mm = 5.0;
-};
-
-struct DetectorConfig {
-    std::string topology = "solid_cylinder"; // "solid_cylinder", "well_type", "coaxial"
-    std::string material = "G4_SODIUM_IODIDE";
-    double density_g_cm3 = 3.67;
-    double radius_mm = 38.1;
-    double length_mm = 76.2;
-    double reflector_thickness_mm = 0.5;
-    double casing_thickness_mm = 0.8;
-    double window_thickness_mm = -1.0; // -1 means default to casing_thickness_mm unless explicitly set
-    std::string window_material = "G4_Al"; // "G4_Al", "G4_Be", "G4_GRAPHITE" (Carbon Composite)
-    double light_guide_thickness_mm = 5.0; // Rear optical glass exit window / light guide for scintillators
-    double x_mm = 0.0;
-    double y_mm = 0.0;
-    double z_mm = 0.0;
-    double theta_deg = 0.0;
-    double phi_deg = 0.0;
-    WellConfig well;
-    CoaxialConfig coaxial;
-};
 
 struct NuclideSourceConfig {
     std::string name = "cs137";
@@ -276,7 +243,20 @@ struct SimConfig {
             !NearVal(detector.coaxial.core_depth_mm, o.detector.coaxial.core_depth_mm) ||
             !NearVal(detector.coaxial.outer_dead_layer_mm, o.detector.coaxial.outer_dead_layer_mm) ||
             !NearVal(detector.coaxial.inner_dead_layer_mm, o.detector.coaxial.inner_dead_layer_mm) ||
-            !NearVal(detector.coaxial.bullet_radius_mm, o.detector.coaxial.bullet_radius_mm)) {
+            !NearVal(detector.coaxial.bullet_radius_mm, o.detector.coaxial.bullet_radius_mm) ||
+            !NearVal(detector.coaxial.bore_tip_radius_mm, o.detector.coaxial.bore_tip_radius_mm) ||
+            !NearVal(detector.coaxial.contact_pin_radius_mm, o.detector.coaxial.contact_pin_radius_mm) ||
+            !NearVal(detector.coaxial.contact_pin_length_mm, o.detector.coaxial.contact_pin_length_mm) ||
+            !NearVal(detector.coaxial.copper_cup_thickness_mm, o.detector.coaxial.copper_cup_thickness_mm) ||
+            !NearVal(detector.coaxial.copper_cup_length_mm, o.detector.coaxial.copper_cup_length_mm) ||
+            !NearVal(detector.coaxial.copper_cup_bottom_mm, o.detector.coaxial.copper_cup_bottom_mm)) {
+            return false;
+        }
+        if (!NearVal(detector.scintillator.optical_window_thickness_mm, o.detector.scintillator.optical_window_thickness_mm) ||
+            detector.scintillator.optical_window_material != o.detector.scintillator.optical_window_material ||
+            detector.scintillator.enable_pmt_backscatter != o.detector.scintillator.enable_pmt_backscatter ||
+            !NearVal(detector.scintillator.pmt_length_mm, o.detector.scintillator.pmt_length_mm) ||
+            !NearVal(detector.scintillator.pmt_density_g_cm3, o.detector.scintillator.pmt_density_g_cm3)) {
             return false;
         }
         if (environment.preset != o.environment.preset ||
@@ -388,6 +368,27 @@ struct SimConfig {
                     if (cx.has("outer_dead_layer_mm")) detector.coaxial.outer_dead_layer_mm = cx["outer_dead_layer_mm"].get_double(detector.coaxial.outer_dead_layer_mm);
                     if (cx.has("inner_dead_layer_mm")) detector.coaxial.inner_dead_layer_mm = cx["inner_dead_layer_mm"].get_double(detector.coaxial.inner_dead_layer_mm);
                     if (cx.has("bullet_radius_mm")) detector.coaxial.bullet_radius_mm = cx["bullet_radius_mm"].get_double(detector.coaxial.bullet_radius_mm);
+                    if (cx.has("bore_tip_radius_mm")) detector.coaxial.bore_tip_radius_mm = cx["bore_tip_radius_mm"].get_double(detector.coaxial.bore_tip_radius_mm);
+                    else if (cx.has("bore_rounding_radius_mm")) detector.coaxial.bore_tip_radius_mm = cx["bore_rounding_radius_mm"].get_double(detector.coaxial.bore_tip_radius_mm);
+                    if (cx.has("contact_pin_radius_mm")) detector.coaxial.contact_pin_radius_mm = cx["contact_pin_radius_mm"].get_double(detector.coaxial.contact_pin_radius_mm);
+                    if (cx.has("contact_pin_length_mm")) detector.coaxial.contact_pin_length_mm = cx["contact_pin_length_mm"].get_double(detector.coaxial.contact_pin_length_mm);
+                    if (cx.has("copper_cup_thickness_mm")) detector.coaxial.copper_cup_thickness_mm = cx["copper_cup_thickness_mm"].get_double(detector.coaxial.copper_cup_thickness_mm);
+                    if (cx.has("copper_cup_length_mm")) detector.coaxial.copper_cup_length_mm = cx["copper_cup_length_mm"].get_double(detector.coaxial.copper_cup_length_mm);
+                    if (cx.has("copper_cup_bottom_mm")) detector.coaxial.copper_cup_bottom_mm = cx["copper_cup_bottom_mm"].get_double(detector.coaxial.copper_cup_bottom_mm);
+                }
+
+                if (det.has("scintillator")) {
+                    auto sc = det["scintillator"];
+                    if (sc.has("optical_window_thickness_mm")) {
+                        detector.scintillator.optical_window_thickness_mm = sc["optical_window_thickness_mm"].get_double(detector.scintillator.optical_window_thickness_mm);
+                        detector.light_guide_thickness_mm = detector.scintillator.optical_window_thickness_mm;
+                    }
+                    if (sc.has("optical_window_material")) detector.scintillator.optical_window_material = sc["optical_window_material"].get_string(detector.scintillator.optical_window_material);
+                    if (sc.has("enable_pmt_backscatter")) detector.scintillator.enable_pmt_backscatter = sc["enable_pmt_backscatter"].get_bool(detector.scintillator.enable_pmt_backscatter);
+                    if (sc.has("pmt_length_mm")) detector.scintillator.pmt_length_mm = sc["pmt_length_mm"].get_double(detector.scintillator.pmt_length_mm);
+                    if (sc.has("pmt_density_g_cm3")) detector.scintillator.pmt_density_g_cm3 = sc["pmt_density_g_cm3"].get_double(detector.scintillator.pmt_density_g_cm3);
+                } else if (det.has("light_guide_thickness_mm")) {
+                    detector.scintillator.optical_window_thickness_mm = detector.light_guide_thickness_mm;
                 }
             }
 

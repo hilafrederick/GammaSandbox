@@ -250,7 +250,17 @@ namespace GammaSandbox.ViewModels
         private double _coaxialCoreDepthMm = 50.0;
         private double _coaxialOuterDeadLayerMm = 0.7;
         private double _coaxialInnerDeadLayerMm = 0.3;
-        private double _coaxialBulletRadiusMm = 5.0;
+        private double _coaxialBulletRadiusMm = 8.0;
+        private double _coaxialBoreTipRadiusMm = 5.0;
+        private double _coaxialContactPinRadiusMm = 1.2;
+        private double _coaxialContactPinLengthMm = 20.0;
+
+        // Scintillator Optical Interface & PMT Dynode Modeling
+        private double _opticalWindowThicknessMm = 3.0;
+        private string _opticalWindowMaterial = "G4_SILICON_DIOXIDE";
+        private bool _enablePmtBackscatter = true;
+        private double _pmtLengthMm = 20.0;
+        private double _pmtDensityGcm3 = 0.6;
 
         // Source Placement
         private bool _sourceInWell = false;
@@ -371,7 +381,15 @@ namespace GammaSandbox.ViewModels
                 CasingThicknessMm = 0.8,
                 WindowThicknessMm = 0.8,
                 WindowMaterial = "G4_Al",
-                LightGuideThicknessMm = 5.0,
+                LightGuideThicknessMm = 3.0,
+                Scintillator = new ScintillatorConfig
+                {
+                    OpticalWindowThicknessMm = 3.0,
+                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
+                    EnablePmtBackscatter = true,
+                    PmtLengthMm = 20.0,
+                    PmtDensityGcm3 = 0.6
+                },
                 CoeffA = 0.0,
                 CoeffB = 0.05599,
                 CoeffC = 0.289452
@@ -388,7 +406,15 @@ namespace GammaSandbox.ViewModels
                 CasingThicknessMm = 0.8,
                 WindowThicknessMm = 0.8,
                 WindowMaterial = "G4_Al",
-                LightGuideThicknessMm = 5.0,
+                LightGuideThicknessMm = 3.0,
+                Scintillator = new ScintillatorConfig
+                {
+                    OpticalWindowThicknessMm = 3.0,
+                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
+                    EnablePmtBackscatter = true,
+                    PmtLengthMm = 20.0,
+                    PmtDensityGcm3 = 0.6
+                },
                 CoeffA = 0.0,
                 CoeffB = 0.05599,
                 CoeffC = 0.289452
@@ -405,7 +431,7 @@ namespace GammaSandbox.ViewModels
                 CasingThicknessMm = 0.8,
                 WindowThicknessMm = 0.8,
                 WindowMaterial = "G4_Al",
-                LightGuideThicknessMm = 5.0,
+                LightGuideThicknessMm = 3.0,
                 Well = new WellConfig
                 {
                     RadiusMm = 8.5,
@@ -413,30 +439,44 @@ namespace GammaSandbox.ViewModels
                     LinerThicknessMm = 0.5,
                     LinerMaterial = "G4_Al"
                 },
+                Scintillator = new ScintillatorConfig
+                {
+                    OpticalWindowThicknessMm = 3.0,
+                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
+                    EnablePmtBackscatter = true,
+                    PmtLengthMm = 20.0,
+                    PmtDensityGcm3 = 0.6
+                },
                 CoeffA = 0.0,
                 CoeffB = 0.05599,
                 CoeffC = 0.289452
             },
             new DetectorPreset
             {
-                Name = "Closed-End Coaxial HPGe",
+                Name = "Closed-End Coaxial HPGe (ORTEC GEM)",
                 Topology = "coaxial",
                 Material = "G4_Ge",
                 DensityGcm3 = 5.323,
-                RadiusMm = 30.0,
-                LengthMm = 60.0,
+                RadiusMm = 29.5, // 59.0 mm diameter (Table 1: A)
+                LengthMm = 46.6, // Table 1: B
                 ReflectorThicknessMm = 0.0,
-                CasingThicknessMm = 0.8,
-                WindowThicknessMm = 0.5,
-                WindowMaterial = "G4_Be",
+                CasingThicknessMm = 1.6, // Carbon fiber side wall (Table 1: L)
+                WindowThicknessMm = 0.9, // Carbon fiber entrance window (Table 1: I)
+                WindowMaterial = "G4_GRAPHITE",
                 LightGuideThicknessMm = 0.0,
                 Coaxial = new CoaxialConfig
                 {
-                    CoreRadiusMm = 5.0,
-                    CoreDepthMm = 50.0,
-                    OuterDeadLayerMm = 0.7,
+                    CoreRadiusMm = 4.35, // 8.7 mm diameter (Table 1: C)
+                    CoreDepthMm = 32.6, // Table 1: D
+                    OuterDeadLayerMm = 1.3, // Table 1: M
                     InnerDeadLayerMm = 0.3,
-                    BulletRadiusMm = 5.0
+                    BulletRadiusMm = 8.0, // Table 1: J
+                    BoreTipRadiusMm = 5.0, // Table 1: E
+                    ContactPinRadiusMm = 1.2,
+                    ContactPinLengthMm = 32.6, // Contacts rounded inner bore tip
+                    CopperCupThicknessMm = 0.8, // Table 1: K
+                    CopperCupLengthMm = 105.0, // Table 1: F
+                    CopperCupBottomMm = 3.0 // Table 1: N
                 },
                 CoeffA = 0.000579606,
                 CoeffB = 0.00077485,
@@ -454,7 +494,15 @@ namespace GammaSandbox.ViewModels
                 CasingThicknessMm = 0.8,
                 WindowThicknessMm = 0.8,
                 WindowMaterial = "G4_Al",
-                LightGuideThicknessMm = 5.0,
+                LightGuideThicknessMm = 3.0,
+                Scintillator = new ScintillatorConfig
+                {
+                    OpticalWindowThicknessMm = 3.0,
+                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
+                    EnablePmtBackscatter = true,
+                    PmtLengthMm = 20.0,
+                    PmtDensityGcm3 = 0.6
+                },
                 CoeffA = 0.000249693,
                 CoeffB = 0.025531295,
                 CoeffC = -0.083813733
@@ -471,7 +519,15 @@ namespace GammaSandbox.ViewModels
                 CasingThicknessMm = 0.8,
                 WindowThicknessMm = 0.8,
                 WindowMaterial = "G4_Al",
-                LightGuideThicknessMm = 5.0,
+                LightGuideThicknessMm = 3.0,
+                Scintillator = new ScintillatorConfig
+                {
+                    OpticalWindowThicknessMm = 3.0,
+                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
+                    EnablePmtBackscatter = true,
+                    PmtLengthMm = 20.0,
+                    PmtDensityGcm3 = 0.6
+                },
                 CoeffA = 3.29456e-7,
                 CoeffB = 0.00245,
                 CoeffC = 699.73183
@@ -488,7 +544,15 @@ namespace GammaSandbox.ViewModels
                 CasingThicknessMm = 0.8,
                 WindowThicknessMm = 0.8,
                 WindowMaterial = "G4_Al",
-                LightGuideThicknessMm = 5.0,
+                LightGuideThicknessMm = 3.0,
+                Scintillator = new ScintillatorConfig
+                {
+                    OpticalWindowThicknessMm = 3.0,
+                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
+                    EnablePmtBackscatter = true,
+                    PmtLengthMm = 20.0,
+                    PmtDensityGcm3 = 0.6
+                },
                 CoeffA = 0.0,
                 CoeffB = 0.05599,
                 CoeffC = 0.289452,
@@ -506,13 +570,21 @@ namespace GammaSandbox.ViewModels
                 CasingThicknessMm = 0.8,
                 WindowThicknessMm = 0.8,
                 WindowMaterial = "G4_Al",
-                LightGuideThicknessMm = 5.0,
+                LightGuideThicknessMm = 3.0,
                 Well = new WellConfig
                 {
                     RadiusMm = 8.5,
                     DepthMm = 39.0,
                     LinerThicknessMm = 0.5,
                     LinerMaterial = "G4_Al"
+                },
+                Scintillator = new ScintillatorConfig
+                {
+                    OpticalWindowThicknessMm = 3.0,
+                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
+                    EnablePmtBackscatter = true,
+                    PmtLengthMm = 20.0,
+                    PmtDensityGcm3 = 0.6
                 },
                 CoeffA = 0.0,
                 CoeffB = 0.05599,
@@ -525,20 +597,26 @@ namespace GammaSandbox.ViewModels
                 Topology = "coaxial",
                 Material = "G4_Ge",
                 DensityGcm3 = 5.323,
-                RadiusMm = 30.0,
-                LengthMm = 60.0,
+                RadiusMm = 29.5,
+                LengthMm = 46.6,
                 ReflectorThicknessMm = 0.0,
-                CasingThicknessMm = 0.8,
-                WindowThicknessMm = 0.5,
-                WindowMaterial = "G4_Be",
+                CasingThicknessMm = 1.6,
+                WindowThicknessMm = 0.9,
+                WindowMaterial = "G4_GRAPHITE",
                 LightGuideThicknessMm = 0.0,
                 Coaxial = new CoaxialConfig
                 {
-                    CoreRadiusMm = 5.0,
-                    CoreDepthMm = 50.0,
-                    OuterDeadLayerMm = 0.7,
+                    CoreRadiusMm = 4.35,
+                    CoreDepthMm = 32.6,
+                    OuterDeadLayerMm = 1.3,
                     InnerDeadLayerMm = 0.3,
-                    BulletRadiusMm = 5.0
+                    BulletRadiusMm = 8.0,
+                    BoreTipRadiusMm = 5.0,
+                    ContactPinRadiusMm = 1.2,
+                    ContactPinLengthMm = 32.6,
+                    CopperCupThicknessMm = 0.8,
+                    CopperCupLengthMm = 105.0,
+                    CopperCupBottomMm = 3.0
                 },
                 CoeffA = 0.000579606,
                 CoeffB = 0.00077485,
@@ -557,13 +635,21 @@ namespace GammaSandbox.ViewModels
                 CasingThicknessMm = 0.8,
                 WindowThicknessMm = 0.8,
                 WindowMaterial = "G4_Al",
-                LightGuideThicknessMm = 5.0,
+                LightGuideThicknessMm = 3.0,
                 Well = new WellConfig
                 {
                     RadiusMm = 8.0,
                     DepthMm = 35.0,
                     LinerThicknessMm = 0.5,
                     LinerMaterial = "G4_Al"
+                },
+                Scintillator = new ScintillatorConfig
+                {
+                    OpticalWindowThicknessMm = 3.0,
+                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
+                    EnablePmtBackscatter = true,
+                    PmtLengthMm = 20.0,
+                    PmtDensityGcm3 = 0.6
                 },
                 CoeffA = 0.0,
                 CoeffB = 0.05599,
@@ -605,7 +691,15 @@ namespace GammaSandbox.ViewModels
                 CasingThicknessMm = 0.8,
                 WindowThicknessMm = 0.8,
                 WindowMaterial = "G4_Al",
-                LightGuideThicknessMm = 5.0,
+                LightGuideThicknessMm = 3.0,
+                Scintillator = new ScintillatorConfig
+                {
+                    OpticalWindowThicknessMm = 3.0,
+                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
+                    EnablePmtBackscatter = true,
+                    PmtLengthMm = 20.0,
+                    PmtDensityGcm3 = 0.6
+                },
                 CoeffA = 0.0002,
                 CoeffB = 0.032,
                 CoeffC = 0.05
@@ -1108,6 +1202,45 @@ namespace GammaSandbox.ViewModels
             }
         }
 
+        public double CoaxialBoreTipRadiusMm
+        {
+            get => _coaxialBoreTipRadiusMm;
+            set
+            {
+                if (SetField(ref _coaxialBoreTipRadiusMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double CoaxialContactPinRadiusMm
+        {
+            get => _coaxialContactPinRadiusMm;
+            set
+            {
+                if (SetField(ref _coaxialContactPinRadiusMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double CoaxialContactPinLengthMm
+        {
+            get => _coaxialContactPinLengthMm;
+            set
+            {
+                if (SetField(ref _coaxialContactPinLengthMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
         public bool SourceInWell
         {
             get => _sourceInWell;
@@ -1228,12 +1361,72 @@ namespace GammaSandbox.ViewModels
             }
         }
 
-        public double LightGuideThicknessMm
+        public double OpticalWindowThicknessMm
         {
-            get => _lightGuideThicknessMm;
+            get => _opticalWindowThicknessMm;
             set
             {
-                if (SetField(ref _lightGuideThicknessMm, value))
+                if (SetField(ref _opticalWindowThicknessMm, value))
+                {
+                    _lightGuideThicknessMm = value;
+                    OnPropertyChanged(nameof(LightGuideThicknessMm));
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double LightGuideThicknessMm
+        {
+            get => _opticalWindowThicknessMm;
+            set => OpticalWindowThicknessMm = value;
+        }
+
+        public string OpticalWindowMaterial
+        {
+            get => _opticalWindowMaterial;
+            set
+            {
+                if (SetField(ref _opticalWindowMaterial, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public bool EnablePmtBackscatter
+        {
+            get => _enablePmtBackscatter;
+            set
+            {
+                if (SetField(ref _enablePmtBackscatter, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double PmtLengthMm
+        {
+            get => _pmtLengthMm;
+            set
+            {
+                if (SetField(ref _pmtLengthMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double PmtDensityGcm3
+        {
+            get => _pmtDensityGcm3;
+            set
+            {
+                if (SetField(ref _pmtDensityGcm3, value))
                 {
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
@@ -1443,6 +1636,11 @@ namespace GammaSandbox.ViewModels
                 WindowThicknessMm = p.WindowThicknessMm;
                 WindowMaterial = p.WindowMaterial;
                 LightGuideThicknessMm = p.LightGuideThicknessMm;
+                OpticalWindowThicknessMm = p.Scintillator.OpticalWindowThicknessMm > 0.001 ? p.Scintillator.OpticalWindowThicknessMm : p.LightGuideThicknessMm;
+                OpticalWindowMaterial = p.Scintillator.OpticalWindowMaterial ?? "G4_SILICON_DIOXIDE";
+                EnablePmtBackscatter = p.Scintillator.EnablePmtBackscatter;
+                PmtLengthMm = p.Scintillator.PmtLengthMm;
+                PmtDensityGcm3 = p.Scintillator.PmtDensityGcm3;
 
                 if (p.Topology == "well_type")
                 {
@@ -1468,6 +1666,9 @@ namespace GammaSandbox.ViewModels
                     CoaxialOuterDeadLayerMm = p.Coaxial.OuterDeadLayerMm;
                     CoaxialInnerDeadLayerMm = p.Coaxial.InnerDeadLayerMm;
                     CoaxialBulletRadiusMm = p.Coaxial.BulletRadiusMm;
+                    CoaxialBoreTipRadiusMm = p.Coaxial.BoreTipRadiusMm;
+                    CoaxialContactPinRadiusMm = p.Coaxial.ContactPinRadiusMm;
+                    CoaxialContactPinLengthMm = p.Coaxial.ContactPinLengthMm;
                 }
 
                 _coeffA = p.CoeffA;
@@ -3950,7 +4151,18 @@ namespace GammaSandbox.ViewModels
                     CoreDepthMm = CoaxialCoreDepthMm,
                     OuterDeadLayerMm = CoaxialOuterDeadLayerMm,
                     InnerDeadLayerMm = CoaxialInnerDeadLayerMm,
-                    BulletRadiusMm = CoaxialBulletRadiusMm
+                    BulletRadiusMm = CoaxialBulletRadiusMm,
+                    BoreTipRadiusMm = CoaxialBoreTipRadiusMm,
+                    ContactPinRadiusMm = CoaxialContactPinRadiusMm,
+                    ContactPinLengthMm = CoaxialContactPinLengthMm
+                },
+                Scintillator = new ScintillatorConfig
+                {
+                    OpticalWindowThicknessMm = OpticalWindowThicknessMm,
+                    OpticalWindowMaterial = OpticalWindowMaterial,
+                    EnablePmtBackscatter = EnablePmtBackscatter,
+                    PmtLengthMm = PmtLengthMm,
+                    PmtDensityGcm3 = PmtDensityGcm3
                 },
                 SourceInWell = SourceInWell && IsWellType,
                 Environment = CreateEnvironmentConfig(),

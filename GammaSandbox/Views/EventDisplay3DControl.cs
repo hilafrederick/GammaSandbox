@@ -79,7 +79,7 @@ namespace GammaSandbox.Views
         public void ResetView()
         {
             _pitch = (float)(28.0 * Math.PI / 180.0);
-            _yaw = (float)(215.0 * Math.PI / 180.0);
+            _yaw = (float)(45.0 * Math.PI / 180.0);
             var vm = _viewModel ?? (DataContext as MainViewModel);
             if (vm != null && vm.IsCountingRoom)
             {
@@ -438,7 +438,7 @@ namespace GammaSandbox.Views
             // Compute vertical center for camera target
             bool inWell = vm != null && isWell && vm.SourceInWell;
             double bottomGap = Math.Max(0.5, standoff);
-            double frontWindowZ = (lCryst / 2.0) + (isCoax ? (3.0 + tWin) : (tRef + tWin));
+            double frontWindowZ = (lCryst / 2.0) + (isCoax ? (0.06 + 6.5 + (tWin > 0.01 ? tWin : 0.9)) : (tRef + tWin));
             double sourceZ = detZ + frontWindowZ + standoff + (vm?.SourceZMm ?? 0.0);
             if (inWell)
             {
@@ -472,19 +472,70 @@ namespace GammaSandbox.Views
             // --- A. Outer Housing / Casing & Rear Optical Light Guide ---
             if (ShowHousing)
             {
-                var casingColor = Color.FromArgb(20, 148, 163, 184); // Frosted subtle gray
-                float rCas = (float)(rCryst + (isCoax ? 2.0 : tRef) + tCas);
-                float zCasBot = (float)(-lCryst / 2.0 - (isCoax ? 5.0 : (tRef + tLg)) - tCas);
-                float zCasTop = (float)(lCryst / 2.0 + (isCoax ? (3.0 + tWin) : (tRef + tWin)));
-                AddCylinderFacets(backFacets, frontFacets, cam, rCas, zCasBot, zCasTop, casingColor, null, true, true, 28, detTransform);
-
-                if (tLg > 0.05 && !isCoax)
+                if (isCoax)
                 {
-                    var lgColor = Color.FromArgb(32, 56, 189, 248); // Optical glass exit window / light guide
-                    float rLg = (float)(rCryst + tRef);
-                    float zLgTop = (float)(-lCryst / 2.0 - tRef);
-                    float zLgBot = (float)(zLgTop - tLg);
-                    AddCylinderFacets(backFacets, frontFacets, cam, rLg, zLgBot, zLgTop, lgColor, null, true, true, 24, detTransform);
+                    double tCu = 0.8;
+                    double lCup = Math.Max(lCryst + 35.0, 105.0);
+                    double gapSide = 6.2;
+                    double gapFront = 6.5;
+                    double tWinCf = (tWin > 0.01) ? tWin : 0.9;
+                    double tSideCf = (tCas > 0.01) ? tCas : 1.6;
+
+                    float rDeadOuter = (float)rCryst;
+                    float zDeadTop = (float)(lCryst / 2.0);
+                    float rCuOuter = (float)(rDeadOuter + tCu);
+                    float zCupTop = zDeadTop;
+                    float zCupBot = (float)(zCupTop - lCup);
+                    float zHookBot = (float)(zCupBot - 3.0);
+
+                    float rVac = (float)(rCuOuter + gapSide);
+                    float zVacTop = (float)(zDeadTop + 0.06 + gapFront);
+                    float zVacBot = (float)(zHookBot - 25.0);
+
+                    float rCryoOuter = (float)(rVac + tSideCf);
+                    float zCryoTop = (float)(zVacTop + tWinCf);
+                    float zCryoBot = (float)(zVacBot - 0.9);
+
+                    // 1. Outer Carbon Fiber Cryostat Can (Translucent cyan/slate composite)
+                    var cfColor = Color.FromArgb(22, 14, 165, 233); // Translucent Sky/Cyan
+                    AddCylinderFacets(backFacets, frontFacets, cam, rCryoOuter, zCryoBot, zCryoTop, cfColor, null, true, true, 28, detTransform);
+
+                    // 2. Electrolytic Copper Mounting Cup (Warm bronze copper mantle + bottom hook)
+                    var cuColor = Color.FromArgb(70, 180, 83, 9); // Warm bronze copper
+                    // Cup side mantle enclosing crystal
+                    AddCylinderFacets(backFacets, frontFacets, cam, rCuOuter, zCupBot, zCupTop, cuColor, null, false, false, 28, detTransform);
+                    // Cup bottom hook
+                    AddCylinderFacets(backFacets, frontFacets, cam, rCuOuter, zHookBot, zCupBot, cuColor, null, true, false, 24, detTransform);
+                }
+                else
+                {
+                    var casingColor = Color.FromArgb(20, 148, 163, 184); // Frosted subtle gray
+                    float rCas = (float)(rCryst + tRef + tCas);
+                    bool enablePmt = vm?.EnablePmtBackscatter ?? true;
+                    float lPmt = (float)(enablePmt ? Math.Max(5.0, vm?.PmtLengthMm ?? 20.0) : 0.0);
+                    float zCasBot = (float)(-lCryst / 2.0 - tLg - (enablePmt ? lPmt : 0.0) - tCas);
+                    float zCasTop = (float)(lCryst / 2.0 + tRef + tWin);
+                    AddCylinderFacets(backFacets, frontFacets, cam, rCas, zCasBot, zCasTop, casingColor, null, true, true, 28, detTransform);
+
+                    // Rear Optical Glass Exit Window / Light Guide (~3 mm SiO2 quartz) attached directly to crystal bottom face
+                    if (tLg > 0.05)
+                    {
+                        var lgColor = Color.FromArgb(48, 56, 189, 248); // Translucent Cyan SiO2
+                        float rLg = (float)(rCryst + tRef);
+                        float zLgTop = (float)(-lCryst / 2.0);
+                        float zLgBot = (float)(zLgTop - tLg);
+                        AddCylinderFacets(backFacets, frontFacets, cam, rLg, zLgBot, zLgTop, lgColor, null, true, true, 24, detTransform);
+                    }
+
+                    // PMT Dynode / Base Structure
+                    if (enablePmt && lPmt > 0.1f)
+                    {
+                        var pmtColor = Color.FromArgb(36, 30, 41, 59); // Subtle dark slate dynode envelope
+                        float rPmt = (float)(rCryst + tRef);
+                        float zPmtTop = (float)(-lCryst / 2.0 - tLg);
+                        float zPmtBot = (float)(zPmtTop - lPmt);
+                        AddCylinderFacets(backFacets, frontFacets, cam, rPmt, zPmtBot, zPmtTop, pmtColor, null, false, true, 24, detTransform);
+                    }
                 }
             }
 
@@ -495,24 +546,86 @@ namespace GammaSandbox.Views
                 float r = (float)rCryst;
                 float zBot = (float)(-lCryst / 2.0);
                 float zTop = (float)(lCryst / 2.0);
-                AddCylinderFacets(backFacets, frontFacets, cam, r, zBot, zTop, crystalColor, null, !isWell, true, 32, detTransform);
 
-                // Well-Type Counter Cavity (Hole in top)
-                if (isWell)
-                {
-                    float rw = (float)rWell;
-                    float zwBot = (float)(zTop - dWell);
-                    var wellColor = Color.FromArgb(30, 251, 191, 36); // Subtle amber well interior
-                    AddCylinderFacets(backFacets, frontFacets, cam, rw, zwBot, zTop, wellColor, null, false, true, 24, detTransform);
-                }
-
-                // Coaxial HPGe Core Bore (Hole in bottom)
                 if (isCoax)
                 {
+                    double rBullet = Math.Min(vm?.CoaxialBulletRadiusMm ?? 8.0, Math.Min(rCryst * 0.45, lCryst * 0.45));
+                    double rBoreTip = Math.Max(rCore, vm?.CoaxialBoreTipRadiusMm ?? 5.0);
+                    double rPin = Math.Min(rCore - 0.5, Math.Max(0.5, vm?.CoaxialContactPinRadiusMm ?? 1.2));
+                    double lPin = Math.Min(dCore, Math.Max(1.0, vm?.CoaxialContactPinLengthMm ?? 20.0));
+
+                    if (rBullet > 0.5)
+                    {
+                        float zShoulderBot = (float)(zTop - rBullet);
+                        // 1. Lower cylindrical mantle
+                        AddCylinderFacets(backFacets, frontFacets, cam, r, zBot, zShoulderBot, crystalColor, null, false, true, 32, detTransform);
+
+                        // 2. Rounded shoulder facet rings (sampling quarter-circle)
+                        int shoulderSteps = 4;
+                        float prevR = r;
+                        float prevZ = zShoulderBot;
+                        for (int k = 1; k <= shoulderSteps; k++)
+                        {
+                            double theta = (Math.PI / 2.0) * (k / (double)shoulderSteps);
+                            float curR = (float)((r - rBullet) + rBullet * Math.Cos(theta));
+                            float curZ = (float)((zTop - rBullet) + rBullet * Math.Sin(theta));
+                            AddFrustumFacets(backFacets, frontFacets, cam, prevR, curR, prevZ, curZ, crystalColor, null, 32, detTransform);
+                            prevR = curR;
+                            prevZ = curZ;
+                        }
+
+                        // 3. Flat top disc cap at radius (r - rBullet)
+                        AddCylinderFacets(backFacets, frontFacets, cam, (float)(r - rBullet), zTop, zTop, crystalColor, null, true, false, 32, detTransform);
+                    }
+                    else
+                    {
+                        AddCylinderFacets(backFacets, frontFacets, cam, r, zBot, zTop, crystalColor, null, true, true, 32, detTransform);
+                    }
+
+                    // Rounded Inner Core Bore cavity
                     float rc = (float)rCore;
-                    float zcTop = (float)(zBot + dCore);
-                    var coaxColor = Color.FromArgb(30, 192, 132, 252); // Subtle violet core bore
-                    AddCylinderFacets(backFacets, frontFacets, cam, rc, zBot, zcTop, coaxColor, null, true, false, 24, detTransform);
+                    float rRound = (float)Math.Max(rCore, rBoreTip);
+                    float d = (float)Math.Sqrt(Math.Max(0.0, rRound * rRound - rCore * rCore));
+                    float hCap = rRound - d;
+                    float zcChord = (float)(zBot + dCore - hCap);
+                    float zcApex = (float)(zBot + dCore);
+                    float zcCenter = zcApex - rRound;
+                    var coaxColor = Color.FromArgb(32, 192, 132, 252); // Subtle violet core bore
+
+                    // Lower cylinder of bore
+                    AddCylinderFacets(backFacets, frontFacets, cam, rc, zBot, zcChord, coaxColor, null, false, false, 24, detTransform);
+
+                    // Rounded bore tip cap rings
+                    double thetaChord = Math.Atan2(d, rCore);
+                    int tipSteps = 3;
+                    float prevTipR = rc;
+                    float prevTipZ = zcChord;
+                    for (int k = 1; k <= tipSteps; k++)
+                    {
+                        double alpha = thetaChord + (Math.PI / 2.0 - thetaChord) * (k / (double)tipSteps);
+                        float curTipR = (float)(rRound * Math.Cos(alpha));
+                        float curTipZ = (float)(zcCenter + rRound * Math.Sin(alpha));
+                        AddFrustumFacets(backFacets, frontFacets, cam, prevTipR, curTipR, prevTipZ, curTipZ, coaxColor, null, 24, detTransform);
+                        prevTipR = curTipR;
+                        prevTipZ = curTipZ;
+                    }
+
+                    // Central Copper Contact Pin Electrode
+                    var cuColor = Color.FromArgb(220, 234, 88, 12); // Warm Copper Orange
+                    AddCylinderFacets(backFacets, frontFacets, cam, (float)rPin, zBot, (float)(zBot + lPin), cuColor, null, true, false, 20, detTransform);
+                }
+                else
+                {
+                    AddCylinderFacets(backFacets, frontFacets, cam, r, zBot, zTop, crystalColor, null, !isWell, true, 32, detTransform);
+
+                    // Well-Type Counter Cavity (Hole in top)
+                    if (isWell)
+                    {
+                        float rw = (float)rWell;
+                        float zwBot = (float)(zTop - dWell);
+                        var wellColor = Color.FromArgb(30, 251, 191, 36); // Subtle amber well interior
+                        AddCylinderFacets(backFacets, frontFacets, cam, rw, zwBot, zTop, wellColor, null, false, true, 24, detTransform);
+                    }
                 }
             }
 
@@ -689,18 +802,32 @@ namespace GammaSandbox.Views
             if (ShowHousing)
             {
                 float rCas = (float)(rCryst + (isCoax ? 2.0 : tRef) + tCas);
-                float zCasBot = (float)(-lCryst / 2.0 - (isCoax ? 5.0 : (tRef + tLg)) - tCas);
+                bool enablePmt = vm?.EnablePmtBackscatter ?? true;
+                float lPmt = (float)(enablePmt ? Math.Max(5.0, vm?.PmtLengthMm ?? 20.0) : 0.0);
+                float zCasBot = (float)(-lCryst / 2.0 - (isCoax ? 5.0 : (tLg + (!isCoax && enablePmt ? lPmt : 0.0))) - tCas);
                 float zCasTop = (float)(lCryst / 2.0 + (isCoax ? (3.0 + tWin) : (tRef + tWin)));
                 var casingPen = new Pen(new SolidColorBrush(Color.FromArgb(120, 148, 163, 184)), 1.2, dashStyle: DashStyle.Dash);
                 DrawCylinderContours(context, cam, rCas, zCasBot, zCasTop, casingPen, detTransform);
 
-                if (tLg > 0.05 && !isCoax)
+                if (!isCoax)
                 {
-                    var lgPen = new Pen(new SolidColorBrush(Color.FromArgb(140, 56, 189, 248)), 1.2);
-                    float rLg = (float)(rCryst + tRef);
-                    float zLgTop = (float)(-lCryst / 2.0 - tRef);
-                    float zLgBot = (float)(zLgTop - tLg);
-                    DrawCylinderContours(context, cam, rLg, zLgBot, zLgTop, lgPen, detTransform);
+                    if (tLg > 0.05)
+                    {
+                        var lgPen = new Pen(new SolidColorBrush(Color.FromArgb(140, 56, 189, 248)), 1.2);
+                        float rLg = (float)(rCryst + tRef);
+                        float zLgTop = (float)(-lCryst / 2.0);
+                        float zLgBot = (float)(zLgTop - tLg);
+                        DrawCylinderContours(context, cam, rLg, zLgBot, zLgTop, lgPen, detTransform);
+                    }
+
+                    if (enablePmt && lPmt > 0.1f)
+                    {
+                        var pmtPen = new Pen(new SolidColorBrush(Color.FromArgb(120, 100, 116, 139)), 1.2);
+                        float rPmt = (float)(rCryst + tRef);
+                        float zPmtTop = (float)(-lCryst / 2.0 - tLg);
+                        float zPmtBot = (float)(zPmtTop - lPmt);
+                        DrawCylinderContours(context, cam, rPmt, zPmtBot, zPmtTop, pmtPen, detTransform);
+                    }
                 }
             }
 
@@ -710,29 +837,52 @@ namespace GammaSandbox.Views
                 float r = (float)rCryst;
                 float zBot = (float)(-lCryst / 2.0);
                 float zTop = (float)(lCryst / 2.0);
-                DrawCylinderContours(context, cam, r, zBot, zTop, crystalPen, detTransform);
 
                 if (isWell)
                 {
+                    DrawCylinderContours(context, cam, r, zBot, zTop, crystalPen, detTransform);
                     var wellPen = new Pen(new SolidColorBrush(Color.Parse("#F59E0B")), 1.6);
                     float rw = (float)rWell;
                     float zwBot = (float)(zTop - dWell);
                     DrawCylinderContours(context, cam, rw, zwBot, zTop, wellPen, detTransform);
                 }
-                if (isCoax)
+                else if (isCoax)
                 {
-                    var coaxPen = new Pen(new SolidColorBrush(Color.Parse("#A855F7")), 1.6);
-                    float rc = (float)rCore;
-                    float zcTop = (float)(zBot + dCore);
-                    DrawCylinderContours(context, cam, rc, zBot, zcTop, coaxPen, detTransform);
+                    double rBullet = Math.Min(vm?.CoaxialBulletRadiusMm ?? 8.0, Math.Min(rCryst * 0.45, lCryst * 0.45));
+                    double rBoreTip = Math.Max(rCore, vm?.CoaxialBoreTipRadiusMm ?? 5.0);
+                    double rPin = Math.Min(rCore - 0.5, Math.Max(0.5, vm?.CoaxialContactPinRadiusMm ?? 1.2));
+                    double lPin = Math.Min(dCore, Math.Max(1.0, vm?.CoaxialContactPinLengthMm ?? 20.0));
 
-                    double rBullet = Math.Min(vm?.CoaxialBulletRadiusMm ?? 5.0, Math.Min(rCryst * 0.4, lCryst * 0.3));
+                    float zShoulderBot = (float)(zTop - rBullet);
+                    DrawCylinderContours(context, cam, r, zBot, zShoulderBot, crystalPen, detTransform);
+
                     if (rBullet > 0.5)
                     {
-                        var bulletPen = new Pen(new SolidColorBrush(Color.FromArgb(160, 192, 132, 252)), 1.2, dashStyle: DashStyle.Dash);
-                        Draw3DCircle(context, cam, new Vector3(0, 0, zTop), (float)(rCryst - rBullet), bulletPen, transform: detTransform);
-                        Draw3DCircle(context, cam, new Vector3(0, 0, (float)(zTop - rBullet)), (float)rCryst, bulletPen, transform: detTransform);
+                        var bulletPen = new Pen(new SolidColorBrush(Color.FromArgb(180, 192, 132, 252)), 1.2, dashStyle: DashStyle.Dash);
+                        Draw3DCircle(context, cam, new Vector3(0, 0, zTop), (float)(r - rBullet), bulletPen, transform: detTransform);
+                        Draw3DCircle(context, cam, new Vector3(0, 0, (float)(zTop - rBullet * 0.5)), (float)(r - rBullet * 0.29), bulletPen, transform: detTransform);
+                        Draw3DCircle(context, cam, new Vector3(0, 0, zShoulderBot), r, bulletPen, transform: detTransform);
                     }
+
+                    // Rounded bore contours
+                    float rc = (float)rCore;
+                    float rRound = (float)Math.Max(rCore, rBoreTip);
+                    float d = (float)Math.Sqrt(Math.Max(0.0, rRound * rRound - rCore * rCore));
+                    float hCap = rRound - d;
+                    float zcChord = (float)(zBot + dCore - hCap);
+                    float zcApex = (float)(zBot + dCore);
+
+                    var coaxPen = new Pen(new SolidColorBrush(Color.Parse("#A855F7")), 1.6);
+                    DrawCylinderContours(context, cam, rc, zBot, zcChord, coaxPen, detTransform);
+                    Draw3DCircle(context, cam, new Vector3(0, 0, zcApex), 0.5f, coaxPen, transform: detTransform);
+
+                    // Central Copper Contact Pin contour
+                    var cuPen = new Pen(new SolidColorBrush(Color.Parse("#EA580C")), 1.4);
+                    DrawCylinderContours(context, cam, (float)rPin, zBot, (float)(zBot + lPin), cuPen, detTransform);
+                }
+                else
+                {
+                    DrawCylinderContours(context, cam, r, zBot, zTop, crystalPen, detTransform);
                 }
             }
 
@@ -872,6 +1022,95 @@ namespace GammaSandbox.Views
                 var fill = Color.FromArgb(40, 6, 182, 212);
                 var pen = new Pen(new SolidColorBrush(Color.Parse("#0891B2")), 1.8);
                 return (fill, pen);
+            }
+        }
+
+        private void AddFrustumFacets(
+            List<RenderFacet> backFacets,
+            List<RenderFacet> frontFacets,
+            CameraProjection cam,
+            float rBottom,
+            float rTop,
+            float zBottom,
+            float zTop,
+            Color baseColor,
+            IPen? edgePen = null,
+            int segments = 28,
+            Matrix4x4? transform = null)
+        {
+            Vector3 viewDir = Vector3.Normalize(cam.CameraTarget - cam.CameraPos);
+            Vector3 lightDir = Vector3.Normalize(new Vector3(-0.6f, -0.7f, 0.9f));
+
+            float dr = rTop - rBottom;
+            float dz = zTop - zBottom;
+            float slantLen = (float)Math.Sqrt(dr * dr + dz * dz);
+            float nRadial = slantLen > 1e-4f ? dz / slantLen : 1.0f;
+            float nZ = slantLen > 1e-4f ? -dr / slantLen : 0.0f;
+
+            for (int i = 0; i < segments; i++)
+            {
+                double a1 = (2.0 * Math.PI * i) / segments;
+                double a2 = (2.0 * Math.PI * (i + 1)) / segments;
+                double aMid = (a1 + a2) * 0.5;
+
+                float c1 = (float)Math.Cos(a1);
+                float s1 = (float)Math.Sin(a1);
+                float c2 = (float)Math.Cos(a2);
+                float s2 = (float)Math.Sin(a2);
+                float cMid = (float)Math.Cos(aMid);
+                float sMid = (float)Math.Sin(aMid);
+
+                var v0 = new Vector3(rBottom * c1, rBottom * s1, zBottom);
+                var v1 = new Vector3(rBottom * c2, rBottom * s2, zBottom);
+                var v2 = new Vector3(rTop * c2, rTop * s2, zTop);
+                var v3 = new Vector3(rTop * c1, rTop * s1, zTop);
+
+                float rMid = (rBottom + rTop) * 0.5f;
+                var centroid = new Vector3(rMid * cMid, rMid * sMid, (zBottom + zTop) * 0.5f);
+                var normal = new Vector3(cMid * nRadial, sMid * nRadial, nZ);
+
+                if (transform.HasValue)
+                {
+                    v0 = Vector3.Transform(v0, transform.Value);
+                    v1 = Vector3.Transform(v1, transform.Value);
+                    v2 = Vector3.Transform(v2, transform.Value);
+                    v3 = Vector3.Transform(v3, transform.Value);
+                    centroid = Vector3.Transform(centroid, transform.Value);
+                    normal = Vector3.Normalize(Vector3.TransformNormal(normal, transform.Value));
+                }
+
+                Vector3 toCam = cam.CameraPos - centroid;
+                bool isFront = Vector3.Dot(normal, toCam) > 0.0f;
+                float depth = Vector3.Dot(centroid - cam.CameraPos, viewDir);
+
+                if (cam.Project(v0, out Point p0, out _) &&
+                    cam.Project(v1, out Point p1, out _) &&
+                    cam.Project(v2, out Point p2, out _) &&
+                    cam.Project(v3, out Point p3, out _))
+                {
+                    float dotL = Math.Max(0.0f, Vector3.Dot(isFront ? normal : -normal, lightDir));
+                    float shade = isFront ? (0.75f + 0.35f * dotL) : (0.60f + 0.25f * dotL);
+
+                    byte r = (byte)Math.Clamp((int)(baseColor.R * shade), 0, 255);
+                    byte g = (byte)Math.Clamp((int)(baseColor.G * shade), 0, 255);
+                    byte b = (byte)Math.Clamp((int)(baseColor.B * shade), 0, 255);
+                    var brush = new SolidColorBrush(Color.FromArgb(baseColor.A, r, g, b));
+
+                    var facet = new RenderFacet
+                    {
+                        ScreenPoints = new[] { p0, p1, p2, p3 },
+                        Centroid = centroid,
+                        Normal = normal,
+                        Depth = depth,
+                        IsFrontFacing = isFront,
+                        FillBrush = brush,
+                        EdgePen = edgePen,
+                        IsValid = true
+                    };
+
+                    if (isFront) frontFacets.Add(facet);
+                    else backFacets.Add(facet);
+                }
             }
         }
 

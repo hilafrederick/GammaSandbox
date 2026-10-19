@@ -18,11 +18,26 @@ namespace GammaSandbox.Models
 
     public class CoaxialConfig
     {
-        public double CoreRadiusMm { get; set; } = 5.0;
-        public double CoreDepthMm { get; set; } = 50.0;
-        public double OuterDeadLayerMm { get; set; } = 0.7;
+        public double CoreRadiusMm { get; set; } = 4.35;
+        public double CoreDepthMm { get; set; } = 32.6;
+        public double OuterDeadLayerMm { get; set; } = 1.3;
         public double InnerDeadLayerMm { get; set; } = 0.3;
-        public double BulletRadiusMm { get; set; } = 5.0;
+        public double BulletRadiusMm { get; set; } = 8.0;
+        public double BoreTipRadiusMm { get; set; } = 5.0; // Rounded inner bore tip radius: r_round >= core_radius_mm
+        public double ContactPinRadiusMm { get; set; } = 1.2; // Central copper contact pin radius (mm)
+        public double ContactPinLengthMm { get; set; } = 32.6; // Central copper contact pin length (mm)
+        public double CopperCupThicknessMm { get; set; } = 0.8; // Electrolytic copper cup mantle thickness (mm)
+        public double CopperCupLengthMm { get; set; } = 105.0; // Electrolytic copper cup length (mm)
+        public double CopperCupBottomMm { get; set; } = 3.0; // Copper cup bottom hook/flange thickness (mm)
+    }
+
+    public class ScintillatorConfig
+    {
+        public double OpticalWindowThicknessMm { get; set; } = 3.0; // ~3 mm SiO2 quartz window
+        public string OpticalWindowMaterial { get; set; } = "G4_SILICON_DIOXIDE";
+        public bool EnablePmtBackscatter { get; set; } = true; // PMT dynode array electron multiplier mass
+        public double PmtLengthMm { get; set; } = 20.0; // 15-25 mm PMT envelope depth
+        public double PmtDensityGcm3 { get; set; } = 0.6; // Low-density dynode structure
     }
 
     public class SourceMatrixConfig
@@ -308,9 +323,10 @@ namespace GammaSandbox.Models
         public double CasingThicknessMm { get; set; } = 0.8;
         public double WindowThicknessMm { get; set; } = -1.0;
         public string WindowMaterial { get; set; } = "G4_Al";
-        public double LightGuideThicknessMm { get; set; } = 5.0;
+        public double LightGuideThicknessMm { get; set; } = 3.0;
         public WellConfig Well { get; set; } = new();
         public CoaxialConfig Coaxial { get; set; } = new();
+        public ScintillatorConfig Scintillator { get; set; } = new();
 
         // Three-parameter empirical resolution model: FWHM(E_MeV) = a + b * sqrt(max(0, E + c * E^2))
         public double CoeffA { get; set; } = 0.0;
@@ -2146,9 +2162,10 @@ namespace GammaSandbox.Models
         public double CasingThicknessMm { get; set; } = 0.8;
         public double WindowThicknessMm { get; set; } = -1.0;
         public string WindowMaterial { get; set; } = "G4_Al";
-        public double LightGuideThicknessMm { get; set; } = 5.0;
+        public double LightGuideThicknessMm { get; set; } = 3.0;
         public WellConfig Well { get; set; } = new();
         public CoaxialConfig Coaxial { get; set; } = new();
+        public ScintillatorConfig Scintillator { get; set; } = new();
         public bool SourceInWell { get; set; } = false;
 
         // Detector Spatial Offsets & Angular Transformations (X, Y, Z in mm; theta: polar tilt, phi: azimuth in deg)

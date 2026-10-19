@@ -471,14 +471,20 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsScintillator}">
-                                    <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
-                                        <TextBlock Text="MgO Reflector (mm):" FontSize="10.5" Opacity="0.8"/>
+                                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" IsVisible="{Binding IsScintillator}">
+                                    <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,6,4" Spacing="3">
+                                        <TextBlock Text="Reflector (mm, Front/Sides):" FontSize="10.5" Opacity="0.8"/>
                                         <TextBox Text="{Binding ReflectorThicknessMm, Mode=TwoWay}"/>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
-                                        <TextBlock Text="Rear Light Guide (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding LightGuideThicknessMm, Mode=TwoWay}"/>
+                                    <StackPanel Grid.Row="0" Grid.Column="1" Margin="6,0,0,4" Spacing="3">
+                                        <TextBlock Text="Rear Optical Window (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding OpticalWindowThicknessMm, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <CheckBox Grid.Row="1" Grid.Column="0" Margin="0,4,6,0" Content="PMT Base Backscatter"
+                                              IsChecked="{Binding EnablePmtBackscatter, Mode=TwoWay}" VerticalAlignment="Center" FontSize="11"/>
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="6,4,0,0" Spacing="3" IsEnabled="{Binding EnablePmtBackscatter}">
+                                        <TextBlock Text="PMT Length (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding PmtLengthMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
@@ -514,27 +520,39 @@
                         <!-- Coaxial HPGe Specific Parameters -->
                         <Border Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10" IsVisible="{Binding IsCoaxial}">
                             <StackPanel Spacing="8">
-                                <TextBlock Text="Coaxial Core Bore, Dead Layers &amp; Bulletization" FontWeight="Bold" FontSize="12.5" Foreground="#7C3AED"/>
-                                <Grid ColumnDefinitions="*,*,*,*,*">
-                                    <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="2">
+                                <TextBlock Text="Coaxial Core Bore, Dead Layers, Bulletization &amp; Pin" FontWeight="Bold" FontSize="12.5" Foreground="#7C3AED"/>
+                                <Grid ColumnDefinitions="*,*,*,*" RowDefinitions="Auto,Auto">
+                                    <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,4,4" Spacing="2">
                                         <TextBlock Text="Core Radius (mm):" FontSize="10.5" Opacity="0.8"/>
                                         <TextBox Text="{Binding CoaxialCoreRadiusMm, Mode=TwoWay}"/>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="4,0,4,0" Spacing="2">
+                                    <StackPanel Grid.Row="0" Grid.Column="1" Margin="4,0,4,4" Spacing="2">
                                         <TextBlock Text="Core Depth (mm):" FontSize="10.5" Opacity="0.8"/>
                                         <TextBox Text="{Binding CoaxialCoreDepthMm, Mode=TwoWay}"/>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="2" Margin="4,0,4,0" Spacing="2">
+                                    <StackPanel Grid.Row="0" Grid.Column="2" Margin="4,0,4,4" Spacing="2">
+                                        <TextBlock Text="Bore Tip R (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding CoaxialBoreTipRadiusMm, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="0" Grid.Column="3" Margin="4,0,0,4" Spacing="2">
+                                        <TextBlock Text="Bullet R (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding CoaxialBulletRadiusMm, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,4,4,0" Spacing="2">
                                         <TextBlock Text="Outer Dead (mm):" FontSize="10.5" Opacity="0.8"/>
                                         <TextBox Text="{Binding CoaxialOuterDeadLayerMm, Mode=TwoWay}"/>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="3" Margin="4,0,4,0" Spacing="2">
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="4,4,4,0" Spacing="2">
                                         <TextBlock Text="Inner Dead (mm):" FontSize="10.5" Opacity="0.8"/>
                                         <TextBox Text="{Binding CoaxialInnerDeadLayerMm, Mode=TwoWay}"/>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="4" Margin="4,0,0,0" Spacing="2">
-                                        <TextBlock Text="Bullet R (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding CoaxialBulletRadiusMm, Mode=TwoWay}"/>
+                                    <StackPanel Grid.Row="1" Grid.Column="2" Margin="4,4,4,0" Spacing="2">
+                                        <TextBlock Text="Pin Radius (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding CoaxialContactPinRadiusMm, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="1" Grid.Column="3" Margin="4,4,0,0" Spacing="2">
+                                        <TextBlock Text="Pin Length (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding CoaxialContactPinLengthMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>

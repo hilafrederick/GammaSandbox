@@ -5,6 +5,8 @@
 #include "G4Box.hh"
 #include "G4Tubs.hh"
 #include "G4Polycone.hh"
+#include "G4Sphere.hh"
+#include "G4UnionSolid.hh"
 #include "G4SubtractionSolid.hh"
 #include "G4LogicalVolume.hh"
 #include "G4PVPlacement.hh"
@@ -76,13 +78,27 @@ void DetectorConstruction::DefineMaterials()
         }
     }
     if (!fGlassMaterial) {
-        fGlassMaterial = G4Material::GetMaterial("Optical_Glass", false);
+        fGlassMaterial = G4Material::GetMaterial("Quartz_SiO2", false);
         if (!fGlassMaterial) {
             auto elSi = nist->FindOrBuildElement("Si");
             auto elO  = nist->FindOrBuildElement("O");
-            fGlassMaterial = new G4Material("Optical_Glass", 2.23 * g/cm3, 2);
+            fGlassMaterial = new G4Material("Quartz_SiO2", 2.20 * g/cm3, 2);
             fGlassMaterial->AddElement(elSi, 1);
             fGlassMaterial->AddElement(elO,  2);
+        }
+    }
+
+    if (!fPmtMaterial) {
+        fPmtMaterial = G4Material::GetMaterial("PMT_Dynode_Mat", false);
+        if (!fPmtMaterial) {
+            double pmtDensity = (fConfig.scintillator.pmt_density_g_cm3 > 0.05 ? fConfig.scintillator.pmt_density_g_cm3 : 0.6) * (g/cm3);
+            auto elAl = nist->FindOrBuildElement("Al");
+            auto elFe = nist->FindOrBuildElement("Fe");
+            auto elNi = nist->FindOrBuildElement("Ni");
+            fPmtMaterial = new G4Material("PMT_Dynode_Mat", pmtDensity, 3);
+            fPmtMaterial->AddElement(elAl, 0.60);
+            fPmtMaterial->AddElement(elFe, 0.30);
+            fPmtMaterial->AddElement(elNi, 0.10);
         }
     }
 
@@ -271,7 +287,9 @@ G4Material* DetectorConstruction::ResolveStructuralMaterial(const std::string& m
 G4double DetectorConstruction::GetFrontWindowZ() const
 {
     if (fConfig.topology == "coaxial") {
-        return (fCrystalHeight / 2.0) + 3.0 * mm + fWindowThickness;
+        G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
+        G4double tWin = (fWindowThickness > 0.001 * mm) ? fWindowThickness : 0.9 * mm;
+        return (fCrystalHeight / 2.0) + tOdl + 0.06 * mm + 6.5 * mm + tWin;
     }
     return (fCrystalHeight / 2.0) + fReflectorThickness + fWindowThickness;
 }
@@ -386,9 +404,18 @@ G4VPhysicalVolume* DetectorConstruction::ConstructSolidCylinderGeometry(G4Logica
     G4double tRef     = fReflectorThickness;
     G4double tAl      = fAlThickness;
     G4double tWin     = fWindowThickness;
-    G4double tLG      = (tAl > 0.001 * mm || tRef > 0.001 * mm) ? fLightGuideThickness : 0.0;
 
-    G4double zRearInner = -hCrystal / 2.0 - (tLG > 0.001 * mm ? tLG : tRef);
+    // Optical interface window: ~3 mm SiO2 quartz window directly attached to bottom of crystal
+    G4double tOptWin  = std::max(0.0, fConfig.scintillator.optical_window_thickness_mm) * mm;
+    if (tOptWin <= 0.001 * mm && fLightGuideThickness > 0.001 * mm) tOptWin = fLightGuideThickness;
+    if (tOptWin <= 0.001 * mm) tOptWin = 3.0 * mm;
+
+    // PMT Dynode / Base structure for electron multiplier backscatter return
+    bool enablePmt    = fConfig.scintillator.enable_pmt_backscatter;
+    G4double lPmt     = (enablePmt ? std::max(0.0, fConfig.scintillator.pmt_length_mm) : 0.0) * mm;
+    if (enablePmt && lPmt <= 0.001 * mm) lPmt = 20.0 * mm;
+
+    G4double zRearInner = -hCrystal / 2.0 - tOptWin - lPmt;
     G4double zBotLocal  = zRearInner - tAl;
     G4double zTopLocal  = +hCrystal / 2.0 + tRef + tWin;
     G4double hEnv       = zTopLocal - zBotLocal;
@@ -410,7 +437,7 @@ G4VPhysicalVolume* DetectorConstruction::ConstructSolidCylinderGeometry(G4Logica
     fCrystalVolume    = new G4LogicalVolume(solidCrystal, fDetectorMaterial, "Crystal_Log");
     placeInEnv(fCrystalVolume, "Crystal_Phys", 0.0);
 
-    // 2. Diffuse reflector layer (MgO) around side mantle and front face
+    // 2. Diffuse reflector layer (PTFE/MgO) strictly around mantle (sides) and entrance window (front) - NO bottom reflector
     if (tRef > 0.001 * mm) {
         auto sRefMantle = new G4Tubs("RefMantle_Solid", rCrystal, rCrystal + tRef, hCrystal / 2.0, 0.0, 360.0 * deg);
         auto lRefMantle = new G4LogicalVolume(sRefMantle, mgoMat, "RefMantle_Log");
@@ -421,18 +448,21 @@ G4VPhysicalVolume* DetectorConstruction::ConstructSolidCylinderGeometry(G4Logica
         placeInEnv(lRefFront, "RefFront_Phys", +hCrystal / 2.0 + tRef / 2.0);
     }
 
-    // 3. Rear optical glass exit window / light guide (or rear reflector if light guide is disabled)
-    if (tLG > 0.001 * mm && fGlassMaterial) {
-        auto sLightGuide = new G4Tubs("LightGuide_Solid", 0.0, rCrystal + tRef, tLG / 2.0, 0.0, 360.0 * deg);
+    // 3. Rear SiO2 Quartz / Optical Glass Exit Window attached directly to crystal bottom face
+    if (tOptWin > 0.001 * mm && fGlassMaterial) {
+        auto sLightGuide = new G4Tubs("LightGuide_Solid", 0.0, rCrystal + tRef, tOptWin / 2.0, 0.0, 360.0 * deg);
         auto lLightGuide = new G4LogicalVolume(sLightGuide, fGlassMaterial, "LightGuide_Log");
-        placeInEnv(lLightGuide, "LightGuide_Phys", -hCrystal / 2.0 - tLG / 2.0);
-    } else if (tRef > 0.001 * mm) {
-        auto sRefRear = new G4Tubs("RefRear_Solid", 0.0, rCrystal + tRef, tRef / 2.0, 0.0, 360.0 * deg);
-        auto lRefRear = new G4LogicalVolume(sRefRear, mgoMat, "RefRear_Log");
-        placeInEnv(lRefRear, "RefRear_Phys", -hCrystal / 2.0 - tRef / 2.0);
+        placeInEnv(lLightGuide, "LightGuide_Phys", -hCrystal / 2.0 - tOptWin / 2.0);
     }
 
-    // 4. Hermetic outer aluminum casing mantle & rear backplate
+    // 4. PMT Dynode / Base Structure (Low-density electron multiplier dynode array mass for backscatter)
+    if (enablePmt && lPmt > 0.001 * mm && fPmtMaterial) {
+        auto sPmt = new G4Tubs("PMTDynode_Solid", 0.0, rCrystal + tRef, lPmt / 2.0, 0.0, 360.0 * deg);
+        auto lPmtVol = new G4LogicalVolume(sPmt, fPmtMaterial, "PMTDynode_Log");
+        placeInEnv(lPmtVol, "PMTDynode_Phys", -hCrystal / 2.0 - tOptWin - lPmt / 2.0);
+    }
+
+    // 5. Hermetic outer aluminum casing mantle & rear backplate
     if (tAl > 0.001 * mm) {
         G4double rAlInner = rCrystal + tRef;
         G4double hAlMantle = (+hCrystal / 2.0 + tRef) - zRearInner;
@@ -446,7 +476,7 @@ G4VPhysicalVolume* DetectorConstruction::ConstructSolidCylinderGeometry(G4Logica
         placeInEnv(lAlBack, "AlBackplate_Phys", zRearInner - tAl / 2.0);
     }
 
-    // 5. Entrance window at front face
+    // 6. Entrance window at front face
     if (tWin > 0.001 * mm) {
         auto sWin = new G4Tubs("EntranceWindow_Solid", 0.0, rEnv, tWin / 2.0, 0.0, 360.0 * deg);
         auto lWin = new G4LogicalVolume(sWin, winMat, "EntranceWindow_Log");
@@ -470,9 +500,15 @@ G4VPhysicalVolume* DetectorConstruction::ConstructWellTypeGeometry(G4LogicalVolu
     G4double tRef     = fReflectorThickness;
     G4double tAl      = fAlThickness;
     G4double tWin     = fWindowThickness;
-    G4double tLG      = (tRef > 0.001 * mm) ? fLightGuideThickness : 0.0;
+    G4double tOptWin    = std::max(0.0, fConfig.scintillator.optical_window_thickness_mm) * mm;
+    if (tOptWin <= 0.001 * mm && fLightGuideThickness > 0.001 * mm) tOptWin = fLightGuideThickness;
+    if (tOptWin <= 0.001 * mm) tOptWin = 3.0 * mm;
 
-    G4double zRearInner = -hCrystal / 2.0 - (tLG > 0.001 * mm ? tLG : tRef);
+    bool enablePmt      = fConfig.scintillator.enable_pmt_backscatter;
+    G4double lPmt       = (enablePmt ? std::max(0.0, fConfig.scintillator.pmt_length_mm) : 0.0) * mm;
+    if (enablePmt && lPmt <= 0.001 * mm) lPmt = 20.0 * mm;
+
+    G4double zRearInner = -hCrystal / 2.0 - tOptWin - lPmt;
     G4double zBotLocal  = zRearInner - tAl;
     G4double zTopLocal  = +hCrystal / 2.0 + tRef + tWin;
     G4double hEnv       = zTopLocal - zBotLocal;
@@ -535,15 +571,16 @@ G4VPhysicalVolume* DetectorConstruction::ConstructWellTypeGeometry(G4LogicalVolu
         placeInEnv(lRefWellMantle, "RefWellMantle_Phys", refTubeCenterZ);
     }
 
-    // 2. Rear optical glass exit window / light guide (or bottom reflector disk)
-    if (tLG > 0.001 * mm && fGlassMaterial) {
-        auto sLightGuide = new G4Tubs("LightGuide_Solid", 0.0, rCrystal + tRef, tLG / 2.0, 0.0, 360.0 * deg);
+    // 2. Rear optical glass exit window & PMT dynode structure (NO bottom reflector disk)
+    if (tOptWin > 0.001 * mm && fGlassMaterial) {
+        auto sLightGuide = new G4Tubs("LightGuide_Solid", 0.0, rCrystal + tRef, tOptWin / 2.0, 0.0, 360.0 * deg);
         auto lLightGuide = new G4LogicalVolume(sLightGuide, fGlassMaterial, "LightGuide_Log");
-        placeInEnv(lLightGuide, "LightGuide_Phys", -hCrystal / 2.0 - tLG / 2.0);
-    } else if (tRef > 0.001 * mm) {
-        auto sRefBot = new G4Tubs("RefBot_Solid", 0.0, rCrystal + tRef, tRef / 2.0, 0.0, 360.0 * deg);
-        auto lRefBot = new G4LogicalVolume(sRefBot, mgoMat, "RefBot_Log");
-        placeInEnv(lRefBot, "RefBot_Phys", -hCrystal / 2.0 - tRef / 2.0);
+        placeInEnv(lLightGuide, "LightGuide_Phys", -hCrystal / 2.0 - tOptWin / 2.0);
+    }
+    if (enablePmt && lPmt > 0.001 * mm && fPmtMaterial) {
+        auto sPmt = new G4Tubs("PMTDynode_Solid", 0.0, rCrystal + tRef, lPmt / 2.0, 0.0, 360.0 * deg);
+        auto lPmtVol = new G4LogicalVolume(sPmt, fPmtMaterial, "PMTDynode_Log");
+        placeInEnv(lPmtVol, "PMTDynode_Phys", -hCrystal / 2.0 - tOptWin - lPmt / 2.0);
     }
 
     // 3. Aluminum casing & front shoulder entrance window
@@ -590,23 +627,54 @@ G4VPhysicalVolume* DetectorConstruction::ConstructCoaxialGeometry(G4LogicalVolum
     G4double rCrystal = fCrystalRadius;
     G4double lCrystal = fCrystalHeight;
     G4double rCore    = std::max(1.0 * mm, fConfig.coaxial.core_radius_mm * mm);
-    G4double dCore    = std::min(lCrystal - 5.0 * mm, std::max(2.0 * mm, fConfig.coaxial.core_depth_mm * mm));
+    G4double dCore    = std::min(lCrystal - 4.0 * mm, std::max(2.0 * mm, fConfig.coaxial.core_depth_mm * mm));
     G4double tOdl     = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
     G4double tIdl     = std::max(0.0, fConfig.coaxial.inner_dead_layer_mm) * mm;
     G4double rBullet  = std::clamp(fConfig.coaxial.bullet_radius_mm * mm, 0.0,
                                    std::min(rCrystal - rCore - 2.0 * mm, lCrystal / 3.0));
-    G4double tAl      = std::max(0.1 * mm, fAlThickness);
+    // Bore tip rounding radius r_round >= rCore
+    G4double rRound   = std::max(rCore, fConfig.coaxial.bore_tip_radius_mm * mm);
+    // Contact pin
+    G4double rPin     = std::clamp(fConfig.coaxial.contact_pin_radius_mm * mm, 0.5 * mm, std::max(0.6 * mm, rCore - 0.5 * mm));
+    G4double lPin     = std::clamp(fConfig.coaxial.contact_pin_length_mm * mm, 1.0 * mm, dCore);
+
+    // Copper mounting cup parameters (Table 1: 0.8 mm wall, 3.0 mm bottom hook, 105.0 mm cup length)
+    G4double tCu      = (fConfig.coaxial.copper_cup_thickness_mm > 0.001) ? (fConfig.coaxial.copper_cup_thickness_mm * mm) : (0.8 * mm);
+    G4double tHook    = (fConfig.coaxial.copper_cup_bottom_mm > 0.001) ? (fConfig.coaxial.copper_cup_bottom_mm * mm) : (3.0 * mm);
+    G4double lCup     = (fConfig.coaxial.copper_cup_length_mm > 0.001) ? (fConfig.coaxial.copper_cup_length_mm * mm) : std::max(lCrystal + 35.0 * mm, 105.0 * mm);
+
+    // Carbon fiber / outer cryostat can (Table 1: 1.6 mm side wall, 0.9 mm front window)
+    G4double tSideCf  = std::max(0.1 * mm, fAlThickness);
     G4double tWin     = std::max(0.1 * mm, fWindowThickness);
 
-    // Cryostat vacuum gap & outer dimensions in local crystal-centered frame
-    G4double cryoSideGap    = 2.0 * mm;
-    G4double cryoFrontGap   = 3.0 * mm;
-    G4double cryoRearGap    = 5.0 * mm;
-    G4double rCryoVac       = rCrystal + cryoSideGap;
-    G4double rEnv           = rCryoVac + tAl;
-    G4double zVacBotLocal   = -lCrystal / 2.0 - cryoRearGap;
-    G4double zVacTopLocal   = +lCrystal / 2.0 + cryoFrontGap;
-    G4double zBotLocal      = zVacBotLocal - tAl;
+    // Coordinate system: crystal active cylinder from zRearAct to zFrontAct
+    G4double zRearAct   = -lCrystal / 2.0;
+    G4double zFrontAct  = +lCrystal / 2.0;
+
+    // Corner arc center for concentric active crystal and outer dead layer:
+    G4double rArcCenter = rCrystal - rBullet;
+    G4double zArcCenter = zFrontAct - rBullet;
+
+    // Outer dead layer envelope:
+    G4double rOuter       = rCrystal + tOdl;
+    G4double zFrontOuter  = zFrontAct + tOdl;
+    G4double rBulletOuter = rBullet + tOdl;
+
+    // Copper cup boundaries:
+    G4double rCupOuter  = rOuter + tCu;
+    G4double zCupTop    = zFrontOuter;
+    G4double zCupBot    = zCupTop - lCup;
+    G4double zHookBot   = zCupBot - tHook;
+
+    // Cryostat vacuum gap & outer dimensions (Table 1 / main_HPGE_Schematic_rev1.py):
+    G4double cryoSideGap    = 6.2 * mm; // 6.2 mm side vacuum gap
+    G4double cryoFrontGap   = 6.5 * mm; // 6.5 mm crystal-to-window gap
+    G4double cryoRearGap    = 25.0 * mm; // Vacuum gap below copper hook
+    G4double rCryoVac       = rCupOuter + cryoSideGap;
+    G4double rEnv           = rCryoVac + tSideCf;
+    G4double zVacBotLocal   = zHookBot - cryoRearGap;
+    G4double zVacTopLocal   = zFrontOuter + cryoFrontGap;
+    G4double zBotLocal      = zVacBotLocal - tSideCf;
     G4double zTopLocal      = zVacTopLocal + tWin;
     G4double hEnv           = zTopLocal - zBotLocal;
     G4double zEnvMid        = 0.5 * (zBotLocal + zTopLocal);
@@ -621,82 +689,127 @@ G4VPhysicalVolume* DetectorConstruction::ConstructCoaxialGeometry(G4LogicalVolum
                                  logicEnv, false, 0, false);
     };
 
-    // 1. Cryostat Outer Housing Mantle & Rear Plate (Aluminum)
+    // 1. Cryostat Outer Housing Mantle & Rear Plate (Carbon Composite / Al)
     G4double hVac = zVacTopLocal - zVacBotLocal;
     G4double zVacMidLocal = 0.5 * (zVacBotLocal + zVacTopLocal);
     auto sCryoMantle = new G4Tubs("CryoMantle_Solid", rCryoVac, rEnv, hVac / 2.0, 0.0, 360.0 * deg);
-    auto lCryoMantle = new G4LogicalVolume(sCryoMantle, fAlMaterial, "CryoMantle_Log");
+    auto lCryoMantle = new G4LogicalVolume(sCryoMantle, winMat, "CryoMantle_Log");
     placeInEnv(lCryoMantle, "CryoMantle_Phys", zVacMidLocal);
 
-    auto sCryoRear = new G4Tubs("CryoRear_Solid", 0.0, rEnv, tAl / 2.0, 0.0, 360.0 * deg);
-    auto lCryoRear = new G4LogicalVolume(sCryoRear, fAlMaterial, "CryoRear_Log");
-    placeInEnv(lCryoRear, "CryoRear_Phys", zVacBotLocal - tAl / 2.0);
+    auto sCryoRear = new G4Tubs("CryoRear_Solid", 0.0, rEnv, tSideCf / 2.0, 0.0, 360.0 * deg);
+    auto lCryoRear = new G4LogicalVolume(sCryoRear, winMat, "CryoRear_Log");
+    placeInEnv(lCryoRear, "CryoRear_Phys", zVacBotLocal - tSideCf / 2.0);
 
-    // 2. Thin Entrance Window (Beryllium, Carbon Composite, or Aluminum)
+    // 2. Entrance Window (Carbon Composite / Beryllium / Al)
     auto sCryoFront = new G4Tubs("CryoFront_Solid", 0.0, rEnv, tWin / 2.0, 0.0, 360.0 * deg);
     auto lCryoFront = new G4LogicalVolume(sCryoFront, winMat, "CryoFront_Log");
     placeInEnv(lCryoFront, "CryoFront_Phys", zVacTopLocal + tWin / 2.0);
 
-    // 3. Cryostat Vacuum Cup (G4_Galactic) containing the bulletized HPGe crystal assembly
+    // 3. Cryostat Vacuum Volume (G4_Galactic)
     auto sCryoVac = new G4Tubs("CryoVacuum_Solid", 0.0, rCryoVac, hVac / 2.0, 0.0, 360.0 * deg);
     auto lCryoVac = new G4LogicalVolume(sCryoVac, fVacuumMaterial, "CryoVacuum_Log");
     placeInEnv(lCryoVac, "CryoVacuum_Phys", zVacMidLocal);
 
-    // Helper to build a bulletized (chamfered/rounded front edge) solid cylinder via G4Polycone
-    auto makeBulletSolid = [](const G4String& name, G4double rMax, G4double zBot, G4double zTop, G4double rBul) -> G4VSolid* {
-        if (rBul <= 0.1 * mm) {
+    // Helper to build concentric bulletized solid cylinder via G4Polycone with arc sampling points
+    auto makeBulletSolid = [](const G4String& name, G4double rMax, G4double zBot, G4double zTop,
+                              G4double rBul, G4double rCenter, G4double zCenter) -> G4VSolid* {
+        if (rBul <= 0.05 * mm) {
             return new G4Tubs(name, 0.0, rMax, 0.5 * (zTop - zBot), 0.0, 360.0 * deg);
         }
-        const int nArc = 5;
+        const int nArc = 16;
         const int nPlanes = 2 + nArc;
         std::vector<G4double> zPlanes(nPlanes);
         std::vector<G4double> rInner(nPlanes, 0.0);
-        std::vector<G4double> rOuter(nPlanes);
+        std::vector<G4double> rOuterArr(nPlanes);
 
         zPlanes[0] = zBot;
-        rOuter[0]  = rMax;
+        rOuterArr[0] = rMax;
 
-        zPlanes[1] = zTop - rBul;
-        rOuter[1]  = rMax;
+        zPlanes[1] = zCenter;
+        rOuterArr[1] = rMax;
 
         for (int i = 1; i <= nArc; ++i) {
             double alpha = (0.5 * pi) * (static_cast<double>(i) / nArc);
-            zPlanes[1 + i] = (zTop - rBul) + rBul * std::sin(alpha);
-            rOuter[1 + i]  = (rMax - rBul) + rBul * std::cos(alpha);
+            zPlanes[1 + i] = zCenter + rBul * std::sin(alpha);
+            rOuterArr[1 + i] = rCenter + rBul * std::cos(alpha);
         }
-        return new G4Polycone(name, 0.0, 360.0 * deg, nPlanes, zPlanes.data(), rInner.data(), rOuter.data());
+        return new G4Polycone(name, 0.0, 360.0 * deg, nPlanes, zPlanes.data(), rInner.data(), rOuterArr.data());
     };
 
-    // 4. Outer Germanium Crystal Shell (DeadLayer_Log) with Central Coaxial Borehole subtracted
-    G4VSolid* sOuterBase = makeBulletSolid("HPGe_Outer_Base", rCrystal, -lCrystal / 2.0, +lCrystal / 2.0, rBullet);
-    G4double delta = 1.0 * mm;
-    G4double boreHalfZ = (dCore + delta) / 2.0;
-    G4double boreCenterZ = -lCrystal / 2.0 + (dCore / 2.0) - (delta / 2.0);
-    auto sBoreCut = new G4Tubs("HPGe_Borehole_Cut", 0.0, rCore, boreHalfZ, 0.0, 360.0 * deg);
-    auto sCrystalShell = new G4SubtractionSolid("HPGe_CrystalShell_Solid", sOuterBase, sBoreCut,
-                                                nullptr, G4ThreeVector(0.0, 0.0, boreCenterZ));
+    // Helper to construct composite borehole (cylinder + rounded cap) via G4UnionSolid
+    auto makeCompositeBoreSolid = [](const G4String& name, G4double rHole, G4double dHole,
+                                     G4double rTipRound, G4double zRear, G4double& outCylCenterZ) -> G4VSolid* {
+        G4double delta = 1.0 * mm;
+        G4double rR = std::max(rHole, rTipRound);
+        G4double d = std::sqrt(std::max(0.0, rR * rR - rHole * rHole));
+        G4double h = rR - d;
+        G4double zBoreTop = zRear + dHole;
+        G4double zChord = zBoreTop - h;
+        G4double zSphereCenter = zChord - d;
 
-    // Active volume boundaries inset by outer dead layer (tOdl) and inner borehole dead layer (tIdl)
-    G4double rAct      = std::max(1.0 * mm, rCrystal - tOdl);
-    G4double zRearAct  = -lCrystal / 2.0 + tOdl;
-    G4double zFrontAct = +lCrystal / 2.0 - tOdl;
-    G4double rBulletAct = std::clamp(rBullet, 0.0, std::max(0.0, rAct - rCore - tIdl - 1.0 * mm));
+        G4double zCylBot = zRear - delta;
+        G4double cylLen = zChord - zCylBot;
+        outCylCenterZ = 0.5 * (zCylBot + zChord);
 
-    G4double rCutAct    = std::min(rAct - 1.0 * mm, rCore + tIdl);
-    G4double zTopCutAct = std::min(zFrontAct - 1.0 * mm, -lCrystal / 2.0 + dCore + tIdl);
-    G4double lenCutAct  = std::max(1.0 * mm, zTopCutAct - zRearAct);
-    G4double cutHalfZ   = (lenCutAct + delta) / 2.0;
-    G4double cutCenterZ = zRearAct + (lenCutAct / 2.0) - (delta / 2.0);
+        auto sCyl = new G4Tubs(name + "_Cyl", 0.0, rHole, cylLen / 2.0, 0.0, 360.0 * deg);
 
-    G4VSolid* sActiveBase = makeBulletSolid("HPGe_Active_Base", rAct, zRearAct, zFrontAct, rBulletAct);
-    auto sActiveCut = new G4Tubs("HPGe_Active_Cut", 0.0, rCutAct, cutHalfZ, 0.0, 360.0 * deg);
-    auto solidActive = new G4SubtractionSolid("HPGe_Active_Solid", sActiveBase, sActiveCut,
-                                              nullptr, G4ThreeVector(0.0, 0.0, cutCenterZ));
+        G4double thetaCut = (rR > rHole + 1e-4 * mm) ? std::acos(std::clamp(d / rR, 0.0, 1.0)) : (0.5 * pi);
+        auto sCap = new G4Sphere(name + "_Cap", 0.0, rR, 0.0, 360.0 * deg, 0.0, thetaCut);
+
+        G4double zRelOffset = zSphereCenter - outCylCenterZ;
+        return new G4UnionSolid(name, sCyl, sCap, nullptr, G4ThreeVector(0.0, 0.0, zRelOffset));
+    };
+
+    // 4. Electrolytic Copper Mounting Cup inside cryostat vacuum
+    if (tCu > 0.001 * mm && fCuMaterial) {
+        // Copper cup side mantle
+        auto sCuMantle = new G4Tubs("HPGe_CuCup_Mantle_Solid", rOuter, rCupOuter, lCup / 2.0, 0.0, 360.0 * deg);
+        auto lCuMantle = new G4LogicalVolume(sCuMantle, fCuMaterial, "HPGe_CuCup_Mantle_Log");
+        G4double zCuMantleMid = 0.5 * (zCupTop + zCupBot) - zVacMidLocal;
+        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, zCuMantleMid), lCuMantle, "HPGe_CuCup_Mantle_Phys",
+                          lCryoVac, false, 0, false);
+
+        // Copper cup bottom hook/flange
+        if (tHook > 0.001 * mm) {
+            auto sCuHook = new G4Tubs("HPGe_CuCup_Hook_Solid", rCore, rCupOuter, tHook / 2.0, 0.0, 360.0 * deg);
+            auto lCuHook = new G4LogicalVolume(sCuHook, fCuMaterial, "HPGe_CuCup_Hook_Log");
+            G4double zCuHookMid = (zCupBot - tHook / 2.0) - zVacMidLocal;
+            new G4PVPlacement(nullptr, G4ThreeVector(0, 0, zCuHookMid), lCuHook, "HPGe_CuCup_Hook_Phys",
+                              lCryoVac, false, 0, false);
+        }
+    }
+
+    // 5. Outer Germanium Crystal Shell with borehole subtracted
+    G4VSolid* sOuterBase = makeBulletSolid("HPGe_Outer_Base", rOuter, zRearAct, zFrontOuter,
+                                           rBulletOuter, rArcCenter, zArcCenter);
+    G4double zCylCenterOuter = 0.0;
+    G4VSolid* sBoreOuter = makeCompositeBoreSolid("HPGe_Bore_Outer", rCore, dCore, rRound, zRearAct, zCylCenterOuter);
+    auto sCrystalShell = new G4SubtractionSolid("HPGe_CrystalShell_Solid", sOuterBase, sBoreOuter,
+                                                nullptr, G4ThreeVector(0.0, 0.0, zCylCenterOuter));
+
+    // 6. Active Germanium Core with enlarged borehole subtracted (inset by inner dead layer tIdl)
+    G4VSolid* sActiveBase = makeBulletSolid("HPGe_Active_Base", rCrystal, zRearAct, zFrontAct,
+                                            rBullet, rArcCenter, zArcCenter);
+    G4double zCylCenterAct = 0.0;
+    G4double rCoreAct = rCore + tIdl;
+    G4double dCoreAct = dCore + tIdl;
+    G4double rRoundAct = rRound + tIdl;
+    G4VSolid* sBoreAct = makeCompositeBoreSolid("HPGe_Bore_Active", rCoreAct, dCoreAct, rRoundAct, zRearAct, zCylCenterAct);
+    auto solidActive = new G4SubtractionSolid("HPGe_Active_Solid", sActiveBase, sBoreAct,
+                                              nullptr, G4ThreeVector(0.0, 0.0, zCylCenterAct));
     fCrystalVolume = new G4LogicalVolume(solidActive, fDetectorMaterial, "Crystal_Log");
 
+    // 7. Central Copper Contact Pin along bore center axis
+    if (rPin > 0.1 * mm && lPin > 0.5 * mm && fCuMaterial) {
+        auto sPin = new G4Tubs("HPGe_ContactPin_Solid", 0.0, rPin, lPin / 2.0, 0.0, 360.0 * deg);
+        auto lPinVol = new G4LogicalVolume(sPin, fCuMaterial, "ContactPin_Log");
+        G4double zPinCenterInVac = (zRearAct + lPin / 2.0) - zVacMidLocal;
+        new G4PVPlacement(nullptr, G4ThreeVector(0.0, 0.0, zPinCenterInVac), lPinVol, "ContactPin_Phys",
+                          lCryoVac, false, 0, false);
+    }
+
+    // 8. Place Dead Layer Shell and Active Crystal in Cryostat Vacuum
     if (tOdl > 0.001 * mm || tIdl > 0.001 * mm) {
-        // Place passive Germanium shell (outer lithium contact + inner boron implant dead layers) in CryoVacuum_Log,
-        // and place active Crystal_Log as its daughter
         auto lDeadLayerShell = new G4LogicalVolume(sCrystalShell, fDetectorMaterial, "DeadLayer_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(0.0, 0.0, -zVacMidLocal), lDeadLayerShell, "DeadLayer_Phys",
                           lCryoVac, false, 0, false);
@@ -794,7 +907,8 @@ void DetectorConstruction::ConstructMarinelliGeometry(G4LogicalVolume* logicWorl
 
     G4double rDetOuter = fCrystalRadius + fReflectorThickness + fAlThickness;
     if (fConfig.topology == "coaxial") {
-        rDetOuter = fCrystalRadius + 2.0 * mm + fAlThickness;
+        G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
+        rDetOuter = fCrystalRadius + tOdl + 0.8 * mm + 6.2 * mm + fAlThickness;
     }
 
     G4double rCav = rDetOuter + gap;
@@ -933,7 +1047,8 @@ void DetectorConstruction::ConstructLeadShieldGeometry(G4LogicalVolume* logicWor
 {
     G4double rDetMax = fCrystalRadius + fReflectorThickness + fAlThickness;
     if (fConfig.topology == "coaxial") {
-        rDetMax = fCrystalRadius + 2.0 * mm + fAlThickness;
+        G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
+        rDetMax = fCrystalRadius + tOdl + 0.8 * mm + 6.2 * mm + fAlThickness;
     }
     if (fSourceConfig.geometry == "marinelli") {
         G4double rMar = std::max(rDetMax + 10.0 * mm, fSourceConfig.marinelli.outer_radius_mm * mm);
@@ -945,7 +1060,8 @@ void DetectorConstruction::ConstructLeadShieldGeometry(G4LogicalVolume* logicWor
 
     G4double zDetBot = -fCrystalHeight / 2.0 - fReflectorThickness - fAlThickness;
     if (fConfig.topology == "coaxial") {
-        zDetBot = -fCrystalHeight / 2.0 - 5.0 * mm;
+        G4double lCup = (fConfig.coaxial.copper_cup_length_mm > 0.001) ? (fConfig.coaxial.copper_cup_length_mm * mm) : std::max(fCrystalHeight + 35.0 * mm, 105.0 * mm);
+        zDetBot = (fCrystalHeight / 2.0) - lCup - 3.0 * mm - 25.0 * mm;
     }
     G4double zSourceTop = GetFrontWindowZ() + (fSourceConfig.standoff_distance_mm * mm) + 20.0 * mm;
     if (fSourceConfig.geometry == "cylinder_vial") {
@@ -1052,7 +1168,10 @@ void DetectorConstruction::ConstructCountingRoomGeometry(G4LogicalVolume* logicW
 
     if (isLyingDown) {
         G4double rDetMax = fCrystalRadius + fReflectorThickness + fAlThickness;
-        if (fConfig.topology == "coaxial") rDetMax = fCrystalRadius + 2.0 * mm + fAlThickness;
+        if (fConfig.topology == "coaxial") {
+            G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
+            rDetMax = fCrystalRadius + tOdl + 0.8 * mm + 6.2 * mm + fAlThickness;
+        }
         zTableTop = -rDetMax - 2.0 * mm;
 
         G4double standoff = std::max(0.0, fSourceConfig.standoff_distance_mm) * mm;
@@ -1061,7 +1180,8 @@ void DetectorConstruction::ConstructCountingRoomGeometry(G4LogicalVolume* logicW
     } else {
         G4double zDetBot = -fCrystalHeight / 2.0 - fReflectorThickness - fAlThickness;
         if (fConfig.topology == "coaxial") {
-            zDetBot = -fCrystalHeight / 2.0 - 5.0 * mm;
+            G4double lCup = (fConfig.coaxial.copper_cup_length_mm > 0.001) ? (fConfig.coaxial.copper_cup_length_mm * mm) : std::max(fCrystalHeight + 35.0 * mm, 105.0 * mm);
+            zDetBot = (fCrystalHeight / 2.0) - lCup - 3.0 * mm - 25.0 * mm;
         }
         zTableTop = zDetBot - 2.0 * mm;
     }

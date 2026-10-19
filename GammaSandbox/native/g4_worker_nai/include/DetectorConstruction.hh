@@ -95,6 +95,7 @@ private:
     G4Material* fBeMaterial{nullptr};
     G4Material* fCarbonMaterial{nullptr};
     G4Material* fGlassMaterial{nullptr};
+    G4Material* fPmtMaterial{nullptr};
     G4Material* fVacuumMaterial{nullptr};
     MatrixSamplingBounds fMatrixBounds;
 
