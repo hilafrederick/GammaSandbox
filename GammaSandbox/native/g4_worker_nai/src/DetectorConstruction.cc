@@ -281,7 +281,7 @@ G4double DetectorConstruction::GetSourceZPosition(G4double standoffMm, bool inWe
     if (fConfig.topology == "well_type" && inWell) {
         G4double dWell = std::min(fCrystalHeight - 5.0 * mm, std::max(2.0 * mm, fConfig.well.depth_mm * mm));
         G4double wellBottomZ = (fCrystalHeight / 2.0) - dWell;
-        return (fConfig.z_mm * mm) + wellBottomZ + standoffMm + (fSourceConfig.z_mm * mm);
+        return wellBottomZ + standoffMm + (fSourceConfig.z_mm * mm);
     }
     return GetFrontWindowZ() + standoffMm + (fSourceConfig.z_mm * mm);
 }
@@ -725,9 +725,7 @@ void DetectorConstruction::ConstructVialGeometry(G4LogicalVolume* logicWorld)
     if (fConfig.topology == "well_type" && fSourceConfig.in_well) {
         G4double dWell = std::min(fCrystalHeight - 5.0 * mm, std::max(2.0 * mm, fConfig.well.depth_mm * mm));
         G4double wellBotZ = (fCrystalHeight / 2.0) - dWell;
-        zVialBot = (fConfig.z_mm * mm) + wellBotZ + standoff + (fSourceConfig.z_mm * mm);
-        baseX += fConfig.x_mm * mm;
-        baseY += fConfig.y_mm * mm;
+        zVialBot = wellBotZ + standoff + (fSourceConfig.z_mm * mm);
 
         G4double rWell = std::max(1.0 * mm, fConfig.well.radius_mm * mm);
         // Ensure vial fits inside well cavity
@@ -743,13 +741,22 @@ void DetectorConstruction::ConstructVialGeometry(G4LogicalVolume* logicWorld)
     auto sVialOuter = new G4Tubs("VialOuter_Solid", 0.0, rVialOut, hVial / 2.0, 0.0, 360.0 * deg);
     auto lVialOuter = new G4LogicalVolume(sVialOuter, fContainerMaterial, "VialOuter_Log");
 
-    G4ThreeVector vialWorldCenter(baseX, baseY, zVialCenter);
+    G4ThreeVector detOffset(fConfig.x_mm * mm, fConfig.y_mm * mm, fConfig.z_mm * mm);
+    G4ThreeVector vialLocalCenter(baseX, baseY, zVialCenter);
+    G4ThreeVector vialWorldCenter = fDetRot ? (detOffset + (*fDetRot) * vialLocalCenter) : (detOffset + vialLocalCenter);
+
+    G4RotationMatrix rotCombined;
     bool hasSrcRot = (std::abs(fSourceConfig.theta_deg) > 1e-4 || std::abs(fSourceConfig.phi_deg) > 1e-4);
     if (hasSrcRot) {
-        G4RotationMatrix rotSrc;
-        rotSrc.rotateY(fSourceConfig.theta_deg * deg);
-        rotSrc.rotateZ(fSourceConfig.phi_deg * deg);
-        new G4PVPlacement(G4Transform3D(rotSrc, vialWorldCenter), lVialOuter, "VialOuter_Phys",
+        rotCombined.rotateY(fSourceConfig.theta_deg * deg);
+        rotCombined.rotateZ(fSourceConfig.phi_deg * deg);
+    }
+    if (fDetRot) {
+        rotCombined = (*fDetRot) * rotCombined;
+    }
+
+    if (fDetRot != nullptr || hasSrcRot) {
+        new G4PVPlacement(G4Transform3D(rotCombined, vialWorldCenter), lVialOuter, "VialOuter_Phys",
                           logicWorld, false, 0, false);
     } else {
         new G4PVPlacement(nullptr, vialWorldCenter, lVialOuter, "VialOuter_Phys",
@@ -801,7 +808,8 @@ void DetectorConstruction::ConstructMarinelliGeometry(G4LogicalVolume* logicWorl
     G4double zMarTop = zMarBot + hTotal;
     G4double zMarCenter = 0.5 * (zMarBot + zMarTop);
 
-    G4ThreeVector marOffset(fSourceConfig.x_mm * mm, fSourceConfig.y_mm * mm, 0.0);
+    G4ThreeVector detOffset(fConfig.x_mm * mm, fConfig.y_mm * mm, fConfig.z_mm * mm);
+    G4ThreeVector marLocalCenter(fSourceConfig.x_mm * mm, fSourceConfig.y_mm * mm, zMarCenter);
     bool hasSrcRot = (std::abs(fSourceConfig.theta_deg) > 1e-4 || std::abs(fSourceConfig.phi_deg) > 1e-4);
     G4RotationMatrix rotSrc;
     if (hasSrcRot) {
@@ -810,13 +818,16 @@ void DetectorConstruction::ConstructMarinelliGeometry(G4LogicalVolume* logicWorl
     }
 
     auto placeMarPart = [&](G4LogicalVolume* lVol, const G4String& name, G4double zPartCenter) {
-        if (hasSrcRot) {
-            G4ThreeVector rel(0.0, 0.0, zPartCenter - zMarCenter);
-            G4ThreeVector worldPos = G4ThreeVector(marOffset.x(), marOffset.y(), zMarCenter) + (rotSrc * rel);
-            return new G4PVPlacement(G4Transform3D(rotSrc, worldPos), lVol, name, logicWorld, false, 0, false);
+        G4ThreeVector rel(0.0, 0.0, zPartCenter - zMarCenter);
+        G4ThreeVector localPartPos = marLocalCenter + (hasSrcRot ? (rotSrc * rel) : rel);
+        G4ThreeVector worldPos = fDetRot ? (detOffset + (*fDetRot) * localPartPos) : (detOffset + localPartPos);
+        G4RotationMatrix rotTotal = hasSrcRot ? rotSrc : G4RotationMatrix();
+        if (fDetRot) rotTotal = (*fDetRot) * rotTotal;
+        bool needsRot = (fDetRot != nullptr) || hasSrcRot;
+        if (needsRot) {
+            return new G4PVPlacement(G4Transform3D(rotTotal, worldPos), lVol, name, logicWorld, false, 0, false);
         }
-        return new G4PVPlacement(nullptr, G4ThreeVector(marOffset.x(), marOffset.y(), zPartCenter), lVol, name,
-                                 logicWorld, false, 0, false);
+        return new G4PVPlacement(nullptr, worldPos, lVol, name, logicWorld, false, 0, false);
     };
 
     // 1. Annular inner wall (facing detector): [rCav, rCav + tWall] from zMarBot + tWall to zCavCeil
@@ -1030,19 +1041,36 @@ void DetectorConstruction::ConstructLeadShieldGeometry(G4LogicalVolume* logicWor
 void DetectorConstruction::ConstructCountingRoomGeometry(G4LogicalVolume* logicWorld)
 {
     // 1. Table support under detector:
-    G4double zDetBot = -fCrystalHeight / 2.0 - fReflectorThickness - fAlThickness;
-    if (fConfig.topology == "coaxial") {
-        zDetBot = -fCrystalHeight / 2.0 - 5.0 * mm;
-    }
     G4double tTable = std::max(5.0 * mm, fEnvConfig.table_thickness_mm * mm);
     G4double wTable = std::max(200.0 * mm, fEnvConfig.table_width_mm * mm);
-    G4double zTableTop = zDetBot - 2.0 * mm;
+
+    bool isLyingDown = std::abs(fConfig.theta_deg - 90.0) < 45.0;
+    G4double zTableTop = 0.0;
+    G4double xTableCenter = 0.0;
+    G4double lTableX = wTable;
+    G4double wTableY = wTable;
+
+    if (isLyingDown) {
+        G4double rDetMax = fCrystalRadius + fReflectorThickness + fAlThickness;
+        if (fConfig.topology == "coaxial") rDetMax = fCrystalRadius + 2.0 * mm + fAlThickness;
+        zTableTop = -rDetMax - 2.0 * mm;
+
+        G4double standoff = std::max(0.0, fSourceConfig.standoff_distance_mm) * mm;
+        xTableCenter = (fCrystalHeight * 0.25 + standoff * 0.5);
+        lTableX = std::max(wTable, fCrystalHeight + standoff + 300.0 * mm);
+    } else {
+        G4double zDetBot = -fCrystalHeight / 2.0 - fReflectorThickness - fAlThickness;
+        if (fConfig.topology == "coaxial") {
+            zDetBot = -fCrystalHeight / 2.0 - 5.0 * mm;
+        }
+        zTableTop = zDetBot - 2.0 * mm;
+    }
     G4double zTableCenter = zTableTop - tTable / 2.0;
 
     if (fAlMaterial) {
-        auto sTable = new G4Box("Table_Solid", wTable / 2.0, wTable / 2.0, tTable / 2.0);
+        auto sTable = new G4Box("Table_Solid", lTableX / 2.0, wTableY / 2.0, tTable / 2.0);
         auto lTable = new G4LogicalVolume(sTable, fAlMaterial, "Table_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, zTableCenter), lTable, "Table_Phys",
+        new G4PVPlacement(nullptr, G4ThreeVector(xTableCenter, 0, zTableCenter), lTable, "Table_Phys",
                           logicWorld, false, 0, false);
     }
 

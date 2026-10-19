@@ -2143,6 +2143,7 @@ namespace GammaSandbox.ViewModels
                     EnvironmentRoomDistanceM = preset.RoomDistanceM;
                     EnvironmentTableWidthMm = preset.TableWidthMm;
                     EnvironmentWallThicknessMm = preset.WallThicknessMm;
+                    DetectorTiltThetaDeg = preset.DefaultDetectorTiltDeg;
                 }
                 OnPropertyChanged(nameof(SelectedEnvironmentPreset));
                 OnPropertyChanged(nameof(IsCustomEnvironmentPreset));

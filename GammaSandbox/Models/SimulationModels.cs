@@ -215,6 +215,7 @@ namespace GammaSandbox.Models
         public double TableWidthMm { get; set; } = 800.0;
         public double RoomDistanceM { get; set; } = 1.8;
         public double WallThicknessMm { get; set; } = 150.0;
+        public double DefaultDetectorTiltDeg { get; set; } = 0.0;
         public bool IsCustom { get; set; } = false;
         public string BadgeText => Id switch
         {
@@ -276,7 +277,8 @@ namespace GammaSandbox.Models
                 TinThicknessMm = 0.0,
                 CopperThicknessMm = 0.0,
                 TableThicknessMm = 25.0,
-                RoomDistanceM = 1.8
+                RoomDistanceM = 1.8,
+                DefaultDetectorTiltDeg = 90.0
             },
             new EnvironmentPreset
             {

@@ -46,9 +46,10 @@ namespace GammaSandbox.Views
                 return;
             }
 
-            if (prop.IsRightButtonPressed || prop.IsMiddleButtonPressed)
+            if (prop.IsLeftButtonPressed || prop.IsRightButtonPressed || prop.IsMiddleButtonPressed)
             {
                 _isPanning = true;
+                Cursor = new Cursor(StandardCursorType.SizeAll);
                 e.Pointer.Capture(this);
                 e.Handled = true;
             }
@@ -60,7 +61,7 @@ namespace GammaSandbox.Views
             var currentPos = e.GetPosition(this);
             var prop = e.GetCurrentPoint(this).Properties;
 
-            if (_isPanning || prop.IsRightButtonPressed || prop.IsMiddleButtonPressed)
+            if (_isPanning || prop.IsLeftButtonPressed || prop.IsRightButtonPressed || prop.IsMiddleButtonPressed)
             {
                 double dx = currentPos.X - _lastPointerPos.X;
                 double dy = currentPos.Y - _lastPointerPos.Y;
@@ -74,14 +75,24 @@ namespace GammaSandbox.Views
         {
             base.OnPointerReleased(e);
             _isPanning = false;
+            Cursor = Cursor.Default;
             e.Pointer.Capture(null);
+        }
+
+        protected override void OnPointerExited(PointerEventArgs e)
+        {
+            base.OnPointerExited(e);
+            if (!_isPanning)
+            {
+                Cursor = Cursor.Default;
+            }
         }
 
         protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
         {
             base.OnPointerWheelChanged(e);
             double zoomDelta = e.Delta.Y > 0 ? 1.15 : (1.0 / 1.15);
-            double newZoom = Math.Clamp(_zoomFactor * zoomDelta, 0.25, 20.0);
+            double newZoom = Math.Clamp(_zoomFactor * zoomDelta, 0.04, 25.0);
             double k = newZoom / _zoomFactor;
 
             Point p = e.GetPosition(this);
@@ -300,21 +311,39 @@ namespace GammaSandbox.Views
             }
             else if (isRoom)
             {
-                DrawCountingRoomTable(context, ToScreen, scale, totalRadius, zDetBot, vm.EnvironmentTableThicknessMm, vm.EnvironmentRoomDistanceM, w);
+                double detThetaRad = vm.DetectorTiltThetaDeg * Math.PI / 180.0;
+                DrawCountingRoomEnvironment(context, ToScreen, scale, totalRadius, lCryst, zDetBot,
+                    vm.EnvironmentTableThicknessMm, vm.EnvironmentTableWidthMm,
+                    vm.EnvironmentRoomDistanceM, vm.EnvironmentWallThicknessMm,
+                    standoff, detThetaRad);
             }
 
-            // 2. Draw Symmetry Axis (Z center-line)
+            // 2. Draw Master Envelope 2D Transform (X, Z, Theta)
+            double detTiltRad = vm.DetectorTiltThetaDeg * Math.PI / 180.0;
+            Matrix detMatrix = Matrix.CreateTranslation(-cx, -cy)
+                             * Matrix.CreateRotation(detTiltRad)
+                             * Matrix.CreateTranslation(cx + vm.DetectorXMm * scale, cy - vm.DetectorZMm * scale);
+
+            // 3. Draw Symmetry Axis (Center-line)
             var axisPen = new Pen(new SolidColorBrush(Color.Parse("#38BDF8")), 1.0,
                 new DashStyle(new double[] { 6, 4, 2, 4 }, 0));
             double axisZTop = isShield ? zShieldTop + 10.0 : totalLength / 2.0 + sourceSpan + 10.0;
             double axisZBot = isShield ? zShieldBot - 10.0 : -totalLength / 2.0 - 15.0;
-            context.DrawLine(axisPen, ToScreen(0, axisZTop), ToScreen(0, axisZBot));
 
-            // 3. Draw Detector Assembly Geometry with Master Envelope 2D Transform (X, Z, Theta)
-            double detThetaRad = vm.DetectorTiltThetaDeg * Math.PI / 180.0;
-            Matrix detMatrix = Matrix.CreateTranslation(-cx, -cy)
-                             * Matrix.CreateRotation(detThetaRad)
-                             * Matrix.CreateTranslation(cx + vm.DetectorXMm * scale, cy - vm.DetectorZMm * scale);
+            if (isRoom && Math.Abs(detTiltRad - Math.PI / 2.0) < 0.25)
+            {
+                // When detector is horizontal, draw the centerline through the rotated detector
+                using (context.PushTransform(detMatrix))
+                {
+                    context.DrawLine(axisPen, ToScreen(0, axisZTop), ToScreen(0, axisZBot));
+                }
+            }
+            else
+            {
+                context.DrawLine(axisPen, ToScreen(0, axisZTop), ToScreen(0, axisZBot));
+            }
+
+            // 4. Draw Detector Assembly Geometry with Master Envelope 2D Transform
             using (context.PushTransform(detMatrix))
             {
                 if (topology == "well_type")
@@ -334,18 +363,19 @@ namespace GammaSandbox.Views
                 }
             }
 
-            // 4. Draw Radioactive Source & Container with Source 2D Transform (X, Z, Theta)
+            // 5. Draw Radioactive Source & Container with Source 2D Transform (relative to Detector)
             double srcRefZ = inWell
-                ? (vm.DetectorZMm + (lCryst / 2.0) - dWell + Math.Max(0.5, standoff) + vm.SourceZMm)
-                : (vm.DetectorZMm + frontWindowZ + standoff + vm.SourceZMm);
-            Point srcPivot = ToScreen(0, srcRefZ - vm.DetectorZMm - vm.SourceZMm);
-            double srcShiftX = (vm.SourceXMm + (inWell ? vm.DetectorXMm : 0.0)) * scale;
-            double srcShiftY = -(vm.DetectorZMm + vm.SourceZMm) * scale;
+                ? ((lCryst / 2.0) - dWell + Math.Max(0.5, standoff) + vm.SourceZMm)
+                : (frontWindowZ + standoff + vm.SourceZMm);
+            Point srcPivot = ToScreen(0, srcRefZ - vm.SourceZMm);
+            double srcShiftX = vm.SourceXMm * scale;
+            double srcShiftY = -vm.SourceZMm * scale;
             double srcThetaRad = vm.SourceTiltThetaDeg * Math.PI / 180.0;
             Matrix srcMatrix = Matrix.CreateTranslation(-srcPivot.X, -srcPivot.Y)
                              * Matrix.CreateRotation(srcThetaRad)
                              * Matrix.CreateTranslation(srcPivot.X + srcShiftX, srcPivot.Y + srcShiftY);
-            using (context.PushTransform(srcMatrix))
+            Matrix combinedSrcMatrix = srcMatrix * detMatrix;
+            using (context.PushTransform(combinedSrcMatrix))
             {
                 DrawSource(context, ToScreen, scale, cx, cy, topology, inWell, rCryst, lCryst, tRef, tCas,
                     rWell, dWell, standoff, vm.SelectedNuclide.Name, vm.SourceDiskRadiusMm,
@@ -353,15 +383,15 @@ namespace GammaSandbox.Views
                     marRadius, marHeight, marWellDepth, marGap, sampleVolMl);
             }
 
-            // 5. Dimension Annotations & Callouts
-            DrawAnnotations(context, ToScreen, scale, topology, inWell, rCryst, lCryst, tRef, tCas,
-                rWell, dWell, rCore, dCore, standoff);
+            // 6. Dimension Annotations & Callouts
+            DrawAnnotations(context, ToScreen, scale, cx, cy, frontWindowZ, detTiltRad, topology, inWell,
+                rCryst, lCryst, tRef, tCas, rWell, dWell, rCore, dCore, standoff);
 
-            // 6. Header Badge and Information Overlay
+            // 7. Header Badge and Information Overlay
             DrawInfoOverlay(context, w, h, vm, topology, material, rCryst, lCryst, rWell, dWell, rCore, dCore, tOdl, inWell);
 
-            // 7. Pan / Zoom controls hint & status at bottom-right
-            string hint = $"Zoom: {_zoomFactor:P0} | Drag: Right/Middle-Click | Reset: Double-Click";
+            // 8. Pan / Zoom controls hint & status at bottom-right
+            string hint = $"Zoom: {_zoomFactor:P0} | Drag: Left/Middle/Right-Click | Reset: Double-Click";
             var hintBrush = new SolidColorBrush(Color.Parse("#64748B"));
             var formattedHint = new FormattedText(
                 hint,
@@ -907,6 +937,10 @@ namespace GammaSandbox.Views
             DrawingContext context,
             Func<double, double, Point> toScreen,
             double scale,
+            double cx,
+            double cy,
+            double frontWindowZ,
+            double detTiltRad,
             string topology,
             bool inWell,
             double rCryst,
@@ -921,68 +955,114 @@ namespace GammaSandbox.Views
         {
             var dimPen = new Pen(new SolidColorBrush(Color.Parse("#64748B")), 1.0); // Slate 500
             var dimTextBrush = new SolidColorBrush(Color.Parse("#94A3B8"));
+            bool isLyingDown = Math.Abs(detTiltRad - Math.PI / 2.0) < 0.25;
 
-            // 1. Crystal Diameter (horizontal annotation at bottom)
-            double zRear = -(lCryst / 2.0);
-            Point pCrystLeft = toScreen(-rCryst, zRear);
-            Point pCrystRight = toScreen(rCryst, zRear);
-            double dimY = pCrystLeft.Y + 28;
-
-            context.DrawLine(dimPen, new Point(pCrystLeft.X, dimY), new Point(pCrystRight.X, dimY));
-            context.DrawLine(dimPen, new Point(pCrystLeft.X, dimY - 4), new Point(pCrystLeft.X, dimY + 4));
-            context.DrawLine(dimPen, new Point(pCrystRight.X, dimY - 4), new Point(pCrystRight.X, dimY + 4));
-            string diamText = $"Ø {rCryst * 2.0:F1} mm";
-            DrawTextCentered(context, diamText, (pCrystLeft.X + pCrystRight.X) / 2.0, dimY + 4, 10.5, dimTextBrush);
-
-            // 2. Crystal Length (vertical annotation on left)
-            Point pTopCryst = toScreen(-rCryst, lCryst / 2.0);
-            Point pBotCryst = toScreen(-rCryst, -lCryst / 2.0);
-            double dimX = pTopCryst.X - 25;
-
-            context.DrawLine(dimPen, new Point(dimX, pTopCryst.Y), new Point(dimX, pBotCryst.Y));
-            context.DrawLine(dimPen, new Point(dimX - 4, pTopCryst.Y), new Point(dimX + 4, pTopCryst.Y));
-            context.DrawLine(dimPen, new Point(dimX - 4, pBotCryst.Y), new Point(dimX + 4, pBotCryst.Y));
-            string lenText = $"L = {lCryst:F1} mm";
-            DrawText(context, lenText, new Point(dimX - 65, (pTopCryst.Y + pBotCryst.Y) / 2.0 - 7), 10.5, dimTextBrush);
-
-            // 3. Topology specific dimensions
-            if (topology == "well_type")
+            if (isLyingDown)
             {
-                Point pWellTop = toScreen(rWell, lCryst / 2.0);
-                Point pWellBot = toScreen(rWell, (lCryst / 2.0) - dWell);
-                double wellDimX = pWellTop.X + 22;
-                context.DrawLine(dimPen, new Point(wellDimX, pWellTop.Y), new Point(wellDimX, pWellBot.Y));
-                context.DrawLine(dimPen, new Point(wellDimX - 3, pWellTop.Y), new Point(wellDimX + 3, pWellTop.Y));
-                context.DrawLine(dimPen, new Point(wellDimX - 3, pWellBot.Y), new Point(wellDimX + 3, pWellBot.Y));
-                DrawText(context, $"Well D={dWell:F1} mm", new Point(wellDimX + 6, (pWellTop.Y + pWellBot.Y) / 2.0 - 7), 10,
-                    new SolidColorBrush(Color.Parse("#38BDF8")));
-            }
-            else if (topology == "coaxial")
-            {
-                Point pCoreBot = toScreen(rCore, -lCryst / 2.0);
-                Point pCoreTop = toScreen(rCore, (-lCryst / 2.0) + dCore);
-                double coreDimX = pCoreBot.X + 18;
-                context.DrawLine(dimPen, new Point(coreDimX, pCoreBot.Y), new Point(coreDimX, pCoreTop.Y));
-                context.DrawLine(dimPen, new Point(coreDimX - 3, pCoreBot.Y), new Point(coreDimX + 3, pCoreBot.Y));
-                context.DrawLine(dimPen, new Point(coreDimX - 3, pCoreTop.Y), new Point(coreDimX + 3, pCoreTop.Y));
-                DrawText(context, $"Bore D={dCore:F1} mm", new Point(coreDimX + 6, (pCoreBot.Y + pCoreTop.Y) / 2.0 - 7), 10,
-                    new SolidColorBrush(Color.Parse("#A78BFA")));
-            }
+                // In horizontal orientation (rotated 90 deg clockwise):
+                // Crystal X spans from cx - (lCryst / 2.0) * scale to cx + (lCryst / 2.0) * scale
+                // Crystal Y spans from cy - rCryst * scale to cy + rCryst * scale
+                double xLeft = cx - (lCryst / 2.0) * scale;
+                double xRight = cx + (lCryst / 2.0) * scale;
 
-            // 4. Standoff distance (if external)
-            if (!inWell)
-            {
-                double zFront = (lCryst / 2.0) + tRef + tCas + (topology == "coaxial" ? 3.0 : 0.0);
-                Point pFront = toScreen(0, zFront);
-                Point pSrc = toScreen(0, zFront + standoff);
-                if (Math.Abs(pFront.Y - pSrc.Y) > 6)
+                // 1. Crystal Length (horizontal dimension line above crystal)
+                double dimYLen = cy - (rCryst + tCas + tRef) * scale - 20.0;
+                context.DrawLine(dimPen, new Point(xLeft, dimYLen), new Point(xRight, dimYLen));
+                context.DrawLine(dimPen, new Point(xLeft, dimYLen - 4), new Point(xLeft, dimYLen + 4));
+                context.DrawLine(dimPen, new Point(xRight, dimYLen - 4), new Point(xRight, dimYLen + 4));
+                string lenText = $"L = {lCryst:F1} mm";
+                DrawTextCentered(context, lenText, (xLeft + xRight) / 2.0, dimYLen - 14, 10.5, dimTextBrush);
+
+                // 2. Crystal Diameter (vertical dimension line to the left of crystal)
+                double dimX = xLeft - (tRef + tCas) * scale - 22.0;
+                double yTop = cy - rCryst * scale;
+                double yBot = cy + rCryst * scale;
+                context.DrawLine(dimPen, new Point(dimX, yTop), new Point(dimX, yBot));
+                context.DrawLine(dimPen, new Point(dimX - 4, yTop), new Point(dimX + 4, yTop));
+                context.DrawLine(dimPen, new Point(dimX - 4, yBot), new Point(dimX + 4, yBot));
+                string diamText = $"Ø {rCryst * 2.0:F1} mm";
+                DrawText(context, diamText, new Point(dimX - 65, (yTop + yBot) / 2.0 - 7), 10.5, dimTextBrush);
+
+                // 3. Standoff distance (horizontal dimension line between window and source)
+                if (!inWell && standoff > 0.1)
                 {
-                    double sX = pFront.X + 35;
-                    context.DrawLine(dimPen, new Point(sX, pFront.Y), new Point(sX, pSrc.Y));
-                    context.DrawLine(dimPen, new Point(sX - 3, pFront.Y), new Point(sX + 3, pFront.Y));
-                    context.DrawLine(dimPen, new Point(sX - 3, pSrc.Y), new Point(sX + 3, pSrc.Y));
-                    DrawText(context, $"Standoff {standoff:F1} mm", new Point(sX + 6, (pFront.Y + pSrc.Y) / 2.0 - 6), 10,
-                        new SolidColorBrush(Color.Parse("#F59E0B")));
+                    double winX = cx + frontWindowZ * scale;
+                    double srcX = cx + (frontWindowZ + standoff) * scale;
+                    if (Math.Abs(srcX - winX) > 4)
+                    {
+                        double sY = cy - (rCryst + tRef + tCas) * scale - 20.0;
+                        context.DrawLine(dimPen, new Point(winX, sY), new Point(srcX, sY));
+                        context.DrawLine(dimPen, new Point(winX, sY - 3), new Point(winX, sY + 3));
+                        context.DrawLine(dimPen, new Point(srcX, sY - 3), new Point(srcX, sY + 3));
+                        DrawTextCentered(context, $"Standoff {standoff:F1} mm", (winX + srcX) / 2.0, sY - 14, 10,
+                            new SolidColorBrush(Color.Parse("#F59E0B")));
+                    }
+                }
+            }
+            else
+            {
+                // 1. Crystal Diameter (horizontal annotation at bottom)
+                double zRear = -(lCryst / 2.0);
+                Point pCrystLeft = toScreen(-rCryst, zRear);
+                Point pCrystRight = toScreen(rCryst, zRear);
+                double dimY = pCrystLeft.Y + 28;
+
+                context.DrawLine(dimPen, new Point(pCrystLeft.X, dimY), new Point(pCrystRight.X, dimY));
+                context.DrawLine(dimPen, new Point(pCrystLeft.X, dimY - 4), new Point(pCrystLeft.X, dimY + 4));
+                context.DrawLine(dimPen, new Point(pCrystRight.X, dimY - 4), new Point(pCrystRight.X, dimY + 4));
+                string diamText = $"Ø {rCryst * 2.0:F1} mm";
+                DrawTextCentered(context, diamText, (pCrystLeft.X + pCrystRight.X) / 2.0, dimY + 4, 10.5, dimTextBrush);
+
+                // 2. Crystal Length (vertical annotation on left)
+                Point pTopCryst = toScreen(-rCryst, lCryst / 2.0);
+                Point pBotCryst = toScreen(-rCryst, -lCryst / 2.0);
+                double dimX = pTopCryst.X - 25;
+
+                context.DrawLine(dimPen, new Point(dimX, pTopCryst.Y), new Point(dimX, pBotCryst.Y));
+                context.DrawLine(dimPen, new Point(dimX - 4, pTopCryst.Y), new Point(dimX + 4, pTopCryst.Y));
+                context.DrawLine(dimPen, new Point(dimX - 4, pBotCryst.Y), new Point(dimX + 4, pBotCryst.Y));
+                string lenText = $"L = {lCryst:F1} mm";
+                DrawText(context, lenText, new Point(dimX - 65, (pTopCryst.Y + pBotCryst.Y) / 2.0 - 7), 10.5, dimTextBrush);
+
+                // 3. Topology specific dimensions
+                if (topology == "well_type")
+                {
+                    Point pWellTop = toScreen(rWell, lCryst / 2.0);
+                    Point pWellBot = toScreen(rWell, (lCryst / 2.0) - dWell);
+                    double wellDimX = pWellTop.X + 22;
+                    context.DrawLine(dimPen, new Point(wellDimX, pWellTop.Y), new Point(wellDimX, pWellBot.Y));
+                    context.DrawLine(dimPen, new Point(wellDimX - 3, pWellTop.Y), new Point(wellDimX + 3, pWellTop.Y));
+                    context.DrawLine(dimPen, new Point(wellDimX - 3, pWellBot.Y), new Point(wellDimX + 3, pWellBot.Y));
+                    DrawText(context, $"Well D={dWell:F1} mm", new Point(wellDimX + 6, (pWellTop.Y + pWellBot.Y) / 2.0 - 7), 10,
+                        new SolidColorBrush(Color.Parse("#38BDF8")));
+                }
+                else if (topology == "coaxial")
+                {
+                    Point pCoreBot = toScreen(rCore, -lCryst / 2.0);
+                    Point pCoreTop = toScreen(rCore, (-lCryst / 2.0) + dCore);
+                    double coreDimX = pCoreBot.X + 18;
+                    context.DrawLine(dimPen, new Point(coreDimX, pCoreBot.Y), new Point(coreDimX, pCoreTop.Y));
+                    context.DrawLine(dimPen, new Point(coreDimX - 3, pCoreBot.Y), new Point(coreDimX + 3, pCoreBot.Y));
+                    context.DrawLine(dimPen, new Point(coreDimX - 3, pCoreTop.Y), new Point(coreDimX + 3, pCoreTop.Y));
+                    DrawText(context, $"Bore D={dCore:F1} mm", new Point(coreDimX + 6, (pCoreBot.Y + pCoreTop.Y) / 2.0 - 7), 10,
+                        new SolidColorBrush(Color.Parse("#A78BFA")));
+                }
+
+                // 4. Standoff distance (if external)
+                if (!inWell)
+                {
+                    double zFront = (lCryst / 2.0) + tRef + tCas + (topology == "coaxial" ? 3.0 : 0.0);
+                    Point pFront = toScreen(0, zFront);
+                    Point pSrc = toScreen(0, zFront + standoff);
+                    if (Math.Abs(pFront.Y - pSrc.Y) > 6)
+                    {
+                        double sX = pFront.X + 35;
+                        context.DrawLine(dimPen, new Point(sX, pFront.Y), new Point(sX, pSrc.Y));
+                        context.DrawLine(dimPen, new Point(sX - 3, pFront.Y), new Point(sX + 3, pFront.Y));
+                        context.DrawLine(dimPen, new Point(sX - 3, pSrc.Y), new Point(sX + 3, pSrc.Y));
+                        DrawText(context, $"Standoff {standoff:F1} mm", new Point(sX + 6, (pFront.Y + pSrc.Y) / 2.0 - 6), 10,
+                            new SolidColorBrush(Color.Parse("#F59E0B")));
+                    }
                 }
             }
         }
@@ -1099,6 +1179,7 @@ namespace GammaSandbox.Views
             else if (vm.IsCountingRoom)
             {
                 DrawBadge("Al Table", new SolidColorBrush(Color.Parse("#475569")), Brushes.LightGray);
+                DrawBadge("Concrete", new SolidColorBrush(Color.Parse("#1E293B")), Brushes.SlateGray);
             }
 
             DrawBadge(vm.IsVacuumAtmosphere ? "Void/Vacuum" : "Air Medium",
@@ -1204,42 +1285,119 @@ namespace GammaSandbox.Views
                 new SolidColorBrush(Color.Parse("#64748B")));
         }
 
-        private static void DrawCountingRoomTable(
+        private static void DrawCountingRoomEnvironment(
             DrawingContext context,
             Func<double, double, Point> toScreen,
             double scale,
             double totalRadius,
+            double lCryst,
             double zDetBot,
             double tableThicknessMm,
+            double tableWidthMm,
             double roomDistanceM,
-            double viewWidth)
+            double wallThicknessMm,
+            double standoffMm,
+            double detThetaRad = 0.0)
         {
             double tTable = Math.Max(5.0, tableThicknessMm);
-            double zTableTop = zDetBot - 2.0;
+            double wTable = Math.Max(200.0, tableWidthMm);
+            double dRoom = Math.Max(1000.0, roomDistanceM * 1000.0);
+            double tWall = Math.Max(50.0, wallThicknessMm);
+            bool isLyingDown = Math.Abs(detThetaRad - Math.PI / 2.0) < 0.25;
+
+            double zTableTop;
+            double xTableMin, xTableMax;
+
+            if (isLyingDown)
+            {
+                zTableTop = -totalRadius - 2.0;
+                double xCenter = (lCryst * 0.25 + standoffMm * 0.5);
+                double lTableX = Math.Max(wTable, lCryst + standoffMm + 300.0);
+                xTableMin = xCenter - lTableX / 2.0;
+                xTableMax = xCenter + lTableX / 2.0;
+            }
+            else
+            {
+                zTableTop = zDetBot - 2.0;
+                xTableMin = -wTable / 2.0;
+                xTableMax = wTable / 2.0;
+            }
             double zTableBot = zTableTop - tTable;
-            double halfW = Math.Max(totalRadius * 1.6, 120.0);
 
-            var pTopLeft = toScreen(-halfW, zTableTop);
-            var pBotRight = toScreen(halfW, zTableBot);
-            var tableRect = new Rect(pTopLeft, pBotRight);
+            // 1. Concrete Room Cavity (Interior air space)
+            var roomCavityBrush = new SolidColorBrush(Color.Parse("#090D16"));
+            var roomCavityPen = new Pen(new SolidColorBrush(Color.Parse("#1E293B")), 1.0, dashStyle: DashStyle.Dash);
+            var pCavTL = toScreen(-dRoom, dRoom);
+            var pCavBR = toScreen(dRoom, -dRoom);
+            var cavRect = new Rect(pCavTL, pCavBR);
+            context.FillRectangle(roomCavityBrush, cavRect);
+            context.DrawRectangle(roomCavityPen, cavRect);
 
+            // 2. Concrete Enclosure (Floor, Ceiling, West Wall, East Wall)
+            var concreteBrush = new SolidColorBrush(Color.Parse("#1E293B")); // Stone slate
+            var concretePen = new Pen(new SolidColorBrush(Color.Parse("#64748B")), 1.2);
+            var concreteHatch = new Pen(new SolidColorBrush(Color.Parse("#334155")), 1.0);
+
+            // Floor: Z from -dRoom down to -dRoom - tWall; X from -dRoom - tWall to +dRoom + tWall
+            var pFloorTL = toScreen(-dRoom - tWall, -dRoom);
+            var pFloorBR = toScreen(dRoom + tWall, -dRoom - tWall);
+            DrawHatchedRect(context, new Rect(pFloorTL, pFloorBR), concreteBrush, concretePen, concreteHatch, 14.0);
+
+            // Ceiling: Z from +dRoom + tWall down to +dRoom; X from -dRoom - tWall to +dRoom + tWall
+            var pCeilTL = toScreen(-dRoom - tWall, dRoom + tWall);
+            var pCeilBR = toScreen(dRoom + tWall, dRoom);
+            DrawHatchedRect(context, new Rect(pCeilTL, pCeilBR), concreteBrush, concretePen, concreteHatch, 14.0);
+
+            // West Wall (-X): X from -dRoom - tWall to -dRoom; Z from +dRoom down to -dRoom
+            var pWallWTL = toScreen(-dRoom - tWall, dRoom);
+            var pWallWBR = toScreen(-dRoom, -dRoom);
+            DrawHatchedRect(context, new Rect(pWallWTL, pWallWBR), concreteBrush, concretePen, concreteHatch, 14.0);
+
+            // East Wall (+X): X from +dRoom to +dRoom + tWall; Z from +dRoom down to -dRoom
+            var pWallETL = toScreen(dRoom, dRoom);
+            var pWallEBR = toScreen(dRoom + tWall, -dRoom);
+            DrawHatchedRect(context, new Rect(pWallETL, pWallEBR), concreteBrush, concretePen, concreteHatch, 14.0);
+
+            // 3. Table Support Legs (from table underside down to concrete floor at -dRoom)
+            double legWidth = 35.0;
+            var legBrush = new SolidColorBrush(Color.Parse("#1E293B"));
+            var legPen = new Pen(new SolidColorBrush(Color.Parse("#475569")), 1.2);
+
+            var pLeg1TL = toScreen(xTableMin + 25.0, zTableBot);
+            var pLeg1BR = toScreen(xTableMin + 25.0 + legWidth, -dRoom);
+            context.FillRectangle(legBrush, new Rect(pLeg1TL, pLeg1BR));
+            context.DrawRectangle(legPen, new Rect(pLeg1TL, pLeg1BR));
+
+            var pLeg2TL = toScreen(xTableMax - 25.0 - legWidth, zTableBot);
+            var pLeg2BR = toScreen(xTableMax - 25.0, -dRoom);
+            context.FillRectangle(legBrush, new Rect(pLeg2TL, pLeg2BR));
+            context.DrawRectangle(legPen, new Rect(pLeg2TL, pLeg2BR));
+
+            // 4. Aluminum Tabletop
             var tableBrush = new SolidColorBrush(Color.Parse("#334155"));
-            var tableStroke = new Pen(new SolidColorBrush(Color.Parse("#64748B")), 1.2);
+            var tablePen = new Pen(new SolidColorBrush(Color.Parse("#94A3B8")), 1.2);
             var tableHatch = new Pen(new SolidColorBrush(Color.Parse("#475569")), 1.0);
+            var pTableTL = toScreen(xTableMin, zTableTop);
+            var pTableBR = toScreen(xTableMax, zTableBot);
+            var tableRect = new Rect(pTableTL, pTableBR);
+            DrawHatchedRect(context, tableRect, tableBrush, tablePen, tableHatch, 8.0);
 
-            DrawHatchedRect(context, tableRect, tableBrush, tableStroke, tableHatch, 8.0);
-
-            DrawText(context, $"Al Counting Bench ({tTable:F0} mm)", new Point(pBotRight.X + 8, (pTopLeft.Y + pBotRight.Y) / 2.0 - 6), 10.0,
+            // 5. Annotations and Labels
+            DrawText(context, $"Al Counting Bench ({tTable:F0} mm)", new Point(tableRect.X + 8, tableRect.Y + 4), 10.0,
                 new SolidColorBrush(Color.Parse("#94A3B8")));
 
-            // Concrete room floor reference line
-            double zFloor = zTableBot - 35.0;
-            var pFloor = toScreen(0, zFloor);
-            var floorPen = new Pen(new SolidColorBrush(Color.Parse("#475569")), 1.5,
-                dashStyle: new DashStyle(new double[] { 4, 3 }, 0));
-            context.DrawLine(floorPen, new Point(30, pFloor.Y), new Point(viewWidth - 30, pFloor.Y));
-            DrawText(context, $"Concrete Room Floor & Walls ({roomDistanceM:F1} m)", new Point(34, pFloor.Y + 4), 9.5,
-                new SolidColorBrush(Color.Parse("#64748B")));
+            var dimTextBrush = new SolidColorBrush(Color.Parse("#64748B"));
+            Point pFloorLabel = toScreen(0, -dRoom - tWall / 2.0);
+            DrawTextCentered(context, $"Concrete Floor ({tWall:F0} mm, at Z = -{roomDistanceM:F1} m)", pFloorLabel.X, pFloorLabel.Y - 6, 10.0, dimTextBrush);
+
+            Point pCeilLabel = toScreen(0, dRoom + tWall / 2.0);
+            DrawTextCentered(context, $"Concrete Ceiling ({tWall:F0} mm, at Z = +{roomDistanceM:F1} m)", pCeilLabel.X, pCeilLabel.Y - 6, 10.0, dimTextBrush);
+
+            Point pWallELabel = toScreen(dRoom + tWall / 2.0, 0);
+            DrawText(context, $"Concrete Wall ({tWall:F0} mm, {roomDistanceM:F1} m)", new Point(pWallELabel.X + 8, pWallELabel.Y - 6), 10.0, dimTextBrush);
+
+            Point pWallWLabel = toScreen(-dRoom - tWall / 2.0, 0);
+            DrawText(context, $"Concrete Wall ({tWall:F0} mm, {roomDistanceM:F1} m)", new Point(pWallWLabel.X - 165, pWallWLabel.Y - 6), 10.0, dimTextBrush);
         }
 
         private static void DrawHatchedRect(

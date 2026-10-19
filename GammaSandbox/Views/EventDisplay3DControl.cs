@@ -79,7 +79,7 @@ namespace GammaSandbox.Views
         public void ResetView()
         {
             _pitch = (float)(28.0 * Math.PI / 180.0);
-            _yaw = (float)(45.0 * Math.PI / 180.0);
+            _yaw = (float)(215.0 * Math.PI / 180.0);
             var vm = _viewModel ?? (DataContext as MainViewModel);
             if (vm != null && vm.IsCountingRoom)
             {
@@ -97,7 +97,7 @@ namespace GammaSandbox.Views
         public void SetTopView()
         {
             _pitch = (float)(85.0 * Math.PI / 180.0);
-            _yaw = 0.0f;
+            _yaw = (float)Math.PI;
             _panOffset = Vector3.Zero;
             InvalidateVisual();
         }
@@ -105,7 +105,7 @@ namespace GammaSandbox.Views
         public void SetSideView()
         {
             _pitch = 0.0f;
-            _yaw = (float)(90.0 * Math.PI / 180.0);
+            _yaw = (float)(0.5 * Math.PI);
             _panOffset = Vector3.Zero;
             InvalidateVisual();
         }
@@ -113,7 +113,7 @@ namespace GammaSandbox.Views
         public void SetFrontView()
         {
             _pitch = 0.0f;
-            _yaw = 0.0f;
+            _yaw = (float)Math.PI;
             _panOffset = Vector3.Zero;
             InvalidateVisual();
         }
@@ -526,13 +526,13 @@ namespace GammaSandbox.Views
                     ? Matrix4x4.CreateRotationY(thetaSrc) * Matrix4x4.CreateRotationZ(phiSrc)
                     : Matrix4x4.Identity;
 
-                float srcX = (float)(vm.SourceXMm + (inWell ? detX : 0.0));
-                float srcY = (float)(vm.SourceYMm + (inWell ? detY : 0.0));
+                float srcX = (float)vm.SourceXMm;
+                float srcY = (float)vm.SourceYMm;
                 float srcZOffset = (float)vm.SourceZMm;
 
                 if (geom == "cylinder_vial")
                 {
-                    float zBase = (float)(inWell ? (detZ + (lCryst / 2.0) - dWell + bottomGap + srcZOffset) : (detZ + frontWindowZ + standoff + srcZOffset));
+                    float zBase = (float)(inWell ? ((lCryst / 2.0) - dWell + bottomGap + srcZOffset) : (frontWindowZ + standoff + srcZOffset));
                     float hVial = (float)Math.Max(5.0, vm.VialHeightMm);
                     float rVial = (float)Math.Max(2.0, vm.VialOuterRadiusMm);
                     if (inWell && rVial >= (float)rWell)
@@ -540,7 +540,8 @@ namespace GammaSandbox.Views
                         rVial = Math.Max(2.0f, (float)rWell - 0.5f);
                     }
                     float hFill = (float)Math.Min(hVial, Math.Max(1.0, vm.MatrixFillHeightMm));
-                    Matrix4x4 vialTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + hVial * 0.5f);
+                    Matrix4x4 vialLocalTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + hVial * 0.5f);
+                    Matrix4x4 vialTransform = vialLocalTransform * detTransform;
 
                     // Outer Vial Wall
                     var vialColor = Color.FromArgb(25, 16, 185, 129); // Faint emerald glass
@@ -552,12 +553,13 @@ namespace GammaSandbox.Views
                 }
                 else if (geom == "marinelli")
                 {
-                    float zBase = (float)(detZ + frontWindowZ - vm.MarinelliWellDepthMm + standoff + srcZOffset);
+                    float zBase = (float)(frontWindowZ - vm.MarinelliWellDepthMm + standoff + srcZOffset);
                     float hMar = (float)Math.Max(10.0, vm.MarinelliTotalHeightMm);
                     float rMar = (float)Math.Max(10.0, vm.MarinelliOuterRadiusMm);
                     float rWellMar = (float)(vm.DetectorRadiusMm + (isCoax ? 2.0 : vm.ReflectorThicknessMm) + vm.CasingThicknessMm + vm.MarinelliAnnularGapMm);
                     float hWellMar = (float)vm.MarinelliWellDepthMm;
-                    Matrix4x4 marTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + hMar * 0.5f);
+                    Matrix4x4 marLocalTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + hMar * 0.5f);
+                    Matrix4x4 marTransform = marLocalTransform * detTransform;
 
                     var marColor = Color.FromArgb(30, 129, 140, 248); // Translucent indigo
                     AddCylinderFacets(backFacets, frontFacets, cam, rMar, -hMar * 0.5f, hMar * 0.5f, marColor, null, true, true, 28, marTransform);
@@ -1182,8 +1184,37 @@ namespace GammaSandbox.Views
         {
             float tTable = (float)Math.Max(5.0, vm.EnvironmentTableThicknessMm);
             float wTable = (float)Math.Max(200.0, vm.EnvironmentTableWidthMm);
-            float zTableTop = zDetBot - 2.0f;
-            float zTableBot = zTableTop - tTable;
+
+            float thetaDet = (float)(vm.DetectorTiltThetaDeg * Math.PI / 180.0);
+            bool isLyingDown = Math.Abs(thetaDet - Math.PI / 2.0) < 0.25f;
+
+            float xTableMin, xTableMax, yTableMin, yTableMax, zTableTop, zTableBot;
+
+            if (isLyingDown)
+            {
+                float rDetMax = (float)(vm.DetectorRadiusMm + vm.ReflectorThicknessMm + vm.CasingThicknessMm);
+                if (vm.IsCoaxial) rDetMax = (float)(vm.DetectorRadiusMm + 2.0 + vm.CasingThicknessMm);
+                zTableTop = -rDetMax - 2.0f;
+                zTableBot = zTableTop - tTable;
+
+                float standoff = (float)Math.Max(0.0, vm.StandoffDistanceMm);
+                float lDet = (float)vm.DetectorLengthMm;
+                float xCenter = (float)(lDet * 0.25 + standoff * 0.5);
+                float xLength = Math.Max(wTable, lDet + standoff + 300.0f);
+                xTableMin = xCenter - xLength / 2.0f;
+                xTableMax = xCenter + xLength / 2.0f;
+                yTableMin = -wTable / 2.0f;
+                yTableMax = wTable / 2.0f;
+            }
+            else
+            {
+                zTableTop = zDetBot - 2.0f;
+                zTableBot = zTableTop - tTable;
+                xTableMin = -wTable / 2.0f;
+                xTableMax = wTable / 2.0f;
+                yTableMin = -wTable / 2.0f;
+                yTableMax = wTable / 2.0f;
+            }
 
             // Room physical dimensions (identical to Geant4 DetectorConstruction.cc)
             float dRoom = (float)Math.Max(1000.0, vm.EnvironmentRoomDistanceM * 1000.0);
@@ -1191,17 +1222,16 @@ namespace GammaSandbox.Views
 
             // 1. Aluminum Tabletop
             var tableColor = Color.FromArgb(55, 100, 116, 139); // Slate 500 aluminum
-            AddBoxFacets(backFacets, frontFacets, cam, -wTable / 2.0f, wTable / 2.0f, -wTable / 2.0f, wTable / 2.0f, zTableBot, zTableTop, tableColor);
+            AddBoxFacets(backFacets, frontFacets, cam, xTableMin, xTableMax, yTableMin, yTableMax, zTableBot, zTableTop, tableColor);
 
             // 2. Table Support Legs (extending from underside of tabletop down to concrete floor at -dRoom)
             float legSize = 32.0f;
-            float legOffset = wTable / 2.0f - 40.0f;
             var legColor = Color.FromArgb(48, 71, 85, 105);
 
-            AddBoxFacets(backFacets, frontFacets, cam, legOffset - legSize, legOffset, legOffset - legSize, legOffset, -dRoom, zTableBot, legColor);
-            AddBoxFacets(backFacets, frontFacets, cam, -legOffset, -legOffset + legSize, legOffset - legSize, legOffset, -dRoom, zTableBot, legColor);
-            AddBoxFacets(backFacets, frontFacets, cam, -legOffset, -legOffset + legSize, -legOffset, -legOffset + legSize, -dRoom, zTableBot, legColor);
-            AddBoxFacets(backFacets, frontFacets, cam, legOffset - legSize, legOffset, -legOffset, -legOffset + legSize, -dRoom, zTableBot, legColor);
+            AddBoxFacets(backFacets, frontFacets, cam, xTableMin + 20.0f, xTableMin + 20.0f + legSize, yTableMin + 20.0f, yTableMin + 20.0f + legSize, -dRoom, zTableBot, legColor);
+            AddBoxFacets(backFacets, frontFacets, cam, xTableMax - 20.0f - legSize, xTableMax - 20.0f, yTableMin + 20.0f, yTableMin + 20.0f + legSize, -dRoom, zTableBot, legColor);
+            AddBoxFacets(backFacets, frontFacets, cam, xTableMin + 20.0f, xTableMin + 20.0f + legSize, yTableMax - 20.0f - legSize, yTableMax - 20.0f, -dRoom, zTableBot, legColor);
+            AddBoxFacets(backFacets, frontFacets, cam, xTableMax - 20.0f - legSize, xTableMax - 20.0f, yTableMax - 20.0f - legSize, yTableMax - 20.0f, -dRoom, zTableBot, legColor);
 
             // 3. Concrete Floor Slab (Floor top surface exactly at Z = -dRoom, seamlessly attached to all 4 walls)
             var concreteFloorColor = Color.FromArgb(42, 120, 113, 108); // Warm Stone 600
@@ -1246,25 +1276,53 @@ namespace GammaSandbox.Views
         {
             float tTable = (float)Math.Max(5.0, vm.EnvironmentTableThicknessMm);
             float wTable = (float)Math.Max(200.0, vm.EnvironmentTableWidthMm);
-            float zTableTop = zDetBot - 2.0f;
-            float zTableBot = zTableTop - tTable;
+
+            float thetaDet = (float)(vm.DetectorTiltThetaDeg * Math.PI / 180.0);
+            bool isLyingDown = Math.Abs(thetaDet - Math.PI / 2.0) < 0.25f;
+
+            float xTableMin, xTableMax, yTableMin, yTableMax, zTableTop, zTableBot;
+
+            if (isLyingDown)
+            {
+                float rDetMax = (float)(vm.DetectorRadiusMm + vm.ReflectorThicknessMm + vm.CasingThicknessMm);
+                if (vm.IsCoaxial) rDetMax = (float)(vm.DetectorRadiusMm + 2.0 + vm.CasingThicknessMm);
+                zTableTop = -rDetMax - 2.0f;
+                zTableBot = zTableTop - tTable;
+
+                float standoff = (float)Math.Max(0.0, vm.StandoffDistanceMm);
+                float lDet = (float)vm.DetectorLengthMm;
+                float xCenter = (float)(lDet * 0.25 + standoff * 0.5);
+                float xLength = Math.Max(wTable, lDet + standoff + 300.0f);
+                xTableMin = xCenter - xLength / 2.0f;
+                xTableMax = xCenter + xLength / 2.0f;
+                yTableMin = -wTable / 2.0f;
+                yTableMax = wTable / 2.0f;
+            }
+            else
+            {
+                zTableTop = zDetBot - 2.0f;
+                zTableBot = zTableTop - tTable;
+                xTableMin = -wTable / 2.0f;
+                xTableMax = wTable / 2.0f;
+                yTableMin = -wTable / 2.0f;
+                yTableMax = wTable / 2.0f;
+            }
 
             float dRoom = (float)Math.Max(1000.0, vm.EnvironmentRoomDistanceM * 1000.0);
             float tWall = (float)Math.Max(50.0, vm.EnvironmentWallThicknessMm);
 
             // 1. Tabletop Wireframe
             var tablePen = new Pen(new SolidColorBrush(Color.FromArgb(160, 148, 163, 184)), 1.2);
-            DrawBoxWireframe(context, cam, -wTable / 2.0f, wTable / 2.0f, -wTable / 2.0f, wTable / 2.0f, zTableBot, zTableTop, tablePen);
+            DrawBoxWireframe(context, cam, xTableMin, xTableMax, yTableMin, yTableMax, zTableBot, zTableTop, tablePen);
 
             // 2. 4 Table Legs Wireframe (connecting tabletop to floor at -dRoom)
             float legSize = 32.0f;
-            float legOffset = wTable / 2.0f - 40.0f;
             var legPen = new Pen(new SolidColorBrush(Color.FromArgb(120, 148, 163, 184)), 1.0);
 
-            DrawBoxWireframe(context, cam, legOffset - legSize, legOffset, legOffset - legSize, legOffset, -dRoom, zTableBot, legPen);
-            DrawBoxWireframe(context, cam, -legOffset, -legOffset + legSize, legOffset - legSize, legOffset, -dRoom, zTableBot, legPen);
-            DrawBoxWireframe(context, cam, -legOffset, -legOffset + legSize, -legOffset, -legOffset + legSize, -dRoom, zTableBot, legPen);
-            DrawBoxWireframe(context, cam, legOffset - legSize, legOffset, -legOffset, -legOffset + legSize, -dRoom, zTableBot, legPen);
+            DrawBoxWireframe(context, cam, xTableMin + 20.0f, xTableMin + 20.0f + legSize, yTableMin + 20.0f, yTableMin + 20.0f + legSize, -dRoom, zTableBot, legPen);
+            DrawBoxWireframe(context, cam, xTableMax - 20.0f - legSize, xTableMax - 20.0f, yTableMin + 20.0f, yTableMin + 20.0f + legSize, -dRoom, zTableBot, legPen);
+            DrawBoxWireframe(context, cam, xTableMin + 20.0f, xTableMin + 20.0f + legSize, yTableMax - 20.0f - legSize, yTableMax - 20.0f, -dRoom, zTableBot, legPen);
+            DrawBoxWireframe(context, cam, xTableMax - 20.0f - legSize, xTableMax - 20.0f, yTableMax - 20.0f - legSize, yTableMax - 20.0f, -dRoom, zTableBot, legPen);
 
             // 3. Concrete Floor Slab Wireframe
             var floorPen = new Pen(new SolidColorBrush(Color.FromArgb(140, 168, 162, 158)), 1.2);
@@ -1387,8 +1445,15 @@ namespace GammaSandbox.Views
             float detX = (float)vm.DetectorXMm;
             float detY = (float)vm.DetectorYMm;
             float detZ = (float)vm.DetectorZMm;
-            float srcX = (float)(vm.SourceXMm + (inWell ? detX : 0.0));
-            float srcY = (float)(vm.SourceYMm + (inWell ? detY : 0.0));
+            float thetaDet = (float)(vm.DetectorTiltThetaDeg * Math.PI / 180.0);
+            float phiDet = (float)(vm.DetectorAzimuthPhiDeg * Math.PI / 180.0);
+            Matrix4x4 detRotMatrix = (Math.Abs(thetaDet) > 1e-4f || Math.Abs(phiDet) > 1e-4f)
+                ? Matrix4x4.CreateRotationY(thetaDet) * Matrix4x4.CreateRotationZ(phiDet)
+                : Matrix4x4.Identity;
+            Matrix4x4 detTransform = detRotMatrix * Matrix4x4.CreateTranslation(detX, detY, detZ);
+
+            float srcX = (float)vm.SourceXMm;
+            float srcY = (float)vm.SourceYMm;
             float srcZOffset = (float)vm.SourceZMm;
 
             float thetaSrc = (float)(vm.SourceTiltThetaDeg * Math.PI / 180.0);
@@ -1399,15 +1464,18 @@ namespace GammaSandbox.Views
 
             if (geom == "point_disk")
             {
-                float zDisk = (float)(inWell ? (detZ + (vm.DetectorLengthMm / 2.0) - dWell + bottomGap + srcZOffset) : (detZ + frontWindowZ + standoff + srcZOffset));
+                float zDiskLocal = (float)(inWell ? ((vm.DetectorLengthMm / 2.0) - dWell + bottomGap + srcZOffset) : (frontWindowZ + standoff + srcZOffset));
                 float rDisk = (float)Math.Max(1.0, vm.SourceDiskRadiusMm);
                 if (inWell && rDisk >= (float)rWell)
                 {
                     rDisk = Math.Max(1.0f, (float)rWell - 0.5f);
                 }
 
+                Matrix4x4 diskLocalTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zDiskLocal);
+                Matrix4x4 diskTransform = diskLocalTransform * detTransform;
+
                 var diskPen = new Pen(new SolidColorBrush(Color.Parse("#EF4444")), 2.0); // Red 500
-                var diskCenter = new Vector3(srcX, srcY, zDisk);
+                var diskCenter = Vector3.Transform(Vector3.Zero, diskTransform);
 
                 Point? firstPt = null;
                 Point? prevPt = null;
@@ -1415,7 +1483,7 @@ namespace GammaSandbox.Views
                 {
                     double angle = (2.0 * Math.PI * i) / 36;
                     var localPt = new Vector3(rDisk * (float)Math.Cos(angle), rDisk * (float)Math.Sin(angle), 0);
-                    var worldPt = diskCenter + Vector3.Transform(localPt, srcRotMatrix);
+                    var worldPt = Vector3.Transform(localPt, diskTransform);
                     if (cam.Project(worldPt, out Point currPt, out _))
                     {
                         if (prevPt.HasValue) context.DrawLine(diskPen, prevPt.Value, currPt);
@@ -1429,10 +1497,10 @@ namespace GammaSandbox.Views
                 }
 
                 // Crosshair at emitter center
-                var p1 = diskCenter + Vector3.Transform(new Vector3(-rDisk, 0, 0), srcRotMatrix);
-                var p2 = diskCenter + Vector3.Transform(new Vector3(rDisk, 0, 0), srcRotMatrix);
-                var p3 = diskCenter + Vector3.Transform(new Vector3(0, -rDisk, 0), srcRotMatrix);
-                var p4 = diskCenter + Vector3.Transform(new Vector3(0, rDisk, 0), srcRotMatrix);
+                var p1 = Vector3.Transform(new Vector3(-rDisk, 0, 0), diskTransform);
+                var p2 = Vector3.Transform(new Vector3(rDisk, 0, 0), diskTransform);
+                var p3 = Vector3.Transform(new Vector3(0, -rDisk, 0), diskTransform);
+                var p4 = Vector3.Transform(new Vector3(0, rDisk, 0), diskTransform);
 
                 if (cam.Project(p1, out Point s1, out _) && cam.Project(p2, out Point s2, out _))
                 {
@@ -1451,7 +1519,7 @@ namespace GammaSandbox.Views
             }
             else if (geom == "cylinder_vial")
             {
-                float zBase = (float)(inWell ? (detZ + (vm.DetectorLengthMm / 2.0) - dWell + bottomGap + srcZOffset) : (detZ + frontWindowZ + standoff + srcZOffset));
+                float zBaseLocal = (float)(inWell ? ((vm.DetectorLengthMm / 2.0) - dWell + bottomGap + srcZOffset) : (frontWindowZ + standoff + srcZOffset));
                 float hVial = (float)Math.Max(5.0, vm.VialHeightMm);
                 float rVial = (float)Math.Max(2.0, vm.VialOuterRadiusMm);
                 if (inWell && rVial >= (float)rWell)
@@ -1459,7 +1527,8 @@ namespace GammaSandbox.Views
                     rVial = Math.Max(2.0f, (float)rWell - 0.5f);
                 }
                 float hFill = (float)Math.Min(hVial, Math.Max(1.0, vm.MatrixFillHeightMm));
-                Matrix4x4 vialTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + hVial * 0.5f);
+                Matrix4x4 vialLocalTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBaseLocal + hVial * 0.5f);
+                Matrix4x4 vialTransform = vialLocalTransform * detTransform;
 
                 var vialPen = new Pen(new SolidColorBrush(Color.Parse("#10B981")), 1.6); // Emerald 500
                 DrawCylinderContours(context, cam, rVial, -hVial * 0.5f, hVial * 0.5f, vialPen, vialTransform);
@@ -1470,12 +1539,13 @@ namespace GammaSandbox.Views
             }
             else if (geom == "marinelli")
             {
-                float zBase = (float)(detZ + frontWindowZ - vm.MarinelliWellDepthMm + standoff + srcZOffset);
+                float zBaseLocal = (float)(frontWindowZ - vm.MarinelliWellDepthMm + standoff + srcZOffset);
                 float hMar = (float)Math.Max(10.0, vm.MarinelliTotalHeightMm);
                 float rMar = (float)Math.Max(10.0, vm.MarinelliOuterRadiusMm);
                 float rWellMar = (float)(vm.DetectorRadiusMm + (vm.IsCoaxial ? 2.0 : vm.ReflectorThicknessMm) + vm.CasingThicknessMm + vm.MarinelliAnnularGapMm);
                 float hWellMar = (float)vm.MarinelliWellDepthMm;
-                Matrix4x4 marTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + hMar * 0.5f);
+                Matrix4x4 marLocalTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBaseLocal + hMar * 0.5f);
+                Matrix4x4 marTransform = marLocalTransform * detTransform;
 
                 var marPen = new Pen(new SolidColorBrush(Color.Parse("#818CF8")), 1.6); // Indigo 400
                 DrawCylinderContours(context, cam, rMar, -hMar * 0.5f, hMar * 0.5f, marPen, marTransform);
