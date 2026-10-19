@@ -201,7 +201,7 @@
                 <!-- Environment Menu -->
                 <MenuItem Header="_Environment">
                     <MenuItem Header="_Presets">
-                        <MenuItem Header="Bare / Floating in Air" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="bare"/>
+                        <MenuItem Header="Bare / Floating" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="bare"/>
                         <MenuItem Header="Standard Lead Castle (100 mm Pb)" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="lead_shield"/>
                         <MenuItem Header="Graded Shielding (Pb / Sn / Cu)" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="graded_shield"/>
                         <MenuItem Header="Counting Room on Table (Concrete + Al Bench)" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="counting_room"/>

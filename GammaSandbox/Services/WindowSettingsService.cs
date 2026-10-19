@@ -108,6 +108,70 @@ public static class WindowSettingsService
         }
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool IsZoomed(IntPtr hWnd);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    private static bool IsWindowMaximizedOrZoomed(Window window)
+    {
+        if (window.WindowState == WindowState.Maximized)
+        {
+            return true;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                var handle = window.TryGetPlatformHandle()?.Handle;
+                if (handle.HasValue && handle.Value != IntPtr.Zero)
+                {
+                    if (IsZoomed(handle.Value))
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch
+            {
+                // Fallback to Avalonia managed state
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsWindowMinimizedOrIconic(Window window)
+    {
+        if (window.WindowState == WindowState.Minimized)
+        {
+            return true;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                var handle = window.TryGetPlatformHandle()?.Handle;
+                if (handle.HasValue && handle.Value != IntPtr.Zero)
+                {
+                    if (IsIconic(handle.Value))
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch
+            {
+                // Fallback to Avalonia managed state
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Restores the window's previous size, position, and maximized state, and hooks into lifecycle
     /// events to ensure un-maximized bounds and window state are saved on exit.
@@ -116,57 +180,112 @@ public static class WindowSettingsService
     {
         var settings = Load();
 
-        double normalWidth = window.Width > 0 ? window.Width : 1400;
-        double normalHeight = window.Height > 0 ? window.Height : 880;
+        double defaultWidth = window.Width > 0 ? window.Width : 1400;
+        double defaultHeight = window.Height > 0 ? window.Height : 880;
+        double normalWidth = defaultWidth;
+        double normalHeight = defaultHeight;
         PixelPoint normalPosition = window.Position;
         bool hasNormalPosition = false;
         WindowState lastNonMinimizedState = WindowState.Normal;
 
         if (settings != null)
         {
-            if (settings.Width.HasValue &&
-                !double.IsNaN(settings.Width.Value) &&
-                !double.IsInfinity(settings.Width.Value) &&
-                settings.Width.Value >= window.MinWidth)
-            {
-                window.Width = settings.Width.Value;
-                normalWidth = settings.Width.Value;
-            }
+            // Detect if previously saved settings were corrupted with maximized screen dimensions or border offsets
+            bool isCorruptedMaximizedMetrics = false;
 
-            if (settings.Height.HasValue &&
-                !double.IsNaN(settings.Height.Value) &&
-                !double.IsInfinity(settings.Height.Value) &&
-                settings.Height.Value >= window.MinHeight)
+            if (settings.X.HasValue && settings.Y.HasValue && (settings.X.Value < 0 || settings.Y.Value < 0))
             {
-                window.Height = settings.Height.Value;
-                normalHeight = settings.Height.Value;
-            }
-
-            if (settings.X.HasValue && settings.Y.HasValue)
-            {
-                var targetPos = new PixelPoint(settings.X.Value, settings.Y.Value);
-                if (IsPositionOnScreen(window, targetPos, normalWidth, normalHeight))
+                if (window.Screens != null && window.Screens.All.Count > 0)
                 {
-                    window.WindowStartupLocation = WindowStartupLocation.Manual;
-                    window.Position = targetPos;
-                    normalPosition = targetPos;
-                    hasNormalPosition = true;
+                    var primary = window.Screens.Primary ?? window.Screens.All[0];
+                    if (primary.WorkingArea.X == 0 && primary.WorkingArea.Y == 0 && settings.X.Value >= -30 && settings.Y.Value >= -30)
+                    {
+                        isCorruptedMaximizedMetrics = true;
+                    }
                 }
                 else
                 {
-                    window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                    isCorruptedMaximizedMetrics = true;
                 }
             }
 
-            if (settings.IsMaximized)
+            if (!isCorruptedMaximizedMetrics && settings.Width.HasValue && settings.Height.HasValue && window.Screens != null && window.Screens.All.Count > 0)
             {
-                lastNonMinimizedState = WindowState.Maximized;
-                window.WindowState = WindowState.Maximized;
+                var primary = window.Screens.Primary ?? window.Screens.All[0];
+                double screenWorkW = primary.WorkingArea.Width / primary.Scaling;
+                double screenWorkH = primary.WorkingArea.Height / primary.Scaling;
+                if (Math.Abs(settings.Width.Value - screenWorkW) <= 5 && Math.Abs(settings.Height.Value - screenWorkH) <= 5)
+                {
+                    isCorruptedMaximizedMetrics = true;
+                }
+            }
+
+            if (isCorruptedMaximizedMetrics)
+            {
+                // Discard corrupted screen-filling metrics and reset restored dimensions to defaults
+                normalWidth = defaultWidth;
+                normalHeight = defaultHeight;
+                window.Width = defaultWidth;
+                window.Height = defaultHeight;
+                window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+
+                if (settings.IsMaximized)
+                {
+                    lastNonMinimizedState = WindowState.Maximized;
+                    window.WindowState = WindowState.Maximized;
+                }
+                else
+                {
+                    lastNonMinimizedState = WindowState.Normal;
+                    window.WindowState = WindowState.Normal;
+                }
             }
             else
             {
-                lastNonMinimizedState = WindowState.Normal;
-                window.WindowState = WindowState.Normal;
+                if (settings.Width.HasValue &&
+                    !double.IsNaN(settings.Width.Value) &&
+                    !double.IsInfinity(settings.Width.Value) &&
+                    settings.Width.Value >= window.MinWidth)
+                {
+                    window.Width = settings.Width.Value;
+                    normalWidth = settings.Width.Value;
+                }
+
+                if (settings.Height.HasValue &&
+                    !double.IsNaN(settings.Height.Value) &&
+                    !double.IsInfinity(settings.Height.Value) &&
+                    settings.Height.Value >= window.MinHeight)
+                {
+                    window.Height = settings.Height.Value;
+                    normalHeight = settings.Height.Value;
+                }
+
+                if (settings.X.HasValue && settings.Y.HasValue)
+                {
+                    var targetPos = new PixelPoint(settings.X.Value, settings.Y.Value);
+                    if (IsPositionOnScreen(window, targetPos, normalWidth, normalHeight))
+                    {
+                        window.WindowStartupLocation = WindowStartupLocation.Manual;
+                        window.Position = targetPos;
+                        normalPosition = targetPos;
+                        hasNormalPosition = true;
+                    }
+                    else
+                    {
+                        window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                    }
+                }
+
+                if (settings.IsMaximized)
+                {
+                    lastNonMinimizedState = WindowState.Maximized;
+                    window.WindowState = WindowState.Maximized;
+                }
+                else
+                {
+                    lastNonMinimizedState = WindowState.Normal;
+                    window.WindowState = WindowState.Normal;
+                }
             }
         }
 
@@ -180,8 +299,26 @@ public static class WindowSettingsService
                 {
                     lastNonMinimizedState = cur;
                 }
+
+                if (cur == WindowState.Normal)
+                {
+                    // Restored back to Normal mode: synchronize unmaximized dimensions and position
+                    if (window.Bounds.Width >= window.MinWidth)
+                    {
+                        normalWidth = window.Bounds.Width;
+                    }
+                    if (window.Bounds.Height >= window.MinHeight)
+                    {
+                        normalHeight = window.Bounds.Height;
+                    }
+                    if (hasNormalPosition || window.Position.X != 0 || window.Position.Y != 0)
+                    {
+                        normalPosition = window.Position;
+                        hasNormalPosition = true;
+                    }
+                }
             }
-            else if (window.WindowState == WindowState.Normal)
+            else if (window.WindowState == WindowState.Normal && !IsWindowMaximizedOrZoomed(window) && !IsWindowMinimizedOrIconic(window))
             {
                 if (e.Property == Window.WidthProperty && window.Width >= window.MinWidth && !double.IsNaN(window.Width) && !double.IsInfinity(window.Width))
                 {
@@ -197,7 +334,7 @@ public static class WindowSettingsService
         // Track normal window coordinates when not maximized/minimized
         window.PositionChanged += (s, e) =>
         {
-            if (window.WindowState == WindowState.Normal)
+            if (window.WindowState == WindowState.Normal && !IsWindowMaximizedOrZoomed(window) && !IsWindowMinimizedOrIconic(window))
             {
                 normalPosition = e.Point;
                 hasNormalPosition = true;
@@ -207,7 +344,7 @@ public static class WindowSettingsService
         // Track normal window size when not maximized/minimized
         window.SizeChanged += (s, e) =>
         {
-            if (window.WindowState == WindowState.Normal)
+            if (window.WindowState == WindowState.Normal && !IsWindowMaximizedOrZoomed(window) && !IsWindowMinimizedOrIconic(window))
             {
                 if (e.NewSize.Width >= window.MinWidth)
                 {
@@ -230,7 +367,7 @@ public static class WindowSettingsService
         {
             try
             {
-                bool isMaximized = window.WindowState == WindowState.Maximized ||
+                bool isMaximized = IsWindowMaximizedOrZoomed(window) ||
                                   (window.WindowState == WindowState.Minimized && lastNonMinimizedState == WindowState.Maximized);
 
                 double saveWidth = normalWidth;
@@ -238,7 +375,7 @@ public static class WindowSettingsService
                 int? saveX = hasNormalPosition ? normalPosition.X : null;
                 int? saveY = hasNormalPosition ? normalPosition.Y : null;
 
-                if (window.WindowState == WindowState.Normal)
+                if (window.WindowState == WindowState.Normal && !IsWindowMaximizedOrZoomed(window) && !IsWindowMinimizedOrIconic(window))
                 {
                     if (window.Bounds.Width >= window.MinWidth)
                     {
@@ -293,6 +430,12 @@ public static class WindowSettingsService
         foreach (var screen in screens.All)
         {
             var workArea = screen.WorkingArea;
+
+            // Reject negative maximized border offsets on a screen whose working area begins at (0, 0)
+            if (workArea.X == 0 && workArea.Y == 0 && (pos.X < 0 || pos.Y < 0))
+            {
+                continue;
+            }
 
             // Test title bar grab region (~50px from left, 20px from top)
             int testX = pos.X + 50;

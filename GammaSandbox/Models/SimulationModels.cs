@@ -234,7 +234,7 @@ namespace GammaSandbox.Models
             new EnvironmentPreset
             {
                 Id = "bare",
-                Name = "Bare / Floating in Air",
+                Name = "Bare / Floating",
                 Description = "Detector and source in open air with no nearby scatterers.",
                 PhysicsNote = "Clean photopeak-to-Compton ratio with minimal backscatter continuum. Zero lead characteristic X-rays.",
                 LeadThicknessMm = 0.0,

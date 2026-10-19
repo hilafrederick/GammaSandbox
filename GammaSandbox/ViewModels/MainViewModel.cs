@@ -270,7 +270,7 @@ namespace GammaSandbox.ViewModels
         private double _marinelliAnnularGapMm = 2.0;
 
         // Measurement Environment & Shielding Configurations
-        private int _selectedEnvironmentPresetIndex = 0; // Default: Bare / Floating in Air
+        private int _selectedEnvironmentPresetIndex = 0; // Default: Bare / Floating
         private string _environmentPresetId = "bare";
         private string _environmentAtmosphere = "air";
         private double _environmentLeadThicknessMm = 0.0;
