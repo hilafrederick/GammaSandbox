@@ -139,7 +139,7 @@
                 </MenuItem>
 
                 <!-- Source Menu -->
-                <MenuItem Header="_Source">
+                <MenuItem Header="_Source" IsEnabled="{Binding CanEditParameters}">
                     <MenuItem Header="_Active Nuclide">
                         <MenuItem Header="Cs-137 (661.7 keV)" Click="OnSelectNuclideMenuItemClicked" Tag="cs137"/>
                         <MenuItem Header="Co-60 (1173 &amp; 1332 keV)" Click="OnSelectNuclideMenuItemClicked" Tag="co60"/>
@@ -175,7 +175,7 @@
                 </MenuItem>
 
                 <!-- Detector Menu -->
-                <MenuItem Header="_Detector">
+                <MenuItem Header="_Detector" IsEnabled="{Binding CanEditParameters}">
                     <MenuItem Header="_Presets">
                         <MenuItem Header="3&quot;×3&quot; NaI(Tl 0.2 wt%) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="0"/>
                         <MenuItem Header="2&quot;×2&quot; NaI(Tl 0.2 wt%) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="1"/>
@@ -199,7 +199,7 @@
                 </MenuItem>
 
                 <!-- Environment Menu -->
-                <MenuItem Header="_Environment">
+                <MenuItem Header="_Environment" IsEnabled="{Binding CanEditParameters}">
                     <MenuItem Header="_Presets">
                         <MenuItem Header="Bare / Floating" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="bare"/>
                         <MenuItem Header="Standard Lead Castle (100 mm Pb)" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="lead_shield"/>
@@ -217,12 +217,12 @@
                 </MenuItem>
 
                 <!-- Physics Menu -->
-                <MenuItem Header="_Physics">
+                <MenuItem Header="_Physics" IsEnabled="{Binding CanEditParameters}">
                     <MenuItem Header="_Physics Models &amp; Transport Settings..." Click="OnPhysicsSettingsClicked"/>
                 </MenuItem>
 
                 <!-- Settings / Setup Menu -->
-                <MenuItem Header="_Settings">
+                <MenuItem Header="_Settings" IsEnabled="{Binding CanEditParameters}">
                     <MenuItem Header="_Hardware &amp; Geometry Configuration..." Click="OnOpenSetupDialogClicked" InputGesture="Ctrl+," FontWeight="SemiBold"/>
                     <Separator/>
                     <MenuItem Header="Source &amp; Radioactivity Setup..." Click="OnOpenSourceSetupClicked" InputGesture="Ctrl+1"/>

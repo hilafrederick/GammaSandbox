@@ -4,6 +4,8 @@
 
 Electromagnetic physics can be configured from **Physics → Physics Models & Transport Settings**: six native EM constructors, separate gamma/electron/positron production range cuts, and explicit atomic-relaxation, coherent-scattering, and bremsstrahlung overrides. The established Option 4 / 0.1 mm configuration remains the default. Spectra retain immutable requested/default/effective physics provenance, and physics changes require a new acquisition and worker initialization. See [Physics settings, baseline audit, regression coverage and measured comparisons](docs/physics-settings.md).
 
+**Phase 2 detector library:** Experiment Setup now groups 20 built-in configurations and three custom starting points, including rectangular CZT/CdTe, additional HPGe/scintillator presets and PVT hosts. See the [preset catalog](docs/detector-presets.md), [material/geometry/response assumptions](docs/phase2-detector-library.md), and [verification report, including the preserved HPGe contact-overlap finding](docs/phase2-verification.md). The existing bulletized HPGe and solid 3-inch NaI configurations, transport and response are preserved.
+
 ---
 
 ## 🏗️ System Architecture

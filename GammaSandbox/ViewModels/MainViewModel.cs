@@ -708,12 +708,15 @@ namespace GammaSandbox.ViewModels
 
         public IReadOnlyList<DetectorPreset> DetectorPresets => Presets;
 
+        static MainViewModel() => DetectorLibrary.Expand(Presets);
+
         public MainViewModel()
         {
             // UI-owned view models publish spectrum and collection changes on that dispatcher.
             // Standalone/headless acquisition callers do not need a dispatcher pump.
             _uiDispatcher = Avalonia.Application.Current != null && Dispatcher.UIThread.CheckAccess()
                 ? Dispatcher.UIThread : null;
+            InitializeAcquisitionSettingsLock();
             int defaultThreads = Math.Clamp((int)Math.Floor(_maxProcessors * 0.80), 1, _maxProcessors);
             var threadOptions = new List<CpuThreadOption>();
             for (int t = 1; t <= _maxProcessors; t++)
@@ -855,6 +858,8 @@ namespace GammaSandbox.ViewModels
             get => _selectedPresetIndex;
             set
             {
+                if (!CanEditParameters) return;
+                if(value==_selectedPresetIndex && _detectorEdited) { ApplyPreset(value); return; }
                 if (SetField(ref _selectedPresetIndex, value))
                 {
                     ApplyPreset(value);
@@ -915,28 +920,7 @@ namespace GammaSandbox.ViewModels
         }
 
         public string AcquisitionSummaryBadge => $"{TotalEvents:N0} evts • {Threads}T";
-        public string DetectorSummaryBadge
-        {
-            get
-            {
-                if (_selectedPresetIndex >= 0 && _selectedPresetIndex < Presets.Count)
-                {
-                    var p = Presets[_selectedPresetIndex];
-                    if (p.Name.Contains("3\"×3\" NaI") || p.Name.Contains("3\"x3\" NaI")) return "3\"×3\" NaI";
-                    if (p.Name.Contains("2\"×2\" Well") || p.Name.Contains("2\"x2\" Well")) return "2\"×2\" Well NaI";
-                    if (p.Name.Contains("2\"×2\" NaI") || p.Name.Contains("2\"x2\" NaI")) return "2\"×2\" NaI";
-                    if (p.Name.Contains("HPGe Well")) return "HPGe Well";
-                    if (p.Name.Contains("Well-Type NaI") || p.Name.Contains("Well")) return "3\"×3\" Well NaI";
-                    if (p.Name.Contains("Coaxial HPGe") || p.Name.Contains("HPGe")) return "Coaxial HPGe";
-                    if (p.Name.Contains("LaBr3") || p.Name.Contains("LaBr")) return "LaBr₃(Ce)";
-                    if (p.Name.Contains("CeBr3") || p.Name.Contains("CeBr")) return "CeBr₃";
-                    if (p.Name.Contains("BGO")) return "BGO Scint";
-                    if (p.IsCustom) return $"Custom ({_detectorMaterial})";
-                    return p.Name.Split('(')[0].Trim();
-                }
-                return "Unknown";
-            }
-        }
+        public string DetectorSummaryBadge => _detectorEdited ? $"Custom ({DetectorMaterial})" : BrowserDetectorPreset?.Name ?? "Custom detector";
 
         public string SourceSummaryBadge
         {
@@ -1027,7 +1011,7 @@ namespace GammaSandbox.ViewModels
 
         public string EnvironmentBadgeText => ShieldingSummaryBadge;
 
-        public string McaSummaryBadge => $"FWHM {ResolutionPct662:F1}% @ 662 keV";
+        public string McaSummaryBadge => DetectorMaterial=="GS_PVT" ? $"Response broadening {ResolutionPct662:F1}% @ 662 keV" : $"FWHM {ResolutionPct662:F1}% @ 662 keV";
 
         public IReadOnlyList<string> AvailableTopologies { get; } = new[]
         {
@@ -1036,14 +1020,7 @@ namespace GammaSandbox.ViewModels
             "coaxial"
         };
 
-        public IReadOnlyList<string> AvailableDetectorMaterials { get; } = new[]
-        {
-            "G4_SODIUM_IODIDE",
-            "G4_LANTHANUM_BROMIDE",
-            "G4_CERIUM_BROMIDE",
-            "G4_BGO",
-            "G4_Ge"
-        };
+        public IReadOnlyList<string> AvailableDetectorMaterials => DetectorLibrary.Materials.Keys.ToArray();
 
         public IReadOnlyList<string> AvailableWindowMaterials { get; } = new[]
         {
@@ -1081,7 +1058,7 @@ namespace GammaSandbox.ViewModels
         public bool IsSolidCylinder => _topology == "solid_cylinder";
         public bool IsWellType => _topology == "well_type";
         public bool IsCoaxial => _topology == "coaxial";
-        public bool IsScintillator => !_detectorMaterial.Contains("Ge", StringComparison.OrdinalIgnoreCase);
+        public bool IsScintillator => DetectorLibrary.TryGetMaterial(_detectorMaterial, out var material) && material.Scintillator;
         public bool CanBeInWell => IsWellType && !IsMarinelli;
         public string StandoffLabelText => (SourceInWell && IsWellType) ? "Well Floor Clearance (mm)" : "Axial Standoff Z (mm)";
 
@@ -1604,6 +1581,7 @@ namespace GammaSandbox.ViewModels
 
         private void OnResolutionCoefficientsChanged()
         {
+            OnPropertyChanged(nameof(ResolutionValidationMessage));
             OnPropertyChanged(nameof(FwhmKeV662));
             OnPropertyChanged(nameof(ResolutionPct662));
             OnPropertyChanged(nameof(ResolutionReadoutText));
@@ -1611,9 +1589,15 @@ namespace GammaSandbox.ViewModels
             OnPropertyChanged(nameof(McaSummaryBadge));
 
             // Real-time re-convolution on existing spectrum without Geant4
-            if (_currentSpectrum != null)
+            if (_currentSpectrum != null && !ResolutionValidationMessage.StartsWith("Invalid response:", StringComparison.Ordinal))
             {
                 _currentSpectrum.ApplyResolutionBroadening(_coeffA, _coeffB, _coeffC);
+                if(_currentSpectrum.Metadata.DetectorConfiguration is { } detector)
+                {
+                    detector.ResolutionCoeffA=_coeffA; detector.ResolutionCoeffB=_coeffB; detector.ResolutionCoeffC=_coeffC;
+                    detector.ResolutionMinKeV=ResolutionMinKeV; detector.ResolutionMaxKeV=ResolutionMaxKeV;
+                    detector.DetectorPresetId=SelectedDetectorPresetId;
+                }
                 RefreshRois();
                 SpectrumDisplayOptionsChanged?.Invoke();
             }
@@ -1621,11 +1605,14 @@ namespace GammaSandbox.ViewModels
 
         public void ApplyPreset(int index)
         {
+            if (!CanEditParameters) return;
             if (index < 0 || index >= Presets.Count) return;
+            _selectedPresetIndex = index;
             var p = Presets[index];
             _isApplyingPreset = true;
             try
             {
+                ApplyLibraryFields(p);
                 Topology = p.Topology;
                 DetectorMaterial = p.Material;
                 DetectorDensityGcm3 = p.DensityGcm3;
@@ -1689,6 +1676,10 @@ namespace GammaSandbox.ViewModels
             {
                 _isApplyingPreset = false;
             }
+
+            OnPropertyChanged(nameof(SelectedPresetIndex));
+            OnPropertyChanged(nameof(DetectorTechnicalSummary));
+            OnPropertyChanged(nameof(ResolutionValidationMessage));
 
             InvalidateDetectorSpectrum();
         }
@@ -2060,6 +2051,7 @@ namespace GammaSandbox.ViewModels
 
         public void ApplyContainerPreset(int index)
         {
+            if (!CanEditParameters) return;
             if (index < 0 || index >= ContainerPresets.Count) return;
             var cp = ContainerPresets[index];
 
@@ -2121,6 +2113,7 @@ namespace GammaSandbox.ViewModels
             get => _selectedEnvironmentPresetIndex;
             set
             {
+                if (!CanEditParameters) return;
                 if (value >= 0 && value < EnvironmentPresets.Count)
                 {
                     _selectedEnvironmentPresetIndex = value;
@@ -2329,6 +2322,7 @@ namespace GammaSandbox.ViewModels
 
         private void ApplyEnvironmentPreset(EnvironmentPreset preset)
         {
+            if (!CanEditParameters) return;
             _isApplyingEnvironmentPreset = true;
             try
             {
@@ -2525,7 +2519,7 @@ namespace GammaSandbox.ViewModels
         public bool IsHistogramSpectrumMode => _selectedEmissionMode == SourceEmissionMode.HistogramSpectrum;
 
         // Multi-Nuclide Cocktail Library & Presets
-        public ObservableCollection<SourceNuclideItem> ActiveNuclides { get; } = new();
+        public ObservableCollection<SourceNuclideItem> ActiveNuclides { get; } = new AcquisitionSettingsCollection<SourceNuclideItem>();
         public IReadOnlyList<NuclideCocktailPreset> CocktailPresets => NuclideCocktailPresetLibrary.Presets;
 
         public int SelectedCocktailPresetIndex
@@ -2560,6 +2554,7 @@ namespace GammaSandbox.ViewModels
 
         public void AddSelectedNuclideToCocktail()
         {
+            if (!CanEditParameters) return;
             var nuclide = SelectedAddNuclide;
             var item = new SourceNuclideItem(nuclide, 37.0);
             item.UpdateTiming(CoolingTimeMinutes, LiveTimeSeconds);
@@ -2572,6 +2567,7 @@ namespace GammaSandbox.ViewModels
 
         public void RemoveNuclideFromCocktail(SourceNuclideItem item)
         {
+            if (!CanEditParameters) return;
             if (ActiveNuclides.Count > 1 && ActiveNuclides.Contains(item))
             {
                 ActiveNuclides.Remove(item);
@@ -2583,6 +2579,7 @@ namespace GammaSandbox.ViewModels
 
         public void ApplyCocktailPreset(NuclideCocktailPreset preset)
         {
+            if (!CanEditParameters) return;
             ActiveNuclides.Clear();
             double maxE = 1000.0;
             foreach (var comp in preset.Components)
@@ -2605,6 +2602,7 @@ namespace GammaSandbox.ViewModels
 
         public void SyncActiveNuclides()
         {
+            if (!CanEditParameters) return;
             if (ActiveNuclides.Count == 0)
             {
                 var item = new SourceNuclideItem(SelectedNuclide, ActivityKBq);
@@ -2645,7 +2643,7 @@ namespace GammaSandbox.ViewModels
         }
 
         // Discrete Photon Lines Mode
-        public ObservableCollection<DiscreteLineItem> DiscreteLines { get; } = new();
+        public ObservableCollection<DiscreteLineItem> DiscreteLines { get; } = new AcquisitionSettingsCollection<DiscreteLineItem>();
         public IReadOnlyList<DiscreteLinesPreset> DiscreteLinePresets => DiscreteLinesPresetLibrary.Presets;
 
         public int SelectedDiscretePresetIndex
@@ -2683,6 +2681,7 @@ namespace GammaSandbox.ViewModels
 
         public void AddDiscreteLine()
         {
+            if (!CanEditParameters) return;
             if (NewLineEnergyKeV > 0 && NewLineIntensity > 0)
             {
                 var line = new DiscreteLineItem(NewLineEnergyKeV, NewLineIntensity, NewLineDescription);
@@ -2698,6 +2697,7 @@ namespace GammaSandbox.ViewModels
 
         public void RemoveDiscreteLine(DiscreteLineItem line)
         {
+            if (!CanEditParameters) return;
             if (DiscreteLines.Count > 1 && DiscreteLines.Contains(line))
             {
                 DiscreteLines.Remove(line);
@@ -2711,6 +2711,7 @@ namespace GammaSandbox.ViewModels
 
         public void ClearDiscreteLines()
         {
+            if (!CanEditParameters) return;
             DiscreteLines.Clear();
             FormatDiscreteLinesAsText();
             UpdateRoiSeedingForCurrentMode();
@@ -2721,6 +2722,7 @@ namespace GammaSandbox.ViewModels
 
         public void ApplyDiscreteLinesPreset(DiscreteLinesPreset preset)
         {
+            if (!CanEditParameters) return;
             DiscreteLines.Clear();
             double maxE = 1000.0;
             foreach (var l in preset.Lines)
@@ -2746,6 +2748,7 @@ namespace GammaSandbox.ViewModels
 
         public void ApplyDiscreteLinesFromText()
         {
+            if (!CanEditParameters) return;
             if (string.IsNullOrWhiteSpace(_discreteLinesTextInput)) return;
             var parsed = new List<DiscreteLineItem>();
             var lines = _discreteLinesTextInput.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
@@ -2846,7 +2849,7 @@ namespace GammaSandbox.ViewModels
         }
 
         // Continuous / Histogram Spectrum Mode
-        public ObservableCollection<SpectrumBinItem> SpectrumBins { get; } = new();
+        public ObservableCollection<SpectrumBinItem> SpectrumBins { get; } = new AcquisitionSettingsCollection<SpectrumBinItem>();
         public IReadOnlyList<SpectrumBinsPreset> SpectrumBinPresets => SpectrumBinsPresetLibrary.Presets;
 
         public int SelectedSpectrumPresetIndex
@@ -2866,6 +2869,7 @@ namespace GammaSandbox.ViewModels
 
         public void ApplySpectrumBinPreset(SpectrumBinsPreset preset)
         {
+            if (!CanEditParameters) return;
             SpectrumBins.Clear();
             double maxE = 100.0;
             foreach (var b in preset.Bins)
@@ -2890,6 +2894,7 @@ namespace GammaSandbox.ViewModels
 
         public void ApplySpectrumBinsFromText()
         {
+            if (!CanEditParameters) return;
             if (string.IsNullOrWhiteSpace(_spectrumBinsTextInput)) return;
             var parsed = new List<SpectrumBinItem>();
             var lines = _spectrumBinsTextInput.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
@@ -3162,6 +3167,7 @@ namespace GammaSandbox.ViewModels
             get => _totalEvents;
             set
             {
+                if (!CanEditParameters && !_updatingBatchIncrement) return;
                 bool changedMode = !_updatingBatchIncrement && _batchIncrementUsesTime;
                 if (!_updatingBatchIncrement) _batchIncrementUsesTime = false;
                 if (SetField(ref _totalEvents, Math.Clamp(value, 1, 1_000_000_000)))
@@ -3189,6 +3195,7 @@ namespace GammaSandbox.ViewModels
             get => _batchIncrementUsesTime ? 1 : 0;
             set
             {
+                if (!CanEditParameters) return;
                 if ((value == 1) == _batchIncrementUsesTime) return;
                 if (value == 1) _requestedBatchTime = BatchLiveTimeSeconds;
                 _batchIncrementUsesTime = value == 1;
@@ -3200,6 +3207,7 @@ namespace GammaSandbox.ViewModels
             get => _batchIncrementUsesTime ? (decimal)_requestedBatchTime : TotalEventsDecimal;
             set
             {
+                if (!CanEditParameters) return;
                 if (_batchIncrementUsesTime) BatchLiveTimeSeconds = (double)value;
                 else
                 {
@@ -3226,6 +3234,7 @@ namespace GammaSandbox.ViewModels
             }
             set
             {
+                if (!CanEditParameters) return;
                 if (!double.IsFinite(value) || value < 0 || !double.IsFinite(AcquisitionEmissionRate) || AcquisitionEmissionRate <= 0)
                     return;
                 _batchIncrementUsesTime = true;
@@ -4123,11 +4132,22 @@ namespace GammaSandbox.ViewModels
                     WellDepthMm = MarinelliWellDepthMm,
                     AnnularGapMm = MarinelliAnnularGapMm
                 },
+                DetectorPresetId = SelectedDetectorPresetId,
+                UseMaterialDensityOverride = _useMaterialDensityOverride,
+                UseExpandedCoaxial = UsesExpandedCoaxial,
+                DetectorFamily = DetectorLibrary.GetMaterial(DetectorMaterial).Family,
+                CrystalShape = CrystalShape, WidthMm = WidthMm, HeightMm = HeightMm, ThicknessMm = ThicknessMm,
+                UseIndependentGeometry = UsesIndependentGeometry,
+                FrontDeadLayerMm = FrontDeadLayerMm, SideDeadLayerMm = SideDeadLayerMm, RearDeadLayerMm = RearDeadLayerMm,
+                ResolutionMinKeV = ResolutionMinKeV,
+                ResolutionMaxKeV = ResolutionMaxKeV,
+                DetectorProvenance = _detectorEdited ? "custom" : BrowserDetectorPreset?.Provenance ?? "custom",
+                DetectorAssumptions = DetectorTechnicalSummary,
                 Topology = Topology,
                 DetectorMaterial = DetectorMaterial,
                 DetectorDensityGcm3 = DetectorDensityGcm3,
-                DetectorRadiusMm = DetectorRadiusMm,
-                DetectorLengthMm = DetectorLengthMm,
+                DetectorRadiusMm = IsRectangular ? Math.Sqrt(WidthMm*WidthMm+HeightMm*HeightMm)/2 : DetectorRadiusMm,
+                DetectorLengthMm = IsRectangular ? ThicknessMm : DetectorLengthMm,
                 ReflectorThicknessMm = ReflectorThicknessMm,
                 CasingThicknessMm = CasingThicknessMm,
                 WindowThicknessMm = WindowThicknessMm,
@@ -5112,6 +5132,12 @@ namespace GammaSandbox.ViewModels
             sb.AppendLine($"# Simulation Time: {_currentSpectrum.Metadata.ElapsedSeconds:F3} s");
             sb.AppendLine($"# Worker Threads: {_currentSpectrum.Metadata.Threads}");
             sb.AppendLine($"# Detector: {_currentSpectrum.Metadata.Detector}");
+            if(_currentSpectrum.Metadata.DetectorConfiguration is { } detector)
+            {
+                sb.AppendLine($"# Detector preset ID: {detector.DetectorPresetId}; category: {detector.DetectorFamily}; shape: {detector.CrystalShape}");
+                sb.AppendLine($"# Detector provenance: {detector.DetectorProvenance}; Gaussian response range: {detector.ResolutionMinKeV:G6}–{detector.ResolutionMaxKeV:G6} keV");
+                sb.AppendLine($"# Detector assumptions: {detector.DetectorAssumptions.Replace("\n", " | ")}");
+            }
             sb.AppendLine($"# Physics: {_currentSpectrum.Metadata.Physics?.Summary ?? "Unknown (legacy spectrum)"}");
             sb.AppendLine($"# Resolution Model: FWHM(E_MeV) = a + b * sqrt(max(0, E + c * E^2))");
             sb.AppendLine($"# Coeff a: {_currentSpectrum.CoeffA:G6}");
@@ -5508,6 +5534,12 @@ namespace GammaSandbox.ViewModels
             sb.AppendLine($"# Generated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
             sb.AppendLine($"# Source: {_currentSpectrum.Nuclide?.DisplayName ?? _currentSpectrum.Metadata.Source}");
             sb.AppendLine($"# Detector: {_currentSpectrum.Metadata.Detector}");
+            if(_currentSpectrum.Metadata.DetectorConfiguration is { } detector)
+            {
+                sb.AppendLine($"# Detector preset ID: {detector.DetectorPresetId}; category: {detector.DetectorFamily}; shape: {detector.CrystalShape}");
+                sb.AppendLine($"# Detector provenance: {detector.DetectorProvenance}; Gaussian response range: {detector.ResolutionMinKeV:G6}–{detector.ResolutionMaxKeV:G6} keV");
+                sb.AppendLine($"# Detector assumptions: {detector.DetectorAssumptions.Replace("\n", " | ")}");
+            }
             sb.AppendLine($"# Physics: {_currentSpectrum.Metadata.Physics?.Summary ?? "Unknown (legacy spectrum)"}");
             sb.AppendLine($"# Total Primary MC Events: {_currentSpectrum.Metadata.TotalEvents:N0}");
             sb.AppendLine($"# Scored Detector Hits: {_currentSpectrum.Metadata.ScoredEvents:N0} ({_currentSpectrum.AbsoluteEfficiencyPct:F2}% absolute efficiency)");
@@ -6117,8 +6149,10 @@ namespace GammaSandbox.ViewModels
 
         protected bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
         {
+            if (!CanEditParameters && IsAcquisitionSetting(propertyName) && !(propertyName == nameof(TotalEvents) && _updatingBatchIncrement)) return false;
             if (System.Collections.Generic.EqualityComparer<T>.Default.Equals(field, value)) return false;
             field = value;
+            MarkDetectorEdited(propertyName);
             OnPropertyChanged(propertyName);
             return true;
         }

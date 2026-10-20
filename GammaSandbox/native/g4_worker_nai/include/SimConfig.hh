@@ -210,6 +210,7 @@ struct SimConfig {
 
     bool HasSameMaterials(const SimConfig& o) const {
         return detector.material == o.detector.material &&
+               detector.allow_density_override == o.detector.allow_density_override &&
                NearVal(detector.density_g_cm3, o.detector.density_g_cm3) &&
                detector.window_material == o.detector.window_material &&
                detector.well.liner_material == o.detector.well.liner_material &&
@@ -220,6 +221,10 @@ struct SimConfig {
 
     bool HasSameGeometry(const SimConfig& o) const {
         if (!HasSameMaterials(o)) return false;
+        if (detector.shape != o.detector.shape || detector.independent_geometry != o.detector.independent_geometry ||
+            detector.expanded_coaxial != o.detector.expanded_coaxial ||
+            !NearVal(detector.width_mm,o.detector.width_mm) || !NearVal(detector.height_mm,o.detector.height_mm) || !NearVal(detector.thickness_mm,o.detector.thickness_mm) ||
+            !NearVal(detector.front_dead_layer_mm,o.detector.front_dead_layer_mm) || !NearVal(detector.side_dead_layer_mm,o.detector.side_dead_layer_mm) || !NearVal(detector.rear_dead_layer_mm,o.detector.rear_dead_layer_mm)) return false;
         if (detector.topology != o.detector.topology ||
             !NearVal(detector.radius_mm, o.detector.radius_mm) ||
             !NearVal(detector.length_mm, o.detector.length_mm) ||
@@ -326,6 +331,17 @@ struct SimConfig {
             // 2. detector section
             if (root.has("detector")) {
                 auto det = root["detector"];
+                // Missing new fields mean the historical cylindrical geometry.
+                detector.shape = det.has("shape") ? det["shape"].get_string("cylindrical") : "cylindrical";
+                detector.independent_geometry = det.has("independent_geometry") && det["independent_geometry"].get_bool(false);
+                detector.allow_density_override = det.has("allow_density_override") && det["allow_density_override"].get_bool(false);
+                detector.expanded_coaxial = det.has("expanded_coaxial") && det["expanded_coaxial"].get_bool(false);
+                detector.width_mm = det.has("width_mm") ? det["width_mm"].get_double(15) : 15;
+                detector.height_mm = det.has("height_mm") ? det["height_mm"].get_double(15) : 15;
+                detector.thickness_mm = det.has("thickness_mm") ? det["thickness_mm"].get_double(10) : 10;
+                detector.front_dead_layer_mm = det.has("front_dead_layer_mm") ? det["front_dead_layer_mm"].get_double(0) : 0;
+                detector.side_dead_layer_mm = det.has("side_dead_layer_mm") ? det["side_dead_layer_mm"].get_double(0) : 0;
+                detector.rear_dead_layer_mm = det.has("rear_dead_layer_mm") ? det["rear_dead_layer_mm"].get_double(0) : 0;
                 if (det.has("topology")) detector.topology = det["topology"].get_string(detector.topology);
                 if (det.has("material")) detector.material = det["material"].get_string(detector.material);
                 if (det.has("density_g_cm3")) detector.density_g_cm3 = det["density_g_cm3"].get_double(detector.density_g_cm3);
@@ -634,6 +650,7 @@ struct SimConfig {
                 environment.ApplyPresetDefaults();
             }
 
+            detector.Validate();
             return true;
         } catch (const std::exception& ex) {
             std::cerr << "[ERROR] Exception parsing config JSON: " << ex.what() << std::endl;

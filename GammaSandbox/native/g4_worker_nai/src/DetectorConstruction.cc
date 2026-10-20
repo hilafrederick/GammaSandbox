@@ -16,6 +16,12 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <stdexcept>
+#include <sstream>
+#include <iomanip>
+#include <cstdlib>
+#include "G4PhysicalVolumeStore.hh"
+#include "G4VSolid.hh"
 
 DetectorConstruction::DetectorConstruction(const DetectorConfig& config, 
                                            const SourceConfig& sourceConfig,
@@ -29,11 +35,12 @@ void DetectorConstruction::UpdateGeometryConfig(const DetectorConfig& config,
                                                 const SourceConfig& sourceConfig,
                                                 const EnvironmentConfig& envConfig)
 {
+    config.Validate();
     fConfig = config;
     fSourceConfig = sourceConfig;
     fEnvConfig = envConfig;
-    fCrystalRadius = config.radius_mm * mm;
-    fCrystalHeight = config.length_mm * mm;
+    fCrystalRadius = (config.shape == "rectangular" ? std::hypot(config.width_mm,config.height_mm)/2 : config.radius_mm) * mm;
+    fCrystalHeight = (config.shape == "rectangular" ? config.thickness_mm : config.length_mm) * mm;
     fReflectorThickness = std::max(0.0, config.reflector_thickness_mm) * mm;
     fAlThickness = std::max(0.0, config.casing_thickness_mm) * mm;
     fWindowThickness = (config.window_thickness_mm >= 0.0 ? config.window_thickness_mm : std::max(0.0, config.casing_thickness_mm)) * mm;
@@ -115,6 +122,24 @@ void DetectorConstruction::DefineMaterials()
     std::string matName = fConfig.material;
     double density = fConfig.density_g_cm3 * (g/cm3);
 
+    if (matName.rfind("GS_",0)==0) {
+        std::ostringstream keyBuilder; keyBuilder << matName << "_" << std::hexfloat << fConfig.density_g_cm3;
+        auto key=keyBuilder.str();
+        fDetectorMaterial=G4Material::GetMaterial(key,false);
+        if(!fDetectorMaterial) {
+            std::vector<std::pair<std::string,int>> atoms;
+            if(matName=="GS_CZT") atoms={{"Cd",9},{"Zn",1},{"Te",10}};
+            else if(matName=="GS_CdTe") atoms={{"Cd",1},{"Te",1}};
+            else if(matName=="GS_LaBr3_Host") atoms={{"La",1},{"Br",3}};
+            else if(matName=="GS_GAGG_Host") atoms={{"Gd",3},{"Al",2},{"Ga",3},{"O",12}};
+            else if(matName=="GS_SrI2_Host") atoms={{"Sr",1},{"I",2}};
+            else if(matName=="GS_CsI_Host") atoms={{"Cs",1},{"I",1}};
+            else if(matName=="GS_PVT") atoms={{"C",9},{"H",10}};
+            else throw std::invalid_argument("Unsupported detector host: " + matName);
+            fDetectorMaterial=new G4Material(key,density,static_cast<G4int>(atoms.size()));
+            for(const auto& atom: atoms) fDetectorMaterial->AddElement(nist->FindOrBuildElement(atom.first),atom.second);
+        }
+    } else
     if (matName == "G4_SODIUM_IODIDE" || matName == "NaI_Tl" || matName == "NaI") {
         if (density <= 0.0) density = 3.67 * (g/cm3);
         std::string key = (std::abs(density / (g/cm3) - 3.67) < 1e-4)
@@ -165,9 +190,9 @@ void DetectorConstruction::DefineMaterials()
     }
     else if (matName == "G4_CERIUM_BROMIDE" || matName == "CeBr3") {
         if (density <= 0.0) density = 5.10 * (g/cm3);
-        std::string key = (std::abs(density / (g/cm3) - 5.10) < 1e-4)
-            ? "CeBr3_Mat"
-            : ("CeBr3_Mat_" + std::to_string(density / (g/cm3)));
+        std::ostringstream densityKey;
+        densityKey << "CeBr3_Mat_" << std::hexfloat << fConfig.density_g_cm3;
+        std::string key = fConfig.density_g_cm3 == 5.10 ? "CeBr3_Mat" : densityKey.str();
         auto existing = G4Material::GetMaterial(key, false);
         if (existing) {
             fDetectorMaterial = existing;
@@ -197,13 +222,12 @@ void DetectorConstruction::DefineMaterials()
             }
         }
     }
-    else {
-        fDetectorMaterial = nist->FindOrBuildMaterial(matName);
-        if (!fDetectorMaterial) {
-            G4cout << "[DetectorConstruction] Unknown material '" << matName 
-                   << "', defaulting to NaI(Tl)" << G4endl;
-            fDetectorMaterial = G4Material::GetMaterial("NaI_Tl");
-        }
+    else { throw std::invalid_argument("Unsupported detector material: " + matName); }
+    // Honor overrides for unprotected NIST compounds without changing protected material caches.
+    if ((matName=="G4_BGO" || matName=="G4_LANTHANUM_BROMIDE" || (fConfig.allow_density_override && matName=="G4_Ge")) && std::abs(fDetectorMaterial->GetDensity()-density)>1e-10*g/cm3) {
+        std::ostringstream key; key << matName << "_" << std::hexfloat << fConfig.density_g_cm3;
+        auto existing=G4Material::GetMaterial(key.str(),false);
+        fDetectorMaterial=existing ? existing : nist->BuildMaterialWithNewDensity(key.str(),fDetectorMaterial->GetName(),density);
     }
 
     // Container material: Polyethylene
@@ -289,6 +313,7 @@ G4double DetectorConstruction::GetFrontWindowZ() const
     if (fConfig.topology == "coaxial") {
         G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
         G4double tWin = (fWindowThickness > 0.001 * mm) ? fWindowThickness : 0.9 * mm;
+        if(fConfig.expanded_coaxial) return fCrystalHeight/2+tOdl+6.5*mm+tWin;
         return (fCrystalHeight / 2.0) + tOdl + 0.06 * mm + 6.5 * mm + tWin;
     }
     return (fCrystalHeight / 2.0) + fReflectorThickness + fWindowThickness;
@@ -373,7 +398,9 @@ G4VPhysicalVolume* DetectorConstruction::ConstructGeometry()
     auto physWorld  = new G4PVPlacement(nullptr, G4ThreeVector(), logicWorld, "World_Phys",
                                         nullptr, false, 0, false);
 
-    if (fConfig.topology == "well_type") {
+    if (fConfig.independent_geometry || fConfig.shape == "rectangular") {
+        ConstructIndependentGeometry(logicWorld);
+    } else if (fConfig.topology == "well_type") {
         ConstructWellTypeGeometry(logicWorld);
     } else if (fConfig.topology == "coaxial") {
         ConstructCoaxialGeometry(logicWorld);
@@ -391,6 +418,32 @@ G4VPhysicalVolume* DetectorConstruction::ConstructGeometry()
 
     ConstructEnvironmentGeometry(logicWorld);
 
+    if (std::getenv("GS_GEOMETRY_AUDIT")) {
+        bool overlap=false;
+        for(auto volume : *G4PhysicalVolumeStore::GetInstance()) overlap=volume->CheckOverlaps(2000,0,false,10) || overlap;
+        std::cerr << std::setprecision(17) << "GEOMETRY_AUDIT {\"material\":\"" << fDetectorMaterial->GetName()
+            << "\",\"density\":" << fDetectorMaterial->GetDensity()/(g/cm3)
+            << ",\"active_volume_mm3\":" << fCrystalVolume->GetSolid()->GetCubicVolume()/mm3
+            << ",\"sensitive_logical\":\"" << fCrystalVolume->GetName() << "\",\"overlap\":" << (overlap?"true":"false");
+        std::cerr << ",\"elements\":[";
+        for(size_t i=0;i<fDetectorMaterial->GetNumberOfElements();++i) {
+            const auto element=(*fDetectorMaterial->GetElementVector())[i];
+            if(i) std::cerr << ",";
+            std::cerr << "{\"symbol\":\"" << element->GetSymbol() << "\",\"atomic_mass\":" << element->GetA()/(g/mole) << ",\"mass_fraction\":" << fDetectorMaterial->GetFractionVector()[i] << "}";
+        }
+        std::cerr << "] ,\"volumes\":[";
+        bool first=true;
+        for(auto pv : *G4PhysicalVolumeStore::GetInstance()) {
+            if(!first) std::cerr << ","; first=false;
+            G4ThreeVector low,high; pv->GetLogicalVolume()->GetSolid()->BoundingLimits(low,high);
+            const auto pos=pv->GetTranslation();
+            std::cerr << "{\"name\":\"" << pv->GetName() << "\",\"solid\":\"" << pv->GetLogicalVolume()->GetSolid()->GetEntityType()
+                << "\",\"material\":\"" << pv->GetLogicalVolume()->GetMaterial()->GetName()
+                << "\",\"bounds_mm\":[" << low.x()/mm << "," << high.x()/mm << "," << low.y()/mm << "," << high.y()/mm << "," << low.z()/mm << "," << high.z()/mm
+                << "],\"position_mm\":[" << pos.x()/mm << "," << pos.y()/mm << "," << pos.z()/mm << "]}";
+        }
+        std::cerr << "]}" << std::endl;
+    }
     return physWorld;
 }
 

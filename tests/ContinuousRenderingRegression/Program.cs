@@ -6,6 +6,9 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using GammaSandbox;
 using GammaSandbox.Models;
@@ -23,6 +26,82 @@ internal static class Program
         var vm = (MainViewModel)window.DataContext!;
         vm.Threads = 2;
         vm.SelectedPlaybackRate = "Uncapped";
+        var settingsMenus=window.GetLogicalDescendants().OfType<MenuItem>()
+            .Where(item=>new[]{"_Source","_Detector","_Environment","_Physics","_Settings"}.Contains(item.Header as string)).ToArray();
+        Require(settingsMenus.Length==5,"Configuration menu inventory changed");
+        vm.DiscreteLines.Add(new DiscreteLineItem(511,1));
+        vm.SpectrumBins.Add(new SpectrumBinItem(10,20,1));
+        foreach(string state in new[]{nameof(vm.IsContinuousAcquiring),nameof(vm.IsRunning),nameof(vm.IsTracingTrajectories)})
+        {
+            string original=System.Text.Json.JsonSerializer.Serialize(vm.CreateSimulationConfig());
+            int originalBatchMode=vm.BatchIncrementModeIndex;
+            decimal originalBatchValue=vm.BatchIncrementValue;
+            int geometryChanges=0;
+            Action changed=()=>geometryChanges++;
+            vm.GeometryChanged+=changed;
+            typeof(MainViewModel).GetProperty(state)!.SetValue(vm,true);
+            Dispatcher.UIThread.RunJobs();
+            Require(settingsMenus.All(menu=>!menu.IsEnabled),"Configuration menu remains enabled during " + state);
+            string status=vm.StatusText;
+            // Clicks and text/row updates already queued before disabling must be harmless.
+            foreach(var (handler,tag) in new[]{
+                ("OnSelectDetectorPresetMenuItemClicked","3"), ("OnSelectNuclideMenuItemClicked","co60"),
+                ("OnSelectCocktailPresetMenuItemClicked","1"), ("OnSelectSourceGeometryMenuItemClicked","1"),
+                ("OnSelectSourceGeometryMenuItemClicked","well"), ("OnSelectEnvironmentPresetMenuItemClicked","graded_shield"),
+                ("OnSelectAtmosphereMenuItemClicked","1")})
+                Invoke(window,handler,new MenuItem{Tag=tag},new RoutedEventArgs());
+            Invoke(window,"OnGain3000Click",window,new RoutedEventArgs());
+            Invoke(window,"OnHistories10kClicked",window,new RoutedEventArgs());
+            var open=(Task)Invoke(window,"OpenExperimentSetupDialogAsync",0)!;
+            Require(open.IsCompletedSuccessfully && typeof(MainWindow).GetField("_setupDialog",PrivateInstance)!.GetValue(window)==null,"Settings shortcut opened a dialog while busy");
+            vm.DetectorRadiusMm+=1; vm.SourceXMm+=1; vm.StandoffDistanceMm+=1;
+            vm.EnvironmentLeadThicknessMm+=1; vm.EnvironmentPresetId="graded_shield";
+            vm.ContainerWallMm+=1; vm.MatrixDensityGcm3+=1; vm.VialHeightMm+=1;
+            vm.ActivityKBq+=1; vm.CoolingTimeMinutes+=1; vm.EffectiveEmissionRate+=1;
+            vm.SelectedEmissionMode=SourceEmissionMode.DiscreteLines;
+            vm.SelectedThreadOption=vm.AvailableThreads.FirstOrDefault(t=>t.Threads!=vm.Threads);
+            vm.Threads=vm.Threads==1 ? 2 : 1; vm.Seed+=1; vm.Channels+=1; vm.MaxEnergyKeV+=1;
+            vm.CoeffB+=0.01; vm.ResolutionMinKeV+=1; vm.ResolutionMaxKeV+=1;
+            int traceCount=vm.HistoriesToTrace;
+            bool record=vm.RecordTrajectories;
+            int recordLimit=vm.MaxRecordedTrajectories;
+            vm.HistoriesToTraceInput="777"; vm.HistoriesToTrace+=1;
+            vm.RecordTrajectories=!record; vm.MaxRecordedTrajectories+=1;
+            vm.TotalEvents+=1; vm.BatchIncrementModeIndex=1; vm.BatchIncrementValue+=1; vm.BatchLiveTimeSeconds+=1;
+            vm.ApplyContainerPreset(0); vm.ApplyCocktailPreset(vm.CocktailPresets[1]);
+            vm.AddSelectedNuclideToCocktail(); vm.RemoveNuclideFromCocktail(vm.ActiveNuclides[0]);
+            vm.ApplyDiscreteLinesPreset(vm.DiscreteLinePresets[0]); vm.AddDiscreteLine(); vm.ClearDiscreteLines();
+            vm.ApplyDiscreteLinesFromText(); vm.ApplySpectrumBinPreset(vm.SpectrumBinPresets[0]); vm.ApplySpectrumBinsFromText();
+            vm.ActiveNuclides[0].ActivityKBq+=1; vm.ActiveNuclides[0].IsEnabled=false;
+            vm.ActiveNuclides[0].Nuclide=vm.Nuclides.First(n=>n.Id!=vm.ActiveNuclides[0].Nuclide.Id);
+            vm.ActiveNuclides[0].UpdateTiming(10,20);
+            vm.DiscreteLines[0].EnergyKeV+=1; vm.DiscreteLines[0].Intensity+=1;
+            vm.SpectrumBins[0].Weight+=1; vm.SpectrumBins[0].EMaxKeV+=1;
+            vm.ActiveNuclides.Clear(); vm.DiscreteLines.Clear(); vm.SpectrumBins.Clear();
+            vm.ActiveNuclides.Add(new SourceNuclideItem(vm.Nuclides[0]));
+            vm.DiscreteLines.Add(new DiscreteLineItem(100,1)); vm.SpectrumBins.Add(new SpectrumBinItem(1,2,1));
+            Require(System.Text.Json.JsonSerializer.Serialize(vm.CreateSimulationConfig())==original &&
+                vm.BatchIncrementModeIndex==originalBatchMode && vm.BatchIncrementValue==originalBatchValue && geometryChanges==0 && vm.StatusText==status,
+                "Running configuration changed or queued action reported success: " + state);
+            Require(vm.HistoriesToTrace==traceCount && vm.RecordTrajectories==record && vm.MaxRecordedTrajectories==recordLimit,
+                "Trajectory acquisition settings changed while busy");
+            bool physicsBlocked=false;
+            try {vm.Physics=vm.Physics with {GammaCutMm=0.2};} catch(InvalidOperationException) {physicsBlocked=true;}
+            Require(physicsBlocked,"Physics changed while busy");
+            bool logScale=vm.IsLogScale;
+            vm.IsLogScale=!logScale; vm.SelectedPlaybackRate="10.0x";
+            Require(vm.IsLogScale!=logScale && vm.SelectedPlaybackRate=="10.0x","Display/playback controls were frozen");
+            vm.IsLogScale=logScale; vm.SelectedPlaybackRate="Uncapped";
+            typeof(MainViewModel).GetProperty(state)!.SetValue(vm,false);
+            Dispatcher.UIThread.RunJobs();
+            Require(settingsMenus.All(menu=>menu.IsEnabled),"Configuration menu remained disabled after " + state);
+            double energy=vm.DiscreteLines[0].EnergyKeV;
+            vm.DiscreteLines[0].EnergyKeV=energy+1;
+            Require(vm.DiscreteLines[0].EnergyKeV==energy+1,"Source row remained frozen after completion");
+            vm.DiscreteLines[0].EnergyKeV=energy;
+            vm.GeometryChanged-=changed;
+        }
+        Console.WriteLine("Passed all configuration menu bindings, queued actions, source rows/collections, physical settings freeze and post-run unlocking in all three run states.");
         var threadViolations = new ConcurrentQueue<string>();
         vm.Rois.CollectionChanged += (_, _) => CheckThread("ROIs");
         vm.ExpectedEmissionLines.CollectionChanged += (_, _) => CheckThread("expected lines");

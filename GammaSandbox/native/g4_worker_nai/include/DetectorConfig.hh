@@ -1,6 +1,10 @@
 #pragma once
 
 #include <string>
+#include <cmath>
+#include <stdexcept>
+#include <set>
+#include <algorithm>
 
 struct WellConfig {
     double radius_mm = 8.0;
@@ -32,6 +36,12 @@ struct ScintillatorConfig {
 };
 
 struct DetectorConfig {
+    std::string shape = "cylindrical";
+    double width_mm = 15.0, height_mm = 15.0, thickness_mm = 10.0;
+    bool independent_geometry = false;
+    bool allow_density_override = false;
+    bool expanded_coaxial = false;
+    double front_dead_layer_mm = 0.0, side_dead_layer_mm = 0.0, rear_dead_layer_mm = 0.0;
     std::string topology = "solid_cylinder"; // "solid_cylinder", "well_type", "coaxial"
     std::string material = "G4_SODIUM_IODIDE";
     double density_g_cm3 = 3.67;
@@ -50,4 +60,23 @@ struct DetectorConfig {
     WellConfig well;
     CoaxialConfig coaxial;
     ScintillatorConfig scintillator;
+
+    void Validate() const {
+        const std::set<std::string> supported = {"G4_SODIUM_IODIDE","NaI_Tl","NaI","G4_Ge","HPGe","Ge","G4_LANTHANUM_BROMIDE","LaBr3","LaBr3_Ce","G4_CERIUM_BROMIDE","CeBr3","G4_BGO","BGO","Bi4Ge3O12","GS_LaBr3_Host","GS_CZT","GS_CdTe","GS_GAGG_Host","GS_SrI2_Host","GS_CsI_Host","GS_PVT"};
+        auto positive=[](double x) { return std::isfinite(x) && x>0; };
+        auto layer=[](double x) { return std::isfinite(x) && x>=0; };
+        if (!supported.count(material)) throw std::invalid_argument("Unsupported detector material: " + material);
+        if (shape!="cylindrical" && shape!="rectangular") throw std::invalid_argument("Unsupported detector shape: " + shape);
+        if (topology!="solid_cylinder" && topology!="well_type" && topology!="coaxial") throw std::invalid_argument("Unsupported detector topology: " + topology);
+        if (!positive(density_g_cm3) || !positive(radius_mm) || !positive(length_mm)) throw std::invalid_argument("Detector density/dimensions must be positive and finite");
+        if (!layer(reflector_thickness_mm) || !layer(casing_thickness_mm) || (window_thickness_mm!=-1 && !layer(window_thickness_mm)) || !layer(light_guide_thickness_mm) || !layer(front_dead_layer_mm) || !layer(side_dead_layer_mm) || !layer(rear_dead_layer_mm)) throw std::invalid_argument("Invalid detector layer thickness");
+        if (shape=="rectangular" && (topology!="solid_cylinder" || !positive(width_mm) || !positive(height_mm) || !positive(thickness_mm) || 2*side_dead_layer_mm>=std::min(width_mm,height_mm) || front_dead_layer_mm+rear_dead_layer_mm>=thickness_mm)) throw std::invalid_argument("Invalid rectangular active dimensions/topology");
+        if ((independent_geometry || shape=="rectangular") && (reflector_thickness_mm!=0 || light_guide_thickness_mm!=0 || scintillator.optical_window_thickness_mm!=0 || scintillator.enable_pmt_backscatter)) throw std::invalid_argument("Independent semiconductor geometry requires disabled optical structures/PMT");
+        if (independent_geometry && topology=="coaxial") throw std::invalid_argument("Use coaxial layer fields for rear-bore geometry");
+        if (scintillator.enable_pmt_backscatter && !positive(scintillator.pmt_density_g_cm3)) throw std::invalid_argument("Invalid PMT effective density");
+        if (topology=="coaxial" && (!layer(coaxial.bullet_radius_mm) || !positive(coaxial.bore_tip_radius_mm) || !positive(coaxial.contact_pin_radius_mm) || !positive(coaxial.contact_pin_length_mm))) throw std::invalid_argument("Invalid coaxial bullet/contact dimensions");
+        if (independent_geometry && (side_dead_layer_mm>=radius_mm || front_dead_layer_mm+rear_dead_layer_mm>=length_mm)) throw std::invalid_argument("No active cylindrical volume remains");
+        if (topology=="well_type" && (!positive(well.radius_mm) || !positive(well.depth_mm) || !layer(well.liner_thickness_mm) || well.radius_mm+well.liner_thickness_mm+reflector_thickness_mm>=radius_mm-side_dead_layer_mm || well.depth_mm+well.liner_thickness_mm+reflector_thickness_mm>=length_mm-rear_dead_layer_mm)) throw std::invalid_argument("Invalid well dimensions/clearances");
+        if (topology=="coaxial" && (!positive(coaxial.core_radius_mm) || !positive(coaxial.core_depth_mm) || !layer(coaxial.outer_dead_layer_mm) || !layer(coaxial.inner_dead_layer_mm) || coaxial.core_radius_mm+coaxial.inner_dead_layer_mm>=radius_mm || coaxial.core_depth_mm>=length_mm || coaxial.bore_tip_radius_mm<coaxial.core_radius_mm || coaxial.contact_pin_radius_mm>=coaxial.core_radius_mm || coaxial.contact_pin_length_mm>coaxial.core_depth_mm)) throw std::invalid_argument("Invalid coaxial bore/contact dimensions");
+    }
 };

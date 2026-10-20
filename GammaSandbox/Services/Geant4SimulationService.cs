@@ -232,11 +232,71 @@ namespace GammaSandbox.Services
             throw new FileNotFoundException($"Cannot locate g4_worker_nai.exe. Searched paths:\n- {bundledWorker}\n- {appLocal}\n- {string.Join("\n- ", absoluteKnownCandidates)}");
         }
 
+        public static System.Text.Json.Nodes.JsonObject DetectorPayload(SimulationConfig config)
+        {
+            var payload = JsonSerializer.SerializeToNode(new {
+                    topology = config.Topology,
+                    material = config.DetectorMaterial,
+                    density_g_cm3 = config.DetectorDensityGcm3,
+                    radius_mm = config.DetectorRadiusMm,
+                    length_mm = config.DetectorLengthMm,
+                    reflector_thickness_mm = config.ReflectorThicknessMm,
+                    casing_thickness_mm = config.CasingThicknessMm,
+                    window_thickness_mm = config.WindowThicknessMm >= 0.0 ? config.WindowThicknessMm : config.CasingThicknessMm,
+                    window_material = config.WindowMaterial,
+                    light_guide_thickness_mm = config.LightGuideThicknessMm,
+                    x_mm = config.DetectorXMm,
+                    y_mm = config.DetectorYMm,
+                    z_mm = config.DetectorZMm,
+                    theta_deg = config.DetectorTiltThetaDeg,
+                    phi_deg = config.DetectorAzimuthPhiDeg,
+                    well = new
+                    {
+                        radius_mm = config.Well.RadiusMm,
+                        depth_mm = config.Well.DepthMm,
+                        liner_thickness_mm = config.Well.LinerThicknessMm,
+                        liner_material = config.Well.LinerMaterial
+                    },
+                    coaxial = new
+                    {
+                        core_radius_mm = config.Coaxial.CoreRadiusMm,
+                        core_depth_mm = config.Coaxial.CoreDepthMm,
+                        outer_dead_layer_mm = config.Coaxial.OuterDeadLayerMm,
+                        inner_dead_layer_mm = config.Coaxial.InnerDeadLayerMm,
+                        bullet_radius_mm = config.Coaxial.BulletRadiusMm,
+                        bore_tip_radius_mm = config.Coaxial.BoreTipRadiusMm,
+                        contact_pin_radius_mm = config.Coaxial.ContactPinRadiusMm,
+                        contact_pin_length_mm = config.Coaxial.ContactPinLengthMm
+                    },
+                    scintillator = new
+                    {
+                        optical_window_thickness_mm = config.Scintillator.OpticalWindowThicknessMm,
+                        optical_window_material = config.Scintillator.OpticalWindowMaterial,
+                        enable_pmt_backscatter = config.Scintillator.EnablePmtBackscatter,
+                        pmt_length_mm = config.Scintillator.PmtLengthMm,
+                        pmt_density_g_cm3 = config.Scintillator.PmtDensityGcm3
+                    }
+                })!.AsObject();
+            if (config.UseIndependentGeometry || config.CrystalShape != "cylindrical")
+            {
+                payload["shape"] = config.CrystalShape;
+                payload["width_mm"] = config.WidthMm; payload["height_mm"] = config.HeightMm; payload["thickness_mm"] = config.ThicknessMm;
+                payload["independent_geometry"] = config.UseIndependentGeometry;
+                payload["front_dead_layer_mm"] = config.FrontDeadLayerMm;
+                payload["side_dead_layer_mm"] = config.SideDeadLayerMm;
+                payload["rear_dead_layer_mm"] = config.RearDeadLayerMm;
+            }
+            if(config.UseMaterialDensityOverride) payload["allow_density_override"]=true;
+            if(config.UseExpandedCoaxial) payload["expanded_coaxial"]=true;
+            return payload;
+        }
+
         public async Task<McaSpectrum> RunSimulationAsync(SimulationConfig config, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(config);
             if (config.Physics == null) throw new ArgumentException("Physics configuration cannot be null. Omit it to use defaults.", nameof(config));
             config.Physics.Validate();
+            DetectorValidation.Validate(config);
             if (Interlocked.CompareExchange(ref _activeAcquisition, 1, 0) != 0)
                 throw new InvalidOperationException("An acquisition or trajectory run is already active in this simulation service. Physics is frozen until it finishes.");
             try
@@ -476,50 +536,7 @@ namespace GammaSandbox.Services
                     save_engine_status = config.SaveEngineStatusPath ?? string.Empty,
                     restore_engine_status = config.RestoreEngineStatusPath ?? string.Empty
                 },
-                detector = new
-                {
-                    topology = config.Topology,
-                    material = config.DetectorMaterial,
-                    density_g_cm3 = config.DetectorDensityGcm3,
-                    radius_mm = config.DetectorRadiusMm,
-                    length_mm = config.DetectorLengthMm,
-                    reflector_thickness_mm = config.ReflectorThicknessMm,
-                    casing_thickness_mm = config.CasingThicknessMm,
-                    window_thickness_mm = config.WindowThicknessMm >= 0.0 ? config.WindowThicknessMm : config.CasingThicknessMm,
-                    window_material = config.WindowMaterial,
-                    light_guide_thickness_mm = config.LightGuideThicknessMm,
-                    x_mm = config.DetectorXMm,
-                    y_mm = config.DetectorYMm,
-                    z_mm = config.DetectorZMm,
-                    theta_deg = config.DetectorTiltThetaDeg,
-                    phi_deg = config.DetectorAzimuthPhiDeg,
-                    well = new
-                    {
-                        radius_mm = config.Well.RadiusMm,
-                        depth_mm = config.Well.DepthMm,
-                        liner_thickness_mm = config.Well.LinerThicknessMm,
-                        liner_material = config.Well.LinerMaterial
-                    },
-                    coaxial = new
-                    {
-                        core_radius_mm = config.Coaxial.CoreRadiusMm,
-                        core_depth_mm = config.Coaxial.CoreDepthMm,
-                        outer_dead_layer_mm = config.Coaxial.OuterDeadLayerMm,
-                        inner_dead_layer_mm = config.Coaxial.InnerDeadLayerMm,
-                        bullet_radius_mm = config.Coaxial.BulletRadiusMm,
-                        bore_tip_radius_mm = config.Coaxial.BoreTipRadiusMm,
-                        contact_pin_radius_mm = config.Coaxial.ContactPinRadiusMm,
-                        contact_pin_length_mm = config.Coaxial.ContactPinLengthMm
-                    },
-                    scintillator = new
-                    {
-                        optical_window_thickness_mm = config.Scintillator.OpticalWindowThicknessMm,
-                        optical_window_material = config.Scintillator.OpticalWindowMaterial,
-                        enable_pmt_backscatter = config.Scintillator.EnablePmtBackscatter,
-                        pmt_length_mm = config.Scintillator.PmtLengthMm,
-                        pmt_density_g_cm3 = config.Scintillator.PmtDensityGcm3
-                    }
-                },
+                detector = DetectorPayload(config),
                 source = sourceObj,
                 environment = new
                 {
@@ -718,6 +735,7 @@ namespace GammaSandbox.Services
                 (int)(seedToUse & 0x7FFFFFFF),
                 config.EffectiveEmissionRate, clock, config.AcquisitionHistoryOffset, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+            spectrum.Metadata.DetectorConfiguration = config.DetectorSnapshot();
             return spectrum;
         }
 
@@ -997,51 +1015,8 @@ namespace GammaSandbox.Services
                         save_engine_status = config.SaveEngineStatusPath ?? string.Empty,
                         restore_engine_status = config.RestoreEngineStatusPath ?? string.Empty
                     },
-                    detector = new
-                    {
-                        topology = config.Topology,
-                        material = config.DetectorMaterial,
-                        density_g_cm3 = config.DetectorDensityGcm3,
-                        radius_mm = config.DetectorRadiusMm,
-                        length_mm = config.DetectorLengthMm,
-                        reflector_thickness_mm = config.ReflectorThicknessMm,
-                        casing_thickness_mm = config.CasingThicknessMm,
-                        window_thickness_mm = config.WindowThicknessMm >= 0.0 ? config.WindowThicknessMm : config.CasingThicknessMm,
-                        window_material = config.WindowMaterial,
-                        light_guide_thickness_mm = config.LightGuideThicknessMm,
-                        x_mm = config.DetectorXMm,
-                        y_mm = config.DetectorYMm,
-                        z_mm = config.DetectorZMm,
-                        theta_deg = config.DetectorTiltThetaDeg,
-                        phi_deg = config.DetectorAzimuthPhiDeg,
-                        well = new
-                        {
-                            radius_mm = config.Well.RadiusMm,
-                            depth_mm = config.Well.DepthMm,
-                            liner_thickness_mm = config.Well.LinerThicknessMm,
-                            liner_material = config.Well.LinerMaterial
-                        },
-                        coaxial = new
-                        {
-                            core_radius_mm = config.Coaxial.CoreRadiusMm,
-                            core_depth_mm = config.Coaxial.CoreDepthMm,
-                            outer_dead_layer_mm = config.Coaxial.OuterDeadLayerMm,
-                            inner_dead_layer_mm = config.Coaxial.InnerDeadLayerMm,
-                            bullet_radius_mm = config.Coaxial.BulletRadiusMm,
-                            bore_tip_radius_mm = config.Coaxial.BoreTipRadiusMm,
-                            contact_pin_radius_mm = config.Coaxial.ContactPinRadiusMm,
-                            contact_pin_length_mm = config.Coaxial.ContactPinLengthMm
-                        },
-                        scintillator = new
-                        {
-                            optical_window_thickness_mm = config.Scintillator.OpticalWindowThicknessMm,
-                            optical_window_material = config.Scintillator.OpticalWindowMaterial,
-                            enable_pmt_backscatter = config.Scintillator.EnablePmtBackscatter,
-                            pmt_length_mm = config.Scintillator.PmtLengthMm,
-                            pmt_density_g_cm3 = config.Scintillator.PmtDensityGcm3
-                        }
-                    },
-                    source = sourceObj,
+                    detector = DetectorPayload(config),
+                source = sourceObj,
                     environment = new
                     {
                         preset = config.Environment.Preset,
@@ -1325,6 +1300,7 @@ namespace GammaSandbox.Services
                     (int)(seedToUse & 0x7FFFFFFF),
                     config.EffectiveEmissionRate, clock, config.AcquisitionHistoryOffset, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
+                spectrum.Metadata.DetectorConfiguration = config.DetectorSnapshot();
                 return spectrum;
             }
             finally

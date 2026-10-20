@@ -1782,6 +1782,7 @@ namespace GammaSandbox
 
         private void OnSelectNuclideMenuItemClicked(object? sender, RoutedEventArgs e)
         {
+            if (!_viewModel.CanEditParameters) return;
             if (sender is MenuItem item && item.Tag is string id)
             {
                 string cleanTag = id.Replace("-", "").Replace("_", "").Trim();
@@ -1800,6 +1801,7 @@ namespace GammaSandbox
 
         private void OnSelectCocktailPresetMenuItemClicked(object? sender, RoutedEventArgs e)
         {
+            if (!_viewModel.CanEditParameters) return;
             if (sender is MenuItem item && item.Tag is string tagStr && int.TryParse(tagStr, out int idx))
             {
                 if (idx >= 0 && idx < _viewModel.CocktailPresets.Count)
@@ -1812,6 +1814,7 @@ namespace GammaSandbox
 
         private void OnSelectSourceGeometryMenuItemClicked(object? sender, RoutedEventArgs e)
         {
+            if (!_viewModel.CanEditParameters) return;
             if (sender is MenuItem item && item.Tag is string tag)
             {
                 if (tag == "well")
@@ -1827,6 +1830,7 @@ namespace GammaSandbox
 
         private void OnSelectEnvironmentPresetMenuItemClicked(object? sender, RoutedEventArgs e)
         {
+            if (!_viewModel.CanEditParameters) return;
             if (sender is MenuItem item && item.Tag != null)
             {
                 string tagStr = item.Tag.ToString() ?? "";
@@ -1861,6 +1865,7 @@ namespace GammaSandbox
 
         private void OnSelectAtmosphereMenuItemClicked(object? sender, RoutedEventArgs e)
         {
+            if (!_viewModel.CanEditParameters) return;
             if (sender is MenuItem item && item.Tag is string tagStr && int.TryParse(tagStr, out int idx))
             {
                 _viewModel.SelectedAtmosphereIndex = idx;
@@ -1872,6 +1877,7 @@ namespace GammaSandbox
 
         private async Task OpenExperimentSetupDialogAsync(int tabIndex = 0)
         {
+            if (!_viewModel.CanEditParameters) return;
             if (_setupDialog != null)
             {
                 _setupDialog.SelectedTabIndex = tabIndex;
@@ -1893,6 +1899,7 @@ namespace GammaSandbox
 
         private void OnSelectDetectorPresetMenuItemClicked(object? sender, RoutedEventArgs e)
         {
+            if (!_viewModel.CanEditParameters) return;
             if (sender is MenuItem item && item.Tag is string tagStr && int.TryParse(tagStr, out int idx))
             {
                 if (idx >= 0 && idx < _viewModel.DetectorPresets.Count)
@@ -1906,6 +1913,7 @@ namespace GammaSandbox
 
         private async void OnResolutionCalibrationClicked(object? sender, RoutedEventArgs e)
         {
+            if (!_viewModel.CanEditParameters) return;
             _viewModel.IsDetectorExpanded = true;
             await ShowInfoDialogAsync(
                 "Energy Resolution Calibration",

@@ -313,6 +313,29 @@ namespace GammaSandbox.Models
 
     public class DetectorPreset
     {
+        public string Id { get; set; } = string.Empty;
+        public string Family { get; set; } = string.Empty;
+        public string Shape { get; set; } = "cylindrical";
+        public double WidthMm { get; set; } = 15;
+        public double HeightMm { get; set; } = 15;
+        public double ThicknessMm { get; set; } = 10;
+        public bool UseIndependentGeometry { get; set; }
+        public bool UseMaterialDensityOverride { get; set; }
+        public bool UseExpandedCoaxial { get; set; }
+        public double FrontDeadLayerMm { get; set; }
+        public double SideDeadLayerMm { get; set; }
+        public double RearDeadLayerMm { get; set; }
+        public double ResolutionMinKeV { get; set; } = 1;
+        public double ResolutionMaxKeV { get; set; } = 3000;
+        public double ReferenceEnergyKeV { get; set; } = 662;
+        public string Provenance { get; set; } = "representative";
+        public string ResolutionProvenance { get; set; } = string.Empty;
+        public string Assumptions { get; set; } = string.Empty;
+        public string PassiveSummary => Topology=="coaxial"
+            ? $"Outer/inner inactive Ge: {Coaxial.OuterDeadLayerMm:G5}/{Coaxial.InnerDeadLayerMm:G5} mm; window {WindowThicknessMm:G5} mm {WindowMaterial}; housing {CasingThicknessMm:G5} mm; Cu cup {Coaxial.CopperCupLengthMm:G5} mm."
+            : $"Front/side/rear inactive host: {FrontDeadLayerMm:G5}/{SideDeadLayerMm:G5}/{RearDeadLayerMm:G5} mm; reflector {ReflectorThicknessMm:G5} mm; Al housing {CasingThicknessMm:G5} mm; entrance {WindowThicknessMm:G5} mm {WindowMaterial}; rear interface {Scintillator.OpticalWindowThicknessMm:G5} mm; PMT mass {(Scintillator.EnablePmtBackscatter ? "enabled" : "disabled")}.";
+        public string DimensionsLabel => Shape == "rectangular" ? $"{WidthMm:G5} × {HeightMm:G5} × {ThicknessMm:G5} mm" : Id == "hpge-large-coaxial" ? $"Ø{2*(RadiusMm+Coaxial.OuterDeadLayerMm):G5} × {LengthMm+Coaxial.OuterDeadLayerMm:G5} mm (outer Ge)" : $"Ø{2*RadiusMm:G5} × {LengthMm:G5} mm";
+        public string TechnicalSummary => $"{DetectorLibrary.GetMaterial(Material).Label} · {DensityGcm3:G5} g/cm³ · {DimensionsLabel} · {Shape}/{Topology}\n{CalculateFwhmKeV(ReferenceEnergyKeV):F3} keV FWHM ({CalculateResolutionPct(ReferenceEnergyKeV):F2}%) at {ReferenceEnergyKeV:G5} keV · {Provenance}\n{ResolutionProvenance} Range: {ResolutionMinKeV:G5}–{ResolutionMaxKeV:G5} keV.\n{PassiveSummary}\n{Assumptions}";
         public string Name { get; set; } = string.Empty;
         public string Topology { get; set; } = "solid_cylinder"; // "solid_cylinder", "well_type", "coaxial"
         public string Material { get; set; } = "G4_SODIUM_IODIDE";
@@ -334,14 +357,7 @@ namespace GammaSandbox.Models
         public double CoeffC { get; set; } = 0.289452;
 
         public bool IsCustom { get; set; } = false;
-        public string BadgeText => Topology switch
-        {
-            "well_type" => Material != null && Material.Contains("Ge") ? "HPGe Well" : "Well 4π",
-            "coaxial" => "HPGe",
-            _ => Material != null && Material.Contains("BGO") ? "BGO"
-               : (Material != null && (Material.Contains("LaBr") || Material.Contains("LANTHANUM")) ? "LaBr₃"
-               : (Material != null && (Material.Contains("CeBr") || Material.Contains("CERIUM")) ? "CeBr₃" : "NaI(Tl)"))
-        };
+        public string BadgeText => Topology == "coaxial" ? "HPGe" : Topology == "well_type" ? (Material == "G4_Ge" ? "HPGe Well" : "Well") : DetectorLibrary.GetMaterial(Material).Label;
 
         public double CalculateFwhmKeV(double energyKeV = 661.657) => McaSpectrum.CalculateFwhmKeV(energyKeV, CoeffA, CoeffB, CoeffC);
         public double CalculateResolutionPct(double energyKeV = 661.657) => McaSpectrum.CalculateResolutionPct(energyKeV, CoeffA, CoeffB, CoeffC);
@@ -362,6 +378,8 @@ namespace GammaSandbox.Models
         private double _coolingTimeMinutes = 0.0;
         private double _liveTimeSeconds = 60.0;
 
+        internal Func<bool>? CanEditConfiguration { get; set; }
+
         public event PropertyChangedEventHandler? PropertyChanged;
 
         public NuclideDefinition Nuclide
@@ -369,6 +387,7 @@ namespace GammaSandbox.Models
             get => _nuclide;
             set
             {
+                if (CanEditConfiguration?.Invoke() == false) return;
                 if (_nuclide != value)
                 {
                     _nuclide = value;
@@ -383,6 +402,7 @@ namespace GammaSandbox.Models
             get => _activityKBq;
             set
             {
+                if (CanEditConfiguration?.Invoke() == false) return;
                 if (Math.Abs(_activityKBq - value) > 1e-9)
                 {
                     _activityKBq = value;
@@ -404,6 +424,7 @@ namespace GammaSandbox.Models
             get => _isEnabled;
             set
             {
+                if (CanEditConfiguration?.Invoke() == false) return;
                 if (_isEnabled != value)
                 {
                     _isEnabled = value;
@@ -418,6 +439,7 @@ namespace GammaSandbox.Models
             get => _coolingTimeMinutes;
             set
             {
+                if (CanEditConfiguration?.Invoke() == false) return;
                 if (Math.Abs(_coolingTimeMinutes - value) > 1e-6)
                 {
                     _coolingTimeMinutes = value;
@@ -432,6 +454,7 @@ namespace GammaSandbox.Models
             get => _liveTimeSeconds;
             set
             {
+                if (CanEditConfiguration?.Invoke() == false) return;
                 if (Math.Abs(_liveTimeSeconds - value) > 1e-6)
                 {
                     _liveTimeSeconds = value;
@@ -472,6 +495,7 @@ namespace GammaSandbox.Models
 
         public void UpdateTiming(double coolingMinutes, double liveSeconds)
         {
+            if (CanEditConfiguration?.Invoke() == false) return;
             _coolingTimeMinutes = coolingMinutes;
             _liveTimeSeconds = liveSeconds;
             NotifyCalculated();
@@ -495,6 +519,8 @@ namespace GammaSandbox.Models
         private double _intensity = 1.0;
         private string _description = string.Empty;
 
+        internal Func<bool>? CanEditConfiguration { get; set; }
+
         public event PropertyChangedEventHandler? PropertyChanged;
 
         public double EnergyKeV
@@ -502,6 +528,7 @@ namespace GammaSandbox.Models
             get => _energyKeV;
             set
             {
+                if (CanEditConfiguration?.Invoke() == false) return;
                 if (Math.Abs(_energyKeV - value) > 1e-6)
                 {
                     _energyKeV = value;
@@ -515,6 +542,7 @@ namespace GammaSandbox.Models
             get => _intensity;
             set
             {
+                if (CanEditConfiguration?.Invoke() == false) return;
                 if (Math.Abs(_intensity - value) > 1e-6)
                 {
                     _intensity = value;
@@ -528,6 +556,7 @@ namespace GammaSandbox.Models
             get => _description;
             set
             {
+                if (CanEditConfiguration?.Invoke() == false) return;
                 if (_description != value)
                 {
                     _description = value;
@@ -558,6 +587,8 @@ namespace GammaSandbox.Models
         private double _eMaxKeV = 50.0;
         private double _weight = 1.0;
 
+        internal Func<bool>? CanEditConfiguration { get; set; }
+
         public event PropertyChangedEventHandler? PropertyChanged;
 
         public double EMinKeV
@@ -565,6 +596,7 @@ namespace GammaSandbox.Models
             get => _eMinKeV;
             set
             {
+                if (CanEditConfiguration?.Invoke() == false) return;
                 if (Math.Abs(_eMinKeV - value) > 1e-6)
                 {
                     _eMinKeV = value;
@@ -579,6 +611,7 @@ namespace GammaSandbox.Models
             get => _eMaxKeV;
             set
             {
+                if (CanEditConfiguration?.Invoke() == false) return;
                 if (Math.Abs(_eMaxKeV - value) > 1e-6)
                 {
                     _eMaxKeV = value;
@@ -593,6 +626,7 @@ namespace GammaSandbox.Models
             get => _weight;
             set
             {
+                if (CanEditConfiguration?.Invoke() == false) return;
                 if (Math.Abs(_weight - value) > 1e-6)
                 {
                     _weight = value;
@@ -2153,6 +2187,22 @@ namespace GammaSandbox.Models
         public MarinelliConfig Marinelli { get; set; } = new();
 
         // Parameterized detector properties
+        public string DetectorPresetId { get; set; } = string.Empty;
+        public bool UseMaterialDensityOverride { get; set; }
+        public bool UseExpandedCoaxial { get; set; }
+        public string DetectorFamily { get; set; } = string.Empty;
+        public string CrystalShape { get; set; } = "cylindrical";
+        public double WidthMm { get; set; } = 15;
+        public double HeightMm { get; set; } = 15;
+        public double ThicknessMm { get; set; } = 10;
+        public bool UseIndependentGeometry { get; set; }
+        public double FrontDeadLayerMm { get; set; }
+        public double SideDeadLayerMm { get; set; }
+        public double RearDeadLayerMm { get; set; }
+        public double ResolutionMinKeV { get; set; } = 1;
+        public double ResolutionMaxKeV { get; set; } = 3000;
+        public string DetectorProvenance { get; set; } = string.Empty;
+        public string DetectorAssumptions { get; set; } = string.Empty;
         public string Topology { get; set; } = "solid_cylinder";
         public string DetectorMaterial { get; set; } = "G4_SODIUM_IODIDE";
         public double DetectorDensityGcm3 { get; set; } = 3.67;
@@ -2186,10 +2236,22 @@ namespace GammaSandbox.Models
         public double ResolutionCoeffC { get; set; } = 0.289452;
 
         public double ResolutionPct662 => McaSpectrum.CalculateResolutionPct(661.657, ResolutionCoeffA, ResolutionCoeffB, ResolutionCoeffC);
+
+        public SimulationConfig DetectorSnapshot()
+        {
+            var copy=(SimulationConfig)MemberwiseClone();
+            // Source inventories can contain infinite half-lives and have their own spectrum metadata.
+            copy.AcquisitionClock=null; copy.Nuclide=null;
+            copy.NuclideMixture=new(); copy.DiscreteLines=new(); copy.SpectrumBins=new();
+            copy.Well=DetectorLibrary.Clone(Well); copy.Coaxial=DetectorLibrary.Clone(Coaxial); copy.Scintillator=DetectorLibrary.Clone(Scintillator);
+            copy.Matrix=DetectorLibrary.Clone(Matrix); copy.Vial=DetectorLibrary.Clone(Vial); copy.Marinelli=DetectorLibrary.Clone(Marinelli); copy.Environment=DetectorLibrary.Clone(Environment);
+            return copy;
+        }
     }
 
     public class SpectrumMetadata
     {
+        public SimulationConfig? DetectorConfiguration { get; set; }
         [JsonPropertyName("physics")]
         public PhysicsProvenance? Physics { get; init; }
         [JsonPropertyName("primaryNuclideHistories")]

@@ -118,6 +118,7 @@ void RunAction::WriteStreamOutput(const Run* masterRun, double elapsedSeconds)
                           std::to_string(fConfig.detector.radius_mm * 2.0) + "x" +
                           std::to_string(fConfig.detector.length_mm) + " mm)";
 
+    if(fConfig.detector.shape=="rectangular") detDesc = "rectangular " + fConfig.detector.material + " (" + std::to_string(fConfig.detector.width_mm) + "x" + std::to_string(fConfig.detector.height_mm) + "x" + std::to_string(fConfig.detector.thickness_mm) + " mm)";
     std::ostringstream meta;
     meta << "{" << "\"physics\":{\"requested\":" << fConfig.physics.Json() << ",\"constructorDefaults\":" << dynamic_cast<const PhysicsList*>(G4RunManager::GetRunManager()->GetUserPhysicsList())->ConstructorDefaultsJson() << ",\"effective\":" << EffectivePhysicsJson() << "},"
          << "\"acquisitionClockVersion\":1,"
@@ -251,6 +252,7 @@ void RunAction::WriteJsonOutput(const Run* masterRun, double elapsedSeconds)
                           std::to_string(fConfig.detector.radius_mm * 2.0) + "x" + 
                           std::to_string(fConfig.detector.length_mm) + " mm)";
 
+    if(fConfig.detector.shape=="rectangular") detDesc = "rectangular " + fConfig.detector.material + " (" + std::to_string(fConfig.detector.width_mm) + "x" + std::to_string(fConfig.detector.height_mm) + "x" + std::to_string(fConfig.detector.thickness_mm) + " mm)";
     out << "{\n";
     out << "  \"metadata\": {\n";
     out << "    \"physics\":{\"requested\":" << fConfig.physics.Json() << ",\"constructorDefaults\":" << dynamic_cast<const PhysicsList*>(G4RunManager::GetRunManager()->GetUserPhysicsList())->ConstructorDefaultsJson() << ",\"effective\":" << EffectivePhysicsJson() << "},\n";

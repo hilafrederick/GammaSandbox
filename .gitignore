@@ -84,6 +84,7 @@ spectrum.json
 test_spec.json
 roi_report_*.csv
 *.log
+/artifacts/phase2/
 
 # --------------------------------------------------------------------
 # OS-Specific Metadata

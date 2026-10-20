@@ -2,6 +2,9 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using GammaSandbox.Models;
 using GammaSandbox.ViewModels;
+using Avalonia.Platform.Storage;
+using System;
+using System.IO;
 
 namespace GammaSandbox.Views
 {
@@ -34,6 +37,32 @@ namespace GammaSandbox.Views
         }
 
         private MainViewModel? ViewModel => DataContext as MainViewModel;
+
+        private async void OnSaveDetectorClicked(object? sender, RoutedEventArgs e)
+        {
+            if(ViewModel == null) return;
+            try
+            {
+                string json=ViewModel.SaveDetectorConfiguration();
+                var file=await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title="Save detector configuration",SuggestedFileName="detector.json",DefaultExtension="json" });
+                if(file == null) return;
+                await using var stream=await file.OpenWriteAsync(); stream.SetLength(0);
+                await using var writer=new StreamWriter(stream); await writer.WriteAsync(json);
+            }
+            catch(Exception ex) { ViewModel.StatusText="Detector configuration: " + ex.Message; }
+        }
+        private async void OnLoadDetectorClicked(object? sender, RoutedEventArgs e)
+        {
+            if(ViewModel == null) return;
+            try
+            {
+                var files=await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title="Load detector configuration",AllowMultiple=false });
+                if(files.Count==0) return;
+                await using var stream=await files[0].OpenReadAsync(); using var reader=new StreamReader(stream);
+                ViewModel.LoadDetectorConfiguration(await reader.ReadToEndAsync());
+            }
+            catch(Exception ex) { ViewModel.StatusText="Detector configuration: " + ex.Message; }
+        }
 
         private void OnAddNuclideToCocktailClicked(object? sender, RoutedEventArgs e)
         {

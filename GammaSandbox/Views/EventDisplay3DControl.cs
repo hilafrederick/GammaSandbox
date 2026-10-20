@@ -13,13 +13,14 @@ using GammaSandbox.ViewModels;
 
 namespace GammaSandbox.Views
 {
-    public class EventDisplay3DControl : Control
+    public partial class EventDisplay3DControl : Control
     {
         private MainViewModel? _viewModel;
 
         // Camera Spherical Coordinates
         private float _pitch = (float)(28.0 * Math.PI / 180.0);  // Elevation above XY plane
         private float _yaw = (float)(45.0 * Math.PI / 180.0);    // Azimuth
+        private string _framedPresetId = string.Empty;
         private float _cameraDistance = 320.0f;                  // Camera orbit distance (mm)
         private Vector3 _panOffset = Vector3.Zero;               // World pan offset (mm)
 
@@ -66,12 +67,18 @@ namespace GammaSandbox.Views
                 _viewModel.GeometryChanged += OnViewModelChanged;
                 _viewModel.TrajectoriesChanged += OnViewModelChanged;
             }
+            if(_viewModel != null) { _framedPresetId=_viewModel.SelectedDetectorPresetId; if(_viewModel.SelectedDetectorPresetId is not ("nai-3x3" or "hpge-bulletized")) ResetView(); }
             InvalidateVisual();
         }
 
         private void OnViewModelChanged()
         {
-            Dispatcher.UIThread.Post(InvalidateVisual);
+            Dispatcher.UIThread.Post(() => {
+                if(_viewModel != null && _framedPresetId != _viewModel.SelectedDetectorPresetId) {
+                    _framedPresetId=_viewModel.SelectedDetectorPresetId; ResetView();
+                }
+                InvalidateVisual();
+            });
         }
 
         #region Camera Navigation Presets
@@ -88,7 +95,10 @@ namespace GammaSandbox.Views
             }
             else
             {
-                _cameraDistance = 320.0f;
+                _cameraDistance = vm != null && vm.SelectedDetectorPresetId is not ("nai-3x3" or "hpge-bulletized")
+                    ? (float)Math.Clamp(3.2*Math.Max(2*vm.CrystalBoundingRadiusMm,vm.CrystalAxialLengthMm)+vm.StandoffDistanceMm,65,1500) : 320.0f;
+                if(vm?.UsesExpandedCoaxial == true) _cameraDistance=(float)(3.0*(vm.DetectorLengthMm+65+vm.StandoffDistanceMm));
+                if(vm?.IsShieldEnclosure == true) _cameraDistance=Math.Max(650,_cameraDistance);
             }
             _panOffset = Vector3.Zero;
             InvalidateVisual();
@@ -416,8 +426,8 @@ namespace GammaSandbox.Views
             var vm = _viewModel ?? (DataContext as MainViewModel);
 
             // Extract geometry
-            double rCryst = vm != null ? Math.Max(5.0, vm.DetectorRadiusMm) : 38.1;
-            double lCryst = vm != null ? Math.Max(10.0, vm.DetectorLengthMm) : 76.2;
+            double rCryst = vm?.IsRectangular == true ? Math.Sqrt(vm.WidthMm*vm.WidthMm+vm.HeightMm*vm.HeightMm)/2 : vm != null ? Math.Max(5.0, vm.CrystalBoundingRadiusMm) : 38.1;
+            double lCryst = vm?.IsRectangular == true ? vm.ThicknessMm : vm != null ? Math.Max(10.0, vm.CrystalAxialLengthMm) : 76.2;
             double tRef = vm != null ? Math.Max(0.0, vm.ReflectorThicknessMm) : 0.5;
             double tCas = vm != null ? Math.Max(0.0, vm.CasingThicknessMm) : 0.8;
             double tWin = vm != null ? (vm.WindowThicknessMm > 0.0 ? vm.WindowThicknessMm : tCas) : 0.8;
@@ -438,7 +448,7 @@ namespace GammaSandbox.Views
             // Compute vertical center for camera target
             bool inWell = vm != null && isWell && vm.SourceInWell;
             double bottomGap = Math.Max(0.5, standoff);
-            double frontWindowZ = (lCryst / 2.0) + (isCoax ? (0.06 + 6.5 + (tWin > 0.01 ? tWin : 0.9)) : (tRef + tWin));
+            double frontWindowZ = (lCryst / 2.0) + (isCoax ? ((vm?.UsesExpandedCoaxial == true ? vm.CoaxialOuterDeadLayerMm : 0.06) + 6.5 + (tWin > 0.01 ? tWin : 0.9)) : (tRef + tWin));
             double sourceZ = detZ + frontWindowZ + standoff + (vm?.SourceZMm ?? 0.0);
             if (inWell)
             {
@@ -448,6 +458,11 @@ namespace GammaSandbox.Views
                 sourceZ = zContBase + hCont / 2.0;
             }
             float zCenter = (float)((detZ + sourceZ) / 2.0);
+            if(vm?.UsesExpandedCoaxial == true)
+            {
+                double rear=vm.DetectorLengthMm/2+vm.CoaxialOuterDeadLayerMm-105-3-25-vm.CasingThicknessMm;
+                zCenter=(float)((detZ+rear+sourceZ)/2);
+            }
 
             // Build camera projection
             var cam = BuildCamera(w, h, zCenter);
@@ -469,8 +484,12 @@ namespace GammaSandbox.Views
                 : Matrix4x4.Identity;
             Matrix4x4 detTransform = detRotMatrix * Matrix4x4.CreateTranslation(detX, detY, detZ);
 
+            if(vm?.UsesIndependentGeometry == true)
+                AddIndependentDetector(backFacets, frontFacets, cam, vm, detTransform);
+            if(vm?.UsesExpandedCoaxial == true)
+                AddExpandedCoaxial(backFacets,frontFacets,cam,vm,detTransform);
             // --- A. Outer Housing / Casing & Rear Optical Light Guide ---
-            if (ShowHousing)
+            if (ShowHousing && vm?.UsesIndependentGeometry != true && vm?.UsesExpandedCoaxial != true)
             {
                 if (isCoax)
                 {
@@ -540,7 +559,7 @@ namespace GammaSandbox.Views
             }
 
             // --- B. Active Detector Crystal (Translucent Colored Scintillator / HPGe) ---
-            if (ShowCrystal)
+            if (ShowCrystal && vm?.UsesIndependentGeometry != true && vm?.UsesExpandedCoaxial != true)
             {
                 var (crystalColor, _) = GetCrystalTheme(vm);
                 float r = (float)rCryst;
@@ -669,7 +688,7 @@ namespace GammaSandbox.Views
                     float zBase = (float)(frontWindowZ - vm.MarinelliWellDepthMm + standoff + srcZOffset);
                     float hMar = (float)Math.Max(10.0, vm.MarinelliTotalHeightMm);
                     float rMar = (float)Math.Max(10.0, vm.MarinelliOuterRadiusMm);
-                    float rWellMar = (float)(vm.DetectorRadiusMm + (isCoax ? 2.0 : vm.ReflectorThicknessMm) + vm.CasingThicknessMm + vm.MarinelliAnnularGapMm);
+                    float rWellMar = (float)(vm.CrystalBoundingRadiusMm + (isCoax ? 2.0 : vm.ReflectorThicknessMm) + vm.CasingThicknessMm + vm.MarinelliAnnularGapMm);
                     float hWellMar = (float)vm.MarinelliWellDepthMm;
                     Matrix4x4 marLocalTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + hMar * 0.5f);
                     Matrix4x4 marTransform = marLocalTransform * detTransform;
@@ -799,7 +818,7 @@ namespace GammaSandbox.Views
             }
 
             // 7. Draw Crisp Geometric Perimeter Contours & Silhouettes
-            if (ShowHousing)
+            if (ShowHousing && vm?.UsesIndependentGeometry != true && vm?.UsesExpandedCoaxial != true)
             {
                 float rCas = (float)(rCryst + (isCoax ? 2.0 : tRef) + tCas);
                 bool enablePmt = vm?.EnablePmtBackscatter ?? true;
@@ -831,7 +850,7 @@ namespace GammaSandbox.Views
                 }
             }
 
-            if (ShowCrystal)
+            if (ShowCrystal && vm?.UsesIndependentGeometry != true && vm?.UsesExpandedCoaxial != true)
             {
                 var (_, crystalPen) = GetCrystalTheme(vm);
                 float r = (float)rCryst;
@@ -980,49 +999,14 @@ namespace GammaSandbox.Views
 
         private (Color fillColor, Pen contourPen) GetCrystalTheme(MainViewModel? vm)
         {
-            string mat = vm?.DetectorMaterial?.ToUpperInvariant() ?? "G4_SODIUM_IODIDE";
-            if (mat.Contains("SODIUM") || mat.Contains("NAI"))
+            if(vm != null && vm.DetectorMaterial != "G4_Ge" && vm.DetectorMaterial != "G4_SODIUM_IODIDE" && GammaSandbox.Models.DetectorLibrary.TryGetMaterial(vm.DetectorMaterial,out var info))
             {
-                // NaI Crystal: Translucent Amber
-                var fill = Color.FromArgb(40, 245, 158, 11);
-                var pen = new Pen(new SolidColorBrush(Color.Parse("#D97706")), 1.8);
-                return (fill, pen);
+                var color=Color.Parse(info.Fill);
+                return (Color.FromArgb(40,color.R,color.G,color.B),new Pen(new SolidColorBrush(Color.Parse(info.Outline)),1.8));
             }
-            else if (mat.Contains("GE") || mat.Contains("GERMANIUM"))
-            {
-                // HPGe Crystal: Translucent Violet
-                var fill = Color.FromArgb(40, 168, 85, 247);
-                var pen = new Pen(new SolidColorBrush(Color.Parse("#9333EA")), 1.8);
-                return (fill, pen);
-            }
-            else if (mat.Contains("LABR"))
-            {
-                // LaBr3 Crystal: Translucent Emerald
-                var fill = Color.FromArgb(40, 16, 185, 129);
-                var pen = new Pen(new SolidColorBrush(Color.Parse("#059669")), 1.8);
-                return (fill, pen);
-            }
-            else if (mat.Contains("CEBR") || mat.Contains("CERIUM"))
-            {
-                // CeBr3 Crystal: Translucent Sky Blue
-                var fill = Color.FromArgb(40, 14, 165, 233);
-                var pen = new Pen(new SolidColorBrush(Color.Parse("#0284C7")), 1.8);
-                return (fill, pen);
-            }
-            else if (mat.Contains("BGO"))
-            {
-                // BGO Crystal: Translucent Cyan
-                var fill = Color.FromArgb(40, 6, 182, 212);
-                var pen = new Pen(new SolidColorBrush(Color.Parse("#0891B2")), 1.8);
-                return (fill, pen);
-            }
-            else
-            {
-                // Default / Custom: Translucent Cyan
-                var fill = Color.FromArgb(40, 6, 182, 212);
-                var pen = new Pen(new SolidColorBrush(Color.Parse("#0891B2")), 1.8);
-                return (fill, pen);
-            }
+            if(vm?.DetectorMaterial == "G4_Ge") return (Color.FromArgb(40,168,85,247),new Pen(new SolidColorBrush(Color.Parse("#9333EA")),1.8));
+            if(vm == null || vm.DetectorMaterial == "G4_SODIUM_IODIDE") return (Color.FromArgb(40,245,158,11),new Pen(new SolidColorBrush(Color.Parse("#D97706")),1.8));
+            return (Color.FromArgb(40,148,163,184),new Pen(Brushes.SlateGray,1.8));
         }
 
         private void AddFrustumFacets(
@@ -1312,7 +1296,7 @@ namespace GammaSandbox.Views
             float minY, float maxY,
             float minZ, float maxZ,
             Color baseColor,
-            IPen? edgePen = null)
+            IPen? edgePen = null, Matrix4x4? transform = null)
         {
             Vector3 viewDir = Vector3.Normalize(cam.CameraTarget - cam.CameraPos);
             Vector3 lightDir = Vector3.Normalize(new Vector3(-0.6f, -0.7f, 0.9f));
@@ -1333,8 +1317,10 @@ namespace GammaSandbox.Views
                 (new[] { new Vector3(minX, maxY, minZ), new Vector3(minX, minY, minZ), new Vector3(minX, minY, maxZ), new Vector3(minX, maxY, maxZ) }, -Vector3.UnitX),
             };
 
-            foreach (var (corners, normal) in faces)
+            foreach (var (localCorners, localNormal) in faces)
             {
+                var corners = transform.HasValue ? localCorners.Select(v => Vector3.Transform(v,transform.Value)).ToArray() : localCorners;
+                var normal = transform.HasValue ? Vector3.TransformNormal(localNormal,transform.Value) : localNormal;
                 Vector3 centroid = (corners[0] + corners[1] + corners[2] + corners[3]) * 0.25f;
                 Vector3 toCam = cam.CameraPos - centroid;
                 bool isFront = Vector3.Dot(normal, toCam) > 0.0f;
@@ -1431,13 +1417,13 @@ namespace GammaSandbox.Views
 
             if (isLyingDown)
             {
-                float rDetMax = (float)(vm.DetectorRadiusMm + vm.ReflectorThicknessMm + vm.CasingThicknessMm);
-                if (vm.IsCoaxial) rDetMax = (float)(vm.DetectorRadiusMm + 2.0 + vm.CasingThicknessMm);
+                float rDetMax = (float)(vm.CrystalBoundingRadiusMm + vm.ReflectorThicknessMm + vm.CasingThicknessMm);
+                if (vm.IsCoaxial) rDetMax = (float)(vm.CrystalBoundingRadiusMm + 2.0 + vm.CasingThicknessMm);
                 zTableTop = -rDetMax - 2.0f;
                 zTableBot = zTableTop - tTable;
 
                 float standoff = (float)Math.Max(0.0, vm.StandoffDistanceMm);
-                float lDet = (float)vm.DetectorLengthMm;
+                float lDet = (float)vm.CrystalAxialLengthMm;
                 float xCenter = (float)(lDet * 0.25 + standoff * 0.5);
                 float xLength = Math.Max(wTable, lDet + standoff + 300.0f);
                 xTableMin = xCenter - xLength / 2.0f;
@@ -1523,13 +1509,13 @@ namespace GammaSandbox.Views
 
             if (isLyingDown)
             {
-                float rDetMax = (float)(vm.DetectorRadiusMm + vm.ReflectorThicknessMm + vm.CasingThicknessMm);
-                if (vm.IsCoaxial) rDetMax = (float)(vm.DetectorRadiusMm + 2.0 + vm.CasingThicknessMm);
+                float rDetMax = (float)(vm.CrystalBoundingRadiusMm + vm.ReflectorThicknessMm + vm.CasingThicknessMm);
+                if (vm.IsCoaxial) rDetMax = (float)(vm.CrystalBoundingRadiusMm + 2.0 + vm.CasingThicknessMm);
                 zTableTop = -rDetMax - 2.0f;
                 zTableBot = zTableTop - tTable;
 
                 float standoff = (float)Math.Max(0.0, vm.StandoffDistanceMm);
-                float lDet = (float)vm.DetectorLengthMm;
+                float lDet = (float)vm.CrystalAxialLengthMm;
                 float xCenter = (float)(lDet * 0.25 + standoff * 0.5);
                 float xLength = Math.Max(wTable, lDet + standoff + 300.0f);
                 xTableMin = xCenter - xLength / 2.0f;
@@ -1677,8 +1663,8 @@ namespace GammaSandbox.Views
             string geom = vm.SourceGeometry;
             double standoff = Math.Max(0.0, vm.StandoffDistanceMm);
             bool inWell = vm.IsWellType && vm.SourceInWell;
-            double dWell = Math.Min(vm.DetectorLengthMm - 5.0, Math.Max(5.0, vm.WellDepthMm));
-            double rWell = Math.Min(vm.DetectorRadiusMm - 2.0, Math.Max(2.0, vm.WellRadiusMm));
+            double dWell = Math.Min(vm.CrystalAxialLengthMm - 5.0, Math.Max(5.0, vm.WellDepthMm));
+            double rWell = Math.Min(vm.CrystalBoundingRadiusMm - 2.0, Math.Max(2.0, vm.WellRadiusMm));
             double bottomGap = Math.Max(0.5, standoff);
 
             float detX = (float)vm.DetectorXMm;
@@ -1703,7 +1689,7 @@ namespace GammaSandbox.Views
 
             if (geom == "point_disk")
             {
-                float zDiskLocal = (float)(inWell ? ((vm.DetectorLengthMm / 2.0) - dWell + bottomGap + srcZOffset) : (frontWindowZ + standoff + srcZOffset));
+                float zDiskLocal = (float)(inWell ? ((vm.CrystalAxialLengthMm / 2.0) - dWell + bottomGap + srcZOffset) : (frontWindowZ + standoff + srcZOffset));
                 float rDisk = (float)Math.Max(1.0, vm.SourceDiskRadiusMm);
                 if (inWell && rDisk >= (float)rWell)
                 {
@@ -1758,7 +1744,7 @@ namespace GammaSandbox.Views
             }
             else if (geom == "cylinder_vial")
             {
-                float zBaseLocal = (float)(inWell ? ((vm.DetectorLengthMm / 2.0) - dWell + bottomGap + srcZOffset) : (frontWindowZ + standoff + srcZOffset));
+                float zBaseLocal = (float)(inWell ? ((vm.CrystalAxialLengthMm / 2.0) - dWell + bottomGap + srcZOffset) : (frontWindowZ + standoff + srcZOffset));
                 float hVial = (float)Math.Max(5.0, vm.VialHeightMm);
                 float rVial = (float)Math.Max(2.0, vm.VialOuterRadiusMm);
                 if (inWell && rVial >= (float)rWell)
@@ -1781,7 +1767,7 @@ namespace GammaSandbox.Views
                 float zBaseLocal = (float)(frontWindowZ - vm.MarinelliWellDepthMm + standoff + srcZOffset);
                 float hMar = (float)Math.Max(10.0, vm.MarinelliTotalHeightMm);
                 float rMar = (float)Math.Max(10.0, vm.MarinelliOuterRadiusMm);
-                float rWellMar = (float)(vm.DetectorRadiusMm + (vm.IsCoaxial ? 2.0 : vm.ReflectorThicknessMm) + vm.CasingThicknessMm + vm.MarinelliAnnularGapMm);
+                float rWellMar = (float)(vm.CrystalBoundingRadiusMm + (vm.IsCoaxial ? 2.0 : vm.ReflectorThicknessMm) + vm.CasingThicknessMm + vm.MarinelliAnnularGapMm);
                 float hWellMar = (float)vm.MarinelliWellDepthMm;
                 Matrix4x4 marLocalTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBaseLocal + hMar * 0.5f);
                 Matrix4x4 marTransform = marLocalTransform * detTransform;
@@ -2098,6 +2084,8 @@ namespace GammaSandbox.Views
                 }
             }
 
+            if(vm != null && vm.SelectedDetectorPresetId is not ("nai-3x3" or "hpge-bulletized"))
+                DrawText(context, $"{GammaSandbox.Models.DetectorLibrary.GetMaterial(vm.DetectorMaterial).Label} · {vm.CrystalShape} · {vm.BrowserDetectorPreset?.DimensionsLabel}",new Point(14,67),10.5,GetCrystalTheme(vm).contourPen.Brush ?? Brushes.SlateGray);
             // Top-right: Floating Particle Legend HUD Card
             RenderParticleLegendCard(context, w, vm);
 

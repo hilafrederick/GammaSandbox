@@ -1,0 +1,494 @@
+# Goal: Implement Phase 2 — Expanded Detector Library in GammaSandbox
+
+You are working in the GammaSandbox codebase at:
+
+D:\dev-hub\avalonia\GammaSandbox\
+
+GammaSandbox couples a C# Avalonia desktop UI—including an interactive MCA spectrum, a 2D detector schematic, and a 3D OpenGL event display—to a native CERN Geant4 C++ Monte Carlo worker at:
+
+GammaSandbox/native/g4_worker_nai/
+
+Phase 1 implemented bulletized HPGe geometry, rounded bore contacts, and scintillator interface structures. Implement Phase 2 by expanding the detector library around the existing accurate detectors.
+
+Implement the new materials, geometries, empirical response presets, categorized browser, and matching 2D/3D representations described below. Preserve the protected detectors exactly.
+
+## 1. Protected Existing Detectors — Mandatory Constraint
+
+The existing bulletized HPGe detector and existing solid 3"×3" NaI(Tl) detector are already accurate. Their current implementations are authoritative for this task.
+
+Do not change their:
+- Physics configuration or sensitive-volume scoring.
+- Material definitions, composition, dopant concentrations, or density.
+- Dimensions, geometry conventions, bulletization, rounded bore, dead layers, contacts, or active volume.
+- Housing, vacuum gaps, entrance windows, reflector, optical interfaces, or rear structures.
+- Resolution coefficients, response calculation, defaults, or resulting simulation behavior.
+
+Do not replace their values with literature or manufacturer specifications. Do not reinterpret their dimensions, reconcile them with earlier draft values, or recalibrate their responses.
+
+They may appear in the new categorized browser and receive display-only metadata, provided selecting them produces the same configuration and simulation behavior as before. Preserve their established visual geometry and material appearance. New summary labels must accurately describe the existing implementation without altering it.
+
+Before editing, capture their existing configurations and relevant behavior as a baseline. Add focused regression checks confirming that their configuration, IPC payload values, geometry, scoring, and resolution behavior remain equivalent after shared infrastructure changes.
+
+Shared infrastructure changes must remain backward compatible with both protected detectors. Do not silently change their serialized identifiers or reinterpret saved configurations. Stable IDs may be added through compatible mappings.
+
+If a new feature would require changing a protected detector, leave that detector intact, implement independent work where possible, and report the specific conflict. Do not claim protection was maintained if verification reveals a change.
+
+This protection takes precedence over generic material, geometry, response, metadata, and refactoring instructions elsewhere in this prompt. No numerical values from earlier prompt drafts override the current protected implementations.
+
+## 2. Inspect the Existing Implementation First
+
+Before editing:
+- Read applicable repository instructions.
+- Inspect detector presets, material definitions, geometry construction, configuration persistence, IPC serialization/parsing, spectrum broadening, and both renderers.
+- Identify requested features that already exist. Extend them without duplicate presets or parallel implementations, subject to the protected-detector constraint.
+- Identify the configured Geant4 version and native build process.
+- Establish the current build and regression-test baseline.
+
+Relevant files include, but are not limited to:
+
+GammaSandbox/Models/SimulationModels.cs
+GammaSandbox/ViewModels/MainViewModel.cs
+GammaSandbox/Services/Geant4SimulationService.cs
+GammaSandbox/Views/ExperimentSetupDialog.axaml
+GammaSandbox/Views/ExperimentSetupDialog.axaml.cs
+GammaSandbox/Views/DetectorSchematicControl.cs
+GammaSandbox/Views/EventDisplay3DControl.cs
+GammaSandbox/native/g4_worker_nai/include/DetectorConfig.hh
+GammaSandbox/native/g4_worker_nai/src/DetectorConstruction.cc
+GammaSandbox/native/g4_worker_nai/main.cc
+
+Inspect other files as necessary. Do not assume changes are confined to this list.
+
+Proceed through implementation and verification. Resolve routine implementation choices using the existing architecture. Preserve unrelated user changes and avoid unrelated refactoring.
+
+## 3. Scientific Scope and Accuracy
+
+The baseline response model for new detectors is:
+1. Geant4 particle transport and energy deposition in the active detector volume.
+2. The existing empirical Gaussian energy-resolution model applied to deposited energy.
+
+Clearly distinguish this model from a complete detector readout simulation.
+
+Unless already implemented or explicitly added and validated, do not claim to model:
+- Semiconductor electric fields, carrier transport, trapping, or position-dependent charge collection.
+- Coplanar-grid electronics or pixel readout.
+- Asymmetric charge-loss tails.
+- Scintillator nonproportionality or detailed optical-photon collection.
+- Photodetector gain and electronics behavior beyond empirical resolution.
+- Intrinsic radioactive backgrounds.
+- Pileup, dead time, or coincidence rejection beyond existing functionality.
+
+Material registration, passive optical-interface geometry, and Gaussian broadening alone do not implement these effects.
+
+Describe new presets as representative unless supported by sufficiently specific manufacturer data or published measurements. Do not invent calibration data, references, benchmark identities, or validation results.
+
+Do not tune material density or physical geometry merely to force agreement with a desired spectrum.
+
+## 4. Detector Data Model and Compatibility
+
+Extend the model coherently across preset definitions, editable configuration, persistence, managed-to-native IPC, native parsing/validation, native geometry, both displays, and spectrum metadata/exports.
+
+### Stable identification
+
+Give each preset a stable ID independent of its display name and list position. Preserve compatibility for existing presets and saved selections.
+
+Use explicit fields for:
+- Material ID.
+- Detector family/category.
+- Crystal shape.
+- Detector topology.
+- Preset provenance and assumptions.
+
+Avoid determining material, family, or behavior through display-name substring matching. Any migration away from existing matching must preserve protected-detector behavior.
+
+### Shape and topology
+
+Represent crystal shape and topology separately where practical:
+- Shapes: cylindrical and rectangular.
+- Topologies: solid, front sample well, rear coaxial bore, or equivalent existing conventions.
+
+Add rectangular support with explicit full dimensions:
+WidthMm
+HeightMm
+ThicknessMm
+
+Define local axes and how dimensions map to detector orientation. Retain existing cylindrical radius/length conventions.
+
+A thin cylindrical germanium crystal is not automatically a rectangular shape. Distinguish planar electrode geometry from external crystal shape.
+
+### Validation
+
+Validate new configurations before simulation:
+- Positive, finite dimensions and densities.
+- Valid well and bore dimensions.
+- Nonnegative layer thicknesses.
+- Valid active volumes after dead-layer construction.
+- Valid housing clearances.
+- Supported material and topology IDs.
+- Valid resolution coefficients over the configured energy range.
+
+Unknown new materials or unsupported shapes must produce a clear error rather than silently becoming NaI or another default detector.
+
+Update every relevant IPC path, including ordinary simulation and trajectory/event-display requests. Prefer shared serialization where appropriate, provided protected payload semantics remain unchanged.
+
+## 5. Native Geant4 Materials
+
+Support the following materials. Reuse suitable existing or Geant4 materials when their composition and density match the intended definition.
+
+Material        Host composition                           Nominal density
+HPGe            Existing protected definition              Preserve exactly
+NaI(Tl)         Existing protected definition              Preserve exactly
+CZT             Cd0.9Zn0.1Te                               5.78 g/cm³
+CdTe            CdTe                                       5.85 g/cm³
+LaBr3(Ce)       LaBr3 with documented Ce approximation      5.08 g/cm³
+CeBr3           CeBr3                                      5.10 g/cm³
+BGO             Bi4Ge3O12                                  7.13 g/cm³
+GAGG(Ce)        Gd3Al2Ga3O12 with documented Ce approximation 6.63 g/cm³
+SrI2(Eu)        SrI2 with documented Eu approximation       4.55 g/cm³
+CsI(Tl)         CsI with documented Tl approximation        4.51 g/cm³
+PVT plastic     C9H10 host approximation                    1.023 g/cm³
+
+For new materials, these are nominal starting values. Verify against primary sources where practical and document justified corrections. Do not revise protected HPGe or NaI definitions.
+
+Composition rules:
+- Distinguish atomic stoichiometry from mass fractions and use the appropriate Geant4 API.
+- For CZT, an equivalent integer atomic ratio is Cd:Zn:Te = 9:1:10. Alternatively, calculate normalized mass fractions from the intended stoichiometry.
+- Do not pass fractional atomic coefficients directly as mass fractions.
+- For new doped scintillators, document concentration and whether it is a mass, atomic, or substitutional fraction.
+- If a suitable dopant specification is unavailable, use a documented undoped-host approximation for transport instead of inventing a concentration.
+- Describe PVT as a host approximation, not an exact proprietary EJ-200 or BC-408 formulation.
+
+Avoid duplicate registration when geometry is rebuilt. Ensure supported density overrides work consistently without changing protected materials or their cache behavior.
+
+Do not attach arbitrary optical-property tables merely to imply optical realism. Preserve existing optical behavior and document its scope.
+
+## 6. Expanded Preset Library
+
+Implement or integrate the following presets. Use full crystal diameter × length for cylindrical labels and width × height × thickness for rectangular labels.
+
+Each new preset must include:
+- Stable ID and category.
+- Material ID and nominal density.
+- Shape and topology.
+- Physical crystal dimensions.
+- Relevant dead layers and inactive structures.
+- Housing, entrance-window, and rear-interface assumptions.
+- Empirical resolution parameters.
+- Reference resolution values and valid energy range.
+- Provenance: benchmark-derived, manufacturer-based, or representative.
+- Concise assumptions and limitations.
+
+For protected presets, metadata must describe their existing settings and provenance honestly without modifying them.
+
+Do not infer unprovided housing or electrode details from a brand name. Use documented representative assumptions for new presets where necessary.
+
+### Category A — HPGe Detectors
+
+A1. Existing bulletized HPGe
+
+Retain the current implementation exactly under Section 1. Integrate it into the categorized browser. Do not apply numerical values from earlier prompt drafts or substitute a different benchmark configuration.
+
+A2. Representative large coaxial HPGe
+
+Crystal diameter: 75 mm
+Crystal length:   75 mm
+
+Use physically valid rear-bore, dead-layer, contact, and housing assumptions in a separate preset.
+
+Nominal resolution target: approximately 1.8–2.0 keV FWHM at 1332 keV, subject to a documented source or representative assumption.
+
+Do not assert 60% relative efficiency solely from crystal dimensions. If displayed, identify relative efficiency as a manufacturer specification or a simulation result under a defined measurement geometry.
+
+Do not label this as an exact ORTEC model without matching specifications. Do not alter the protected HPGe to create it.
+
+A3. Broad-energy HPGe
+
+Choose a documented specific BEGe variant or a clearly labeled generic broad-energy HPGe preset.
+
+For a BE3830-based approximation:
+Nominal active area: 38 cm²
+Nominal thickness: 30 mm
+Equivalent circular active radius: approximately 34.8 mm
+
+Do not interpret “38” in BE3830 as a 38 mm radius. Distinguish active-area-derived dimensions from known physical crystal dimensions.
+
+Use specifications matching the chosen variant. Standard BE3830 reference values are approximately:
+0.72 keV FWHM at 122 keV
+1.90 keV FWHM at 1332 keV
+
+Verify and cite the selected specifications during implementation.
+
+Model the thin entrance contact and entrance window explicitly where supported. Add separate front, side, and rear dead-layer fields if necessary without changing protected defaults. Do not apply an ultra-thin front contact uniformly to every surface.
+
+Low-energy transmission claims must account for the actual window, contact, and inactive layers.
+
+A4. Representative HPGe well detector
+
+Crystal diameter: 65 mm
+Crystal length: 70 mm
+Sample-well radius: 8 mm
+Sample-well depth: 40 mm
+Al liner thickness: 0.5 mm
+
+Treat the front sample cavity separately from a rear coaxial bore. Use suitable dead-layer and housing assumptions. State whether well dimensions describe the clear cavity or the boundary before lining.
+
+Describe high solid-angle coverage for a source inside the well without claiming exact 4π coverage.
+
+### Category B — Advanced Halide and Oxide Scintillators
+
+Preset       Crystal diameter × length     Representative FWHM at 662 keV
+LaBr3(Ce)    50.8 × 50.8 mm                Approximately 2.8%
+CeBr3        50.8 × 50.8 mm                Approximately 4.0%
+SrI2(Eu)     38.1 × 38.1 mm                Approximately 3.0%
+BGO          50.8 × 50.8 mm                Approximately 9.5%
+BGO          76.2 × 76.2 mm                Approximately 9.5%
+GAGG(Ce)     50.8 × 50.8 mm                Approximately 5.2%
+
+These are representative targets, not universal material constants.
+
+Use appropriate passive encapsulation, reflector, and optical-window assumptions, especially for hygroscopic crystals.
+
+Proposed starting coefficients for comparison with existing definitions:
+
+LaBr3:
+a = 0.0001
+b = 0.0210
+c = 0.08
+
+CeBr3:
+a = 0.0002
+b = 0.0320
+c = 0.05
+
+These yield approximately 2.66% and 4.03%, respectively, at 662 keV. Reconcile the chosen coefficients with the displayed target and provenance for these unprotected presets.
+
+Do not describe LaBr3 intrinsic activity as simulated merely because natural lanthanum is present in the transport material. State that intrinsic background is excluded unless explicitly generated.
+
+Do not implement or claim anti-coincidence behavior merely because BGO can be used in anti-coincidence shields.
+
+### Category C — Standard NaI / CsI Scintillators
+
+C1. Existing solid 3"×3" NaI(Tl)
+
+Retain its current implementation, configuration, material, passive structures, scoring, and resolution curve exactly under Section 1. Only integrate it into the categorized browser and add accurate display metadata.
+
+C2. Additional presets
+
+- NaI(Tl), 50.8 mm diameter × 50.8 mm length.
+- NaI(Tl) well, 76.2 mm diameter × 76.2 mm length.
+- NaI(Tl) well, 50.8 mm diameter × 50.8 mm length.
+- CsI(Tl), 50.8 mm diameter × 50.8 mm length.
+
+Representative resolution targets for additional presets:
+NaI(Tl): approximately 7.0% FWHM at 662 keV
+CsI(Tl): approximately 7.5% FWHM at 662 keV
+
+These targets must not replace the protected 3"×3" NaI response. Preserve established additional NaI curves unless a documented change is justified.
+
+Provide valid well dimensions, liner assumptions, and sample clearances. Make rear-interface assumptions explicit; do not automatically give every detector the same PMT assembly.
+
+### Category D — Room-Temperature Semiconductors
+
+D1. Representative CZT rectangular detectors
+
+15 × 15 × 10 mm
+20 × 20 × 15 mm
+
+Use rectangular native solids and matching displays.
+
+Representative resolution target: approximately 2.0% FWHM at 662 keV.
+
+Proposed starting coefficients:
+a = 0.0003
+b = 0.015
+c = 0.02
+
+These yield approximately 1.90% at 662 keV.
+
+A coplanar-grid description may identify the intended detector class, but explain that the baseline response is ideal energy deposition plus empirical Gaussian broadening. Do not imply grid electrodes, weighting potentials, trapping corrections, or charge transport are simulated.
+
+Disable scintillator-only structures by default.
+
+D2. Representative CdTe thin planar detector
+
+10 × 10 × 2 mm
+
+Use a rectangular crystal with documented contact, packaging, and response assumptions. Select low-energy resolution reference points from an appropriate source. Do not derive a fully calibrated curve from one unsupported target.
+
+Disable scintillator-only structures by default.
+
+### Category E — Plastic Scintillators
+
+Implement representative cylindrical PVT detectors:
+76.2 mm diameter × 76.2 mm length
+127 mm diameter × 127 mm length
+
+Use a PVT host approximation at 1.023 g/cm³.
+
+Describe the gamma response as Compton-dominated with weak full-energy absorption. Do not force photoelectric interactions or full-energy events to zero.
+
+Use a documented representative broadening model. Do not claim conventional 662 keV photopeak resolution when a suitable peak is unavailable. Label the summary “response broadening at 662 keV” or provide an appropriate note.
+
+## 7. Empirical Resolution Model
+
+Retain the existing response implementation and protected coefficients. For new presets use the established model:
+
+FWHM(E) = a + b × sqrt(E + cE²)
+
+Units:
+E: MeV
+FWHM: MeV
+a: MeV
+b: sqrt(MeV)
+c: 1/MeV
+
+Keep keV/MeV conversions explicit.
+
+Classify each new curve as:
+- Published coefficients.
+- Fit to documented multi-energy measurements/specifications.
+- Representative approximation based on limited reference data.
+
+One reference point does not uniquely determine three coefficients. If only one point is available, use a documented constrained approximation, such as fixing selected coefficients. Do not invent additional calibration points. Distinguish manufacturer specification limits from measured calibration data.
+
+For new/custom curves:
+- Record the supported energy range.
+- Verify finite, positive widths over that range.
+- Reject or clearly flag invalid coefficients.
+- Do not rely on clamping a negative square-root argument to conceal an invalid curve.
+
+Preserve protected response calculations and supported workflows. If a protected curve has extrapolation limitations, document them without changing its coefficients or numerical behavior.
+
+Preserve sigma = FWHM / 2.354820045. Ensure broadening is applied exactly once and raw deposited-energy spectra remain available separately. Document existing count handling at histogram boundaries without changing protected results.
+
+Summaries, spectrum processing, and exports must use the same established resolution calculation.
+
+## 8. Preset Browser and Technical Summary
+
+Organize presets into:
+HPGe Detectors
+Advanced Halide and Oxide Scintillators
+Standard NaI / CsI Scintillators
+Room-Temperature Semiconductors
+Plastic Scintillators
+Custom Detectors
+
+Use an Avalonia control appropriate to the existing layout. Maintain keyboard navigation and readable selection states.
+
+Selecting a preset must apply its complete configuration together:
+- Material and density.
+- Shape, topology, and dimensions.
+- Dead layers, well/bore, housing, and windows.
+- Scintillator-specific structures.
+- Resolution coefficients and provenance.
+- Both visual displays.
+
+Reset inapplicable settings when switching families. Selecting either protected preset must restore its exact existing complete configuration, even after selecting a new detector.
+
+Provide a concise summary of material, density, dimensions, shape/topology, reference resolution, provenance, and key approximations. For thin CdTe, prioritize a useful low-energy resolution reference.
+
+Preserve custom editing. Represent edited preset configurations clearly as custom without modifying built-in definitions.
+
+## 9. Consistent 2D and 3D Representation
+
+Use shared metadata for new material colors and labels where practical. Preserve the established protected-detector appearance and geometry.
+
+Suggested palette for new materials:
+LaBr3 / CeBr3: emerald/jade, #059669 / #34D399
+BGO: amber/gold, #D97706 / #FBBF24
+GAGG / SrI2: teal/seafoam, #0D9488 / #2DD4BF
+CZT / CdTe: copper/orange, #9A3412 / #FB923C
+PVT: translucent light blue with readable outlines
+CsI(Tl): a distinct compatible palette
+
+New HPGe and NaI presets should follow the existing family styling where appropriate. Colors are display conventions, not claims about physical crystal appearance.
+
+Requirements:
+- Render CZT/CdTe as rectangular solids.
+- Preserve cylindrical, bulletized, coaxial, and well geometries.
+- Match native dimensions, orientation, and placement.
+- Update legends and badges dynamically.
+- Avoid NaI labels/colors as fallbacks for recognized new materials.
+- Distinguish passive layers and active volumes.
+- Keep tracks readable through transparency.
+- Update shape-dependent bounds, camera framing, hit testing, and trajectory clipping as necessary without changing protected geometry behavior.
+
+## 10. Verification and Acceptance Criteria
+
+### Builds
+
+Run:
+dotnet build D:\dev-hub\avalonia\GammaSandbox\GammaSandbox\GammaSandbox.csproj
+
+Build the native worker using the repository-supported process.
+
+Require no new errors or warnings. Report pre-existing warnings explicitly. Report unavailable compilers, Geant4 installations, or runtime datasets honestly. A managed build does not establish native correctness.
+
+### Protected-detector regression checks
+
+Compare before/after baselines for both protected detectors:
+- Complete preset configuration and defaults.
+- Material composition and density.
+- Simulation and trajectory IPC payload values.
+- Geometry dimensions, active volume, and passive structures.
+- Sensitive-volume assignment and energy scoring.
+- Resolution coefficients and calculated reference widths.
+- Existing spectrum processing and exports.
+- Visual geometry and appearance.
+
+Where feasible, compare deterministic native geometry reports and fixed-seed simulation outputs under the same runtime conditions. If exact reproducibility is unavailable, use a documented statistical comparison and do not substitute it for configuration/geometry equivalence checks.
+
+Specifically test switching from each new detector family back to each protected preset, including loading previously saved configurations.
+
+### Other automated checks
+
+Use existing test conventions for:
+- Unique stable IDs and valid preset metadata.
+- Preset application and family switching.
+- Resetting inapplicable fields.
+- Backward-compatible loading.
+- Cylindrical/rectangular configuration and IPC round trips.
+- New material composition and density.
+- Resolution reference points and valid ranges.
+- Broadening count handling and prevention of double broadening.
+
+### Geometry checks
+
+For every preset, run native construction and overlap checks where supported. Verify active dimensions/volume, dead layers, well/bore placement, clearances, rectangular dimensions, and sensitive-volume assignment.
+
+### UI checks
+
+Verify each preset updates configuration fields, summaries, resolution, 2D legend/geometry, and 3D geometry/colors/framing. Identify checks that could not be performed interactively.
+
+### Monte Carlo checks
+
+Run representative cases covering every new material and supported topology, reusing cases where practical. Include low-energy cases for thin-window HPGe/CdTe and suitable higher-energy cases for thicker detectors.
+
+Record for each comparison:
+- Source energy/spectrum and source geometry/position.
+- Detector configuration.
+- Physics settings and production cuts.
+- Event count and random seed where supported.
+- Histogram range, bin width, and normalization.
+- Reference data, tolerance, and statistical uncertainty.
+
+Check energy conservation and physically plausible features. Do not impose identical photopeak or Compton expectations across materials or require a prominent plastic photopeak.
+
+Quantitative efficiency or peak-to-Compton validation requires a specified reference and geometry. Without these, call the result a transport/spectrum smoke test.
+
+A Gaussian FWHM match verifies broadening, not the complete detector response.
+
+## 11. Documentation and Final Report
+
+Document new/integrated presets, composition approximations, geometry conventions, passive structures, resolution units/reference points/ranges, primary sources, model limitations, and compatibility behavior.
+
+At completion report:
+1. What changed.
+2. Explicit confirmation of whether both protected detectors remained unchanged, supported by the checks performed.
+3. Provenance classification for each new preset.
+4. Managed/native build and regression results.
+5. Geometry and Monte Carlo checks performed.
+6. Verification that could not be completed.
+7. Remaining physical-model limitations or conflicts.
+
+Complete implementation and available verification rather than stopping after a plan. The primary objective is to expand the library while preserving the existing accurate bulletized HPGe and solid 3"×3" NaI(Tl) implementations.

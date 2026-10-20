@@ -8,7 +8,7 @@ using GammaSandbox.ViewModels;
 
 namespace GammaSandbox.Views
 {
-    public class DetectorSchematicControl : Control
+    public partial class DetectorSchematicControl : Control
     {
         private MainViewModel? _viewModel;
 
@@ -171,8 +171,8 @@ namespace GammaSandbox.Views
             // Extract geometry in mm
             string topology = vm.Topology;
             string material = vm.DetectorMaterial;
-            double rCryst = Math.Max(5.0, vm.DetectorRadiusMm);
-            double lCryst = Math.Max(10.0, vm.DetectorLengthMm);
+            double rCryst = vm.IsRectangular ? vm.WidthMm/2 : Math.Max(5.0, vm.DetectorRadiusMm);
+            double lCryst = vm.IsRectangular ? vm.ThicknessMm : Math.Max(10.0, vm.DetectorLengthMm);
             double tRef = Math.Max(0.0, vm.ReflectorThicknessMm);
             double tCas = Math.Max(0.0, vm.CasingThicknessMm);
             double tWin = vm.WindowThicknessMm > 0.0 ? vm.WindowThicknessMm : tCas;
@@ -248,9 +248,15 @@ namespace GammaSandbox.Views
                 double rCoaxCan = rCryst + tCuCup + gapSide + tSideCf;
                 totalRadius = Math.Max(rCoaxCan, containerSpanR);
 
-                frontWindowZ = (lCryst / 2.0) + 0.06 + gapFront + tWinCf;
+                frontWindowZ = (lCryst / 2.0) + (vm.UsesExpandedCoaxial ? tOdl : 0.06) + gapFront + tWinCf;
                 zDetBot = (lCryst / 2.0) - lCup - tHook - gapRear - tSideCf;
                 totalLength = frontWindowZ - zDetBot;
+                if(vm.UsesExpandedCoaxial)
+                {
+                    totalRadius=Math.Max(rCryst+tOdl+tCuCup+gapSide+tSideCf,containerSpanR);
+                    zDetBot=lCryst/2+tOdl-105-tHook-gapRear-tSideCf;
+                    totalLength=frontWindowZ-zDetBot;
+                }
             }
             else
             {
@@ -301,7 +307,7 @@ namespace GammaSandbox.Views
             double availH = Math.Max(100, h - marginY * 2);
 
             double baseScale = Math.Min(availW / sceneWidthMm, availH / sceneHeightMm);
-            baseScale = Math.Max(0.6, Math.Min(4.5, baseScale));
+            baseScale = Math.Max(0.6, Math.Min(vm.IsRectangular ? 12.0 : 4.5, baseScale));
             double scale = baseScale * _zoomFactor;
 
             // Origin: center of crystal (Z=0, R=0) in screen coordinates
@@ -376,7 +382,15 @@ namespace GammaSandbox.Views
             // 4. Draw Detector Assembly Geometry with Master Envelope 2D Transform
             using (context.PushTransform(detMatrix))
             {
-                if (topology == "well_type")
+                if(vm.UsesExpandedCoaxial)
+                {
+                    DrawExpandedCoaxial(context,ToScreen,vm);
+                }
+                else if (vm.UsesIndependentGeometry)
+                {
+                    DrawIndependent(context, ToScreen, vm);
+                }
+                else if (topology == "well_type")
                 {
                     DrawWellType(context, ToScreen, scale, rCryst, lCryst, tRef, tCas, tWin, tLg, enablePmt, lPmt, rWell, dWell, tLiner,
                         casingBrush, casingPen, reflectorBrush, reflectorPen, crystalBrush, crystalPen, cavityBrush);
@@ -407,14 +421,17 @@ namespace GammaSandbox.Views
             Matrix combinedSrcMatrix = srcMatrix * detMatrix;
             using (context.PushTransform(combinedSrcMatrix))
             {
-                DrawSource(context, ToScreen, scale, cx, cy, topology, inWell, rCryst, lCryst, tRef, tCas,
+                double sourceLength = (vm.UsesIndependentGeometry || vm.UsesExpandedCoaxial) && !inWell ? 2*(frontWindowZ-(topology=="coaxial" ? 3+tCas : tRef+tCas)) : lCryst;
+                DrawSource(context, ToScreen, scale, cx, cy, topology, inWell, rCryst, sourceLength, tRef, tCas,
                     rWell, dWell, standoff, vm.SelectedNuclide.Name, vm.SourceDiskRadiusMm,
                     containerGeom, matrixMat, fillHeight, containerWall, vialRadius, vialHeight,
                     marRadius, marHeight, marWellDepth, marGap, sampleVolMl);
             }
 
             // 6. Dimension Annotations & Callouts
-            DrawAnnotations(context, ToScreen, scale, cx, cy, frontWindowZ, detTiltRad, topology, inWell,
+            if(vm.IsRectangular)
+                DrawText(context, $"W × H × T = {vm.WidthMm:G4} × {vm.HeightMm:G4} × {vm.ThicknessMm:G4} mm", ToScreen(-rCryst,-lCryst/2-5),11,Brushes.LightSkyBlue);
+            else DrawAnnotations(context, ToScreen, scale, cx, cy, frontWindowZ, detTiltRad, topology, inWell,
                 rCryst, lCryst, tRef, tCas, rWell, dWell, rCore, dCore, standoff);
 
             // 7. Header Badge and Information Overlay
@@ -431,6 +448,25 @@ namespace GammaSandbox.Views
                 10.0,
                 hintBrush);
             context.DrawText(formattedHint, new Point(w - formattedHint.Width - 14, h - 25));
+            }
+        }
+
+        private static void DrawIndependent(DrawingContext context, Func<double,double,Point> screen, MainViewModel vm)
+        {
+            double half=vm.IsRectangular ? vm.WidthMm/2 : vm.DetectorRadiusMm;
+            double h=vm.IsRectangular ? vm.ThicknessMm : vm.DetectorLengthMm;
+            void Rect(double x1,double x2,double z1,double z2,IBrush fill,IPen? pen=null) => context.DrawRectangle(fill,pen,new Rect(screen(x1,z2),screen(x2,z1)));
+            var passive=new SolidColorBrush(Color.Parse("#94A3B8"));
+            double c=vm.CasingThicknessMm, w=vm.WindowThicknessMm>=0 ? vm.WindowThicknessMm : c;
+            Rect(-half-c,half+c,-h/2-c,h/2+w,passive,new Pen(Brushes.SlateGray,1));
+            Rect(-half,half,-h/2,h/2,new SolidColorBrush(Color.Parse("#CBD5E1")));
+            Rect(-half+vm.SideDeadLayerMm,half-vm.SideDeadLayerMm,-h/2+vm.RearDeadLayerMm,h/2-vm.FrontDeadLayerMm,GetCrystalBrush(vm.DetectorMaterial),new Pen(GetCrystalOutlineBrush(vm.DetectorMaterial),1));
+            if(vm.IsWellType)
+            {
+                double rw=vm.WellRadiusMm, liner=vm.WellLinerThicknessMm, bottom=h/2-vm.WellDepthMm;
+                Rect(-rw-liner-vm.FrontDeadLayerMm,rw+liner+vm.FrontDeadLayerMm,bottom-liner-vm.FrontDeadLayerMm,h/2,Brushes.LightGray);
+                Rect(-rw-liner,rw+liner,bottom-liner,h/2+w,passive);
+                Rect(-rw,rw,bottom,h/2+w,Brushes.White);
             }
         }
 
@@ -1314,6 +1350,9 @@ namespace GammaSandbox.Views
                 "coaxial" => "Closed-End Coaxial HPGe",
                 _ => "Solid Cylindrical Detector"
             };
+            if(vm.IsRectangular) topoName="Rectangular semiconductor";
+            else if(vm.UsesIndependentGeometry && vm.IsWellType) topoName="HPGe front sample well";
+            else if(vm.UsesIndependentGeometry) topoName="Broad-energy HPGe cylinder";
 
             DrawText(context, topoName, new Point(24, 22), 12.5, Brushes.White);
 
@@ -1333,11 +1372,14 @@ namespace GammaSandbox.Views
             }
 
             string matText = $"Material: {material} (ρ = {vm.DetectorDensityGcm3:F2} g/cm³)";
+            if(vm.UsesIndependentGeometry) activeVolCm3=vm.IndependentActiveVolumeMm3/1000;
             string volText = $"Active Crystal Volume: {activeVolCm3:F1} cm³";
             string placeText = inWell
                 ? "Geometry: 4π Internal Cavity (Near 100% Geometry)"
                 : $"Geometry: 2π External Facing (Standoff = {vm.StandoffDistanceMm:F1} mm)";
             string envText = $"Environment: {vm.SelectedEnvironmentPreset.Name}";
+            if(vm.SelectedDetectorPresetId is not ("nai-3x3" or "hpge-bulletized"))
+                placeText=inWell ? "Geometry: internal sample well; high solid angle" : $"External source; standoff {vm.StandoffDistanceMm:F1} mm";
             string atmoText = $"Atmosphere: {vm.AtmosphereDisplayName}";
 
             DrawText(context, matText, new Point(24, 43), 10.5, new SolidColorBrush(Color.Parse("#94A3B8")));
@@ -1380,7 +1422,15 @@ namespace GammaSandbox.Views
                 curX += badgeWidth + 10;
             }
 
-            if (topology == "coaxial")
+            if(vm.UsesIndependentGeometry)
+            {
+                DrawBadge($"Active {vm.DetectorMaterial}",GetCrystalBrush(vm.DetectorMaterial),GetCrystalOutlineBrush(vm.DetectorMaterial));
+                DrawBadge("Inactive host/contact layer",Brushes.LightGray,Brushes.SlateGray);
+                DrawBadge($"Window ({vm.WindowMaterial})",Brushes.LightGray,Brushes.SlateGray);
+                DrawBadge("Housing (Al)",Brushes.SlateGray,Brushes.LightGray);
+                if(vm.IsWellType) DrawBadge("Clear well / Al liner",Brushes.Gray,Brushes.Cyan);
+            }
+            else if (topology == "coaxial")
             {
                 DrawBadge($"Active Crystal ({vm.DetectorMaterial})", new SolidColorBrush(Color.Parse("#7C3AED")), Brushes.MediumPurple);
                 DrawBadge("Dead Layer (Inactive Ge)", new SolidColorBrush(Color.Parse("#3B0764")), Brushes.Purple);
@@ -1683,27 +1733,9 @@ namespace GammaSandbox.Views
             }
         }
 
-        private static IBrush GetCrystalBrush(string material)
-        {
-            if (material.Contains("HPGe") || material.Contains("Ge"))
-                return new SolidColorBrush(Color.Parse("#7C3AED")); // Purple 600
-            if (material.Contains("LaBr") || material.Contains("LANTHANUM"))
-                return new SolidColorBrush(Color.Parse("#059669")); // Emerald 600
-            if (material.Contains("BGO"))
-                return new SolidColorBrush(Color.Parse("#D97706")); // Amber 600
-            return new SolidColorBrush(Color.Parse("#0284C7"));     // Sky 600 (NaI default)
-        }
+        private static IBrush GetCrystalBrush(string material) => new SolidColorBrush(Color.Parse(GammaSandbox.Models.DetectorLibrary.TryGetMaterial(material,out var info) ? info.Fill : "#64748B"));
 
-        private static IBrush GetCrystalOutlineBrush(string material)
-        {
-            if (material.Contains("HPGe") || material.Contains("Ge"))
-                return new SolidColorBrush(Color.Parse("#C084FC")); // Purple 400
-            if (material.Contains("LaBr") || material.Contains("LANTHANUM"))
-                return new SolidColorBrush(Color.Parse("#34D399")); // Emerald 400
-            if (material.Contains("BGO"))
-                return new SolidColorBrush(Color.Parse("#FCD34D")); // Amber 300
-            return new SolidColorBrush(Color.Parse("#7DD3FC"));     // Sky 300
-        }
+        private static IBrush GetCrystalOutlineBrush(string material) => new SolidColorBrush(Color.Parse(GammaSandbox.Models.DetectorLibrary.TryGetMaterial(material,out var info) ? info.Outline : "#94A3B8"));
 
         private static IBrush GetMatrixBrush(string material)
         {

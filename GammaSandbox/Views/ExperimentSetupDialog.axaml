@@ -400,10 +400,15 @@
                         <Border Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Detector Model Preset &amp; Topology" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="Save detector…" Click="OnSaveDetectorClicked"/>
+                                    <Button Content="Load detector…" Click="OnLoadDetectorClicked"/>
+                                </StackPanel>
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="Detector Model Preset:" FontSize="11.5" Opacity="0.8"/>
-                                    <ComboBox ItemsSource="{Binding DetectorPresets}"
-                                              SelectedIndex="{Binding SelectedPresetIndex}" 
+                                    <ComboBox ItemsSource="{Binding DetectorCategories}" SelectedItem="{Binding DetectorCategory}" HorizontalAlignment="Stretch"/>
+                                    <ComboBox ItemsSource="{Binding CategoryDetectorPresets}"
+                                              SelectedItem="{Binding BrowserDetectorPreset}"
                                               HorizontalAlignment="Stretch">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate x:DataType="models:DetectorPreset">
@@ -418,6 +423,24 @@
                                     </ComboBox>
                                 </StackPanel>
 
+                                <TextBlock Text="{Binding DetectorTechnicalSummary}" TextWrapping="Wrap" FontSize="11"/>
+                                <TextBlock Text="{Binding ResolutionValidationMessage}" TextWrapping="Wrap" FontSize="11"/>
+                                <Grid ColumnDefinitions="*,*">
+                                    <StackPanel Grid.Column="0"><TextBlock Text="Response range min (keV)"/><TextBox Text="{Binding ResolutionMinKeV}"/></StackPanel>
+                                    <StackPanel Grid.Column="1"><TextBlock Text="Response range max (keV)"/><TextBox Text="{Binding ResolutionMaxKeV}"/></StackPanel>
+                                </Grid>
+                                <TextBlock Text="Transport energy deposition + empirical Gaussian response; no complete readout simulation." TextWrapping="Wrap" FontSize="11"/>
+                                <ComboBox ItemsSource="{Binding AvailableCrystalShapes}" SelectedItem="{Binding CrystalShape}" HorizontalAlignment="Stretch"/>
+                                <Grid ColumnDefinitions="*,*,*" IsVisible="{Binding IsRectangular}">
+                                    <StackPanel Grid.Column="0"><TextBlock Text="Width x (mm)"/><TextBox Text="{Binding WidthMm}"/></StackPanel>
+                                    <StackPanel Grid.Column="1"><TextBlock Text="Height y (mm)"/><TextBox Text="{Binding HeightMm}"/></StackPanel>
+                                    <StackPanel Grid.Column="2"><TextBlock Text="Thickness z (mm)"/><TextBox Text="{Binding ThicknessMm}"/></StackPanel>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*,*">
+                                    <StackPanel Grid.Column="0"><TextBlock Text="Front inactive (mm)"/><TextBox Text="{Binding FrontDeadLayerMm}"/></StackPanel>
+                                    <StackPanel Grid.Column="1"><TextBlock Text="Side inactive (mm)"/><TextBox Text="{Binding SideDeadLayerMm}"/></StackPanel>
+                                    <StackPanel Grid.Column="2"><TextBlock Text="Rear inactive (mm)"/><TextBox Text="{Binding RearDeadLayerMm}"/></StackPanel>
+                                </Grid>
                                 <Grid ColumnDefinitions="*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                         <TextBlock Text="Topology:" FontSize="11" Opacity="0.8"/>

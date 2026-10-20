@@ -68,6 +68,7 @@ private:
     G4VPhysicalVolume* PlaceMasterEnvelope(G4LogicalVolume* envelopeLog, G4LogicalVolume* logicWorld, G4double zEnvMid);
 
     G4VPhysicalVolume* ConstructSolidCylinderGeometry(G4LogicalVolume* logicWorld);
+    G4VPhysicalVolume* ConstructIndependentGeometry(G4LogicalVolume* logicWorld);
     G4VPhysicalVolume* ConstructWellTypeGeometry(G4LogicalVolume* logicWorld);
     G4VPhysicalVolume* ConstructCoaxialGeometry(G4LogicalVolume* logicWorld);
 

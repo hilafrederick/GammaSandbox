@@ -1,0 +1,469 @@
+{
+  "preset": {
+    "Name": "3\u0022\u00D73\u0022 NaI(Tl 0.2 wt%) Scintillator",
+    "Topology": "solid_cylinder",
+    "Material": "G4_SODIUM_IODIDE",
+    "DensityGcm3": 3.67,
+    "RadiusMm": 38.1,
+    "LengthMm": 76.2,
+    "ReflectorThicknessMm": 0.5,
+    "CasingThicknessMm": 0.8,
+    "WindowThicknessMm": 0.8,
+    "WindowMaterial": "G4_Al",
+    "LightGuideThicknessMm": 3,
+    "Well": {
+      "RadiusMm": 8,
+      "DepthMm": 40,
+      "LinerThicknessMm": 0.5,
+      "LinerMaterial": "G4_Al"
+    },
+    "Coaxial": {
+      "CoreRadiusMm": 4.35,
+      "CoreDepthMm": 32.6,
+      "OuterDeadLayerMm": 1.3,
+      "InnerDeadLayerMm": 0.3,
+      "BulletRadiusMm": 8,
+      "BoreTipRadiusMm": 5,
+      "ContactPinRadiusMm": 1.2,
+      "ContactPinLengthMm": 32.6,
+      "CopperCupThicknessMm": 0.8,
+      "CopperCupLengthMm": 105,
+      "CopperCupBottomMm": 3
+    },
+    "Scintillator": {
+      "OpticalWindowThicknessMm": 3,
+      "OpticalWindowMaterial": "G4_SILICON_DIOXIDE",
+      "EnablePmtBackscatter": true,
+      "PmtLengthMm": 20,
+      "PmtDensityGcm3": 0.6
+    },
+    "CoeffA": 0,
+    "CoeffB": 0.05599,
+    "CoeffC": 0.289452,
+    "IsCustom": false,
+    "BadgeText": "NaI(Tl)"
+  },
+  "config": {
+    "Physics": {
+      "constructor": "standard_option4",
+      "gammaCutMm": 0.1,
+      "electronCutMm": 0.1,
+      "positronCutMm": 0.1,
+      "fluorescence": "default",
+      "auger": "default",
+      "rayleigh": "default",
+      "bremsstrahlung": "default"
+    },
+    "TotalEvents": 4096,
+    "AcquisitionHistoryOffset": 0,
+    "AcquisitionClock": null,
+    "RecordPulses": false,
+    "Threads": 1,
+    "Channels": 2048,
+    "MaxEnergyKeV": 3000,
+    "EnergyBinWidthKeV": 1.46484375,
+    "Source": "Co60",
+    "MonoEnergyKeV": 1332.5,
+    "Seed": 24680,
+    "OutputPath": null,
+    "SaveEngineStatusPath": null,
+    "RestoreEngineStatusPath": null,
+    "PreservePrngState": false,
+    "RestorePrngAfterRun": false,
+    "RecordTrajectories": false,
+    "MaxRecordedTrajectories": 0,
+    "Nuclide": {
+      "id": "Co60",
+      "name": "Co-60",
+      "displayName": "Co-60 (1173.2 \u002B 1332.5 keV Cascade)",
+      "sourceType": "RadioactiveIon",
+      "halfLifeSeconds": 166348349,
+      "halfLifeDisplay": "5.27 years",
+      "specificActivityBqPerG": 41822175310850.51,
+      "specificActivityDisplay": "41.82 TBq/g (1130.3 Ci/g)",
+      "isCascade": true,
+      "discreteLines": [
+        {
+          "EnergyKeV": 7.47,
+          "Yield": 0.01,
+          "Description": "7.47 keV (Ni K\u03B1 X-rays)",
+          "IsXRay": true,
+          "IsAnnihilation": false
+        },
+        {
+          "EnergyKeV": 8.3,
+          "Yield": 0.001,
+          "Description": "8.30 keV (Ni K\u03B2 X-rays)",
+          "IsXRay": true,
+          "IsAnnihilation": false
+        },
+        {
+          "EnergyKeV": 1173.23,
+          "Yield": 0.9984999999999999,
+          "Description": "1173.2 keV (\u03B3\u2081 Cascade)",
+          "IsXRay": false,
+          "IsAnnihilation": false
+        },
+        {
+          "EnergyKeV": 1332.49,
+          "Yield": 0.9998,
+          "Description": "1332.5 keV (\u03B3\u2082 Cascade)",
+          "IsXRay": false,
+          "IsAnnihilation": false
+        }
+      ],
+      "z": 27,
+      "a": 60,
+      "isomerLevel": 0,
+      "isomerEnergyKeV": 0,
+      "targetLines": [
+        {
+          "energyKeV": 7.47,
+          "intensity": 0.01,
+          "isSumPeak": false,
+          "isXRay": true,
+          "isAnnihilation": false,
+          "label": "7.47 keV (Ni K\u03B1 X-rays)"
+        },
+        {
+          "energyKeV": 8.3,
+          "intensity": 0.001,
+          "isSumPeak": false,
+          "isXRay": true,
+          "isAnnihilation": false,
+          "label": "8.30 keV (Ni K\u03B2 X-rays)"
+        },
+        {
+          "energyKeV": 1173.23,
+          "intensity": 99.85,
+          "isSumPeak": false,
+          "isXRay": false,
+          "isAnnihilation": false,
+          "label": "1173.2 keV (\u03B3\u2081 Cascade)"
+        },
+        {
+          "energyKeV": 1332.49,
+          "intensity": 99.98,
+          "isSumPeak": false,
+          "isXRay": false,
+          "isAnnihilation": false,
+          "label": "1332.5 keV (\u03B3\u2082 Cascade)"
+        },
+        {
+          "energyKeV": 2505.72,
+          "intensity": 0,
+          "isSumPeak": true,
+          "isXRay": false,
+          "isAnnihilation": false,
+          "label": "2505.7 keV (Sum Peak)"
+        }
+      ],
+      "characteristicPeaks": [
+        {
+          "EnergyKeV": 7.47,
+          "Label": "7.47 keV (Ni K\u03B1 X-rays)"
+        },
+        {
+          "EnergyKeV": 8.3,
+          "Label": "8.30 keV (Ni K\u03B2 X-rays)"
+        },
+        {
+          "EnergyKeV": 1173.23,
+          "Label": "1173.2 keV (\u03B3\u2081 Cascade)"
+        },
+        {
+          "EnergyKeV": 1332.49,
+          "Label": "1332.5 keV (\u03B3\u2082 Cascade)"
+        },
+        {
+          "EnergyKeV": 2505.72,
+          "Label": "2505.7 keV (Sum Peak)"
+        }
+      ],
+      "defaultMaxEnergyKeV": 3000
+    },
+    "ActivityKBq": 37,
+    "CoolingTimeSeconds": 0,
+    "LiveTimeSeconds": 60,
+    "EffectiveEmissionRate": 10000,
+    "StandoffDistanceMm": 10,
+    "SourceDiskRadiusMm": 2.5,
+    "SourceXMm": 0,
+    "SourceYMm": 0,
+    "SourceZMm": 0,
+    "SourceTiltThetaDeg": 0,
+    "SourceAzimuthPhiDeg": 0,
+    "SourceThetaDeg": 0,
+    "SourcePhiDeg": 0,
+    "EmissionMode": 1,
+    "NuclideMixture": [
+      {
+        "Nuclide": {
+          "id": "Co60",
+          "name": "Co-60",
+          "displayName": "Co-60 (1173.2 \u002B 1332.5 keV Cascade)",
+          "sourceType": "RadioactiveIon",
+          "halfLifeSeconds": 166348349,
+          "halfLifeDisplay": "5.27 years",
+          "specificActivityBqPerG": 41822175310850.51,
+          "specificActivityDisplay": "41.82 TBq/g (1130.3 Ci/g)",
+          "isCascade": true,
+          "discreteLines": [
+            {
+              "EnergyKeV": 7.47,
+              "Yield": 0.01,
+              "Description": "7.47 keV (Ni K\u03B1 X-rays)",
+              "IsXRay": true,
+              "IsAnnihilation": false
+            },
+            {
+              "EnergyKeV": 8.3,
+              "Yield": 0.001,
+              "Description": "8.30 keV (Ni K\u03B2 X-rays)",
+              "IsXRay": true,
+              "IsAnnihilation": false
+            },
+            {
+              "EnergyKeV": 1173.23,
+              "Yield": 0.9984999999999999,
+              "Description": "1173.2 keV (\u03B3\u2081 Cascade)",
+              "IsXRay": false,
+              "IsAnnihilation": false
+            },
+            {
+              "EnergyKeV": 1332.49,
+              "Yield": 0.9998,
+              "Description": "1332.5 keV (\u03B3\u2082 Cascade)",
+              "IsXRay": false,
+              "IsAnnihilation": false
+            }
+          ],
+          "z": 27,
+          "a": 60,
+          "isomerLevel": 0,
+          "isomerEnergyKeV": 0,
+          "targetLines": [
+            {
+              "energyKeV": 7.47,
+              "intensity": 0.01,
+              "isSumPeak": false,
+              "isXRay": true,
+              "isAnnihilation": false,
+              "label": "7.47 keV (Ni K\u03B1 X-rays)"
+            },
+            {
+              "energyKeV": 8.3,
+              "intensity": 0.001,
+              "isSumPeak": false,
+              "isXRay": true,
+              "isAnnihilation": false,
+              "label": "8.30 keV (Ni K\u03B2 X-rays)"
+            },
+            {
+              "energyKeV": 1173.23,
+              "intensity": 99.85,
+              "isSumPeak": false,
+              "isXRay": false,
+              "isAnnihilation": false,
+              "label": "1173.2 keV (\u03B3\u2081 Cascade)"
+            },
+            {
+              "energyKeV": 1332.49,
+              "intensity": 99.98,
+              "isSumPeak": false,
+              "isXRay": false,
+              "isAnnihilation": false,
+              "label": "1332.5 keV (\u03B3\u2082 Cascade)"
+            },
+            {
+              "energyKeV": 2505.72,
+              "intensity": 0,
+              "isSumPeak": true,
+              "isXRay": false,
+              "isAnnihilation": false,
+              "label": "2505.7 keV (Sum Peak)"
+            }
+          ],
+          "characteristicPeaks": [
+            {
+              "EnergyKeV": 7.47,
+              "Label": "7.47 keV (Ni K\u03B1 X-rays)"
+            },
+            {
+              "EnergyKeV": 8.3,
+              "Label": "8.30 keV (Ni K\u03B2 X-rays)"
+            },
+            {
+              "EnergyKeV": 1173.23,
+              "Label": "1173.2 keV (\u03B3\u2081 Cascade)"
+            },
+            {
+              "EnergyKeV": 1332.49,
+              "Label": "1332.5 keV (\u03B3\u2082 Cascade)"
+            },
+            {
+              "EnergyKeV": 2505.72,
+              "Label": "2505.7 keV (Sum Peak)"
+            }
+          ],
+          "defaultMaxEnergyKeV": 3000
+        },
+        "ActivityKBq": 37,
+        "ActivityMicroCi": 1,
+        "IsEnabled": true,
+        "CoolingTimeMinutes": 0,
+        "LiveTimeSeconds": 60,
+        "CurrentActivityKBq": 37,
+        "ExpectedDecays": 2220000,
+        "CurrentActivityDisplay": "37.00 kBq (1.000 \u03BCCi)",
+        "ExpectedDecaysDisplay": "2,220,000 decays"
+      }
+    ],
+    "DiscreteLines": [
+      {
+        "EnergyKeV": 661.657,
+        "Intensity": 1,
+        "Description": "",
+        "SamplingWeight": 1
+      }
+    ],
+    "SpectrumBins": [
+      {
+        "EMinKeV": 20,
+        "EMaxKeV": 30,
+        "Weight": 3.2,
+        "RangeDisplay": "20.0 \u2013 30.0 keV"
+      },
+      {
+        "EMinKeV": 30,
+        "EMaxKeV": 40,
+        "Weight": 9.8,
+        "RangeDisplay": "30.0 \u2013 40.0 keV"
+      },
+      {
+        "EMinKeV": 40,
+        "EMaxKeV": 50,
+        "Weight": 15.4,
+        "RangeDisplay": "40.0 \u2013 50.0 keV"
+      },
+      {
+        "EMinKeV": 50,
+        "EMaxKeV": 60,
+        "Weight": 18.6,
+        "RangeDisplay": "50.0 \u2013 60.0 keV"
+      },
+      {
+        "EMinKeV": 60,
+        "EMaxKeV": 70,
+        "Weight": 24.1,
+        "RangeDisplay": "60.0 \u2013 70.0 keV"
+      },
+      {
+        "EMinKeV": 70,
+        "EMaxKeV": 80,
+        "Weight": 16.5,
+        "RangeDisplay": "70.0 \u2013 80.0 keV"
+      },
+      {
+        "EMinKeV": 80,
+        "EMaxKeV": 90,
+        "Weight": 9.2,
+        "RangeDisplay": "80.0 \u2013 90.0 keV"
+      },
+      {
+        "EMinKeV": 90,
+        "EMaxKeV": 100,
+        "Weight": 3.2,
+        "RangeDisplay": "90.0 \u2013 100.0 keV"
+      }
+    ],
+    "SourceGeometry": "point_disk",
+    "Matrix": {
+      "Material": "G4_AIR",
+      "DensityGcm3": 0.0012,
+      "FillHeightMm": 1,
+      "ContainerWallMm": 0.5
+    },
+    "Vial": {
+      "OuterRadiusMm": 12,
+      "HeightMm": 50
+    },
+    "Marinelli": {
+      "OuterRadiusMm": 65,
+      "TotalHeightMm": 100,
+      "WellDepthMm": 65,
+      "AnnularGapMm": 2
+    },
+    "Topology": "solid_cylinder",
+    "DetectorMaterial": "G4_SODIUM_IODIDE",
+    "DetectorDensityGcm3": 3.67,
+    "DetectorRadiusMm": 38.1,
+    "DetectorLengthMm": 76.2,
+    "ReflectorThicknessMm": 0.5,
+    "CasingThicknessMm": 0.8,
+    "WindowThicknessMm": 0.8,
+    "WindowMaterial": "G4_Al",
+    "LightGuideThicknessMm": 3,
+    "Well": {
+      "RadiusMm": 8.5,
+      "DepthMm": 39,
+      "LinerThicknessMm": 0.5,
+      "LinerMaterial": "G4_Al"
+    },
+    "Coaxial": {
+      "CoreRadiusMm": 5,
+      "CoreDepthMm": 50,
+      "OuterDeadLayerMm": 0.7,
+      "InnerDeadLayerMm": 0.3,
+      "BulletRadiusMm": 8,
+      "BoreTipRadiusMm": 5,
+      "ContactPinRadiusMm": 1.2,
+      "ContactPinLengthMm": 20,
+      "CopperCupThicknessMm": 0.8,
+      "CopperCupLengthMm": 105,
+      "CopperCupBottomMm": 3
+    },
+    "Scintillator": {
+      "OpticalWindowThicknessMm": 3,
+      "OpticalWindowMaterial": "G4_SILICON_DIOXIDE",
+      "EnablePmtBackscatter": true,
+      "PmtLengthMm": 20,
+      "PmtDensityGcm3": 0.6
+    },
+    "SourceInWell": false,
+    "DetectorXMm": 0,
+    "DetectorYMm": 0,
+    "DetectorZMm": 0,
+    "DetectorTiltThetaDeg": 0,
+    "DetectorAzimuthPhiDeg": 0,
+    "DetectorThetaDeg": 0,
+    "DetectorPhiDeg": 0,
+    "Environment": {
+      "Preset": "bare",
+      "Atmosphere": "air",
+      "LeadThicknessMm": 0,
+      "TinThicknessMm": 0,
+      "CopperThicknessMm": 0,
+      "CavityRadiusMm": 100,
+      "CavityHeightMm": 350,
+      "TableThicknessMm": 25,
+      "TableWidthMm": 800,
+      "RoomDistanceM": 1.8,
+      "WallThicknessMm": 150,
+      "IsShieldEnclosure": false,
+      "IsGraded": false,
+      "IsCountingRoom": false
+    },
+    "ResolutionCoeffA": 0,
+    "ResolutionCoeffB": 0.05599,
+    "ResolutionCoeffC": 0.289452,
+    "ResolutionPct662": 7.51353484662913
+  },
+  "widths": [
+    13.774533723265737,
+    19.898770661326594,
+    49.71382926016091,
+    76.08129012186922,
+    132.55646394026508
+  ]
+}

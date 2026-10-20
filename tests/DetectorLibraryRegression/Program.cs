@@ -1,0 +1,241 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using GammaSandbox.Models;
+using GammaSandbox.ViewModels;
+using GammaSandbox.Services;
+
+var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
+var baseline = Path.Combine(root, "tests/DetectorLibraryRegression/baseline");
+Directory.CreateDirectory(baseline);
+bool capture = args.Contains("--capture");
+if(args.Contains("--catalog"))
+{
+    var text=new System.Text.StringBuilder("# Detector preset catalog\n\nGenerated from the built-in definitions. Full dimensions are mm; resolution coefficients use MeV. New response curves are representative approximations except the constrained manufacturer-specification fit described below.\n\n");
+    foreach(string category in DetectorLibrary.Categories)
+    {
+        text.AppendLine("## " + category + "\n");
+        text.AppendLine("| Stable ID | Material / density (g/cm³) | Dimensions / topology | a, b, c | Reference FWHM | Provenance |\n|---|---|---|---|---|---|");
+        foreach(var p in MainViewModel.Presets.Where(p=>p.Family==category)) text.AppendLine(FormattableString.Invariant($"| `{p.Id}` | {p.Material} / {p.DensityGcm3:G6} | {p.DimensionsLabel}; {p.Topology} | {p.CoeffA:G10}, {p.CoeffB:G10}, {p.CoeffC:G10} | {p.CalculateFwhmKeV(p.ReferenceEnergyKeV):F3} keV at {p.ReferenceEnergyKeV:G6} keV | {p.Provenance} |"));
+        text.AppendLine();
+        foreach(var p in MainViewModel.Presets.Where(p=>p.Family==category)) text.AppendLine($"- **{p.Id}** — {p.ResolutionProvenance} Supported range: {p.ResolutionMinKeV:G6}–{p.ResolutionMaxKeV:G6} keV. {p.Assumptions}");
+        text.AppendLine();
+    }
+    File.WriteAllText(Path.Combine(root,"docs/detector-presets.md"),text.ToString()); return;
+}
+if (args.Contains("--render")) { RenderChecks.Run(root); return; }
+foreach (int index in new[] { 0, 3 })
+{
+    var vm = new MainViewModel();
+    vm.ApplyPreset(index);
+    var config = vm.CreateSimulationConfig(24680, 4096, threads: 1);
+    config.EmissionMode = SourceEmissionMode.DiscreteLines;
+    config.DiscreteLines = new() { new() { EnergyKeV = 661.657, Intensity = 1 } };
+    var snapshot = new { preset = MainViewModel.Presets[index], config,
+        widths = new[] { 59.5, 122.0, 661.657, 1332.5, 3000.0 }.Select(e => MainViewModel.Presets[index].CalculateFwhmKeV(e)).ToArray() };
+    var path = Path.Combine(baseline, $"protected-{index}.json");
+    if (capture) File.WriteAllText(path, JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true }));
+    else Compare(JsonNode.Parse(File.ReadAllText(path))!, JsonSerializer.SerializeToNode(snapshot)!, "protected " + index);
+    if (args.Contains("--native") || capture)
+    {
+        var service = new Geant4SimulationService();
+        var spectrum = await service.RunSimulationAsync(config);
+        var native = Path.Combine(baseline, $"raw-{index}.json");
+        if (capture) File.WriteAllText(native, JsonSerializer.Serialize(spectrum.RawCounts));
+        else Require(spectrum.RawCounts.SequenceEqual(JsonSerializer.Deserialize<long[]>(File.ReadAllText(native))!), "Fixed-seed protected raw spectrum changed");
+    }
+}
+Console.WriteLine(capture ? "Protected baselines captured before implementation." : "Protected baseline checks passed.");
+
+if (!capture)
+{
+    Require(MainViewModel.Presets.Select(p=>p.Id).Distinct().Count()==MainViewModel.Presets.Count,"Duplicate stable IDs");
+    var vm = new MainViewModel();
+    foreach (var p in MainViewModel.Presets)
+    {
+        vm.SelectedDetectorPresetId=p.Id;
+        var config=vm.CreateSimulationConfig(24680,4096,threads:1);
+        DetectorValidation.Validate(config);
+        Require(config.DetectorMaterial==p.Material && config.CrystalShape==p.Shape && config.DetectorDensityGcm3==p.DensityGcm3,"Incomplete preset application");
+        Require(!string.IsNullOrEmpty(p.Assumptions) && !string.IsNullOrEmpty(p.ResolutionProvenance),"Missing provenance");
+        var roundTrip=JsonSerializer.Deserialize<SimulationConfig>(JsonSerializer.Serialize(config))!;
+        Require(JsonNode.DeepEquals(Geant4SimulationService.DetectorPayload(config),Geant4SimulationService.DetectorPayload(roundTrip)),"IPC persistence round trip");
+        vm.LoadDetectorConfiguration(DetectorConfigurationPersistence.Save(config));
+        Require(JsonNode.DeepEquals(Geant4SimulationService.DetectorPayload(config),Geant4SimulationService.DetectorPayload(vm.CreateSimulationConfig())),"Loading a saved detector changed geometry");
+        var trajectory=vm.CreateSimulationConfig(24680,4096,recordTrajectories:true,maxTrajectories:100,threads:1);
+        Require(JsonNode.DeepEquals(Geant4SimulationService.DetectorPayload(config),Geant4SimulationService.DetectorPayload(trajectory)),"Trajectory payload mismatch");
+        foreach(int protectedIndex in new[]{0,3})
+        {
+            vm.ApplyPreset(protectedIndex);
+            var original=JsonNode.Parse(File.ReadAllText(Path.Combine(baseline,$"protected-{protectedIndex}.json")))!["config"]!;
+            var previous=JsonSerializer.Deserialize<SimulationConfig>(original.ToJsonString())!;
+            vm.LoadDetectorConfiguration(original.ToJsonString());
+            Require(JsonNode.DeepEquals(Geant4SimulationService.DetectorPayload(previous),Geant4SimulationService.DetectorPayload(vm.CreateSimulationConfig())),"Legacy saved configuration changed IPC");
+            vm.ApplyPreset(protectedIndex);
+            var restored=vm.CreateSimulationConfig(24680,4096,threads:1);
+            Require(JsonNode.DeepEquals(Geant4SimulationService.DetectorPayload(previous),Geant4SimulationService.DetectorPayload(restored)),"Switching back changed protected IPC after " + p.Id);
+        }
+    }
+    vm.SelectedDetectorPresetId="czt-15";
+    vm.WidthMm=16;
+    Require(vm.SelectedDetectorPresetId=="custom" && MainViewModel.Presets.Single(p=>p.Id=="czt-15").WidthMm==15,"Editing mutated a builtin");
+    foreach(var mutate in new Action<SimulationConfig>[] {c=>c.DetectorMaterial="typo",c=>c.CrystalShape="sphere",c=>c.DetectorDensityGcm3=double.NaN,c=>c.WidthMm=0,c=>c.FrontDeadLayerMm=10,c=>c.ResolutionCoeffC=-100})
+    {
+        var c=vm.CreateSimulationConfig(); mutate(c);
+        bool rejected=false; try { DetectorValidation.Validate(c); } catch(ArgumentException) {rejected=true;}
+        Require(rejected,"Invalid detector accepted");
+    }
+    var broad=MainViewModel.Presets.Single(p=>p.Id=="hpge-broad-energy");
+    Require(Math.Abs(broad.CalculateFwhmKeV(122)-0.72)<1e-10 && Math.Abs(broad.CalculateFwhmKeV(1332)-1.90)<1e-10,"BEGe specification fit");
+    var withClock=vm.CreateSimulationConfig(); withClock.AcquisitionClock=new AcquisitionClock(new[]{new DecayComponent("photon",1000,double.PositiveInfinity)});
+    Require(DetectorConfigurationPersistence.Load(DetectorConfigurationPersistence.Save(withClock)).AcquisitionClock==null,"Detector snapshot retained source-clock state");
+    Console.WriteLine($"Passed {MainViewModel.Presets.Count} IDs, preset application, family switching, IPC/persistence, custom isolation, and invalid-input checks.");
+
+    foreach (string state in new[] { nameof(MainViewModel.IsContinuousAcquiring), nameof(MainViewModel.IsRunning), nameof(MainViewModel.IsTracingTrajectories) })
+    {
+        var locked=new MainViewModel();
+        locked.SelectedDetectorPresetId="czt-15";
+        locked.WidthMm=16; // Reselecting this preset would otherwise reset the custom edit.
+        var original=JsonSerializer.Serialize(locked.CreateSimulationConfig());
+        int selected=locked.SelectedPresetIndex;
+        var other=new MainViewModel(); other.SelectedDetectorPresetId="hpge-bulletized";
+        string saved=other.SaveDetectorConfiguration();
+        int geometryChanges=0;
+        locked.GeometryChanged+=()=>geometryChanges++;
+        typeof(MainViewModel).GetProperty(state)!.SetValue(locked,true);
+        Require(!locked.CanEditParameters,"Detector controls remain editable: " + state);
+        foreach(var attempt in new Action[] {
+            ()=>locked.SelectedPresetIndex=3,
+            ()=>locked.SelectedPresetIndex=selected,
+            ()=>locked.ApplyPreset(0),
+            ()=>locked.ApplyPreset(selected),
+            ()=>locked.BrowserDetectorPreset=MainViewModel.Presets[3],
+            ()=>locked.SelectedDetectorPresetId="nai-3x3",
+            ()=>locked.LoadDetectorConfiguration(saved)
+        })
+        {
+            attempt();
+            Require(locked.SelectedPresetIndex==selected && JsonSerializer.Serialize(locked.CreateSimulationConfig())==original && geometryChanges==0,"Running detector changed: " + state);
+        }
+        typeof(MainViewModel).GetProperty(state)!.SetValue(locked,false);
+        Require(locked.CanEditParameters,"Detector controls did not unlock: " + state);
+        locked.SelectedDetectorPresetId="nai-3x3";
+        Require(locked.SelectedDetectorPresetId=="nai-3x3" && geometryChanges>0,"Preset remained locked after acquisition: " + state);
+        locked.LoadDetectorConfiguration(saved);
+        Require(locked.SelectedDetectorPresetId=="hpge-bulletized","Configuration loading remained locked after acquisition: " + state);
+    }
+    Console.WriteLine("Passed detector selection/application/load freeze during continuous, batch and trajectory runs, and editing after completion.");
+}
+if(args.Contains("--smoke"))
+{
+    var reports=new List<object>();
+    Environment.SetEnvironmentVariable("GS_GEOMETRY_AUDIT","1");
+    foreach(var p in MainViewModel.Presets.Where(p=>!p.IsCustom))
+    {
+        using var service=new Geant4SimulationService();
+        var log=new System.Text.StringBuilder();
+        service.LogReceived += line => { lock(log) log.AppendLine(line); };
+        var vm=new MainViewModel(); vm.SelectedDetectorPresetId=p.Id;
+        foreach(double energy in p.Material is "G4_Ge" or "GS_CdTe" ? new[]{59.5,1332.0} : new[]{661.657})
+        {
+            var c=vm.CreateSimulationConfig(13579,4096,threads:1);
+            c.EmissionMode=SourceEmissionMode.DiscreteLines; c.DiscreteLines=new() {new(){EnergyKeV=energy,Intensity=1}};
+            c.StandoffDistanceMm=10; c.SourceDiskRadiusMm=2.5; c.SourceInWell=p.Topology=="well_type";
+            c.RecordTrajectories=true; c.MaxRecordedTrajectories=32;
+            var spectrum=await service.RunSimulationAsync(c);
+            Require(spectrum.Trajectories?.Count>0,"Trajectory request returned no events");
+            Require(spectrum.RawCounts.Sum()>0,"No energy deposition: " + p.Id);
+            Require(spectrum.RawCounts.Skip((int)Math.Ceiling(energy/spectrum.KeVPerChannel)+1).Sum()==0,"Energy exceeds monoenergetic source");
+            string logText; lock(log) logText=log.ToString();
+            Require(logText.Contains("GEOMETRY_AUDIT"),"Missing native geometry audit");
+            var report=new {p.Id,energyKeV=energy,config=c,counts=spectrum.RawCounts.Sum(),audit=logText.Split('\n').Where(l=>l.Contains("GEOMETRY_AUDIT")).Last(),physics=spectrum.Metadata.Physics};
+            var audit=JsonNode.Parse(report.audit[report.audit.IndexOf('{')..])!;
+            Require(audit["sensitive_logical"]!.GetValue<string>()=="Crystal_Log","Wrong sensitive volume");
+            Require(Math.Abs(audit["density"]!.GetValue<double>()-p.DensityGcm3)<1e-10,"Native density differs from preset");
+            var stoichiometry=p.Material switch
+            {
+                "GS_CZT"=>new Dictionary<string,int>{{"Cd",9},{"Zn",1},{"Te",10}},
+                "GS_CdTe"=>new(){{"Cd",1},{"Te",1}},
+                "GS_LaBr3_Host"=>new(){{"La",1},{"Br",3}},
+                "G4_CERIUM_BROMIDE"=>new(){{"Ce",1},{"Br",3}},
+                "G4_BGO"=>new(){{"Bi",4},{"Ge",3},{"O",12}},
+                "GS_GAGG_Host"=>new(){{"Gd",3},{"Al",2},{"Ga",3},{"O",12}},
+                "GS_SrI2_Host"=>new(){{"Sr",1},{"I",2}},
+                "GS_CsI_Host"=>new(){{"Cs",1},{"I",1}},
+                "GS_PVT"=>new(){{"C",9},{"H",10}},
+                _=>null
+            };
+            if(stoichiometry!=null)
+            {
+                var ratios=audit["elements"]!.AsArray().Select(e=>e!["mass_fraction"]!.GetValue<double>()/e["atomic_mass"]!.GetValue<double>()/stoichiometry[e["symbol"]!.GetValue<string>()]).ToArray();
+                Require(ratios.All(r=>Math.Abs(r/ratios[0]-1)<1e-10),"Wrong native stoichiometry for " + p.Id);
+            }
+            if(p.Id!="hpge-bulletized") Require(!audit["overlap"]!.GetValue<bool>(),"Unexpected native overlap in " + p.Id);
+            if(p.UseIndependentGeometry) Require(Math.Abs(audit["active_volume_mm3"]!.GetValue<double>()-vm.IndependentActiveVolumeMm3)/vm.IndependentActiveVolumeMm3<0.005,"Native active volume differs from display");
+            if(p.Material=="GS_CZT")
+            {
+                var atoms=audit["elements"]!.AsArray().Select(e=>e!["mass_fraction"]!.GetValue<double>()/e["atomic_mass"]!.GetValue<double>()).ToArray();
+                Require(Math.Abs(atoms[0]/atoms[1]-9)<1e-10 && Math.Abs(atoms[2]/atoms[1]-10)<1e-10,"CZT is not Cd:Zn:Te=9:1:10");
+            }
+            reports.Add(report);
+            Directory.CreateDirectory(Path.Combine(root,"artifacts/phase2"));
+            using(var writer=new StreamWriter(Path.Combine(root,"artifacts/phase2",$"{p.Id}-{energy}.csv")))
+            {
+                writer.WriteLine("Energy_keV,Raw_counts,Gaussian_counts");
+                for(int bin=0;bin<spectrum.Channels;bin++) writer.WriteLine(FormattableString.Invariant($"{spectrum.GetChannelEnergy(bin):G17},{spectrum.RawCounts[bin]},{spectrum.SmearedCounts[bin]}"));
+            }
+            Console.WriteLine($"SMOKE {p.Id} {energy} keV: {spectrum.RawCounts.Sum()} hits; overlap={audit["overlap"]}; volume={audit["active_volume_mm3"]} mm³");
+        }
+        Directory.CreateDirectory(Path.Combine(root,"artifacts/phase2"));
+        File.WriteAllText(Path.Combine(root,"artifacts/phase2",p.Id+".log"),log.ToString());
+    }
+    File.WriteAllText(Path.Combine(root,"artifacts/phase2/smoke.json"),JsonSerializer.Serialize(reports,new JsonSerializerOptions{WriteIndented=true}));
+    Environment.SetEnvironmentVariable("GS_GEOMETRY_AUDIT",null);
+}
+if(args.Contains("--density"))
+{
+    Environment.SetEnvironmentVariable("GS_GEOMETRY_AUDIT","1");
+    using var service=new Geant4SimulationService();
+    string? latest=null;
+    service.LogReceived+=line=>{if(line.Contains("GEOMETRY_AUDIT")) latest=line;};
+    foreach(var id in new[]{"hpge-broad-energy","czt-15","bgo-2x2","cebr3-2x2"})
+    {
+        var vm=new MainViewModel(); vm.SelectedDetectorPresetId=id;
+        var c=vm.CreateSimulationConfig(24680,64,threads:1);
+        c.EmissionMode=SourceEmissionMode.DiscreteLines; c.DiscreteLines=new(){new(){EnergyKeV=661.657,Intensity=1}};
+        foreach(var factor in new[]{1.01,1.0,1.01})
+        {
+            c.DetectorDensityGcm3=vm.DetectorDensityGcm3*factor;
+            await service.RunSimulationAsync(c);
+            var audit=JsonNode.Parse(latest![latest!.IndexOf('{')..])!;
+            Require(Math.Abs(audit["density"]!.GetValue<double>()-c.DetectorDensityGcm3)<1e-10,"Density override/cache failed: " + id);
+        }
+    }
+    // Check protected definitions in the same process after creating density variants.
+    foreach(int i in new[]{0,3})
+    {
+        var c=JsonSerializer.Deserialize<SimulationConfig>(JsonNode.Parse(File.ReadAllText(Path.Combine(baseline,$"protected-{i}.json")))!["config"]!.ToJsonString())!;
+        c.TotalEvents=64;
+        await service.RunSimulationAsync(c);
+        var audit=JsonNode.Parse(latest![latest!.IndexOf('{')..])!;
+        Require(Math.Abs(audit["density"]!.GetValue<double>()-c.DetectorDensityGcm3)<1e-10,"Protected material cache was changed");
+    }
+    Environment.SetEnvironmentVariable("GS_GEOMETRY_AUDIT",null);
+    // Fresh processes disable audit sampling before exact transport comparisons.
+    foreach(int i in new[]{0,3})
+    {
+        using var cleanService=new Geant4SimulationService();
+        var c=JsonSerializer.Deserialize<SimulationConfig>(JsonNode.Parse(File.ReadAllText(Path.Combine(baseline,$"protected-{i}.json")))!["config"]!.ToJsonString())!;
+        var spectrum=await cleanService.RunSimulationAsync(c);
+        Require(spectrum.RawCounts.SequenceEqual(JsonSerializer.Deserialize<long[]>(File.ReadAllText(Path.Combine(baseline,$"raw-{i}.json")))!),"Density variants changed protected transport");
+    }
+    Console.WriteLine("Passed density overrides, nominal restoration, repeated material cache reuse, and protected fixed-seed transport.");
+}
+
+static void Require(bool value, string message) { if (!value) throw new Exception(message); }
+static void Compare(JsonNode expected, JsonNode actual, string path)
+{
+    // Added metadata is allowed; every pre-existing field must remain equivalent.
+    if (expected is JsonObject obj)
+        foreach (var kv in obj) { Require(actual.AsObject().ContainsKey(kv.Key), path + "." + kv.Key); Compare(kv.Value!, actual[kv.Key]!, path + "." + kv.Key); }
+    else Require(JsonNode.DeepEquals(expected, actual), path + " changed");
+}
