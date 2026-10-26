@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using GammaSandbox.Models;
 using GammaSandbox.ViewModels;
@@ -10,14 +11,26 @@ namespace GammaSandbox.Views
 {
     public partial class ExperimentSetupDialog : Window
     {
+        private readonly MainViewModel? _liveViewModel;
+        private readonly MainViewModel _workingViewModel;
+        private bool _isCommitted;
+
+        public bool IsCommitted => _isCommitted;
+        public MainViewModel WorkingViewModel => _workingViewModel;
+
         public ExperimentSetupDialog()
         {
             InitializeComponent();
+            _workingViewModel = new MainViewModel(isWorkingCopy: true);
+            DataContext = _workingViewModel;
         }
 
-        public ExperimentSetupDialog(MainViewModel viewModel, int initialTabIndex = 0) : this()
+        public ExperimentSetupDialog(MainViewModel viewModel, int initialTabIndex = 0)
         {
-            DataContext = viewModel;
+            InitializeComponent();
+            _liveViewModel = viewModel;
+            _workingViewModel = viewModel.CreateConfigurationWorkingCopy();
+            DataContext = _workingViewModel;
             if (SetupTabControl != null)
             {
                 SetupTabControl.SelectedIndex = initialTabIndex;
@@ -37,6 +50,33 @@ namespace GammaSandbox.Views
         }
 
         private MainViewModel? ViewModel => DataContext as MainViewModel;
+
+        private void OnSaveClicked(object? sender, RoutedEventArgs e)
+        {
+            if (_liveViewModel != null && _workingViewModel != null)
+            {
+                _isCommitted = true;
+                _liveViewModel.CommitConfigurationFromWorkingCopy(_workingViewModel);
+            }
+            Close();
+        }
+
+        private void OnCancelClicked(object? sender, RoutedEventArgs e)
+        {
+            _isCommitted = false;
+            Close();
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape)
+            {
+                OnCancelClicked(this, new RoutedEventArgs());
+                e.Handled = true;
+                return;
+            }
+            base.OnKeyDown(e);
+        }
 
         private async void OnSaveDetectorClicked(object? sender, RoutedEventArgs e)
         {
@@ -116,10 +156,5 @@ namespace GammaSandbox.Views
         }
 
         private void OnResetPhysicsClicked(object? sender, RoutedEventArgs e) => ViewModel?.ResetPhysicsDefaults();
-
-        private void OnCloseClicked(object? sender, RoutedEventArgs e)
-        {
-            Close();
-        }
     }
 }

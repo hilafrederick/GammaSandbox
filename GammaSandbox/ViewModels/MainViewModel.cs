@@ -220,6 +220,8 @@ namespace GammaSandbox.ViewModels
         private readonly string _sharedEngineStatusPath = Path.Combine(Path.GetTempPath(), $"g4_engine_status_{Environment.ProcessId}.rndm");
         private byte[]? _lastCommittedEngineStatusBytes = null;
         private bool _isApplyingPreset = false;
+        private bool _isApplyingTransaction = false;
+        private readonly bool _isWorkingCopy = false;
 
         // Detector Preset & Topologies
         private int _selectedPresetIndex = 0;
@@ -710,8 +712,13 @@ namespace GammaSandbox.ViewModels
 
         static MainViewModel() => DetectorLibrary.Expand(Presets);
 
-        public MainViewModel()
+        public MainViewModel() : this(isWorkingCopy: false)
         {
+        }
+
+        public MainViewModel(bool isWorkingCopy)
+        {
+            _isWorkingCopy = isWorkingCopy;
             // UI-owned view models publish spectrum and collection changes on that dispatcher.
             // Standalone/headless acquisition callers do not need a dispatcher pump.
             _uiDispatcher = Avalonia.Application.Current != null && Dispatcher.UIThread.CheckAccess()
@@ -798,10 +805,13 @@ namespace GammaSandbox.ViewModels
             _selectedThreadOption = _availableThreads.FirstOrDefault(t => t.Threads == defaultThreads) ?? _availableThreads.Last();
 
             _simulationService = new Geant4SimulationService();
-            _simulationService.ProgressChanged += OnProgressChanged;
+            if (!isWorkingCopy)
+            {
+                _simulationService.ProgressChanged += OnProgressChanged;
             _simulationService.InitializationChanged += OnEngineInitializationChanged;
             _simulationService.WarmupStatusChanged += OnWarmupStatusChanged;
             _simulationService.LogReceived += OnLogReceived;
+            }
 
             ApplyPreset(0);
             ApplyContainerPreset(0);
@@ -1532,6 +1542,7 @@ namespace GammaSandbox.ViewModels
 
         public void DeleteSharedEngineStatus()
         {
+            if (_isWorkingCopy) return;
             _lastCommittedEngineStatusBytes = null;
             _simulationService.SetCommittedPrngB64(null);
             try
@@ -1567,6 +1578,7 @@ namespace GammaSandbox.ViewModels
 
         private void InvalidateDetectorSpectrum()
         {
+            if (_isWorkingCopy || _isApplyingTransaction) return;
             DeleteSharedEngineStatus();
             if (_currentSpectrum != null && !_isApplyingPreset)
             {
@@ -3608,8 +3620,11 @@ namespace GammaSandbox.ViewModels
             "Initializing Geant4 engine & physics tables..." +
             (_simulationService.HasCompletedInitialization ? string.Empty : " First use may take longer.");
 
-        public void StartEngineWarmup() => _simulationService.StartBackgroundWarmup();
-        public Task StopEngineWarmupAsync() => _simulationService.StopBackgroundWarmupAsync();
+        public void StartEngineWarmup()
+        {
+            if (!_isWorkingCopy) _simulationService.StartBackgroundWarmup();
+        }
+        public Task StopEngineWarmupAsync() => _isWorkingCopy ? Task.CompletedTask : _simulationService.StopBackgroundWarmupAsync();
 
         public int HistoriesToTrace
         {

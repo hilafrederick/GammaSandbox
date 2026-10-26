@@ -81,7 +81,7 @@ public partial class MainViewModel
     private void DetectorGeometryEdited() { InvalidateDetectorSpectrum(); GeometryChanged?.Invoke(); }
     private void MarkDetectorEdited(string? name)
     {
-        if (_isApplyingPreset) return;
+        if (_isApplyingPreset || _isApplyingTransaction) return;
         if (name is "DetectorMaterial" or "DetectorDensityGcm3" or "DetectorRadiusMm" or "DetectorLengthMm" or "Topology" or "CrystalShape" or "WidthMm" or "HeightMm" or "ThicknessMm" or "CoeffA" or "CoeffB" or "CoeffC" or "ResolutionMinKeV" or "ResolutionMaxKeV" or "ReflectorThicknessMm" or "CasingThicknessMm" or "WindowThicknessMm" or "WindowMaterial" or "LightGuideThicknessMm" or "FrontDeadLayerMm" or "SideDeadLayerMm" or "RearDeadLayerMm" || name?.StartsWith("Coaxial") == true || name?.StartsWith("Well") == true || name is "EnablePmtBackscatter" or "OpticalWindowThicknessMm" or "OpticalWindowMaterial" or "PmtLengthMm" or "PmtDensityGcm3")
         {
             _detectorEdited=true;
