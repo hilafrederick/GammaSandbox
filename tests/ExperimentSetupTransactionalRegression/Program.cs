@@ -191,6 +191,90 @@ internal static class Program
         Require(dialog2.IsCommitted, "Dialog IsCommitted must be true after Save");
         Require(Math.Abs(liveVm.DetectorRadiusMm - 88.8) < 1e-4, "liveVm must be committed to 88.8 after dialog Save");
 
+        // 8. Test Environment Geometry Customization & Reset
+        Console.WriteLine("Test 7: Environment Geometry Customization & Reset...");
+        var envVm = new MainViewModel();
+        // Select Counting Room preset (index 3)
+        envVm.SelectedEnvironmentPresetIndex = 3;
+        Require(envVm.EnvironmentPresetId == "counting_room", "Active preset must be counting_room");
+        Require(!envVm.IsEnvironmentEdited, "IsEnvironmentEdited must initially be false for counting_room");
+        Require(!envVm.IsCustomEnvironment, "IsCustomEnvironment must initially be false for counting_room");
+        Require(Math.Abs(envVm.EnvironmentTableThicknessMm - 25.0) < 1e-4, "Default TableThicknessMm must be 25.0");
+
+        // Freely edit table thickness
+        envVm.EnvironmentTableThicknessMm = 45.0;
+        Require(Math.Abs(envVm.EnvironmentTableThicknessMm - 45.0) < 1e-4, "TableThicknessMm must be editable to 45.0");
+        Require(envVm.IsEnvironmentEdited, "IsEnvironmentEdited must be true after customizing TableThicknessMm");
+        Require(envVm.IsCustomEnvironment, "IsCustomEnvironment must be true after customizing TableThicknessMm");
+
+        // Reset to default
+        envVm.ResetActiveEnvironmentPresetToDefaults();
+        Require(Math.Abs(envVm.EnvironmentTableThicknessMm - 25.0) < 1e-4, "TableThicknessMm must be restored to 25.0");
+        Require(!envVm.IsEnvironmentEdited, "IsEnvironmentEdited must be false after reset");
+        Require(!envVm.IsCustomEnvironment, "IsCustomEnvironment must be false after reset");
+
+        // Select Standard Lead Castle preset (index 1)
+        envVm.SelectedEnvironmentPresetIndex = 1;
+        Require(envVm.EnvironmentPresetId == "lead_shield", "Active preset must be lead_shield");
+        Require(Math.Abs(envVm.EnvironmentCavityRadiusMm - 100.0) < 1e-4, "Default CavityRadiusMm must be 100.0");
+        Require(!envVm.IsEnvironmentEdited, "IsEnvironmentEdited must be false for lead_shield");
+
+        // Freely edit cavity radius
+        envVm.EnvironmentCavityRadiusMm = 150.0;
+        Require(Math.Abs(envVm.EnvironmentCavityRadiusMm - 150.0) < 1e-4, "CavityRadiusMm must be editable to 150.0");
+        Require(envVm.IsEnvironmentEdited, "IsEnvironmentEdited must be true after customizing CavityRadiusMm");
+
+        // Reset to default
+        envVm.ResetActiveEnvironmentPresetToDefaults();
+        Require(Math.Abs(envVm.EnvironmentCavityRadiusMm - 100.0) < 1e-4, "CavityRadiusMm must be restored to 100.0");
+        Require(!envVm.IsEnvironmentEdited, "IsEnvironmentEdited must be false after reset");
+
+        // 9. Test Detector Customization & Reset to Default
+        Console.WriteLine("Test 8: Detector Customization & Reset to Default...");
+        var detVm = new MainViewModel();
+        detVm.ApplyPreset(0); // 3x3 NaI
+        double defaultDetRadius = detVm.DetectorRadiusMm;
+        double defaultDetCoeffA = detVm.CoeffA;
+        double defaultDetCoeffB = detVm.CoeffB;
+        double defaultDetCoeffC = detVm.CoeffC;
+        string defaultBadge = detVm.DetectorSummaryBadge;
+        string defaultPresetId = detVm.SelectedDetectorPresetId;
+
+        Require(defaultPresetId == "nai-3x3", "Initial preset ID must be nai-3x3");
+
+        // Tweak detector radius and resolution coefficients
+        detVm.DetectorRadiusMm = 50.0;
+        detVm.CoeffA = 0.0123;
+        Require(detVm.SelectedDetectorPresetId == "custom", "SelectedDetectorPresetId must be 'custom' after edit");
+        Require(detVm.DetectorSummaryBadge.StartsWith("Custom"), "Badge must reflect custom detector after edit");
+
+        // Reset to default
+        detVm.ResetActiveDetectorPresetToDefaults();
+        Require(Math.Abs(detVm.DetectorRadiusMm - defaultDetRadius) < 1e-4, "DetectorRadiusMm must be restored");
+        Require(Math.Abs(detVm.CoeffA - defaultDetCoeffA) < 1e-4, "CoeffA must be restored");
+        Require(Math.Abs(detVm.CoeffB - defaultDetCoeffB) < 1e-4, "CoeffB must be restored");
+        Require(Math.Abs(detVm.CoeffC - defaultDetCoeffC) < 1e-4, "CoeffC must be restored");
+        Require(detVm.SelectedDetectorPresetId == defaultPresetId, "SelectedDetectorPresetId must revert to nai-3x3");
+        Require(detVm.DetectorSummaryBadge == defaultBadge, "DetectorSummaryBadge must revert to template badge");
+
+        // 10. Test Dialog Reset Buttons via Event Handlers
+        Console.WriteLine("Test 9: Dialog Reset Buttons via Event Handlers...");
+        var dialog3 = new ExperimentSetupDialog(liveVm, initialTabIndex: 2); // Environment tab
+        dialog3.WorkingViewModel.SelectedEnvironmentPresetIndex = 3; // Counting room
+        dialog3.WorkingViewModel.EnvironmentTableThicknessMm = 60.0;
+        Require(dialog3.WorkingViewModel.IsEnvironmentEdited, "Working copy environment must be edited");
+
+        var onResetEnvMethod = typeof(ExperimentSetupDialog).GetMethod("OnResetEnvironmentPresetClicked", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        onResetEnvMethod.Invoke(dialog3, new object?[] { null, null });
+        Require(Math.Abs(dialog3.WorkingViewModel.EnvironmentTableThicknessMm - 25.0) < 1e-4, "Table thickness must revert via dialog reset button");
+        Require(!dialog3.WorkingViewModel.IsEnvironmentEdited, "IsEnvironmentEdited must revert to false via dialog reset button");
+
+        double factoryRadius = MainViewModel.Presets[dialog3.WorkingViewModel.SelectedPresetIndex].RadiusMm;
+        dialog3.WorkingViewModel.DetectorRadiusMm = 95.0;
+        var onResetDetMethod = typeof(ExperimentSetupDialog).GetMethod("OnResetDetectorPresetClicked", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        onResetDetMethod.Invoke(dialog3, new object?[] { null, null });
+        Require(Math.Abs(dialog3.WorkingViewModel.DetectorRadiusMm - factoryRadius) < 1e-4, "Detector radius must revert to factory radius via dialog reset button");
+
         Console.ForegroundColor = ConsoleColor.Green;
         Console.WriteLine("All ExperimentSetupTransactionalRegression tests passed successfully!");
         Console.ResetColor();

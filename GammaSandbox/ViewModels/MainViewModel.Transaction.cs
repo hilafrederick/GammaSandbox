@@ -125,6 +125,8 @@ public sealed class ExperimentSetupSnapshot
     public string EnvironmentPresetId { get; init; } = "shielded_lead_castle";
     public int SelectedEnvironmentPresetIndex { get; init; }
     public int SelectedAtmosphereIndex { get; init; }
+    public bool EnvironmentEdited { get; init; }
+    public string EnvironmentProvenance { get; init; } = "preset";
     public double EnvironmentLeadThicknessMm { get; init; }
     public double EnvironmentCavityRadiusMm { get; init; }
     public double EnvironmentCavityHeightMm { get; init; }
@@ -216,13 +218,16 @@ public sealed class ExperimentSetupSnapshot
         if (SelectedEnvironmentPresetIndex != other.SelectedEnvironmentPresetIndex ||
             SelectedAtmosphereIndex != other.SelectedAtmosphereIndex ||
             EnvironmentPresetId != other.EnvironmentPresetId ||
+            EnvironmentEdited != other.EnvironmentEdited ||
             Math.Abs(EnvironmentLeadThicknessMm - other.EnvironmentLeadThicknessMm) > 1e-4 ||
             Math.Abs(EnvironmentCavityRadiusMm - other.EnvironmentCavityRadiusMm) > 1e-4 ||
             Math.Abs(EnvironmentCavityHeightMm - other.EnvironmentCavityHeightMm) > 1e-4 ||
             Math.Abs(EnvironmentTinThicknessMm - other.EnvironmentTinThicknessMm) > 1e-4 ||
             Math.Abs(EnvironmentCopperThicknessMm - other.EnvironmentCopperThicknessMm) > 1e-4 ||
             Math.Abs(EnvironmentTableThicknessMm - other.EnvironmentTableThicknessMm) > 1e-4 ||
-            Math.Abs(EnvironmentRoomDistanceM - other.EnvironmentRoomDistanceM) > 1e-4)
+            Math.Abs(EnvironmentRoomDistanceM - other.EnvironmentRoomDistanceM) > 1e-4 ||
+            Math.Abs(EnvironmentTableWidthMm - other.EnvironmentTableWidthMm) > 1e-4 ||
+            Math.Abs(EnvironmentWallThicknessMm - other.EnvironmentWallThicknessMm) > 1e-4)
         {
             return true;
         }
@@ -336,6 +341,8 @@ public sealed class ExperimentSetupSnapshot
         if (SelectedContainerPresetIndex != other.SelectedContainerPresetIndex) return true;
         if (SelectedPresetIndex != other.SelectedPresetIndex) return true;
         if (DetectorEdited != other.DetectorEdited) return true;
+        if (SelectedEnvironmentPresetIndex != other.SelectedEnvironmentPresetIndex) return true;
+        if (EnvironmentEdited != other.EnvironmentEdited) return true;
         if (DiscreteLinesTextInput != other.DiscreteLinesTextInput) return true;
         if (SpectrumBinsTextInput != other.SpectrumBinsTextInput) return true;
         return false;
@@ -465,6 +472,8 @@ public partial class MainViewModel
             EnvironmentPresetId = _environmentPresetId,
             SelectedEnvironmentPresetIndex = _selectedEnvironmentPresetIndex,
             SelectedAtmosphereIndex = SelectedAtmosphereIndex,
+            EnvironmentEdited = _environmentEdited,
+            EnvironmentProvenance = EnvironmentProvenance,
             EnvironmentLeadThicknessMm = _environmentLeadThicknessMm,
             EnvironmentCavityRadiusMm = _environmentCavityRadiusMm,
             EnvironmentCavityHeightMm = _environmentCavityHeightMm,
@@ -611,6 +620,7 @@ public partial class MainViewModel
         _environmentPresetId = snapshot.EnvironmentPresetId;
         _selectedEnvironmentPresetIndex = snapshot.SelectedEnvironmentPresetIndex;
         _environmentAtmosphere = (snapshot.SelectedAtmosphereIndex == 1) ? "vacuum" : "air";
+        _environmentEdited = snapshot.EnvironmentEdited;
         _environmentLeadThicknessMm = snapshot.EnvironmentLeadThicknessMm;
         _environmentCavityRadiusMm = snapshot.EnvironmentCavityRadiusMm;
         _environmentCavityHeightMm = snapshot.EnvironmentCavityHeightMm;
@@ -811,6 +821,9 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(SelectedAtmosphereIndex));
         OnPropertyChanged(nameof(SelectedEnvironmentPreset));
         OnPropertyChanged(nameof(IsCustomEnvironmentPreset));
+        OnPropertyChanged(nameof(IsCustomEnvironment));
+        OnPropertyChanged(nameof(IsEnvironmentEdited));
+        OnPropertyChanged(nameof(EnvironmentProvenance));
         OnPropertyChanged(nameof(IsShieldEnclosure));
         OnPropertyChanged(nameof(IsCountingRoom));
         OnPropertyChanged(nameof(HasLinerLayers));
@@ -820,10 +833,13 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(EnvironmentBadgeText));
         OnPropertyChanged(nameof(EnvironmentLeadThicknessMm));
         OnPropertyChanged(nameof(EnvironmentCavityRadiusMm));
+        OnPropertyChanged(nameof(EnvironmentCavityHeightMm));
         OnPropertyChanged(nameof(EnvironmentTinThicknessMm));
         OnPropertyChanged(nameof(EnvironmentCopperThicknessMm));
         OnPropertyChanged(nameof(EnvironmentTableThicknessMm));
+        OnPropertyChanged(nameof(EnvironmentTableWidthMm));
         OnPropertyChanged(nameof(EnvironmentRoomDistanceM));
+        OnPropertyChanged(nameof(EnvironmentWallThicknessMm));
         OnPropertyChanged(nameof(BatchIncrementModeIndex));
         OnPropertyChanged(nameof(BatchIncrementValue));
         OnPropertyChanged(nameof(EffectiveEmissionRate));

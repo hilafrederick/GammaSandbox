@@ -209,6 +209,7 @@ namespace GammaSandbox.Models
         public double TableWidthMm { get; set; } = 800.0;
         public double RoomDistanceM { get; set; } = 1.8;
         public double WallThicknessMm { get; set; } = 150.0;
+        public string Provenance { get; set; } = "preset";
 
         public bool IsShieldEnclosure => Preset == "lead_shield" || Preset == "graded_shield" || (Preset == "custom" && LeadThicknessMm > 0.0);
         public bool IsGraded => Preset == "graded_shield" || (Preset == "custom" && (TinThicknessMm > 0.0 || CopperThicknessMm > 0.0));
@@ -230,6 +231,7 @@ namespace GammaSandbox.Models
         public double TableWidthMm { get; set; } = 800.0;
         public double RoomDistanceM { get; set; } = 1.8;
         public double WallThicknessMm { get; set; } = 150.0;
+        public string Provenance { get; set; } = "preset";
         public double DefaultDetectorTiltDeg { get; set; } = 0.0;
         public bool IsCustom { get; set; } = false;
         public string BadgeText => Id switch

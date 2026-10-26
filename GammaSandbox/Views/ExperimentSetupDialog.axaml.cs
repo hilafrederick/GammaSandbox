@@ -155,6 +155,10 @@ namespace GammaSandbox.Views
             if (ViewModel != null) ViewModel.MaxEnergyKeV = 3000.0;
         }
 
+        private void OnResetDetectorPresetClicked(object? sender, RoutedEventArgs e) => ViewModel?.ResetActiveDetectorPresetToDefaults();
+
+        private void OnResetEnvironmentPresetClicked(object? sender, RoutedEventArgs e) => ViewModel?.ResetActiveEnvironmentPresetToDefaults();
+
         private void OnResetPhysicsClicked(object? sender, RoutedEventArgs e) => ViewModel?.ResetPhysicsDefaults();
     }
 }

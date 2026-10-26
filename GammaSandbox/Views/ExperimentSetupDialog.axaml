@@ -406,6 +406,7 @@
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button Content="Save detector…" Click="OnSaveDetectorClicked"/>
                                     <Button Content="Load detector…" Click="OnLoadDetectorClicked"/>
+                                    <Button Content="Reset to Default" Click="OnResetDetectorPresetClicked"/>
                                 </StackPanel>
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="Detector Model Preset:" FontSize="11.5" Opacity="0.8"/>
@@ -659,6 +660,10 @@
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Shielding Castle &amp; Surrounding Medium" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
 
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="Reset to Default" Click="OnResetEnvironmentPresetClicked"/>
+                                </StackPanel>
+
                                 <Grid ColumnDefinitions="*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                         <TextBlock Text="Environment Preset:" FontSize="11.5" Opacity="0.8"/>
@@ -694,26 +699,30 @@
 
                                 <!-- Lead Castle & Graded Cave Dimensions -->
                                 <StackPanel Spacing="8" IsVisible="{Binding IsShieldEnclosure}">
-                                    <Grid ColumnDefinitions="*,*">
+                                    <Grid ColumnDefinitions="*,*,*">
                                         <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                             <TextBlock Text="Lead Shield (mm Pb):" FontSize="11" Opacity="0.8"/>
-                                            <TextBox Text="{Binding EnvironmentLeadThicknessMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomEnvironmentPreset}"/>
+                                            <TextBox Text="{Binding EnvironmentLeadThicknessMm, Mode=TwoWay}"/>
                                         </StackPanel>
-                                        <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
+                                        <StackPanel Grid.Column="1" Margin="3,0,3,0" Spacing="3">
                                             <TextBlock Text="Cavity Radius (mm):" FontSize="11" Opacity="0.8"/>
-                                            <TextBox Text="{Binding EnvironmentCavityRadiusMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomEnvironmentPreset}"/>
+                                            <TextBox Text="{Binding EnvironmentCavityRadiusMm, Mode=TwoWay}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Margin="6,0,0,0" Spacing="3">
+                                            <TextBlock Text="Cavity Height (mm):" FontSize="11" Opacity="0.8"/>
+                                            <TextBox Text="{Binding EnvironmentCavityHeightMm, Mode=TwoWay}"/>
                                         </StackPanel>
                                     </Grid>
 
                                     <!-- Graded Liners -->
-                                    <Grid ColumnDefinitions="*,*" IsVisible="{Binding HasLinerLayers}">
+                                    <Grid ColumnDefinitions="*,*">
                                         <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                             <TextBlock Text="Tin Liner (mm Sn):" FontSize="11" Opacity="0.8"/>
-                                            <TextBox Text="{Binding EnvironmentTinThicknessMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomEnvironmentPreset}"/>
+                                            <TextBox Text="{Binding EnvironmentTinThicknessMm, Mode=TwoWay}"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
                                             <TextBlock Text="Copper Liner (mm Cu):" FontSize="11" Opacity="0.8"/>
-                                            <TextBox Text="{Binding EnvironmentCopperThicknessMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomEnvironmentPreset}"/>
+                                            <TextBox Text="{Binding EnvironmentCopperThicknessMm, Mode=TwoWay}"/>
                                         </StackPanel>
                                     </Grid>
                                 </StackPanel>
@@ -723,11 +732,21 @@
                                     <Grid ColumnDefinitions="*,*">
                                         <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                             <TextBlock Text="Al Bench Top (mm):" FontSize="11" Opacity="0.8"/>
-                                            <TextBox Text="{Binding EnvironmentTableThicknessMm, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomEnvironmentPreset}"/>
+                                            <TextBox Text="{Binding EnvironmentTableThicknessMm, Mode=TwoWay}"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
+                                            <TextBlock Text="Table Width (mm):" FontSize="11" Opacity="0.8"/>
+                                            <TextBox Text="{Binding EnvironmentTableWidthMm, Mode=TwoWay}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,*">
+                                        <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                             <TextBlock Text="Room Walls (m):" FontSize="11" Opacity="0.8"/>
-                                            <TextBox Text="{Binding EnvironmentRoomDistanceM, Mode=TwoWay}" IsReadOnly="{Binding !IsCustomEnvironmentPreset}"/>
+                                            <TextBox Text="{Binding EnvironmentRoomDistanceM, Mode=TwoWay}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
+                                            <TextBlock Text="Wall Thickness (mm):" FontSize="11" Opacity="0.8"/>
+                                            <TextBox Text="{Binding EnvironmentWallThicknessMm, Mode=TwoWay}"/>
                                         </StackPanel>
                                     </Grid>
                                 </StackPanel>

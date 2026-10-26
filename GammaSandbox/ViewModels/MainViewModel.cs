@@ -295,6 +295,7 @@ namespace GammaSandbox.ViewModels
         private double _environmentRoomDistanceM = 1.8;
         private double _environmentWallThicknessMm = 150.0;
         private bool _isApplyingEnvironmentPreset = false;
+        private bool _environmentEdited = false;
         private bool _showShieldEnclosure = true;
         
         // Empirical resolution coefficients: FWHM(E_MeV) = a + b * sqrt(max(0, E + c * E^2))
@@ -1467,6 +1468,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _detectorTiltThetaDeg, value))
                 {
+                    OnEnvironmentDimensionChanged();
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
@@ -2128,6 +2130,11 @@ namespace GammaSandbox.ViewModels
                 if (!CanEditParameters) return;
                 if (value >= 0 && value < EnvironmentPresets.Count)
                 {
+                    if (value == _selectedEnvironmentPresetIndex && _environmentEdited)
+                    {
+                        ApplyEnvironmentPreset(EnvironmentPresets[value]);
+                        return;
+                    }
                     _selectedEnvironmentPresetIndex = value;
                     OnPropertyChanged();
                     ApplyEnvironmentPreset(EnvironmentPresets[value]);
@@ -2149,6 +2156,13 @@ namespace GammaSandbox.ViewModels
         }
 
         public bool IsCustomEnvironmentPreset => SelectedEnvironmentPreset.IsCustom;
+        public bool IsCustomEnvironment => _environmentEdited || SelectedEnvironmentPreset.IsCustom;
+        public bool IsEnvironmentEdited
+        {
+            get => _environmentEdited;
+            set => SetField(ref _environmentEdited, value);
+        }
+        public string EnvironmentProvenance => _environmentEdited ? "custom (edited preset)" : (SelectedEnvironmentPreset.IsCustom ? "custom" : "preset");
         public bool IsShieldEnclosure => _environmentPresetId == "lead_shield" || _environmentPresetId == "graded_shield" || (_environmentPresetId == "custom" && _environmentLeadThicknessMm > 0.0);
         public bool IsCountingRoom => _environmentPresetId == "counting_room";
         public bool HasLinerLayers => _environmentTinThicknessMm > 0.0 || _environmentCopperThicknessMm > 0.0;
@@ -2317,12 +2331,32 @@ namespace GammaSandbox.ViewModels
                     ? $"{SelectedEnvironmentPreset.Name}: {EnvironmentTableThicknessMm:F0} mm Al table top in {EnvironmentRoomDistanceM:F1} m concrete room"
                     : $"{SelectedEnvironmentPreset.Name}")) + $" • Medium: {AtmosphereDisplayName}";
 
+        public bool CheckEnvironmentEdited()
+        {
+            var p = SelectedEnvironmentPreset;
+            if (p.IsCustom) return true;
+            return Math.Abs(EnvironmentLeadThicknessMm - p.LeadThicknessMm) > 1e-4
+                || Math.Abs(EnvironmentTinThicknessMm - p.TinThicknessMm) > 1e-4
+                || Math.Abs(EnvironmentCopperThicknessMm - p.CopperThicknessMm) > 1e-4
+                || Math.Abs(EnvironmentCavityRadiusMm - p.CavityRadiusMm) > 1e-4
+                || Math.Abs(EnvironmentCavityHeightMm - p.CavityHeightMm) > 1e-4
+                || Math.Abs(EnvironmentTableThicknessMm - p.TableThicknessMm) > 1e-4
+                || Math.Abs(EnvironmentTableWidthMm - p.TableWidthMm) > 1e-4
+                || Math.Abs(EnvironmentRoomDistanceM - p.RoomDistanceM) > 1e-4
+                || Math.Abs(EnvironmentWallThicknessMm - p.WallThicknessMm) > 1e-4
+                || Math.Abs(DetectorTiltThetaDeg - p.DefaultDetectorTiltDeg) > 1e-4;
+        }
+
         private void OnEnvironmentDimensionChanged()
         {
-            if (!_isApplyingEnvironmentPreset)
+            if (!_isApplyingEnvironmentPreset && !_isApplyingTransaction)
             {
+                _environmentEdited = CheckEnvironmentEdited();
                 InvalidateDetectorSpectrum();
                 GeometryChanged?.Invoke();
+                OnPropertyChanged(nameof(IsEnvironmentEdited));
+                OnPropertyChanged(nameof(IsCustomEnvironment));
+                OnPropertyChanged(nameof(EnvironmentProvenance));
                 OnPropertyChanged(nameof(IsShieldEnclosure));
                 OnPropertyChanged(nameof(IsCountingRoom));
                 OnPropertyChanged(nameof(HasLinerLayers));
@@ -2352,8 +2386,12 @@ namespace GammaSandbox.ViewModels
                     EnvironmentWallThicknessMm = preset.WallThicknessMm;
                     DetectorTiltThetaDeg = preset.DefaultDetectorTiltDeg;
                 }
+                _environmentEdited = preset.IsCustom;
                 OnPropertyChanged(nameof(SelectedEnvironmentPreset));
                 OnPropertyChanged(nameof(IsCustomEnvironmentPreset));
+                OnPropertyChanged(nameof(IsCustomEnvironment));
+                OnPropertyChanged(nameof(IsEnvironmentEdited));
+                OnPropertyChanged(nameof(EnvironmentProvenance));
                 OnPropertyChanged(nameof(IsShieldEnclosure));
                 OnPropertyChanged(nameof(IsCountingRoom));
                 OnPropertyChanged(nameof(HasLinerLayers));
@@ -2371,6 +2409,64 @@ namespace GammaSandbox.ViewModels
             GeometryChanged?.Invoke();
         }
 
+        public void ResetActiveEnvironmentPresetToDefaults()
+        {
+            if (!CanEditParameters) return;
+            var preset = SelectedEnvironmentPreset;
+            _isApplyingEnvironmentPreset = true;
+            try
+            {
+                EnvironmentPresetId = preset.Id;
+                EnvironmentLeadThicknessMm = preset.LeadThicknessMm;
+                EnvironmentTinThicknessMm = preset.TinThicknessMm;
+                EnvironmentCopperThicknessMm = preset.CopperThicknessMm;
+                EnvironmentCavityRadiusMm = preset.CavityRadiusMm;
+                EnvironmentCavityHeightMm = preset.CavityHeightMm;
+                EnvironmentTableThicknessMm = preset.TableThicknessMm;
+                EnvironmentRoomDistanceM = preset.RoomDistanceM;
+                EnvironmentTableWidthMm = preset.TableWidthMm;
+                EnvironmentWallThicknessMm = preset.WallThicknessMm;
+                DetectorTiltThetaDeg = preset.DefaultDetectorTiltDeg;
+                _environmentEdited = preset.IsCustom;
+
+                OnPropertyChanged(nameof(SelectedEnvironmentPreset));
+                OnPropertyChanged(nameof(IsCustomEnvironmentPreset));
+                OnPropertyChanged(nameof(IsCustomEnvironment));
+                OnPropertyChanged(nameof(IsEnvironmentEdited));
+                OnPropertyChanged(nameof(EnvironmentProvenance));
+                OnPropertyChanged(nameof(IsShieldEnclosure));
+                OnPropertyChanged(nameof(IsCountingRoom));
+                OnPropertyChanged(nameof(HasLinerLayers));
+                OnPropertyChanged(nameof(EnvironmentPhysicsNote));
+                OnPropertyChanged(nameof(EnvironmentInfoText));
+                OnPropertyChanged(nameof(ShieldingSummaryBadge));
+                OnPropertyChanged(nameof(EnvironmentBadgeText));
+            }
+            finally
+            {
+                _isApplyingEnvironmentPreset = false;
+            }
+
+            InvalidateDetectorSpectrum();
+            GeometryChanged?.Invoke();
+        }
+
+        public void ResetActiveDetectorPresetToDefaults()
+        {
+            if (!CanEditParameters) return;
+            if (SelectedPresetIndex < 0 || SelectedPresetIndex >= Presets.Count) return;
+            ApplyPreset(SelectedPresetIndex);
+            _detectorEdited = false;
+            OnPropertyChanged(nameof(SelectedPresetIndex));
+            OnPropertyChanged(nameof(BrowserDetectorPreset));
+            OnPropertyChanged(nameof(SelectedDetectorPresetId));
+            OnPropertyChanged(nameof(DetectorSummaryBadge));
+            OnPropertyChanged(nameof(DetectorTechnicalSummary));
+            OnPropertyChanged(nameof(ResolutionValidationMessage));
+            InvalidateDetectorSpectrum();
+            GeometryChanged?.Invoke();
+        }
+
         public EnvironmentConfig CreateEnvironmentConfig() => new EnvironmentConfig
         {
             Preset = EnvironmentPresetId,
@@ -2383,7 +2479,8 @@ namespace GammaSandbox.ViewModels
             TableThicknessMm = EnvironmentTableThicknessMm,
             RoomDistanceM = EnvironmentRoomDistanceM,
             TableWidthMm = EnvironmentTableWidthMm,
-            WallThicknessMm = EnvironmentWallThicknessMm
+            WallThicknessMm = EnvironmentWallThicknessMm,
+            Provenance = EnvironmentProvenance
         };
 
         // Radionuclide Library Properties
