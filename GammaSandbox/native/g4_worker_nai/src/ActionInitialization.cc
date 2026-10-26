@@ -2,6 +2,7 @@
 #include "PrimaryGeneratorAction.hh"
 #include "RunAction.hh"
 #include "EventAction.hh"
+#include "TrackingAction.hh"
 #include "SteppingAction.hh"
 #include "DetectorConstruction.hh"
 
@@ -25,5 +26,6 @@ void ActionInitialization::Build() const
     auto eventAction = new EventAction(fConfig);
     SetUserAction(eventAction);
 
+    SetUserAction(new TrackingAction(eventAction, fConfig));
     SetUserAction(new SteppingAction(eventAction, fDetector));
 }

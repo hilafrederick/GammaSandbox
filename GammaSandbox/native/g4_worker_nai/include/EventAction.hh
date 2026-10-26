@@ -15,6 +15,10 @@ public:
 
     void AddEdep(G4double edep) { fEdep += edep; }
 
+    void SetEventT0(G4double t) { if (fEventT0 < 0.0) fEventT0 = t; }
+    G4double GetEventT0() const { return fEventT0; }
+    bool HasEventT0() const { return fEventT0 >= 0.0; }
+
     bool IsRecordingTrajectories() const { return fRecordThisEvent; }
     void AddTrack(const TrackTrajectory& track);
     void AddStepToCurrentTrack(int trackId, const TrajectoryStep& step);
@@ -22,6 +26,7 @@ public:
 private:
     SimConfig fConfig;
     G4double fEdep;
+    G4double fEventT0{-1.0};
     bool fRecordThisEvent{false};
     EventTrajectory fCurrentTrajectory;
     uint64_t fSyncedEpoch{0};

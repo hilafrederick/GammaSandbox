@@ -2380,16 +2380,34 @@ namespace GammaSandbox.ViewModels
             get => _selectedNuclideIndex;
             set
             {
-                if (SetField(ref _selectedNuclideIndex, value))
+                if (!CanEditParameters) return;
+                if (value < 0 || value >= Nuclides.Count) return;
+
+                _selectedNuclideIndex = value;
+                OnPropertyChanged(nameof(SelectedNuclideIndex));
+                OnPropertyChanged(nameof(SelectedNuclide));
+                OnPropertyChanged(nameof(NuclideInfoText));
+
+                _selectedCocktailPresetIndex = -1;
+                OnPropertyChanged(nameof(SelectedCocktailPresetIndex));
+
+                if (SelectedEmissionMode != SourceEmissionMode.RadioactiveDecay)
                 {
-                    var nuclide = SelectedNuclide;
-                    MaxEnergyKeV = nuclide.DefaultMaxEnergyKeV;
-                    NotifyCalculatedActivityProperties();
-                    SyncActiveNuclides();
-                    RefreshExpectedEmissionLines();
-                    SeedRoisForNuclide(nuclide);
-                    InvalidateDetectorSpectrum();
+                    _selectedEmissionMode = SourceEmissionMode.RadioactiveDecay;
+                    OnPropertyChanged(nameof(SelectedEmissionMode));
+                    OnPropertyChanged(nameof(SelectedEmissionModeIndex));
+                    OnPropertyChanged(nameof(IsRadioactiveDecayMode));
+                    OnPropertyChanged(nameof(IsDiscreteLinesMode));
+                    OnPropertyChanged(nameof(IsHistogramSpectrumMode));
                 }
+
+                var nuclide = SelectedNuclide;
+                MaxEnergyKeV = nuclide.DefaultMaxEnergyKeV;
+                NotifyCalculatedActivityProperties();
+                SyncActiveNuclides(forceReset: true);
+                InvalidateDetectorSpectrum();
+                RefreshExpectedEmissionLines();
+                UpdateRoiSeedingForCurrentMode();
             }
         }
 
@@ -2403,14 +2421,16 @@ namespace GammaSandbox.ViewModels
             }
             set
             {
+                if (!CanEditParameters) return;
                 if (value != null)
                 {
                     for (int i = 0; i < Nuclides.Count; i++)
                     {
-                        if (string.Equals(Nuclides[i].Id, value.Id, StringComparison.OrdinalIgnoreCase))
+                        if (string.Equals(Nuclides[i].Id, value.Id, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(Nuclides[i].Name, value.Name, StringComparison.OrdinalIgnoreCase))
                         {
                             SelectedNuclideIndex = i;
-                            break;
+                            return;
                         }
                     }
                 }
@@ -2527,12 +2547,12 @@ namespace GammaSandbox.ViewModels
             get => _selectedCocktailPresetIndex;
             set
             {
-                if (SetField(ref _selectedCocktailPresetIndex, value))
+                if (!CanEditParameters) return;
+                _selectedCocktailPresetIndex = value;
+                OnPropertyChanged(nameof(SelectedCocktailPresetIndex));
+                if (value >= 0 && value < CocktailPresets.Count)
                 {
-                    if (value >= 0 && value < CocktailPresets.Count)
-                    {
-                        ApplyCocktailPreset(CocktailPresets[value]);
-                    }
+                    ApplyCocktailPreset(CocktailPresets[value]);
                 }
             }
         }
@@ -2560,9 +2580,16 @@ namespace GammaSandbox.ViewModels
             item.UpdateTiming(CoolingTimeMinutes, LiveTimeSeconds);
             item.PropertyChanged += (s, e) => NotifyCocktailMetrics();
             ActiveNuclides.Add(item);
-            NotifyCocktailMetrics();
-            UpdateRoiSeedingForCurrentMode();
+            _selectedCocktailPresetIndex = -1;
+            OnPropertyChanged(nameof(SelectedCocktailPresetIndex));
+            if (nuclide.DefaultMaxEnergyKeV > MaxEnergyKeV)
+            {
+                MaxEnergyKeV = nuclide.DefaultMaxEnergyKeV;
+            }
             InvalidateDetectorSpectrum();
+            RefreshExpectedEmissionLines();
+            UpdateRoiSeedingForCurrentMode();
+            NotifyCocktailMetrics();
         }
 
         public void RemoveNuclideFromCocktail(SourceNuclideItem item)
@@ -2571,17 +2598,52 @@ namespace GammaSandbox.ViewModels
             if (ActiveNuclides.Count > 1 && ActiveNuclides.Contains(item))
             {
                 ActiveNuclides.Remove(item);
-                NotifyCocktailMetrics();
-                UpdateRoiSeedingForCurrentMode();
+                _selectedCocktailPresetIndex = -1;
+                OnPropertyChanged(nameof(SelectedCocktailPresetIndex));
+
+                if (ActiveNuclides.Count == 1 && ActiveNuclides[0].Nuclide != null)
+                {
+                    for (int i = 0; i < Nuclides.Count; i++)
+                    {
+                        if (string.Equals(Nuclides[i].Id, ActiveNuclides[0].Nuclide.Id, StringComparison.OrdinalIgnoreCase))
+                        {
+                            _selectedNuclideIndex = i;
+                            OnPropertyChanged(nameof(SelectedNuclideIndex));
+                            OnPropertyChanged(nameof(SelectedNuclide));
+                            OnPropertyChanged(nameof(NuclideInfoText));
+                            break;
+                        }
+                    }
+                }
+
+                double maxE = ActiveNuclides.Where(n => n.IsEnabled)
+                    .Select(n => n.Nuclide.DefaultMaxEnergyKeV)
+                    .DefaultIfEmpty(ActiveNuclides.Select(n => n.Nuclide.DefaultMaxEnergyKeV).DefaultIfEmpty(SelectedNuclide.DefaultMaxEnergyKeV).Max())
+                    .Max();
+                MaxEnergyKeV = maxE;
+
                 InvalidateDetectorSpectrum();
+                RefreshExpectedEmissionLines();
+                UpdateRoiSeedingForCurrentMode();
+                NotifyCocktailMetrics();
             }
         }
 
         public void ApplyCocktailPreset(NuclideCocktailPreset preset)
         {
             if (!CanEditParameters) return;
+            if (SelectedEmissionMode != SourceEmissionMode.RadioactiveDecay)
+            {
+                _selectedEmissionMode = SourceEmissionMode.RadioactiveDecay;
+                OnPropertyChanged(nameof(SelectedEmissionMode));
+                OnPropertyChanged(nameof(SelectedEmissionModeIndex));
+                OnPropertyChanged(nameof(IsRadioactiveDecayMode));
+                OnPropertyChanged(nameof(IsDiscreteLinesMode));
+                OnPropertyChanged(nameof(IsHistogramSpectrumMode));
+            }
+
             ActiveNuclides.Clear();
-            double maxE = 1000.0;
+            double maxE = 0.0;
             foreach (var comp in preset.Components)
             {
                 var nucl = RadionuclideLibrary.GetById(comp.NuclideId);
@@ -2594,26 +2656,46 @@ namespace GammaSandbox.ViewModels
                     if (nucl.DefaultMaxEnergyKeV > maxE) maxE = nucl.DefaultMaxEnergyKeV;
                 }
             }
-            MaxEnergyKeV = maxE;
-            NotifyCocktailMetrics();
-            UpdateRoiSeedingForCurrentMode();
+            if (maxE > 0)
+            {
+                MaxEnergyKeV = maxE;
+            }
+            if (ActiveNuclides.Count == 1 && ActiveNuclides[0].Nuclide != null)
+            {
+                for (int i = 0; i < Nuclides.Count; i++)
+                {
+                    if (string.Equals(Nuclides[i].Id, ActiveNuclides[0].Nuclide.Id, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _selectedNuclideIndex = i;
+                        OnPropertyChanged(nameof(SelectedNuclideIndex));
+                        OnPropertyChanged(nameof(SelectedNuclide));
+                        OnPropertyChanged(nameof(NuclideInfoText));
+                        break;
+                    }
+                }
+            }
             InvalidateDetectorSpectrum();
+            RefreshExpectedEmissionLines();
+            UpdateRoiSeedingForCurrentMode();
+            NotifyCocktailMetrics();
         }
 
-        public void SyncActiveNuclides()
+        public void SyncActiveNuclides(bool forceReset = false)
         {
             if (!CanEditParameters) return;
-            if (ActiveNuclides.Count == 0)
+            if (forceReset || ActiveNuclides.Count != 1)
             {
+                ActiveNuclides.Clear();
                 var item = new SourceNuclideItem(SelectedNuclide, ActivityKBq);
                 item.UpdateTiming(CoolingTimeMinutes, LiveTimeSeconds);
                 item.PropertyChanged += (s, e) => NotifyCocktailMetrics();
                 ActiveNuclides.Add(item);
             }
-            else if (ActiveNuclides.Count == 1)
+            else
             {
                 ActiveNuclides[0].Nuclide = SelectedNuclide;
                 ActiveNuclides[0].ActivityKBq = ActivityKBq;
+                ActiveNuclides[0].IsEnabled = true;
                 ActiveNuclides[0].UpdateTiming(CoolingTimeMinutes, LiveTimeSeconds);
             }
             NotifyCocktailMetrics();
@@ -2627,11 +2709,42 @@ namespace GammaSandbox.ViewModels
         private void NotifyCocktailMetrics()
         {
             double rate = ActiveNuclides.Where(n => n.IsEnabled).Sum(n => n.CurrentActivityKBq) * 1000.0;
-            if (_currentSpectrum?.EmissionMode == SourceEmissionMode.RadioactiveDecay &&
-                Math.Abs(_currentSpectrum.InitialEmissionRate - rate) > 1e-9)
-                InvalidateDetectorSpectrum();
+            if (_currentSpectrum?.EmissionMode == SourceEmissionMode.RadioactiveDecay)
+            {
+                bool compositionChanged = false;
+                if (_currentSpectrum.NuclideMixture != null)
+                {
+                    var enabledItems = ActiveNuclides.Where(n => n.IsEnabled).ToList();
+                    if (_currentSpectrum.NuclideMixture.Count != enabledItems.Count)
+                    {
+                        compositionChanged = true;
+                    }
+                    else
+                    {
+                        for (int i = 0; i < enabledItems.Count; i++)
+                        {
+                            if (_currentSpectrum.NuclideMixture[i].Nuclide?.Id != enabledItems[i].Nuclide?.Id ||
+                                Math.Abs(_currentSpectrum.NuclideMixture[i].ActivityKBq - enabledItems[i].ActivityKBq) > 1e-6)
+                            {
+                                compositionChanged = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                else if (ActiveNuclides.Count != 1 || ActiveNuclides[0].Nuclide?.Id != _currentSpectrum.Nuclide?.Id)
+                {
+                    compositionChanged = true;
+                }
+
+                if (compositionChanged || Math.Abs(_currentSpectrum.InitialEmissionRate - rate) > 1e-9)
+                {
+                    InvalidateDetectorSpectrum();
+                }
+            }
             NotifyBatchIncrement();
             RefreshExpectedEmissionLines();
+            UpdateRoiSeedingForCurrentMode();
             OnPropertyChanged(nameof(TotalCocktailActivityKBq));
             OnPropertyChanged(nameof(TotalCocktailActivityText));
             OnPropertyChanged(nameof(TotalCocktailExpectedDecays));

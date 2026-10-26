@@ -2155,6 +2155,7 @@ namespace GammaSandbox.Models
         public bool RestorePrngAfterRun { get; set; } = false;
         public bool RecordTrajectories { get; set; } = false;
         public int MaxRecordedTrajectories { get; set; } = 0;
+        public double CoincidenceWindowSeconds { get; set; } = 10.0e-6;
 
         // Nuclide and Activity Modeling
         public NuclideDefinition? Nuclide { get; set; }

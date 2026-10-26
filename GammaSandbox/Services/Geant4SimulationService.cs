@@ -534,7 +534,9 @@ namespace GammaSandbox.Services
                     threads = config.Threads,
                     seed = seedToUse,
                     save_engine_status = config.SaveEngineStatusPath ?? string.Empty,
-                    restore_engine_status = config.RestoreEngineStatusPath ?? string.Empty
+                    restore_engine_status = config.RestoreEngineStatusPath ?? string.Empty,
+                    coincidence_window_seconds = config.CoincidenceWindowSeconds,
+                    time_window_seconds = config.CoincidenceWindowSeconds
                 },
                 detector = DetectorPayload(config),
                 source = sourceObj,
@@ -1013,7 +1015,9 @@ namespace GammaSandbox.Services
                         preserve_prng = config.PreservePrngState,
                         restore_prng_after_run = config.RestorePrngAfterRun,
                         save_engine_status = config.SaveEngineStatusPath ?? string.Empty,
-                        restore_engine_status = config.RestoreEngineStatusPath ?? string.Empty
+                        restore_engine_status = config.RestoreEngineStatusPath ?? string.Empty,
+                    coincidence_window_seconds = config.CoincidenceWindowSeconds,
+                    time_window_seconds = config.CoincidenceWindowSeconds
                     },
                     detector = DetectorPayload(config),
                 source = sourceObj,

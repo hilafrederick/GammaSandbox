@@ -1795,6 +1795,7 @@ namespace GammaSandbox
                 if (n != null)
                 {
                     _viewModel.SelectedNuclide = n;
+                    _viewModel.StatusText = $"Selected active nuclide: {n.Name}";
                 }
             }
         }

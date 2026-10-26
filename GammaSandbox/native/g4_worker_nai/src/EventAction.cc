@@ -25,6 +25,7 @@ EventAction::EventAction(const SimConfig& config)
 : G4UserEventAction(),
   fConfig(config),
   fEdep(0.0),
+  fEventT0(-1.0),
   fRecordThisEvent(false),
   fSyncedEpoch(g_ConfigEpoch.load(std::memory_order_acquire))
 {
@@ -49,6 +50,7 @@ void EventAction::BeginOfEventAction(const G4Event* anEvent)
     }
 
     fEdep = 0.0;
+    fEventT0 = -1.0;
     fRecordThisEvent = false;
 
     if (fConfig.record_trajectories.enabled) {

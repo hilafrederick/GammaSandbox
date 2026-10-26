@@ -7,6 +7,7 @@
 #include "PhysicsCheckpoint.hh"
 #include "ActionInitialization.hh"
 #include "SimConfig.hh"
+#include "TimeWindowMessenger.hh"
 #if defined(G4MULTITHREADED)
 #include "G4MTRunManager.hh"
 #include "G4TaskRunManager.hh"
@@ -116,6 +117,7 @@ void PrintUsage(const char* progName)
 
 int main(int argc, char** argv)
 {
+    static TimeWindowMessenger* s_TimeWindowMessenger = new TimeWindowMessenger();
     SimConfig config;
     unsigned int hw = std::thread::hardware_concurrency();
     config.nThreads = (hw > 0) ? static_cast<int>(hw) : 4;
@@ -200,6 +202,9 @@ int main(int argc, char** argv)
             config.saveEngineStatusPath = argv[++i];
         } else if (arg == "--restore-engine-status" && i + 1 < argc) {
             config.restoreEngineStatusPath = argv[++i];
+        } else if ((arg == "--time-window" || arg == "--coincidence-window") && i + 1 < argc) {
+            config.time_window_seconds = std::stod(argv[++i]);
+            g_TimeWindowSeconds.store(config.time_window_seconds, std::memory_order_release);
         } else if (arg == "--help" || arg == "-h") {
             PrintUsage(argv[0]);
             return 0;
@@ -261,6 +266,8 @@ int main(int argc, char** argv)
                 if (ui) {
                     ui->ApplyCommand("/process/had/rdm/thresholdForVeryLongDecayTime 1.0e+60 year");
                     ui->ApplyCommand("/process/had/rdm/arm true");
+                    std::string twCmd = "/process/had/rdm/timeWindow " + std::to_string(config.time_window_seconds * 1.0e6) + " microsecond";
+                    ui->ApplyCommand(twCmd);
                     ui->ApplyCommand("/run/verbose 0");
                     ui->ApplyCommand("/event/verbose 0");
                     ui->ApplyCommand("/tracking/verbose 0");
@@ -342,6 +349,14 @@ int main(int argc, char** argv)
                     config = nextConfig;
                     g_ActiveSimConfig = config;
                     g_ConfigEpoch.fetch_add(1, std::memory_order_release);
+                    if (config.time_window_seconds > 0.0) {
+                        g_TimeWindowSeconds.store(config.time_window_seconds, std::memory_order_release);
+                        auto ui = G4UImanager::GetUIpointer();
+                        if (ui) {
+                            std::string twCmd = "/process/had/rdm/timeWindow " + std::to_string(config.time_window_seconds * 1.0e6) + " microsecond";
+                            ui->ApplyCommand(twCmd);
+                        }
+                    }
                 }
 
                 std::cout << "OK:CONFIG" << std::endl;
@@ -488,6 +503,8 @@ int main(int argc, char** argv)
     if (ui) {
         ui->ApplyCommand("/process/had/rdm/thresholdForVeryLongDecayTime 1.0e+60 year");
         ui->ApplyCommand("/process/had/rdm/arm true");
+        std::string twCmd = "/process/had/rdm/timeWindow " + std::to_string(config.time_window_seconds * 1.0e6) + " microsecond";
+        ui->ApplyCommand(twCmd);
     }
 
     G4int evtsToRun = static_cast<G4int>(std::clamp(config.nEvents, 1LL, 2147483647LL));

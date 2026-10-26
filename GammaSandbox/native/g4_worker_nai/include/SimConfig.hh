@@ -11,6 +11,8 @@
 #include <cstdint>
 #include <cmath>
 
+inline std::atomic<double> g_TimeWindowSeconds{10.0e-6};
+
 
 struct NuclideSourceConfig {
     std::string name = "cs137";
@@ -198,6 +200,7 @@ struct SimConfig {
     bool restorePrngAfterRun = false;
     std::string saveEngineStatusPath = "";
     std::string restoreEngineStatusPath = "";
+    double time_window_seconds = 10.0e-6;
 
     DetectorConfig detector;
     SourceConfig source;
@@ -326,6 +329,10 @@ struct SimConfig {
                 if (run.has("restore_prng_after_run")) restorePrngAfterRun = run["restore_prng_after_run"].get_bool(restorePrngAfterRun);
                 if (run.has("save_engine_status")) saveEngineStatusPath = run["save_engine_status"].get_string(saveEngineStatusPath);
                 if (run.has("restore_engine_status")) restoreEngineStatusPath = run["restore_engine_status"].get_string(restoreEngineStatusPath);
+                if (run.has("time_window_seconds")) time_window_seconds = run["time_window_seconds"].get_double(time_window_seconds);
+                else if (run.has("coincidence_window_seconds")) time_window_seconds = run["coincidence_window_seconds"].get_double(time_window_seconds);
+                else if (run.has("time_window_us")) time_window_seconds = run["time_window_us"].get_double(10.0) * 1.0e-6;
+                else if (run.has("coincidence_window_us")) time_window_seconds = run["coincidence_window_us"].get_double(10.0) * 1.0e-6;
             }
 
             // 2. detector section
@@ -649,6 +656,13 @@ struct SimConfig {
             } else {
                 environment.ApplyPresetDefaults();
             }
+
+            if (root.has("time_window_seconds")) time_window_seconds = root["time_window_seconds"].get_double(time_window_seconds);
+            else if (root.has("coincidence_window_seconds")) time_window_seconds = root["coincidence_window_seconds"].get_double(time_window_seconds);
+            else if (root.has("time_window_us")) time_window_seconds = root["time_window_us"].get_double(10.0) * 1.0e-6;
+            else if (root.has("coincidence_window_us")) time_window_seconds = root["coincidence_window_us"].get_double(10.0) * 1.0e-6;
+
+            g_TimeWindowSeconds.store(time_window_seconds, std::memory_order_release);
 
             detector.Validate();
             return true;
