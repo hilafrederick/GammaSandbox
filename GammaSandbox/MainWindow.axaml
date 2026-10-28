@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:GammaSandbox.ViewModels"
         xmlns:models="using:GammaSandbox.Models"
@@ -106,6 +106,31 @@
             <Setter Property="Height" Value="42"/>
         </Style>
 
+        <!-- MCA GridSplitter Sleek Minimal Styling -->
+        <Style Selector="GridSplitter.McaSplitter">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Cursor" Value="SizeNorthSouth"/>
+            <Setter Property="Height" Value="6"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <ControlTemplate TargetType="GridSplitter">
+                    <Border Background="Transparent" Height="6" VerticalAlignment="Stretch" HorizontalAlignment="Stretch">
+                        <Rectangle x:Name="SplitterLine" Height="2" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                   Fill="#CBD5E1" RadiusX="1" RadiusY="1"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="GridSplitter.McaSplitter:pointerover /template/ Rectangle#SplitterLine">
+            <Setter Property="Fill" Value="#94A3B8"/>
+            <Setter Property="Height" Value="2"/>
+        </Style>
+        <Style Selector="GridSplitter.McaSplitter:pressed /template/ Rectangle#SplitterLine">
+            <Setter Property="Fill" Value="#64748B"/>
+            <Setter Property="Height" Value="2"/>
+        </Style>
+
         <!-- Summary Badge / Pill Styling -->
         <Style Selector="Border.HeaderBadge, Border.status-badge">
             <Setter Property="Background" Value="#EFF6FF"/>
@@ -120,6 +145,30 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="#1D4ED8"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+
+        <!-- MCA Bottom Pane Spectrometry Table: Muted, gentle neutral gray on hover and selection -->
+        <Style Selector="Border#McaBottomPane ListBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style Selector="Border#McaBottomPane ListBoxItem">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="FocusAdorner" Value="{x:Null}"/>
+        </Style>
+        <Style Selector="Border#McaBottomPane ListBoxItem:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#F1F5F9"/>
+        </Style>
+        <Style Selector="Border#McaBottomPane ListBoxItem:selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="#E2E8F0"/>
+        </Style>
+        <Style Selector="Border#McaBottomPane ListBoxItem:selected:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#CBD5E1"/>
+        </Style>
+        <Style Selector="Border#McaBottomPane ListBoxItem:selected:not(:focus) /template/ ContentPresenter">
+            <Setter Property="Background" Value="#E2E8F0"/>
         </Style>
     </Window.Styles>
 
@@ -223,23 +272,10 @@
 
                 <!-- Settings / Setup Menu -->
                 <MenuItem Header="_Settings" IsEnabled="{Binding CanEditParameters}">
-                    <MenuItem Header="_Hardware &amp; Geometry Configuration..." Click="OnOpenSetupDialogClicked" InputGesture="Ctrl+," FontWeight="SemiBold"/>
-                    <Separator/>
-                    <MenuItem Header="Source &amp; Radioactivity Setup..." Click="OnOpenSourceSetupClicked" InputGesture="Ctrl+1"/>
+                    <MenuItem Header="Source &amp; Radioactivity Setup..." Click="OnOpenSourceSetupClicked" InputGesture="Ctrl+," FontWeight="SemiBold"/>
                     <MenuItem Header="Detector Assembly Setup..." Click="OnOpenDetectorSetupClicked" InputGesture="Ctrl+2"/>
                     <MenuItem Header="Shielding &amp; Environment Setup..." Click="OnOpenEnvironmentSetupClicked" InputGesture="Ctrl+3"/>
                     <MenuItem Header="Acquisition &amp; MCA Parameters..." Click="OnOpenAcquisitionSetupClicked" InputGesture="Ctrl+4"/>
-                    <Separator/>
-                    <MenuItem Header="Streaming Playback Speed">
-                        <MenuItem Header="0.25×" Click="OnPlaybackSpeedMenuItemClicked" Tag="0.25x"/>
-                        <MenuItem Header="0.5×" Click="OnPlaybackSpeedMenuItemClicked" Tag="0.5x"/>
-                        <MenuItem Header="1.0× (Real-time)" Click="OnPlaybackSpeedMenuItemClicked" Tag="1.0x (Real-time)"/>
-                        <MenuItem Header="2.0×" Click="OnPlaybackSpeedMenuItemClicked" Tag="2.0x"/>
-                        <MenuItem Header="5.0×" Click="OnPlaybackSpeedMenuItemClicked" Tag="5.0x"/>
-                        <MenuItem Header="10.0×" Click="OnPlaybackSpeedMenuItemClicked" Tag="10.0x"/>
-                        <Separator/>
-                        <MenuItem Header="Uncapped / Max Speed" Click="OnPlaybackSpeedMenuItemClicked" Tag="Uncapped"/>
-                    </MenuItem>
                 </MenuItem>
 
                 <!-- Help Menu -->
@@ -277,7 +313,19 @@
 
             <!-- Tab 1: Interactive MCA Spectrum -->
             <TabItem Header="📊 MCA Spectrum (Interactive)">
-                <Grid RowDefinitions="Auto,Auto,3*,6,2*" Margin="4,6,4,4">
+                <Grid x:Name="McaTabGrid" Margin="4,6,4,4">
+                    <Grid.RowDefinitions>
+                        <!-- Row 0: Dedicated Tab-Local Action Bar directly above ScottPlot chart -->
+                        <RowDefinition Height="Auto" />
+                        <!-- Row 1: Grouped plot display controls -->
+                        <RowDefinition Height="Auto" />
+                        <!-- Row 2: Plot and separate channel cursor readout -->
+                        <RowDefinition Height="3*" MinHeight="220" />
+                        <!-- Row 3: GridSplitter between Plot and Spectrometry Pane -->
+                        <RowDefinition Height="6" />
+                        <!-- Row 4: Spectrometry Quantitative Analysis & Expected Lines TabControl -->
+                        <RowDefinition Height="2*" MinHeight="120" />
+                    </Grid.RowDefinitions>
                     <!-- Row 0: Dedicated Tab-Local Action Bar directly above ScottPlot chart -->
                     <Border Grid.Row="0" Classes="ActionBar" Margin="0,0,0,6" Padding="8,6" Height="42" Background="{DynamicResource CardBackground}">
                         <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto">
@@ -450,7 +498,7 @@
                     </Border>
 
                     <!-- Row 2: Plot and separate channel cursor readout -->
-                    <Grid Grid.Row="2" RowDefinitions="*,Auto">
+                    <Grid x:Name="McaPlotContainer" Grid.Row="2" MinHeight="220" RowDefinitions="*,Auto">
                         <Grid Background="White">
                             <sp:AvaPlot x:Name="PlotControl" MinHeight="220" Margin="0,32,0,0" Focusable="True" />
                             <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
@@ -505,14 +553,22 @@
                         </Border>
                     </Grid>
 
-                    <!-- Row 4: GridSplitter between Plot and ROI Spectrometry Table -->
-                    <GridSplitter Grid.Row="3" Height="6" HorizontalAlignment="Stretch"
-                                  Background="Transparent" ResizeDirection="Rows"/>
+                    <!-- Row 3: GridSplitter between Plot and Spectrometry Table -->
+                    <GridSplitter x:Name="McaGridSplitter" Grid.Row="3" Classes="McaSplitter"
+                                  Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                  ResizeDirection="Rows"
+                                  Cursor="SizeNorthSouth"
+                                  DoubleTapped="OnSplitterDoubleTapped"
+                                  DragStarted="OnSplitterDragStarted"
+                                  ToolTip.Tip="Drag to resize spectrum / spectrometry panes (Double-click to collapse/restore)"/>
 
-                    <!-- Row 5: Spectrometry Quantitative Analysis & Expected Lines TabControl -->
-                    <Border Grid.Row="4" Margin="0,4,0,0" Padding="6,4"
-                            Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
-                        <TabControl>
+                    <!-- Row 4: Spectrometry Quantitative Analysis & Expected Lines TabControl -->
+                    <Grid Grid.Row="4" Margin="0,4,0,0">
+                        <Border x:Name="McaBottomPane" Padding="6,4"
+                                MinHeight="120"
+                                Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
+                            <Grid>
+                                <TabControl>
                             <!-- Sub-Tab 1: Quantitative ROI Spectrometry & Peak Fitting -->
                             <TabItem>
                                 <TabItem.Header>
@@ -700,6 +756,7 @@
                                                     Click="OnExportExpectedLinesReportClicked"
                                                     IsEnabled="{Binding HasExpectedLines}"
                                                     ToolTip.Tip="Export expected emission lines and detection efficiency table to CSV"/>
+
                                         </StackPanel>
                                     </Grid>
 
@@ -790,8 +847,52 @@
                                     </ListBox>
                                 </Grid>
                             </TabItem>
-                        </TabControl>
-                    </Border>
+                                </TabControl>
+
+                                <!-- Sleek Top-Right Dock Panel Collapse Button -->
+                                <Button x:Name="CollapseBottomPaneButton"
+                                        HorizontalAlignment="Right" VerticalAlignment="Top"
+                                        Margin="0,3,6,0" Padding="8,4" Height="26"
+                                        Background="Transparent" BorderThickness="0"
+                                        Cursor="Hand"
+                                        Click="OnToggleBottomPaneClicked"
+                                        ToolTip.Tip="Collapse spectrometry pane (expand spectrum view)">
+                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                        <TextBlock Text="&#x2014;" FontSize="11" FontWeight="Bold" Foreground="#64748B" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Collapse" FontSize="10.5" FontWeight="SemiBold" Foreground="#64748B" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                        </Border>
+
+                        <!-- Collapsed Restore Bar (Visible only when bottom pane is minimized) -->
+                        <Border x:Name="McaCollapsedRestoreBar"
+                                Height="28" Padding="12,0"
+                                Background="{DynamicResource CardBackground}"
+                                BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="4"
+                                IsVisible="False">
+                            <Button Background="Transparent" BorderThickness="0" Padding="0"
+                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                    HorizontalContentAlignment="Stretch"
+                                    Cursor="Hand"
+                                    Click="OnToggleBottomPaneClicked"
+                                    ToolTip.Tip="Click to restore spectrometry pane">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <TextBlock Text="&#x25B2;" FontSize="9.5" Foreground="#2563EB" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Spectrometry Quantitative ROIs &amp; Expected Lines" FontWeight="SemiBold" FontSize="11" Foreground="#1E293B" VerticalAlignment="Center"/>
+                                        <Border Background="{DynamicResource SystemAccentColor}" Padding="5,1" CornerRadius="8">
+                                            <TextBlock Text="{Binding Rois.Count, StringFormat='{}{0} Peak(s)'}" FontSize="9.5" Foreground="White" FontWeight="Bold"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                        <TextBlock Text="Restore Pane" FontSize="10.5" FontWeight="SemiBold" Foreground="#2563EB" VerticalAlignment="Center"/>
+                                        <TextBlock Text="&#x25B2;" FontSize="9" Foreground="#2563EB" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                        </Border>
+                    </Grid>
                 </Grid>
             </TabItem>
 

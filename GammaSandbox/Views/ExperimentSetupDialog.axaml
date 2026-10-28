@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:GammaSandbox.ViewModels"
         xmlns:models="using:GammaSandbox.Models"
@@ -11,6 +11,9 @@
         Width="1040" Height="730"
         MinWidth="940" MinHeight="580"
         WindowStartupLocation="CenterOwner">
+    <Window.Resources>
+        <SolidColorBrush x:Key="CardBackground" Color="#F8FAFC" />
+    </Window.Resources>
 
     <Window.Styles>
         <Style Selector="TextBox[IsReadOnly=True], TextBox:read-only">
@@ -58,16 +61,11 @@
     <DockPanel Margin="0">
         <!-- Top Dialog Header -->
         <Border DockPanel.Dock="Top" Background="{DynamicResource SystemChromeLowColor}" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="20,12">
-            <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Grid.Column="0" Spacing="3">
-                    <TextBlock Text="🛠️ Experiment Setup &amp; Hardware Configuration" FontSize="18" FontWeight="Bold"/>
-                    <TextBlock Text="Configure radiation source emissions, detector crystals, environmental shielding, and Monte Carlo acquisition parameters." 
-                               FontSize="11.5" Opacity="0.75"/>
-                </StackPanel>
-                <Border Grid.Column="1" VerticalAlignment="Center" Padding="12,5" Background="{DynamicResource SystemAccentColor}" CornerRadius="12">
-                    <TextBlock Text="Buffered Configuration" Foreground="White" FontWeight="SemiBold" FontSize="11"/>
-                </Border>
-            </Grid>
+            <StackPanel Spacing="3">
+                <TextBlock Text="&#x1F6E0;&#xFE0F; Experiment Setup &amp; Hardware Configuration" FontSize="18" FontWeight="Bold"/>
+                <TextBlock Text="Configure radiation source emissions, detector crystals, environmental shielding, and Monte Carlo acquisition parameters."
+                           FontSize="11.5" Opacity="0.75"/>
+            </StackPanel>
         </Border>
 
         <!-- Bottom Dialog Action Footer -->
@@ -96,62 +94,113 @@
                                     <!-- Mode 1: Decay Mixture -->
                                     <TabItem Header="☢️ Decay Mixture" FontSize="12">
                                         <StackPanel Spacing="10" Margin="0,8,0,0">
-                                            <StackPanel Spacing="3">
-                                                <TextBlock Text="Cocktail Preset:" FontSize="11" Opacity="0.8"/>
-                                                <ComboBox ItemsSource="{Binding CocktailPresets}"
-                                                          SelectedIndex="{Binding SelectedCocktailPresetIndex}"
-                                                          HorizontalAlignment="Stretch">
-                                                    <ComboBox.ItemTemplate>
-                                                        <DataTemplate x:DataType="models:NuclideCocktailPreset">
-                                                            <TextBlock Text="{Binding Name}" FontSize="11"/>
-                                                        </DataTemplate>
-                                                    </ComboBox.ItemTemplate>
-                                                </ComboBox>
+                                            <!-- Hero / Primary Action (Top): Select & Add Nuclide -->
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Text="Select &amp; Add Radioactive Nuclide:" FontSize="11" FontWeight="SemiBold" Opacity="0.85"/>
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <ComboBox Grid.Column="0" ItemsSource="{Binding Nuclides}"
+                                                              SelectedIndex="{Binding SelectedAddNuclideIndex}"
+                                                              HorizontalAlignment="Stretch" Margin="0,0,8,0"
+                                                              Height="32" VerticalContentAlignment="Center">
+                                                        <ComboBox.ItemTemplate>
+                                                            <DataTemplate x:DataType="models:NuclideDefinition">
+                                                                <TextBlock Text="{Binding DisplayName}" FontSize="11.5"/>
+                                                            </DataTemplate>
+                                                        </ComboBox.ItemTemplate>
+                                                    </ComboBox>
+                                                    <Button Grid.Column="1" Content="+ Add Nuclide" 
+                                                            Background="{DynamicResource SystemAccentColor}" Foreground="White"
+                                                            FontWeight="Bold" Padding="14,6" FontSize="11.5" Height="32"
+                                                            Click="OnAddNuclideToCocktailClicked" 
+                                                            ToolTip.Tip="Add selected nuclide into the decay mixture"/>
+                                                </Grid>
                                             </StackPanel>
 
-                                            <!-- Add Isotope Bar -->
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <ComboBox Grid.Column="0" ItemsSource="{Binding Nuclides}"
-                                                          SelectedIndex="{Binding SelectedAddNuclideIndex}"
-                                                          HorizontalAlignment="Stretch" Margin="0,0,8,0">
-                                                    <ComboBox.ItemTemplate>
-                                                        <DataTemplate x:DataType="models:NuclideDefinition">
-                                                            <TextBlock Text="{Binding DisplayName}" FontSize="11"/>
-                                                        </DataTemplate>
-                                                    </ComboBox.ItemTemplate>
-                                                </ComboBox>
-                                                <Button Grid.Column="1" Content="+ Add Nuclide" Padding="12,5" FontSize="11"
-                                                        Click="OnAddNuclideToCocktailClicked" ToolTip.Tip="Add nuclide to cocktail mixture"/>
+                                            <!-- Secondary / Preset Action: Load Preset Template -->
+                                            <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,2">
+                                                <TextBlock Grid.Column="0" Text="Standard Calibration Benchmarks:" VerticalAlignment="Center" FontSize="11" Opacity="0.75"/>
+                                                <Button Grid.Column="1"
+                                                        Height="34" MinHeight="34"
+                                                        Padding="14,0"
+                                                        VerticalContentAlignment="Center"
+                                                        HorizontalContentAlignment="Center"
+                                                        ToolTip.Tip="Populate source with standard benchmark or progeny mixtures">
+                                                    <Button.Content>
+                                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                            <TextBlock Text="&#x1F4C2;" FontSize="11.5" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                                                            <TextBlock Text="Load Preset Template" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="&#x25BE;" FontSize="10" VerticalAlignment="Center" Opacity="0.75" Margin="2,0,0,0"/>
+                                                        </StackPanel>
+                                                    </Button.Content>
+                                                    <Button.Flyout>
+                                                        <MenuFlyout Placement="Bottom">
+                                                            <MenuItem Header="Cs-137 + Co-60 Standard Benchmark" Tag="0" Click="OnPresetMenuItemClicked"
+                                                                      ToolTip.Tip="Cs-137 (37 kBq) + Co-60 (18.5 kBq) standard calibration mixture."/>
+                                                            <MenuItem Header="Triple Calibration Standard (Am-241 + Cs-137 + Co-60)" Tag="1" Click="OnPresetMenuItemClicked"
+                                                                      ToolTip.Tip="Full-range 59.5, 661.7, 1173.2, 1332.5 keV laboratory calibration standard."/>
+                                                            <MenuItem Header="Thorium Progeny Cocktail (Ac-228 + Pb-212 + Tl-208)" Tag="2" Click="OnPresetMenuItemClicked"
+                                                                      ToolTip.Tip="Prominent gamma emitters from the Thorium natural series."/>
+                                                            <MenuItem Header="Uranium / Radium Progeny Cocktail (Pb-214 + Bi-214)" Tag="3" Click="OnPresetMenuItemClicked"
+                                                                      ToolTip.Tip="Key gamma emitters from the Uranium-238 / Radium-226 decay chain."/>
+                                                            <MenuItem Header="Environmental Mix (K-40 + Cs-137 + Tl-208)" Tag="4" Click="OnPresetMenuItemClicked"
+                                                                      ToolTip.Tip="Common natural and anthropogenic isotopes in soil and environmental samples."/>
+                                                        </MenuFlyout>
+                                                    </Button.Flyout>
+                                                </Button>
                                             </Grid>
 
-                                            <!-- Active Nuclides Table -->
-                                            <Border Background="{DynamicResource SystemChromeLowColor}" Padding="8,6" CornerRadius="6" BorderBrush="#CBD5E1" BorderThickness="1">
-                                                <StackPanel Spacing="4">
-                                                    <Grid ColumnDefinitions="Auto,*,100,32" Margin="0,0,0,4">
-                                                        <TextBlock Grid.Column="0" Text="Active" FontSize="10" Opacity="0.7" Width="40"/>
-                                                        <TextBlock Grid.Column="1" Text="Nuclide &amp; Details" FontSize="10" Opacity="0.7"/>
-                                                        <TextBlock Grid.Column="2" Text="Activity (kBq)" FontSize="10" Opacity="0.7"/>
+                                            <!-- Active Nuclides Cards / Table -->
+                                            <Border Background="{DynamicResource SystemChromeLowColor}" Padding="10,8" CornerRadius="6" BorderBrush="#CBD5E1" BorderThickness="1">
+                                                <StackPanel Spacing="6">
+                                                    <Grid ColumnDefinitions="*,Auto" Margin="2,0,2,2">
+                                                        <TextBlock Grid.Column="0" Text="Active Nuclides in Source:" FontWeight="SemiBold" FontSize="11" Opacity="0.85"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding ActiveNuclides.Count, StringFormat='{}{0} isotope(s)'}" FontSize="10.5" Opacity="0.65"/>
                                                     </Grid>
                                                     <ItemsControl ItemsSource="{Binding ActiveNuclides}">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate x:DataType="models:SourceNuclideItem">
-                                                                <Grid ColumnDefinitions="Auto,*,100,32" Margin="0,3">
-                                                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}" Margin="0,0,6,0"/>
-                                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="2,0,8,0">
-                                                                        <TextBlock Text="{Binding Nuclide.Name}" FontWeight="SemiBold" FontSize="11.5"/>
-                                                                        <TextBlock Text="{Binding CurrentActivityDisplay, StringFormat='At start: {0}'}" FontSize="10" Opacity="0.75"/>
-                                                                    </StackPanel>
-                                                                    <TextBox Grid.Column="2" Text="{Binding ActivityKBq, Mode=TwoWay}" Padding="6,3" FontSize="11" VerticalAlignment="Center"/>
-                                                                    <Button Grid.Column="3" Content="✕" Padding="6,3" FontSize="10" Margin="6,0,0,0"
-                                                                            VerticalAlignment="Center" Tag="{Binding}"
-                                                                            Click="OnRemoveNuclideFromCocktailClicked" ToolTip.Tip="Remove nuclide"/>
-                                                                </Grid>
+                                                                <Border Background="{DynamicResource CardBackground}" BorderBrush="#CBD5E1" BorderThickness="1"
+                                                                        CornerRadius="6" Padding="10,6" Margin="0,2,0,3">
+                                                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                                                        <!-- Toggle Checkbox -->
+                                                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                                                                  VerticalAlignment="Center" Margin="0,0,10,0"
+                                                                                  ToolTip.Tip="Include or exclude this isotope from Monte Carlo decay sampling"/>
+
+                                                                        <!-- Nuclide Name & Half-Life Badge -->
+                                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                                                <TextBlock Text="{Binding Nuclide.Name}" FontWeight="Bold" FontSize="12.5" VerticalAlignment="Center"/>
+                                                                                <Border Background="#F1F5F9" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="10" Padding="7,1.5" VerticalAlignment="Center">
+                                                                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                                                                        <TextBlock Text="t&#x00BD;:" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
+                                                                                        <TextBlock Text="{Binding Nuclide.HalfLifeDisplay}" FontSize="10" FontWeight="SemiBold" Foreground="#334155"/>
+                                                                                    </StackPanel>
+                                                                                </Border>
+                                                                            </StackPanel>
+                                                                            <TextBlock Text="{Binding CurrentActivityDisplay, StringFormat='{}At measurement: {0}'}" FontSize="10" Opacity="0.65"/>
+                                                                        </StackPanel>
+
+                                                                        <!-- Activity Input with Clear Label -->
+                                                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="12,0,12,0">
+                                                                            <TextBlock Text="Activity:" FontSize="11" VerticalAlignment="Center" Opacity="0.8"/>
+                                                                            <TextBox Text="{Binding ActivityKBq, Mode=TwoWay}" Width="85" Padding="6,3" FontSize="11.5"
+                                                                                     VerticalContentAlignment="Center" HorizontalContentAlignment="Right"
+                                                                                     VerticalAlignment="Center"/>
+                                                                            <TextBlock Text="kBq" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Opacity="0.8"/>
+                                                                        </StackPanel>
+
+                                                                        <!-- Remove Button -->
+                                                                        <Button Grid.Column="3" Content="&#x2715;" Padding="6,3" FontSize="10" FontWeight="Bold"
+                                                                                VerticalAlignment="Center" Tag="{Binding}"
+                                                                                Click="OnRemoveNuclideFromCocktailClicked" ToolTip.Tip="Remove nuclide from cocktail mixture"/>
+                                                                    </Grid>
+                                                                </Border>
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
                                                 </StackPanel>
                                             </Border>
-
                                             <!-- Timing -->
                                             <Grid ColumnDefinitions="*,*">
                                                 <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">

@@ -22,6 +22,11 @@ namespace GammaSandbox
     {
         private readonly MainViewModel _viewModel;
         private int _spectrumRenderPending;
+        private bool _isBottomPaneMinimized;
+        private GridLength _savedBottomRowHeight = new GridLength(2, GridUnitType.Star);
+        private GridLength _savedPlotRowHeight = new GridLength(3, GridUnitType.Star);
+        private RowDefinition McaPlotRow => McaTabGrid.RowDefinitions[2];
+        private RowDefinition McaBottomRow => McaTabGrid.RowDefinitions[4];
 
         private void RequestSpectrumRender()
         {
@@ -1771,14 +1776,6 @@ namespace GammaSandbox
             _viewModel.TotalEvents = 100_000;
         }
 
-        private void OnPlaybackSpeedMenuItemClicked(object? sender, RoutedEventArgs e)
-        {
-            if (sender is MenuItem item && item.Tag is string speed)
-            {
-                _viewModel.SelectedPlaybackRate = speed;
-                _viewModel.StatusText = $"Streaming playback speed set to: {speed}";
-            }
-        }
 
         private void OnSelectNuclideMenuItemClicked(object? sender, RoutedEventArgs e)
         {
@@ -1890,7 +1887,6 @@ namespace GammaSandbox
             await _setupDialog.ShowDialog(this);
         }
 
-        private void OnOpenSetupDialogClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(0);
         private void OnOpenSourceSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(0);
         private void OnOpenDetectorSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(1);
         private void OnOpenEnvironmentSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(2);
@@ -2025,5 +2021,108 @@ namespace GammaSandbox
 
             await dialog.ShowDialog(this);
         }
+
+        #region MCA Spectrum GridSplitter and Bottom Pane Minimize/Restore
+        private void OnToggleBottomPaneClicked(object? sender, RoutedEventArgs e)
+        {
+            ToggleBottomPane();
+        }
+
+        private void OnSplitterDoubleTapped(object? sender, TappedEventArgs e)
+        {
+            ToggleBottomPane();
+        }
+
+        private void OnSplitterDragStarted(object? sender, VectorEventArgs e)
+        {
+            if (_isBottomPaneMinimized)
+            {
+                RestoreBottomPane();
+            }
+        }
+
+        private void ToggleBottomPane()
+        {
+            if (_isBottomPaneMinimized)
+            {
+                RestoreBottomPane();
+            }
+            else
+            {
+                MinimizeBottomPane();
+            }
+        }
+
+        private void MinimizeBottomPane()
+        {
+            if (_isBottomPaneMinimized) return;
+
+            // Save user-adjusted row heights before collapsing
+            if (McaBottomRow.Height.Value > 28)
+            {
+                _savedBottomRowHeight = McaBottomRow.Height;
+            }
+            if (McaPlotRow.Height.Value > 0)
+            {
+                _savedPlotRowHeight = McaPlotRow.Height;
+            }
+
+            _isBottomPaneMinimized = true;
+            McaBottomPane.IsVisible = false;
+            McaCollapsedRestoreBar.IsVisible = true;
+            McaBottomPane.MinHeight = 0;
+            McaBottomRow.MinHeight = 28;
+            McaBottomRow.Height = new GridLength(28, GridUnitType.Pixel);
+            McaPlotRow.Height = new GridLength(1, GridUnitType.Star);
+
+            Dispatcher.UIThread.Post(() => PlotControl.Refresh(), DispatcherPriority.Background);
+        }
+
+        private void RestoreBottomPane()
+        {
+            if (!_isBottomPaneMinimized) return;
+
+            _isBottomPaneMinimized = false;
+            McaCollapsedRestoreBar.IsVisible = false;
+            McaBottomPane.IsVisible = true;
+            McaBottomPane.MinHeight = 120;
+            McaBottomRow.MinHeight = 120;
+            McaPlotRow.MinHeight = 220;
+
+            if (_savedPlotRowHeight.Value > 0 && !_savedPlotRowHeight.IsAuto)
+            {
+                if (_savedPlotRowHeight.IsAbsolute && _savedPlotRowHeight.Value < 220)
+                {
+                    McaPlotRow.Height = new GridLength(220, GridUnitType.Pixel);
+                }
+                else
+                {
+                    McaPlotRow.Height = _savedPlotRowHeight;
+                }
+            }
+            else
+            {
+                McaPlotRow.Height = new GridLength(3, GridUnitType.Star);
+            }
+
+            if (_savedBottomRowHeight.Value > 28 && !_savedBottomRowHeight.IsAuto)
+            {
+                if (_savedBottomRowHeight.IsAbsolute && _savedBottomRowHeight.Value < 120)
+                {
+                    McaBottomRow.Height = new GridLength(120, GridUnitType.Pixel);
+                }
+                else
+                {
+                    McaBottomRow.Height = _savedBottomRowHeight;
+                }
+            }
+            else
+            {
+                McaBottomRow.Height = new GridLength(2, GridUnitType.Star);
+            }
+
+            Dispatcher.UIThread.Post(() => PlotControl.Refresh(), DispatcherPriority.Background);
+        }
+        #endregion
     }
 }

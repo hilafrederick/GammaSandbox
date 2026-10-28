@@ -109,6 +109,17 @@ namespace GammaSandbox.Views
             ViewModel?.AddSelectedNuclideToCocktail();
         }
 
+        private void OnPresetMenuItemClicked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is MenuItem mi && mi.Tag is string s && int.TryParse(s, out int idx))
+            {
+                if (ViewModel != null && idx >= 0 && idx < ViewModel.CocktailPresets.Count)
+                {
+                    ViewModel.ApplyCocktailPreset(ViewModel.CocktailPresets[idx]);
+                }
+            }
+        }
+
         private void OnRemoveNuclideFromCocktailClicked(object? sender, RoutedEventArgs e)
         {
             if (sender is Button btn && btn.Tag is SourceNuclideItem item)
