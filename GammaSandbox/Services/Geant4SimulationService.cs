@@ -544,6 +544,11 @@ namespace GammaSandbox.Services
                 {
                     preset = config.Environment.Preset,
                     atmosphere = config.Environment.Atmosphere,
+                    shield_material = config.Environment.ShieldMaterial,
+                    tin_liner_material = config.Environment.TinLinerMaterial,
+                    copper_liner_material = config.Environment.CopperLinerMaterial,
+                    table_material = config.Environment.TableMaterial,
+                    wall_material = config.Environment.WallMaterial,
                     lead_thickness_mm = config.Environment.LeadThicknessMm,
                     tin_thickness_mm = config.Environment.TinThicknessMm,
                     copper_thickness_mm = config.Environment.CopperThicknessMm,
@@ -554,6 +559,19 @@ namespace GammaSandbox.Services
                     room_distance_m = config.Environment.RoomDistanceM,
                     wall_thickness_mm = config.Environment.WallThicknessMm
                 },
+                custom_materials = config.CustomMaterials?.Select(m => new
+                {
+                    id = m.Id,
+                    name = m.Name,
+                    density_g_cm3 = m.DensityGcm3,
+                    category = m.Category,
+                    elements = m.Elements.Select(e => new
+                    {
+                        symbol = e.ElementSymbol,
+                        mass_fraction_percent = e.MassFractionPercent,
+                        mass_fraction = e.MassFractionPercent / 100.0
+                    }).ToList()
+                }).ToList() ?? new(),
                 tally = new
                 {
                     channels = config.Channels,
@@ -1025,6 +1043,11 @@ namespace GammaSandbox.Services
                     {
                         preset = config.Environment.Preset,
                         atmosphere = config.Environment.Atmosphere,
+                        shield_material = config.Environment.ShieldMaterial,
+                        tin_liner_material = config.Environment.TinLinerMaterial,
+                        copper_liner_material = config.Environment.CopperLinerMaterial,
+                        table_material = config.Environment.TableMaterial,
+                        wall_material = config.Environment.WallMaterial,
                         lead_thickness_mm = config.Environment.LeadThicknessMm,
                         tin_thickness_mm = config.Environment.TinThicknessMm,
                         copper_thickness_mm = config.Environment.CopperThicknessMm,
@@ -1035,6 +1058,19 @@ namespace GammaSandbox.Services
                         room_distance_m = config.Environment.RoomDistanceM,
                         wall_thickness_mm = config.Environment.WallThicknessMm
                     },
+                    custom_materials = config.CustomMaterials?.Select(m => new
+                    {
+                        id = m.Id,
+                        name = m.Name,
+                        density_g_cm3 = m.DensityGcm3,
+                        category = m.Category,
+                        elements = m.Elements.Select(e => new
+                        {
+                            symbol = e.ElementSymbol,
+                            mass_fraction_percent = e.MassFractionPercent,
+                            mass_fraction = e.MassFractionPercent / 100.0
+                        }).ToList()
+                    }).ToList() ?? new(),
                     tally = new
                     {
                         channels = config.Channels,

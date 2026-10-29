@@ -25,20 +25,23 @@
 
 DetectorConstruction::DetectorConstruction(const DetectorConfig& config, 
                                            const SourceConfig& sourceConfig,
-                                           const EnvironmentConfig& envConfig)
+                                           const EnvironmentConfig& envConfig,
+                                           const std::vector<CustomMaterialConfig>& customMaterials)
 : G4VUserDetectorConstruction()
 {
-    UpdateGeometryConfig(config, sourceConfig, envConfig);
+    UpdateGeometryConfig(config, sourceConfig, envConfig, customMaterials);
 }
 
 void DetectorConstruction::UpdateGeometryConfig(const DetectorConfig& config,
                                                 const SourceConfig& sourceConfig,
-                                                const EnvironmentConfig& envConfig)
+                                                const EnvironmentConfig& envConfig,
+                                                const std::vector<CustomMaterialConfig>& customMaterials)
 {
     config.Validate();
     fConfig = config;
     fSourceConfig = sourceConfig;
     fEnvConfig = envConfig;
+    fCustomMaterials = customMaterials;
     fCrystalRadius = (config.shape == "rectangular" ? std::hypot(config.width_mm,config.height_mm)/2 : config.radius_mm) * mm;
     fCrystalHeight = (config.shape == "rectangular" ? config.thickness_mm : config.length_mm) * mm;
     fReflectorThickness = std::max(0.0, config.reflector_thickness_mm) * mm;
@@ -53,6 +56,44 @@ void DetectorConstruction::UpdateGeometryConfig(const DetectorConfig& config,
 void DetectorConstruction::DefineMaterials()
 {
     auto nist = G4NistManager::Instance();
+
+    // Construct and register custom user-defined materials
+    for (const auto& cm : fCustomMaterials) {
+        if (cm.elements.empty()) continue;
+        std::string primaryKey = !cm.id.empty() ? cm.id : cm.name;
+        if (primaryKey.empty()) continue;
+
+        // Collect and validate all elements with valid G4Element pointers
+        std::vector<std::pair<G4Element*, double>> validElements;
+        double validTotalFrac = 0.0;
+        for (const auto& el : cm.elements) {
+            if (el.symbol.empty() || el.mass_fraction <= 0.0) continue;
+            auto g4El = nist->FindOrBuildElement(el.symbol);
+            if (g4El) {
+                validElements.push_back({g4El, el.mass_fraction});
+                validTotalFrac += el.mass_fraction;
+            } else {
+                std::cerr << "[G4Worker] Warning: Element '" << el.symbol << "' not found for custom material '" << primaryKey << "'!" << std::endl;
+            }
+        }
+        if (validElements.empty() || validTotalFrac <= 0.0) continue;
+
+        double density = (cm.density_g_cm3 > 0.0 ? cm.density_g_cm3 : 1.0) * (g / cm3);
+
+        auto existing = G4Material::GetMaterial(primaryKey, false);
+        if (!existing) {
+            auto mat = new G4Material(primaryKey, density, static_cast<G4int>(validElements.size()));
+            for (const auto& pair : validElements) {
+                mat->AddElement(pair.first, pair.second / validTotalFrac);
+            }
+        }
+        if (!cm.name.empty() && cm.name != primaryKey && !G4Material::GetMaterial(cm.name, false)) {
+            auto matAlias = new G4Material(cm.name, density, static_cast<G4int>(validElements.size()));
+            for (const auto& pair : validElements) {
+                matAlias->AddElement(pair.first, pair.second / validTotalFrac);
+            }
+        }
+    }
 
     nist->FindOrBuildMaterial("G4_AIR");
     fVacuumMaterial   = nist->FindOrBuildMaterial("G4_Galactic");
@@ -122,7 +163,13 @@ void DetectorConstruction::DefineMaterials()
     std::string matName = fConfig.material;
     double density = fConfig.density_g_cm3 * (g/cm3);
 
-    if (matName.rfind("GS_",0)==0) {
+    auto customDetectorMat = G4Material::GetMaterial(matName, false);
+    if (!customDetectorMat) {
+        customDetectorMat = nist->FindOrBuildMaterial(matName);
+    }
+    if (customDetectorMat && matName.rfind("GS_", 0) != 0 && matName != "G4_SODIUM_IODIDE" && matName != "NaI_Tl" && matName != "NaI" && matName != "G4_Ge" && matName != "HPGe" && matName != "Ge" && matName != "G4_LANTHANUM_BROMIDE" && matName != "LaBr3" && matName != "LaBr3_Ce" && matName != "G4_CERIUM_BROMIDE" && matName != "CeBr3" && matName != "G4_BGO" && matName != "BGO" && matName != "Bi4Ge3O12") {
+        fDetectorMaterial = customDetectorMat;
+    } else if (matName.rfind("GS_",0)==0) {
         std::ostringstream keyBuilder; keyBuilder << matName << "_" << std::hexfloat << fConfig.density_g_cm3;
         auto key=keyBuilder.str();
         fDetectorMaterial=G4Material::GetMaterial(key,false);
@@ -249,7 +296,10 @@ void DetectorConstruction::DefineMaterials()
     double matrixDensity = fSourceConfig.matrix.density_g_cm3 * (g/cm3);
     if (matrixDensity <= 0.0) matrixDensity = 1.0 * (g/cm3);
 
-    if (matrixMatName == "G4_WATER" || matrixMatName == "water" || matrixMatName == "Water") {
+    auto customMatrix = G4Material::GetMaterial(matrixMatName, false);
+    if (customMatrix && matrixMatName != "G4_WATER" && matrixMatName != "water" && matrixMatName != "Water" && matrixMatName != "G4_SILICON_DIOXIDE" && matrixMatName != "soil" && matrixMatName != "Soil" && matrixMatName != "sand" && matrixMatName != "G4_AIR" && matrixMatName != "air" && matrixMatName != "Air") {
+        fMatrixMaterial = customMatrix;
+    } else if (matrixMatName == "G4_WATER" || matrixMatName == "water" || matrixMatName == "Water") {
         auto baseWater = nist->FindOrBuildMaterial("G4_WATER");
         if (std::abs(fSourceConfig.matrix.density_g_cm3 - 1.0) > 0.01) {
             std::string key = "Custom_Water_" + std::to_string(fSourceConfig.matrix.density_g_cm3);
@@ -292,6 +342,11 @@ void DetectorConstruction::DefineMaterials()
 
 G4Material* DetectorConstruction::ResolveStructuralMaterial(const std::string& matName) const
 {
+    auto existing = G4Material::GetMaterial(matName, false);
+    if (existing) return existing;
+    auto nistMat = G4NistManager::Instance()->FindOrBuildMaterial(matName);
+    if (nistMat) return nistMat;
+
     if (matName == "G4_Be" || matName == "Be" || matName == "Beryllium" || matName == "beryllium") {
         return fBeMaterial ? fBeMaterial : fAlMaterial;
     }
@@ -306,6 +361,16 @@ G4Material* DetectorConstruction::ResolveStructuralMaterial(const std::string& m
         return pmma ? pmma : fContainerMaterial;
     }
     return fAlMaterial;
+}
+
+G4Material* DetectorConstruction::ResolveShieldMaterial(const std::string& matName, G4Material* defaultMat) const
+{
+    if (matName.empty()) return defaultMat;
+    auto existing = G4Material::GetMaterial(matName, false);
+    if (existing) return existing;
+    auto nistMat = G4NistManager::Instance()->FindOrBuildMaterial(matName);
+    if (nistMat) return nistMat;
+    return defaultMat;
 }
 
 G4double DetectorConstruction::GetFrontWindowZ() const
@@ -1134,6 +1199,10 @@ void DetectorConstruction::ConstructLeadShieldGeometry(G4LogicalVolume* logicWor
     G4double tSn = std::max(0.0, fEnvConfig.tin_thickness_mm) * mm;
     G4double tPb = std::max(0.0, fEnvConfig.lead_thickness_mm) * mm;
 
+    G4Material* cuMat = ResolveShieldMaterial(fEnvConfig.copper_liner_material, fCuMaterial);
+    G4Material* snMat = ResolveShieldMaterial(fEnvConfig.tin_liner_material, fSnMaterial);
+    G4Material* shieldMat = ResolveShieldMaterial(fEnvConfig.shield_material, fPbMaterial);
+
     G4double curR = rCav;
     G4double curZBot = zCavBot;
     G4double curZTop = zCavTop;
@@ -1141,19 +1210,19 @@ void DetectorConstruction::ConstructLeadShieldGeometry(G4LogicalVolume* logicWor
     G4double curZMid = zCavMid;
 
     // 1. Innermost Liner: Copper (Cu) to absorb intermediate X-rays
-    if (tCu > 0.001 * mm && fCuMaterial) {
+    if (tCu > 0.001 * mm && cuMat) {
         auto sCuBarrel = new G4Tubs("CuLiner_Barrel_Solid", curR, curR + tCu, curH / 2.0, 0.0, 360.0 * deg);
-        auto lCuBarrel = new G4LogicalVolume(sCuBarrel, fCuMaterial, "CuLiner_Barrel_Log");
+        auto lCuBarrel = new G4LogicalVolume(sCuBarrel, cuMat, "CuLiner_Barrel_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZMid), lCuBarrel, "CuLiner_Barrel_Phys",
                           logicWorld, false, 0, false);
 
         auto sCuBot = new G4Tubs("CuLiner_Bot_Solid", 0.0, curR + tCu, tCu / 2.0, 0.0, 360.0 * deg);
-        auto lCuBot = new G4LogicalVolume(sCuBot, fCuMaterial, "CuLiner_Bot_Log");
+        auto lCuBot = new G4LogicalVolume(sCuBot, cuMat, "CuLiner_Bot_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZBot - tCu / 2.0), lCuBot, "CuLiner_Bot_Phys",
                           logicWorld, false, 0, false);
 
         auto sCuTop = new G4Tubs("CuLiner_Top_Solid", 0.0, curR + tCu, tCu / 2.0, 0.0, 360.0 * deg);
-        auto lCuTop = new G4LogicalVolume(sCuTop, fCuMaterial, "CuLiner_Top_Log");
+        auto lCuTop = new G4LogicalVolume(sCuTop, cuMat, "CuLiner_Top_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZTop + tCu / 2.0), lCuTop, "CuLiner_Top_Phys",
                           logicWorld, false, 0, false);
 
@@ -1165,19 +1234,19 @@ void DetectorConstruction::ConstructLeadShieldGeometry(G4LogicalVolume* logicWor
     }
 
     // 2. Intermediate Liner: Tin (Sn) to absorb lead K X-rays
-    if (tSn > 0.001 * mm && fSnMaterial) {
+    if (tSn > 0.001 * mm && snMat) {
         auto sSnBarrel = new G4Tubs("SnLiner_Barrel_Solid", curR, curR + tSn, curH / 2.0, 0.0, 360.0 * deg);
-        auto lSnBarrel = new G4LogicalVolume(sSnBarrel, fSnMaterial, "SnLiner_Barrel_Log");
+        auto lSnBarrel = new G4LogicalVolume(sSnBarrel, snMat, "SnLiner_Barrel_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZMid), lSnBarrel, "SnLiner_Barrel_Phys",
                           logicWorld, false, 0, false);
 
         auto sSnBot = new G4Tubs("SnLiner_Bot_Solid", 0.0, curR + tSn, tSn / 2.0, 0.0, 360.0 * deg);
-        auto lSnBot = new G4LogicalVolume(sSnBot, fSnMaterial, "SnLiner_Bot_Log");
+        auto lSnBot = new G4LogicalVolume(sSnBot, snMat, "SnLiner_Bot_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZBot - tSn / 2.0), lSnBot, "SnLiner_Bot_Phys",
                           logicWorld, false, 0, false);
 
         auto sSnTop = new G4Tubs("SnLiner_Top_Solid", 0.0, curR + tSn, tSn / 2.0, 0.0, 360.0 * deg);
-        auto lSnTop = new G4LogicalVolume(sSnTop, fSnMaterial, "SnLiner_Top_Log");
+        auto lSnTop = new G4LogicalVolume(sSnTop, snMat, "SnLiner_Top_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZTop + tSn / 2.0), lSnTop, "SnLiner_Top_Phys",
                           logicWorld, false, 0, false);
 
@@ -1189,19 +1258,19 @@ void DetectorConstruction::ConstructLeadShieldGeometry(G4LogicalVolume* logicWor
     }
 
     // 3. Outermost Shell: Virgin Lead (Pb)
-    if (tPb > 0.001 * mm && fPbMaterial) {
+    if (tPb > 0.001 * mm && shieldMat) {
         auto sPbBarrel = new G4Tubs("LeadShield_Barrel_Solid", curR, curR + tPb, curH / 2.0, 0.0, 360.0 * deg);
-        auto lPbBarrel = new G4LogicalVolume(sPbBarrel, fPbMaterial, "LeadShield_Barrel_Log");
+        auto lPbBarrel = new G4LogicalVolume(sPbBarrel, shieldMat, "LeadShield_Barrel_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZMid), lPbBarrel, "LeadShield_Barrel_Phys",
                           logicWorld, false, 0, false);
 
         auto sPbBot = new G4Tubs("LeadShield_Bot_Solid", 0.0, curR + tPb, tPb / 2.0, 0.0, 360.0 * deg);
-        auto lPbBot = new G4LogicalVolume(sPbBot, fPbMaterial, "LeadShield_Bot_Log");
+        auto lPbBot = new G4LogicalVolume(sPbBot, shieldMat, "LeadShield_Bot_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZBot - tPb / 2.0), lPbBot, "LeadShield_Bot_Phys",
                           logicWorld, false, 0, false);
 
         auto sPbTop = new G4Tubs("LeadShield_Top_Solid", 0.0, curR + tPb, tPb / 2.0, 0.0, 360.0 * deg);
-        auto lPbTop = new G4LogicalVolume(sPbTop, fPbMaterial, "LeadShield_Top_Log");
+        auto lPbTop = new G4LogicalVolume(sPbTop, shieldMat, "LeadShield_Top_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZTop + tPb / 2.0), lPbTop, "LeadShield_Top_Phys",
                           logicWorld, false, 0, false);
     }
@@ -1240,9 +1309,12 @@ void DetectorConstruction::ConstructCountingRoomGeometry(G4LogicalVolume* logicW
     }
     G4double zTableCenter = zTableTop - tTable / 2.0;
 
-    if (fAlMaterial) {
+    G4Material* tableMat = ResolveShieldMaterial(fEnvConfig.table_material, fAlMaterial);
+    G4Material* wallMat = ResolveShieldMaterial(fEnvConfig.wall_material, fConcreteMaterial);
+
+    if (tableMat) {
         auto sTable = new G4Box("Table_Solid", lTableX / 2.0, wTableY / 2.0, tTable / 2.0);
-        auto lTable = new G4LogicalVolume(sTable, fAlMaterial, "Table_Log");
+        auto lTable = new G4LogicalVolume(sTable, tableMat, "Table_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(xTableCenter, 0, zTableCenter), lTable, "Table_Phys",
                           logicWorld, false, 0, false);
     }
@@ -1251,40 +1323,40 @@ void DetectorConstruction::ConstructCountingRoomGeometry(G4LogicalVolume* logicW
     G4double dRoom = std::max(1.0 * m, fEnvConfig.room_distance_m * m);
     G4double tWall = std::max(50.0 * mm, fEnvConfig.wall_thickness_mm * mm);
 
-    if (fConcreteMaterial) {
+    if (wallMat) {
         // Floor at -dRoom
         auto sFloor = new G4Box("RoomFloor_Solid", dRoom, dRoom, tWall / 2.0);
-        auto lFloor = new G4LogicalVolume(sFloor, fConcreteMaterial, "RoomFloor_Log");
+        auto lFloor = new G4LogicalVolume(sFloor, wallMat, "RoomFloor_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(0, 0, -dRoom - tWall / 2.0), lFloor, "RoomFloor_Phys",
                           logicWorld, false, 0, false);
 
         // Ceiling at +dRoom
         auto sCeil = new G4Box("RoomCeiling_Solid", dRoom + tWall, dRoom + tWall, tWall / 2.0);
-        auto lCeil = new G4LogicalVolume(sCeil, fConcreteMaterial, "RoomCeiling_Log");
+        auto lCeil = new G4LogicalVolume(sCeil, wallMat, "RoomCeiling_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(0, 0, +dRoom + tWall / 2.0), lCeil, "RoomCeiling_Phys",
                           logicWorld, false, 0, false);
 
         // Side Wall -X (West)
         auto sWallW = new G4Box("RoomWallW_Solid", tWall / 2.0, dRoom, dRoom);
-        auto lWallW = new G4LogicalVolume(sWallW, fConcreteMaterial, "RoomWallW_Log");
+        auto lWallW = new G4LogicalVolume(sWallW, wallMat, "RoomWallW_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(-dRoom - tWall / 2.0, 0, 0), lWallW, "RoomWallW_Phys",
                           logicWorld, false, 0, false);
 
         // Side Wall +X (East)
         auto sWallE = new G4Box("RoomWallE_Solid", tWall / 2.0, dRoom, dRoom);
-        auto lWallE = new G4LogicalVolume(sWallE, fConcreteMaterial, "RoomWallE_Log");
+        auto lWallE = new G4LogicalVolume(sWallE, wallMat, "RoomWallE_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(+dRoom + tWall / 2.0, 0, 0), lWallE, "RoomWallE_Phys",
                           logicWorld, false, 0, false);
 
         // Side Wall -Y (South)
         auto sWallS = new G4Box("RoomWallS_Solid", dRoom + tWall, tWall / 2.0, dRoom);
-        auto lWallS = new G4LogicalVolume(sWallS, fConcreteMaterial, "RoomWallS_Log");
+        auto lWallS = new G4LogicalVolume(sWallS, wallMat, "RoomWallS_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(0, -dRoom - tWall / 2.0, 0), lWallS, "RoomWallS_Phys",
                           logicWorld, false, 0, false);
 
         // Side Wall +Y (North)
         auto sWallN = new G4Box("RoomWallN_Solid", dRoom + tWall, tWall / 2.0, dRoom);
-        auto lWallN = new G4LogicalVolume(sWallN, fConcreteMaterial, "RoomWallN_Log");
+        auto lWallN = new G4LogicalVolume(sWallN, wallMat, "RoomWallN_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(0, +dRoom + tWall / 2.0, 0), lWallN, "RoomWallN_Phys",
                           logicWorld, false, 0, false);
     }

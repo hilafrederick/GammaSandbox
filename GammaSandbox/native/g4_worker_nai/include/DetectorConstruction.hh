@@ -39,13 +39,15 @@ class DetectorConstruction : public G4VUserDetectorConstruction {
 public:
     explicit DetectorConstruction(const DetectorConfig& config, 
                                  const SourceConfig& sourceConfig = SourceConfig(),
-                                 const EnvironmentConfig& envConfig = EnvironmentConfig());
+                                 const EnvironmentConfig& envConfig = EnvironmentConfig(),
+                                 const std::vector<CustomMaterialConfig>& customMaterials = {});
     ~DetectorConstruction() override { delete fDetRot; }
 
     G4VPhysicalVolume* Construct() override;
     void UpdateGeometryConfig(const DetectorConfig& config,
                               const SourceConfig& sourceConfig,
-                              const EnvironmentConfig& envConfig);
+                              const EnvironmentConfig& envConfig,
+                              const std::vector<CustomMaterialConfig>& customMaterials = {});
 
     const G4LogicalVolume* GetCrystalVolume() const { return fCrystalVolume; }
     const G4LogicalVolume* GetEnvelopeVolume() const { return fEnvelopeVolume; }
@@ -64,6 +66,7 @@ public:
 private:
     void DefineMaterials();
     G4Material* ResolveStructuralMaterial(const std::string& matName) const;
+    G4Material* ResolveShieldMaterial(const std::string& matName, G4Material* defaultMat) const;
     G4VPhysicalVolume* ConstructGeometry();
     G4VPhysicalVolume* PlaceMasterEnvelope(G4LogicalVolume* envelopeLog, G4LogicalVolume* logicWorld, G4double zEnvMid);
 
@@ -82,6 +85,7 @@ private:
     DetectorConfig fConfig;
     SourceConfig fSourceConfig;
     EnvironmentConfig fEnvConfig;
+    std::vector<CustomMaterialConfig> fCustomMaterials;
     G4LogicalVolume* fCrystalVolume{nullptr};
     G4LogicalVolume* fEnvelopeVolume{nullptr};
     G4Material* fDetectorMaterial{nullptr};

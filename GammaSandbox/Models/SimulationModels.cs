@@ -200,6 +200,16 @@ namespace GammaSandbox.Models
     {
         public string Preset { get; set; } = "bare";
         public string Atmosphere { get; set; } = "air"; // "air" or "vacuum" / "void"
+        [JsonPropertyName("shield_material")]
+        public string ShieldMaterial { get; set; } = "G4_Pb";
+        [JsonPropertyName("tin_liner_material")]
+        public string TinLinerMaterial { get; set; } = "G4_Sn";
+        [JsonPropertyName("copper_liner_material")]
+        public string CopperLinerMaterial { get; set; } = "G4_Cu";
+        [JsonPropertyName("table_material")]
+        public string TableMaterial { get; set; } = "G4_Al";
+        [JsonPropertyName("wall_material")]
+        public string WallMaterial { get; set; } = "G4_CONCRETE";
         public double LeadThicknessMm { get; set; } = 100.0;
         public double TinThicknessMm { get; set; } = 0.0;
         public double CopperThicknessMm { get; set; } = 0.0;
@@ -2233,6 +2243,10 @@ namespace GammaSandbox.Models
         // Measurement Environment & Shielding Configuration
         public EnvironmentConfig Environment { get; set; } = new();
 
+        // Custom Materials & Elemental Compositions
+        [JsonPropertyName("custom_materials")]
+        public List<CustomMaterialDefinition> CustomMaterials { get; set; } = new();
+
         // Empirical three-parameter energy resolution: FWHM(E_MeV) = a + b * sqrt(max(0, E + c * E^2))
         public double ResolutionCoeffA { get; set; } = 0.0;
         public double ResolutionCoeffB { get; set; } = 0.05599;
@@ -2246,6 +2260,7 @@ namespace GammaSandbox.Models
             // Source inventories can contain infinite half-lives and have their own spectrum metadata.
             copy.AcquisitionClock=null; copy.Nuclide=null;
             copy.NuclideMixture=new(); copy.DiscreteLines=new(); copy.SpectrumBins=new();
+            copy.CustomMaterials=CustomMaterials?.Select(m => m.Clone()).ToList() ?? new();
             copy.Well=DetectorLibrary.Clone(Well); copy.Coaxial=DetectorLibrary.Clone(Coaxial); copy.Scintillator=DetectorLibrary.Clone(Scintillator);
             copy.Matrix=DetectorLibrary.Clone(Matrix); copy.Vial=DetectorLibrary.Clone(Vial); copy.Marinelli=DetectorLibrary.Clone(Marinelli); copy.Environment=DetectorLibrary.Clone(Environment);
             return copy;

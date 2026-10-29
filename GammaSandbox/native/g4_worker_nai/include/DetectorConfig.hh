@@ -62,10 +62,9 @@ struct DetectorConfig {
     ScintillatorConfig scintillator;
 
     void Validate() const {
-        const std::set<std::string> supported = {"G4_SODIUM_IODIDE","NaI_Tl","NaI","G4_Ge","HPGe","Ge","G4_LANTHANUM_BROMIDE","LaBr3","LaBr3_Ce","G4_CERIUM_BROMIDE","CeBr3","G4_BGO","BGO","Bi4Ge3O12","GS_LaBr3_Host","GS_CZT","GS_CdTe","GS_GAGG_Host","GS_SrI2_Host","GS_CsI_Host","GS_PVT"};
         auto positive=[](double x) { return std::isfinite(x) && x>0; };
         auto layer=[](double x) { return std::isfinite(x) && x>=0; };
-        if (!supported.count(material)) throw std::invalid_argument("Unsupported detector material: " + material);
+        if (material.empty()) throw std::invalid_argument("Detector material must not be empty");
         if (shape!="cylindrical" && shape!="rectangular") throw std::invalid_argument("Unsupported detector shape: " + shape);
         if (topology!="solid_cylinder" && topology!="well_type" && topology!="coaxial") throw std::invalid_argument("Unsupported detector topology: " + topology);
         if (!positive(density_g_cm3) || !positive(radius_mm) || !positive(length_mm)) throw std::invalid_argument("Detector density/dimensions must be positive and finite");

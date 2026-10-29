@@ -814,6 +814,7 @@ namespace GammaSandbox.ViewModels
             _simulationService.LogReceived += OnLogReceived;
             }
 
+            InitializeCustomMaterials();
             ApplyPreset(0);
             ApplyContainerPreset(0);
             SyncActiveNuclides();
@@ -1119,6 +1120,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _wellLinerMaterial, value))
                 {
+                    OnPropertyChanged(nameof(SelectedWellLinerMaterialItem));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
@@ -1252,6 +1254,7 @@ namespace GammaSandbox.ViewModels
                 {
                     OnPropertyChanged(nameof(IsScintillator));
                     OnPropertyChanged(nameof(DetectorSummaryBadge));
+                    OnPropertyChanged(nameof(SelectedDetectorMaterialItem));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
@@ -1343,6 +1346,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _windowMaterial, value))
                 {
+                    OnPropertyChanged(nameof(SelectedWindowMaterialItem));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
@@ -1858,6 +1862,7 @@ namespace GammaSandbox.ViewModels
                 if (SetField(ref _matrixMaterial, value))
                 {
                     OnPropertyChanged(nameof(ContainerInfoText));
+                    OnPropertyChanged(nameof(SelectedMatrixMaterialItem));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
@@ -2480,7 +2485,12 @@ namespace GammaSandbox.ViewModels
             RoomDistanceM = EnvironmentRoomDistanceM,
             TableWidthMm = EnvironmentTableWidthMm,
             WallThicknessMm = EnvironmentWallThicknessMm,
-            Provenance = EnvironmentProvenance
+            Provenance = EnvironmentProvenance,
+            ShieldMaterial = EnvironmentShieldMaterial,
+            TinLinerMaterial = EnvironmentTinLinerMaterial,
+            CopperLinerMaterial = EnvironmentCopperLinerMaterial,
+            TableMaterial = EnvironmentTableMaterial,
+            WallMaterial = EnvironmentWallMaterial
         };
 
         // Radionuclide Library Properties
@@ -4411,6 +4421,7 @@ namespace GammaSandbox.ViewModels
                 },
                 SourceInWell = SourceInWell && IsWellType,
                 Environment = CreateEnvironmentConfig(),
+                CustomMaterials = CustomMaterials.Select(m => m.Clone()).ToList(),
                 ResolutionCoeffA = CoeffA,
                 ResolutionCoeffB = CoeffB,
                 ResolutionCoeffC = CoeffC

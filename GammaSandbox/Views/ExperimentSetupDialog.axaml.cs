@@ -171,5 +171,31 @@ namespace GammaSandbox.Views
         private void OnResetEnvironmentPresetClicked(object? sender, RoutedEventArgs e) => ViewModel?.ResetActiveEnvironmentPresetToDefaults();
 
         private void OnResetPhysicsClicked(object? sender, RoutedEventArgs e) => ViewModel?.ResetPhysicsDefaults();
+
+        private void OnNavigateToMaterialsClicked(object? sender, RoutedEventArgs e)
+        {
+            if (SetupTabControl != null)
+            {
+                SetupTabControl.SelectedIndex = 3;
+            }
+        }
+
+        private void OnAddCustomMaterialClicked(object? sender, RoutedEventArgs e) => ViewModel?.AddCustomMaterial();
+
+        private void OnDuplicateCustomMaterialClicked(object? sender, RoutedEventArgs e) => ViewModel?.DuplicateCustomMaterial();
+
+        private void OnDeleteCustomMaterialClicked(object? sender, RoutedEventArgs e) => ViewModel?.DeleteCustomMaterial();
+
+        private void OnAddElementClicked(object? sender, RoutedEventArgs e) => ViewModel?.AddElementToCustomMaterial();
+
+        private void OnRemoveElementClicked(object? sender, RoutedEventArgs e)
+        {
+            if ((sender as Button)?.Tag is MaterialElementFraction el)
+            {
+                ViewModel?.RemoveElementFromCustomMaterial(el);
+            }
+        }
+
+        private void OnNormalizeMaterialClicked(object? sender, RoutedEventArgs e) => ViewModel?.NormalizeCustomMaterial();
     }
 }

@@ -255,7 +255,7 @@ int main(int argc, char** argv)
         auto ensureInitialized = [&]() {
             if (!isInitialized) {
                 runManager->SetNumberOfThreads(config.nThreads);
-                detector = new DetectorConstruction(config.detector, config.source, config.environment);
+                detector = new DetectorConstruction(config.detector, config.source, config.environment, config.custom_materials);
                 runManager->SetUserInitialization(detector);
                 runManager->SetUserInitialization(new PhysicsList(config.physics));
                 runManager->SetUserInitialization(new ActionInitialization(detector, config));
@@ -301,8 +301,9 @@ int main(int argc, char** argv)
                 nextConfig.record_trajectories.enabled = false;
                 nextConfig.record_trajectories.max_events = 0;
 
-                if (!nextConfig.LoadFromJsonString(jsonPayload)) {
-                    std::cout << "ERROR:Invalid CONFIG JSON payload" << std::endl;
+                std::string parseError;
+                if (!nextConfig.LoadFromJsonString(jsonPayload, &parseError)) {
+                    std::cout << "ERROR:Invalid CONFIG JSON payload: " << parseError << std::endl;
                     continue;
                 }
                 nextConfig.streamOutput = true;
@@ -340,7 +341,7 @@ int main(int argc, char** argv)
                 } else {
                     if (!config.HasSameGeometry(nextConfig)) {
                         bool matChanged = !config.HasSameMaterials(nextConfig);
-                        detector->UpdateGeometryConfig(nextConfig.detector, nextConfig.source, nextConfig.environment);
+                        detector->UpdateGeometryConfig(nextConfig.detector, nextConfig.source, nextConfig.environment, nextConfig.custom_materials);
                         runManager->ReinitializeGeometry(true);
                         if (matChanged) {
                             runManager->PhysicsHasBeenModified();
@@ -485,7 +486,7 @@ int main(int argc, char** argv)
     std::cout << "[G4Worker] Geant4 MT RunManager initialized with " << config.nThreads << " worker threads (" << config.nEvents << " events requested)." << std::endl;
 
     // Register parameterized detector geometry and physics
-    auto detector = new DetectorConstruction(config.detector, config.source, config.environment);
+    auto detector = new DetectorConstruction(config.detector, config.source, config.environment, config.custom_materials);
     runManager->SetUserInitialization(detector);
     runManager->SetUserInitialization(new PhysicsList(config.physics));
     runManager->SetUserInitialization(new ActionInitialization(detector, config));

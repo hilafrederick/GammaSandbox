@@ -135,9 +135,27 @@ struct TrajectoryConfig {
     int max_events = 25;
 };
 
+struct MaterialElementConfig {
+    std::string symbol = "H";
+    double mass_fraction = 1.0;
+};
+
+struct CustomMaterialConfig {
+    std::string id = "";
+    std::string name = "";
+    double density_g_cm3 = 1.0;
+    std::string category = "General";
+    std::vector<MaterialElementConfig> elements;
+};
+
 struct EnvironmentConfig {
     std::string preset = "bare"; // "bare", "lead_shield", "graded_shield", "counting_room", "custom"
     std::string atmosphere = "air"; // "air" (G4_AIR) or "vacuum" / "void" (G4_Galactic)
+    std::string shield_material = "G4_Pb";
+    std::string tin_liner_material = "G4_Sn";
+    std::string copper_liner_material = "G4_Cu";
+    std::string table_material = "G4_Al";
+    std::string wall_material = "G4_CONCRETE";
     double lead_thickness_mm = 100.0;
     double tin_thickness_mm = 0.0;
     double copper_thickness_mm = 0.0;
@@ -206,18 +224,35 @@ struct SimConfig {
     SourceConfig source;
     EnvironmentConfig environment;
     TrajectoryConfig record_trajectories;
+    std::vector<CustomMaterialConfig> custom_materials;
 
     static bool NearVal(double a, double b, double eps = 1e-6) {
         return std::abs(a - b) <= eps;
     }
 
     bool HasSameMaterials(const SimConfig& o) const {
+        if (custom_materials.size() != o.custom_materials.size()) return false;
+        for (size_t i = 0; i < custom_materials.size(); ++i) {
+            if (custom_materials[i].id != o.custom_materials[i].id ||
+                !NearVal(custom_materials[i].density_g_cm3, o.custom_materials[i].density_g_cm3) ||
+                custom_materials[i].elements.size() != o.custom_materials[i].elements.size()) return false;
+            for (size_t j = 0; j < custom_materials[i].elements.size(); ++j) {
+                if (custom_materials[i].elements[j].symbol != o.custom_materials[i].elements[j].symbol ||
+                    !NearVal(custom_materials[i].elements[j].mass_fraction, o.custom_materials[i].elements[j].mass_fraction))
+                    return false;
+            }
+        }
         return detector.material == o.detector.material &&
                detector.allow_density_override == o.detector.allow_density_override &&
                NearVal(detector.density_g_cm3, o.detector.density_g_cm3) &&
                detector.window_material == o.detector.window_material &&
                detector.well.liner_material == o.detector.well.liner_material &&
                environment.atmosphere == o.environment.atmosphere &&
+               environment.shield_material == o.environment.shield_material &&
+               environment.tin_liner_material == o.environment.tin_liner_material &&
+               environment.copper_liner_material == o.environment.copper_liner_material &&
+               environment.table_material == o.environment.table_material &&
+               environment.wall_material == o.environment.wall_material &&
                source.matrix.material == o.source.matrix.material &&
                NearVal(source.matrix.density_g_cm3, o.source.matrix.density_g_cm3);
     }
@@ -313,11 +348,14 @@ struct SimConfig {
         return LoadFromJsonString(ss.str());
     }
 
-    bool LoadFromJsonString(const std::string& content) {
+    bool LoadFromJsonString(const std::string& content, std::string* outError = nullptr) {
         try {
             auto root = json::Parser::parse(content);
             if (root.has("physics")) physics.Load(root["physics"]);
-            if (!root.is_object()) return false;
+            if (!root.is_object()) {
+                if (outError) *outError = "Root JSON token is not an object";
+                return false;
+            }
 
             // 1. run section
             if (root.has("run")) {
@@ -653,8 +691,57 @@ struct SimConfig {
                 if (env.has("table_width_mm")) environment.table_width_mm = env["table_width_mm"].get_double(environment.table_width_mm);
                 if (env.has("room_distance_m")) environment.room_distance_m = env["room_distance_m"].get_double(environment.room_distance_m);
                 if (env.has("wall_thickness_mm")) environment.wall_thickness_mm = env["wall_thickness_mm"].get_double(environment.wall_thickness_mm);
+                if (env.has("shield_material")) environment.shield_material = env["shield_material"].get_string(environment.shield_material);
+                if (env.has("tin_liner_material")) environment.tin_liner_material = env["tin_liner_material"].get_string(environment.tin_liner_material);
+                if (env.has("copper_liner_material")) environment.copper_liner_material = env["copper_liner_material"].get_string(environment.copper_liner_material);
+                if (env.has("table_material")) environment.table_material = env["table_material"].get_string(environment.table_material);
+                if (env.has("wall_material")) environment.wall_material = env["wall_material"].get_string(environment.wall_material);
             } else {
                 environment.ApplyPresetDefaults();
+            }
+
+            // 8. custom_materials section
+            if (root.has("custom_materials")) {
+                auto matsArr = root["custom_materials"];
+                if (matsArr.is_array()) {
+                    custom_materials.clear();
+                    for (size_t k = 0; k < matsArr.size(); ++k) {
+                        auto item = matsArr[k];
+                        CustomMaterialConfig cm;
+                        if (item.has("id")) cm.id = item["id"].get_string();
+                        if (item.has("name")) cm.name = item["name"].get_string();
+                        if (cm.id.empty() && !cm.name.empty()) cm.id = cm.name;
+                        if (item.has("density_g_cm3")) cm.density_g_cm3 = item["density_g_cm3"].get_double(1.0);
+                        if (item.has("category")) cm.category = item["category"].get_string();
+                        if (item.has("elements")) {
+                            auto elArr = item["elements"];
+                            if (elArr.is_array()) {
+                                for (size_t j = 0; j < elArr.size(); ++j) {
+                                    auto elItem = elArr[j];
+                                    MaterialElementConfig el;
+                                    if (elItem.has("symbol")) el.symbol = elItem["symbol"].get_string();
+                                    else if (elItem.has("element_symbol")) el.symbol = elItem["element_symbol"].get_string();
+                                    else if (elItem.has("elementSymbol")) el.symbol = elItem["elementSymbol"].get_string();
+
+                                    double frac = 0.0;
+                                    if (elItem.has("mass_fraction")) frac = elItem["mass_fraction"].get_double();
+                                    else if (elItem.has("fraction")) frac = elItem["fraction"].get_double();
+                                    else if (elItem.has("mass_fraction_percent")) frac = elItem["mass_fraction_percent"].get_double() / 100.0;
+                                    else if (elItem.has("massFractionPercent")) frac = elItem["massFractionPercent"].get_double() / 100.0;
+                                    else if (elItem.has("percent")) frac = elItem["percent"].get_double() / 100.0;
+                                    if (frac > 1.0) frac /= 100.0;
+                                    el.mass_fraction = frac;
+                                    if (!el.symbol.empty() && el.mass_fraction > 0.0) {
+                                        cm.elements.push_back(el);
+                                    }
+                                }
+                            }
+                        }
+                        if (!cm.name.empty() || !cm.id.empty()) {
+                            custom_materials.push_back(cm);
+                        }
+                    }
+                }
             }
 
             if (root.has("time_window_seconds")) time_window_seconds = root["time_window_seconds"].get_double(time_window_seconds);
@@ -668,6 +755,7 @@ struct SimConfig {
             return true;
         } catch (const std::exception& ex) {
             std::cerr << "[ERROR] Exception parsing config JSON: " << ex.what() << std::endl;
+            if (outError) *outError = ex.what();
             return false;
         }
     }

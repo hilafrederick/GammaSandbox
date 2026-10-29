@@ -1,0 +1,556 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Linq;
+using GammaSandbox.Models;
+
+namespace GammaSandbox.ViewModels
+{
+    public partial class MainViewModel
+    {
+        // Custom Materials Collection & Active Selection
+        private readonly ObservableCollection<CustomMaterialDefinition> _customMaterials = new();
+        public ObservableCollection<CustomMaterialDefinition> CustomMaterials => _customMaterials;
+
+        private CustomMaterialDefinition? _selectedCustomMaterial;
+        public CustomMaterialDefinition? SelectedCustomMaterial
+        {
+            get => _selectedCustomMaterial;
+            set
+            {
+                if (_selectedCustomMaterial != null)
+                {
+                    _selectedCustomMaterial.PropertyChanged -= OnSelectedCustomMaterialPropertyChanged;
+                }
+                if (SetField(ref _selectedCustomMaterial, value))
+                {
+                    if (_selectedCustomMaterial != null)
+                    {
+                        _selectedCustomMaterial.PropertyChanged += OnSelectedCustomMaterialPropertyChanged;
+                    }
+                    OnPropertyChanged(nameof(SelectedCustomMaterialTotalDisplay));
+                    OnPropertyChanged(nameof(IsSelectedCustomMaterialNormalized));
+                    OnPropertyChanged(nameof(SelectedCustomMaterialBadgeBackground));
+                    OnPropertyChanged(nameof(SelectedCustomMaterialBadgeForeground));
+                }
+            }
+        }
+
+        public string SelectedCustomMaterialTotalDisplay => _selectedCustomMaterial?.TotalFractionDisplay ?? "Total: 0.0%";
+        public bool IsSelectedCustomMaterialNormalized => _selectedCustomMaterial?.IsNormalized ?? false;
+        public string SelectedCustomMaterialBadgeBackground => IsSelectedCustomMaterialNormalized ? "#065F46" : "#78350F";
+        public string SelectedCustomMaterialBadgeForeground => IsSelectedCustomMaterialNormalized ? "#A7F3D0" : "#FDE68A";
+
+        // Environment & Shielding Component Materials
+        private string _environmentShieldMaterial = "G4_Pb";
+        public string EnvironmentShieldMaterial
+        {
+            get => _environmentShieldMaterial;
+            set
+            {
+                if (SetField(ref _environmentShieldMaterial, value))
+                {
+                    OnPropertyChanged(nameof(SelectedShieldMaterialItem));
+                    _environmentEdited = true;
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        private string _environmentTinLinerMaterial = "G4_Sn";
+        public string EnvironmentTinLinerMaterial
+        {
+            get => _environmentTinLinerMaterial;
+            set
+            {
+                if (SetField(ref _environmentTinLinerMaterial, value))
+                {
+                    OnPropertyChanged(nameof(SelectedTinLinerMaterialItem));
+                    _environmentEdited = true;
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        private string _environmentCopperLinerMaterial = "G4_Cu";
+        public string EnvironmentCopperLinerMaterial
+        {
+            get => _environmentCopperLinerMaterial;
+            set
+            {
+                if (SetField(ref _environmentCopperLinerMaterial, value))
+                {
+                    OnPropertyChanged(nameof(SelectedCopperLinerMaterialItem));
+                    _environmentEdited = true;
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        private string _environmentTableMaterial = "G4_Al";
+        public string EnvironmentTableMaterial
+        {
+            get => _environmentTableMaterial;
+            set
+            {
+                if (SetField(ref _environmentTableMaterial, value))
+                {
+                    OnPropertyChanged(nameof(SelectedTableMaterialItem));
+                    _environmentEdited = true;
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        private string _environmentWallMaterial = "G4_CONCRETE";
+        public string EnvironmentWallMaterial
+        {
+            get => _environmentWallMaterial;
+            set
+            {
+                if (SetField(ref _environmentWallMaterial, value))
+                {
+                    OnPropertyChanged(nameof(SelectedWallMaterialItem));
+                    _environmentEdited = true;
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        // Reference Catalogs
+        public IReadOnlyList<ElementItem> PeriodicElements => PeriodicTable.Elements;
+        public IReadOnlyList<string> MaterialCategories => CustomMaterialLibrary.Categories;
+        public IReadOnlyList<BuiltinMaterialReference> BuiltinMaterials => CustomMaterialLibrary.BuiltinMaterials;
+
+        public void InitializeCustomMaterials()
+        {
+            if (_customMaterials.Count == 0)
+            {
+                foreach (var def in CustomMaterialLibrary.CreateDefaultLibrary())
+                {
+                    _customMaterials.Add(def);
+                }
+            }
+
+            foreach (var mat in _customMaterials)
+            {
+                DetectorLibrary.RegisterCustomMaterial(mat);
+            }
+
+            _customMaterials.CollectionChanged += OnCustomMaterialsCollectionChanged;
+            _selectedCustomMaterial = _customMaterials.FirstOrDefault();
+            if (_selectedCustomMaterial != null)
+            {
+                _selectedCustomMaterial.PropertyChanged += OnSelectedCustomMaterialPropertyChanged;
+            }
+        }
+
+        private void OnCustomMaterialsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            if (e.NewItems != null)
+            {
+                foreach (CustomMaterialDefinition mat in e.NewItems)
+                {
+                    DetectorLibrary.RegisterCustomMaterial(mat);
+                }
+            }
+            RefreshAllMaterialDropdowns();
+        }
+
+        private void OnSelectedCustomMaterialPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(CustomMaterialDefinition.IsNormalized) ||
+                e.PropertyName == nameof(CustomMaterialDefinition.TotalFractionDisplay) ||
+                e.PropertyName == nameof(CustomMaterialDefinition.TotalFractionPercent))
+            {
+                OnPropertyChanged(nameof(SelectedCustomMaterialTotalDisplay));
+                OnPropertyChanged(nameof(IsSelectedCustomMaterialNormalized));
+                OnPropertyChanged(nameof(SelectedCustomMaterialBadgeBackground));
+                OnPropertyChanged(nameof(SelectedCustomMaterialBadgeForeground));
+            }
+            if (sender is CustomMaterialDefinition custom)
+            {
+                DetectorLibrary.RegisterCustomMaterial(custom);
+                RefreshAllMaterialDropdowns();
+            }
+        }
+
+        // Custom Material Actions & Commands
+        public void AddCustomMaterial()
+        {
+            int nextIndex = _customMaterials.Count + 1;
+            string id = $"Custom_Material_{nextIndex}";
+            while (_customMaterials.Any(m => string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase)))
+            {
+                nextIndex++;
+                id = $"Custom_Material_{nextIndex}";
+            }
+
+            var newMat = new CustomMaterialDefinition(
+                id: id,
+                name: $"Custom Material {nextIndex}",
+                density: 2.0,
+                category: "General",
+                elements: new[] { new MaterialElementFraction("Fe", 100.0) }
+            );
+
+            _customMaterials.Add(newMat);
+            DetectorLibrary.RegisterCustomMaterial(newMat);
+            SelectedCustomMaterial = newMat;
+            RefreshAllMaterialDropdowns();
+        }
+
+        public void DuplicateCustomMaterial()
+        {
+            if (SelectedCustomMaterial == null) return;
+            var clone = SelectedCustomMaterial.Clone();
+            clone.Id = $"{SelectedCustomMaterial.Id}_copy";
+            clone.Name = $"{SelectedCustomMaterial.Name} (Copy)";
+            _customMaterials.Add(clone);
+            DetectorLibrary.RegisterCustomMaterial(clone);
+            SelectedCustomMaterial = clone;
+            RefreshAllMaterialDropdowns();
+        }
+
+        public void DeleteCustomMaterial()
+        {
+            if (SelectedCustomMaterial == null) return;
+            int idx = _customMaterials.IndexOf(SelectedCustomMaterial);
+            _customMaterials.Remove(SelectedCustomMaterial);
+            if (_customMaterials.Count > 0)
+            {
+                int next = Math.Clamp(idx, 0, _customMaterials.Count - 1);
+                SelectedCustomMaterial = _customMaterials[next];
+            }
+            else
+            {
+                SelectedCustomMaterial = null;
+            }
+            RefreshAllMaterialDropdowns();
+        }
+
+        public void AddElementToCustomMaterial()
+        {
+            if (SelectedCustomMaterial == null) return;
+            double currentSum = SelectedCustomMaterial.TotalFractionPercent;
+            double remaining = Math.Max(0.0, 100.0 - currentSum);
+            double initialPct = remaining > 0.05 ? remaining : 10.0;
+
+            var existingSymbols = SelectedCustomMaterial.Elements.Select(e => e.ElementSymbol).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            string candidate = "Fe";
+            string[] defaults = { "Fe", "C", "O", "Si", "Al", "Pb", "H", "N", "Cu", "Sn" };
+            foreach (var d in defaults)
+            {
+                if (!existingSymbols.Contains(d))
+                {
+                    candidate = d;
+                    break;
+                }
+            }
+
+            SelectedCustomMaterial.AddElement(new MaterialElementFraction(candidate, initialPct));
+            SelectedCustomMaterial.NotifyCalculated();
+            OnPropertyChanged(nameof(SelectedCustomMaterialTotalDisplay));
+            OnPropertyChanged(nameof(IsSelectedCustomMaterialNormalized));
+        }
+
+        public void RemoveElementFromCustomMaterial(MaterialElementFraction? element)
+        {
+            if (SelectedCustomMaterial == null || element == null) return;
+            SelectedCustomMaterial.RemoveElement(element);
+            SelectedCustomMaterial.NotifyCalculated();
+            OnPropertyChanged(nameof(SelectedCustomMaterialTotalDisplay));
+            OnPropertyChanged(nameof(IsSelectedCustomMaterialNormalized));
+        }
+
+        public void NormalizeCustomMaterial()
+        {
+            SelectedCustomMaterial?.AutoNormalize();
+            OnPropertyChanged(nameof(SelectedCustomMaterialTotalDisplay));
+            OnPropertyChanged(nameof(IsSelectedCustomMaterialNormalized));
+        }
+
+        public void RefreshAllMaterialDropdowns()
+        {
+            OnPropertyChanged(nameof(AvailableDetectorMaterialOptions));
+            OnPropertyChanged(nameof(SelectedDetectorMaterialItem));
+            OnPropertyChanged(nameof(AvailableWindowMaterialOptions));
+            OnPropertyChanged(nameof(SelectedWindowMaterialItem));
+            OnPropertyChanged(nameof(AvailableWellLinerMaterialOptions));
+            OnPropertyChanged(nameof(SelectedWellLinerMaterialItem));
+            OnPropertyChanged(nameof(AvailableShieldMaterialOptions));
+            OnPropertyChanged(nameof(SelectedShieldMaterialItem));
+            OnPropertyChanged(nameof(AvailableTinLinerMaterialOptions));
+            OnPropertyChanged(nameof(SelectedTinLinerMaterialItem));
+            OnPropertyChanged(nameof(AvailableCopperLinerMaterialOptions));
+            OnPropertyChanged(nameof(SelectedCopperLinerMaterialItem));
+            OnPropertyChanged(nameof(AvailableTableMaterialOptions));
+            OnPropertyChanged(nameof(SelectedTableMaterialItem));
+            OnPropertyChanged(nameof(AvailableWallMaterialOptions));
+            OnPropertyChanged(nameof(SelectedWallMaterialItem));
+            OnPropertyChanged(nameof(AvailableMatrixMaterialOptions));
+            OnPropertyChanged(nameof(SelectedMatrixMaterialItem));
+        }
+
+        private readonly record struct BuiltinMaterialOption(string Id, string Name, double Density, string? Formula = null);
+
+        private List<MaterialDropdownItem> BuildDropdownOptions(
+            IEnumerable<BuiltinMaterialOption> builtins,
+            string? preferredCategory = null)
+        {
+            var list = new List<MaterialDropdownItem>
+            {
+                MaterialDropdownItem.Header("── Standard / NIST Materials ──")
+            };
+            foreach (var b in builtins)
+            {
+                list.Add(MaterialDropdownItem.Builtin(b.Id, b.Name, b.Density, b.Formula));
+            }
+
+            list.Add(MaterialDropdownItem.Header("── Custom Materials ──"));
+            var customList = _customMaterials.ToList();
+            if (customList.Count == 0)
+            {
+                list.Add(MaterialDropdownItem.Header("   (No custom materials defined)"));
+            }
+            else
+            {
+                if (!string.IsNullOrEmpty(preferredCategory))
+                {
+                    customList = customList
+                        .OrderByDescending(c => string.Equals(c.Category, preferredCategory, StringComparison.OrdinalIgnoreCase))
+                        .ThenBy(c => c.Name)
+                        .ToList();
+                }
+                foreach (var c in customList)
+                {
+                    list.Add(MaterialDropdownItem.Custom(c));
+                }
+            }
+            return list;
+        }
+
+        // 1. Detector Crystal
+        public IReadOnlyList<MaterialDropdownItem> AvailableDetectorMaterialOptions => BuildDropdownOptions(new BuiltinMaterialOption[]
+        {
+            new("G4_SODIUM_IODIDE", "NaI(Tl)", 3.67, "NaI:Tl"),
+            new("G4_Ge", "HPGe", 5.32, "Ge"),
+            new("GS_LaBr3_Host", "LaBr₃(Ce)", 5.08, "LaBr₃:Ce"),
+            new("G4_CERIUM_BROMIDE", "CeBr₃", 5.10, "CeBr₃"),
+            new("G4_BGO", "BGO", 7.13, "Bi₄Ge₃O₁₂"),
+            new("GS_CZT", "CZT", 5.78, "Cd₀.₉Zn₀.₁Te"),
+            new("GS_CdTe", "CdTe", 5.85, "CdTe"),
+            new("GS_PVT", "PVT Plastic", 1.02, "(C₉H₁₀)ₙ"),
+            new("GS_GAGG_Host", "GAGG(Ce)", 6.63, "Gd₃Al₂Ga₃O₁₂"),
+            new("GS_SrI2_Host", "SrI₂(Eu)", 4.55, "SrI₂:Eu"),
+            new("GS_CsI_Host", "CsI(Tl)", 4.51, "CsI:Tl")
+        }, "Scintillator/Crystal");
+
+        public MaterialDropdownItem? SelectedDetectorMaterialItem
+        {
+            get => AvailableDetectorMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, DetectorMaterial, StringComparison.OrdinalIgnoreCase))
+                   ?? AvailableDetectorMaterialOptions.FirstOrDefault(x => !x.IsHeader);
+            set
+            {
+                if (value != null && !value.IsHeader && !string.Equals(DetectorMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    DetectorMaterial = value.Id;
+                    if (value.IsCustom && !_useMaterialDensityOverride)
+                    {
+                        DetectorDensityGcm3 = value.DensityGcm3;
+                    }
+                    OnPropertyChanged(nameof(SelectedDetectorMaterialItem));
+                }
+            }
+        }
+
+        // 2. Window Material
+        public IReadOnlyList<MaterialDropdownItem> AvailableWindowMaterialOptions => BuildDropdownOptions(new BuiltinMaterialOption[]
+        {
+            new("G4_Al", "Aluminum", 2.70, "Al (100%)"),
+            new("G4_Be", "Beryllium", 1.85, "Be (100%)"),
+            new("G4_GRAPHITE", "Graphite / Carbon", 1.70, "C (100%)"),
+            new("G4_KAPTON", "Kapton Polyimide", 1.42, "C₂₂H₁₀N₂O₅"),
+            new("G4_MYLAR", "Mylar Film", 1.39, "C₁₀H₈O₄")
+        }, "General");
+
+        public MaterialDropdownItem? SelectedWindowMaterialItem
+        {
+            get => AvailableWindowMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, WindowMaterial, StringComparison.OrdinalIgnoreCase))
+                   ?? AvailableWindowMaterialOptions.FirstOrDefault(x => !x.IsHeader);
+            set
+            {
+                if (value != null && !value.IsHeader && !string.Equals(WindowMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    WindowMaterial = value.Id;
+                    OnPropertyChanged(nameof(SelectedWindowMaterialItem));
+                }
+            }
+        }
+
+        // 3. Well Liner Material
+        public IReadOnlyList<MaterialDropdownItem> AvailableWellLinerMaterialOptions => BuildDropdownOptions(new BuiltinMaterialOption[]
+        {
+            new("G4_Al", "Aluminum", 2.70, "Al (100%)"),
+            new("G4_POLYETHYLENE", "Polyethylene", 0.94, "(C₂H₄)ₙ"),
+            new("G4_Be", "Beryllium", 1.85, "Be (100%)"),
+            new("G4_STAINLESS-STEEL", "Stainless Steel", 8.00, "Fe-Cr-Ni")
+        }, "General");
+
+        public MaterialDropdownItem? SelectedWellLinerMaterialItem
+        {
+            get => AvailableWellLinerMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, WellLinerMaterial, StringComparison.OrdinalIgnoreCase))
+                   ?? AvailableWellLinerMaterialOptions.FirstOrDefault(x => !x.IsHeader);
+            set
+            {
+                if (value != null && !value.IsHeader && !string.Equals(WellLinerMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    WellLinerMaterial = value.Id;
+                    OnPropertyChanged(nameof(SelectedWellLinerMaterialItem));
+                }
+            }
+        }
+
+        // 4. Shield Enclosure Material
+        public IReadOnlyList<MaterialDropdownItem> AvailableShieldMaterialOptions => BuildDropdownOptions(new BuiltinMaterialOption[]
+        {
+            new("G4_Pb", "Lead (Pb)", 11.35, "Pb (100%)"),
+            new("G4_W", "Tungsten (W)", 19.30, "W (100%)"),
+            new("G4_Fe", "Iron / Steel", 7.87, "Fe (100%)"),
+            new("G4_Cu", "Copper (Cu)", 8.96, "Cu (100%)"),
+            new("G4_POLYETHYLENE", "Polyethylene (PE)", 0.94, "(C₂H₄)ₙ")
+        }, "Shielding");
+
+        public MaterialDropdownItem? SelectedShieldMaterialItem
+        {
+            get => AvailableShieldMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EnvironmentShieldMaterial, StringComparison.OrdinalIgnoreCase))
+                   ?? AvailableShieldMaterialOptions.FirstOrDefault(x => !x.IsHeader);
+            set
+            {
+                if (value != null && !value.IsHeader && !string.Equals(EnvironmentShieldMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    EnvironmentShieldMaterial = value.Id;
+                    OnPropertyChanged(nameof(SelectedShieldMaterialItem));
+                }
+            }
+        }
+
+        // 5. Graded Liner 1 (Intermediate - Sn)
+        public IReadOnlyList<MaterialDropdownItem> AvailableTinLinerMaterialOptions => BuildDropdownOptions(new BuiltinMaterialOption[]
+        {
+            new("G4_Sn", "Tin (Sn)", 7.31, "Sn (100%)"),
+            new("G4_Cd", "Cadmium (Cd)", 8.65, "Cd (100%)"),
+            new("G4_Zn", "Zinc (Zn)", 7.14, "Zn (100%)")
+        }, "Shielding");
+
+        public MaterialDropdownItem? SelectedTinLinerMaterialItem
+        {
+            get => AvailableTinLinerMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EnvironmentTinLinerMaterial, StringComparison.OrdinalIgnoreCase))
+                   ?? AvailableTinLinerMaterialOptions.FirstOrDefault(x => !x.IsHeader);
+            set
+            {
+                if (value != null && !value.IsHeader && !string.Equals(EnvironmentTinLinerMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    EnvironmentTinLinerMaterial = value.Id;
+                    OnPropertyChanged(nameof(SelectedTinLinerMaterialItem));
+                }
+            }
+        }
+
+        // 6. Graded Liner 2 (Inner - Cu)
+        public IReadOnlyList<MaterialDropdownItem> AvailableCopperLinerMaterialOptions => BuildDropdownOptions(new BuiltinMaterialOption[]
+        {
+            new("G4_Cu", "Copper (Cu)", 8.96, "Cu (100%)"),
+            new("G4_Ni", "Nickel (Ni)", 8.90, "Ni (100%)"),
+            new("G4_Al", "Aluminum (Al)", 2.70, "Al (100%)")
+        }, "Shielding");
+
+        public MaterialDropdownItem? SelectedCopperLinerMaterialItem
+        {
+            get => AvailableCopperLinerMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EnvironmentCopperLinerMaterial, StringComparison.OrdinalIgnoreCase))
+                   ?? AvailableCopperLinerMaterialOptions.FirstOrDefault(x => !x.IsHeader);
+            set
+            {
+                if (value != null && !value.IsHeader && !string.Equals(EnvironmentCopperLinerMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    EnvironmentCopperLinerMaterial = value.Id;
+                    OnPropertyChanged(nameof(SelectedCopperLinerMaterialItem));
+                }
+            }
+        }
+
+        // 7. Table / Bench Material
+        public IReadOnlyList<MaterialDropdownItem> AvailableTableMaterialOptions => BuildDropdownOptions(new BuiltinMaterialOption[]
+        {
+            new("G4_Al", "Aluminum Plate", 2.70, "Al (100%)"),
+            new("G4_STAINLESS-STEEL", "Stainless Steel", 8.00, "Fe-Cr-Ni"),
+            new("G4_CELLULOSE_CELLOPHANE", "Wood / Cellulose", 1.42, "C₆H₁₀O₅"),
+            new("G4_POLYETHYLENE", "Polyethylene", 0.94, "(C₂H₄)ₙ")
+        }, "General");
+
+        public MaterialDropdownItem? SelectedTableMaterialItem
+        {
+            get => AvailableTableMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EnvironmentTableMaterial, StringComparison.OrdinalIgnoreCase))
+                   ?? AvailableTableMaterialOptions.FirstOrDefault(x => !x.IsHeader);
+            set
+            {
+                if (value != null && !value.IsHeader && !string.Equals(EnvironmentTableMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    EnvironmentTableMaterial = value.Id;
+                    OnPropertyChanged(nameof(SelectedTableMaterialItem));
+                }
+            }
+        }
+
+        // 8. Room Wall Material
+        public IReadOnlyList<MaterialDropdownItem> AvailableWallMaterialOptions => BuildDropdownOptions(new BuiltinMaterialOption[]
+        {
+            new("G4_CONCRETE", "NIST Concrete", 2.30, "SiO₂-CaO-Al₂O₃"),
+            new("G4_CALCIUM_SULFATE", "Gypsum / Drywall", 2.32, "CaSO₄·2H₂O"),
+            new("G4_SILICON_DIOXIDE", "Silica / Brick", 2.32, "SiO₂")
+        }, "General");
+
+        public MaterialDropdownItem? SelectedWallMaterialItem
+        {
+            get => AvailableWallMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EnvironmentWallMaterial, StringComparison.OrdinalIgnoreCase))
+                   ?? AvailableWallMaterialOptions.FirstOrDefault(x => !x.IsHeader);
+            set
+            {
+                if (value != null && !value.IsHeader && !string.Equals(EnvironmentWallMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    EnvironmentWallMaterial = value.Id;
+                    OnPropertyChanged(nameof(SelectedWallMaterialItem));
+                }
+            }
+        }
+
+        // 9. Sample Matrix Material
+        public IReadOnlyList<MaterialDropdownItem> AvailableMatrixMaterialOptions => BuildDropdownOptions(new BuiltinMaterialOption[]
+        {
+            new("G4_WATER", "Water (Aqueous)", 1.00, "H₂O"),
+            new("G4_AIR", "Air (Void)", 0.0012, "Air STP"),
+            new("G4_POLYETHYLENE", "Polyethylene Matrix", 0.94, "(C₂H₄)ₙ"),
+            new("G4_CELLULOSE_CELLOPHANE", "Cellulose / Organic", 1.42, "C₆H₁₀O₅")
+        }, "Sample Matrix");
+
+        public MaterialDropdownItem? SelectedMatrixMaterialItem
+        {
+            get => AvailableMatrixMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, MatrixMaterial, StringComparison.OrdinalIgnoreCase))
+                   ?? AvailableMatrixMaterialOptions.FirstOrDefault(x => !x.IsHeader);
+            set
+            {
+                if (value != null && !value.IsHeader && !string.Equals(MatrixMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    MatrixMaterial = value.Id;
+                    if (value.IsCustom)
+                    {
+                        MatrixDensityGcm3 = value.DensityGcm3;
+                    }
+                    OnPropertyChanged(nameof(SelectedMatrixMaterialItem));
+                }
+            }
+        }
+    }
+}

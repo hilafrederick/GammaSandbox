@@ -1,0 +1,244 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using Avalonia;
+using GammaSandbox;
+using GammaSandbox.Models;
+using GammaSandbox.ViewModels;
+
+namespace CustomMaterialsRegression;
+
+internal static class Program
+{
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"[FAIL] {message}");
+            Console.ResetColor();
+            Environment.Exit(1);
+        }
+    }
+
+    private static void Main(string[] args)
+    {
+        Console.WriteLine("==================================================");
+        Console.WriteLine("Starting Custom Materials & Composition Regression");
+        Console.WriteLine("==================================================");
+
+        AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
+
+        // ----------------------------------------------------
+        // Test 1: Periodic Table Registry
+        // ----------------------------------------------------
+        Console.WriteLine("Test 1: Periodic Table Registry (H to U)...");
+        Require(PeriodicTable.Elements.Count == 92, $"Periodic table should have 92 elements, but had {PeriodicTable.Elements.Count}");
+        Require(PeriodicTable.Elements[0].Symbol == "H", "Element 1 should be H");
+        Require(PeriodicTable.Elements[0].Z == 1, "H atomic number should be 1");
+        Require(PeriodicTable.Elements[91].Symbol == "U", "Element 92 should be U");
+        Require(PeriodicTable.Elements[91].Z == 92, "U atomic number should be 92");
+
+        Require(PeriodicTable.TryGetElement("fe", out var fe) && fe.Z == 26, "Fe lookup should succeed case-insensitively");
+        Require(PeriodicTable.TryGetElement("Pb", out var pb) && pb.Z == 82, "Pb lookup should succeed");
+        Require(!PeriodicTable.TryGetElement("Xx", out _), "Invalid element lookup should fail gracefully");
+        Console.WriteLine("  ✓ Periodic table registry verified.");
+
+        // ----------------------------------------------------
+        // Test 2: CustomMaterialDefinition Data Model & Normalization
+        // ----------------------------------------------------
+        Console.WriteLine("Test 2: CustomMaterialDefinition & Auto-Normalization...");
+        var mat = new CustomMaterialDefinition("Test_Alloy", "Test Alloy", 8.2, "Shielding");
+        Require(mat.Elements.Count == 0, "Initial elements should be empty");
+        Require(mat.TotalFractionPercent == 0.0, "Initial sum should be 0");
+        Require(!mat.IsNormalized, "Empty material should not be normalized");
+
+        mat.AddElement(new MaterialElementFraction("Fe", 60.0));
+        mat.AddElement(new MaterialElementFraction("Ni", 20.0));
+        Require(Math.Abs(mat.TotalFractionPercent - 80.0) < 1e-4, "Sum should be 80%");
+        Require(!mat.IsNormalized, "Sum 80% should not be normalized");
+        Require(mat.TotalFractionDisplay.Contains("Click Normalize"), "TotalFractionDisplay should indicate not normalized");
+
+        mat.AutoNormalize();
+        Require(mat.IsNormalized, "Material should be normalized after AutoNormalize()");
+        Require(Math.Abs(mat.TotalFractionPercent - 100.0) < 0.05, "Sum should be ~100% after normalization");
+        Require(mat.TotalFractionDisplay.Contains("✓"), "TotalFractionDisplay should show checkmark when normalized");
+        Require(Math.Abs(mat.Elements[0].MassFractionPercent - 75.0) < 0.1, "Fe fraction should be scaled to 75%");
+        Require(Math.Abs(mat.Elements[1].MassFractionPercent - 25.0) < 0.1, "Ni fraction should be scaled to 25%");
+
+        // Test Clone isolation
+        var cloned = mat.Clone();
+        Require(cloned.Id == mat.Id && cloned.Name == mat.Name && cloned.Elements.Count == 2, "Clone should match source");
+        cloned.Elements[0].MassFractionPercent = 50.0;
+        Require(Math.Abs(mat.Elements[0].MassFractionPercent - 75.0) < 0.1, "Mutating clone element should not mutate source");
+        Console.WriteLine("  ✓ Data model and auto-normalization verified.");
+
+        // ----------------------------------------------------
+        // Test 3: DetectorLibrary Registration & Material Resolution
+        // ----------------------------------------------------
+        Console.WriteLine("Test 3: DetectorLibrary Registration & Validation...");
+        var customScint = new CustomMaterialDefinition("Custom_Scint_Plastic", "Plastic Poly-Scint", 1.05, "Scintillator/Crystal");
+        customScint.AddElement(new MaterialElementFraction("C", 90.0));
+        customScint.AddElement(new MaterialElementFraction("H", 10.0));
+        DetectorLibrary.RegisterCustomMaterial(customScint);
+
+        Require(DetectorLibrary.TryGetMaterial("Custom_Scint_Plastic", out var matInfo), "TryGetMaterial should find registered custom material by ID");
+        Require(matInfo.Scintillator == true, "Material in Scintillator/Crystal category should have Scintillator=true");
+        Require(Math.Abs(matInfo.Density - 1.05) < 1e-4, "Density should match custom definition");
+
+        Require(DetectorLibrary.TryGetMaterial("Plastic Poly-Scint", out _), "TryGetMaterial should find registered custom material by Name");
+        var resolved = DetectorLibrary.GetMaterial("Custom_Scint_Plastic");
+        Require(resolved != null && resolved.Label == "Plastic Poly-Scint", "GetMaterial should resolve custom material");
+
+        // Strict validation regression: ensure invalid/typo material is still rejected
+        var invalidConfig = new SimulationConfig { DetectorMaterial = "invalid_typo_mat" };
+        bool caught = false;
+        try
+        {
+            DetectorValidation.Validate(invalidConfig);
+        }
+        catch (ArgumentException)
+        {
+            caught = true;
+        }
+        Require(caught, "DetectorValidation must reject unregistered typo material");
+
+        // Custom config validation: valid custom material is accepted
+        var validConfig = new SimulationConfig
+        {
+            DetectorMaterial = "Custom_Scint_Plastic",
+            CustomMaterials = new List<CustomMaterialDefinition> { customScint }
+        };
+        DetectorValidation.Validate(validConfig);
+        Console.WriteLine("  ✓ DetectorLibrary registration and validation verified.");
+
+        // ----------------------------------------------------
+        // Test 4: MainViewModel State & Material Actions
+        // ----------------------------------------------------
+        Console.WriteLine("Test 4: MainViewModel Custom Material Actions & Selection...");
+        var vm = new MainViewModel();
+        Require(vm.CustomMaterials.Count >= 5, "MainViewModel should initialize with default custom library");
+        Require(vm.SelectedCustomMaterial != null, "SelectedCustomMaterial should be initialized");
+
+        int initialCount = vm.CustomMaterials.Count;
+        vm.AddCustomMaterial();
+        Require(vm.CustomMaterials.Count == initialCount + 1, "AddCustomMaterial should increment collection count");
+        Require(vm.SelectedCustomMaterial != null, "Newly added material should become SelectedCustomMaterial");
+        var newMat = vm.SelectedCustomMaterial!;
+
+        // Add element
+        int elCount = newMat.Elements.Count;
+        vm.AddElementToCustomMaterial();
+        Require(newMat.Elements.Count == elCount + 1, "AddElementToCustomMaterial should add an element");
+
+        // Normalize
+        vm.NormalizeCustomMaterial();
+        Require(newMat.IsNormalized, "NormalizeCustomMaterial should normalize fractions to 100%");
+        Require(vm.IsSelectedCustomMaterialNormalized, "ViewModel should reflect normalization status");
+
+        // Duplicate
+        vm.DuplicateCustomMaterial();
+        Require(vm.CustomMaterials.Count == initialCount + 2, "DuplicateCustomMaterial should create clone in collection");
+        Require(vm.SelectedCustomMaterial != null && vm.SelectedCustomMaterial.Name.Contains("(Copy)"), "Duplicated material should be selected and named with (Copy)");
+
+        // Delete
+        var toDelete = vm.SelectedCustomMaterial!;
+        vm.DeleteCustomMaterial();
+        Require(!vm.CustomMaterials.Contains(toDelete), "DeleteCustomMaterial should remove item from collection");
+        Require(vm.CustomMaterials.Count == initialCount + 1, "Collection count should decrease by 1");
+        Require(vm.SelectedCustomMaterial != null, "Adjacent material should become selected");
+        Console.WriteLine("  ✓ MainViewModel actions verified.");
+
+        // ----------------------------------------------------
+        // Test 5: Categorized Dropdowns & Selection Adapters
+        // ----------------------------------------------------
+        Console.WriteLine("Test 5: Dropdown Options & Selected Adapters...");
+        // Detector crystal dropdown
+        var detOptions = vm.AvailableDetectorMaterialOptions;
+        Require(detOptions.Any(o => o.IsHeader && o.Name.Contains("Standard")), "Options must have Standard header");
+        Require(detOptions.Any(o => o.IsHeader && o.Name.Contains("Custom")), "Options must have Custom header");
+        Require(detOptions.Any(o => !o.IsHeader && o.IsCustom), "Options must contain custom materials");
+
+        // Switch to custom material
+        var customOpt = detOptions.First(o => !o.IsHeader && o.IsCustom);
+        vm.SelectedDetectorMaterialItem = customOpt;
+        Require(vm.DetectorMaterial == customOpt.Id, "Setting SelectedDetectorMaterialItem should update DetectorMaterial");
+        Require(vm.SelectedDetectorMaterialItem?.Id == customOpt.Id, "SelectedDetectorMaterialItem should match selected ID");
+
+        // Shield material dropdown
+        var shieldOptions = vm.AvailableShieldMaterialOptions;
+        Require(shieldOptions.Any(o => !o.IsHeader && o.Id == "G4_Pb"), "Shield options should include G4_Pb");
+        vm.EnvironmentShieldMaterial = "Custom_StainlessSteel_304";
+        Require(vm.SelectedShieldMaterialItem?.Id == "Custom_StainlessSteel_304", "SelectedShieldMaterialItem should reflect updated material");
+
+        // Matrix material dropdown
+        var matrixOptions = vm.AvailableMatrixMaterialOptions;
+        Require(matrixOptions.Any(o => !o.IsHeader && o.Id == "G4_WATER"), "Matrix options should include G4_WATER");
+        vm.MatrixMaterial = "Custom_Soil_Sediment";
+        Require(vm.SelectedMatrixMaterialItem?.Id == "Custom_Soil_Sediment", "SelectedMatrixMaterialItem should reflect updated matrix");
+        Console.WriteLine("  ✓ Dropdown options and adapters verified.");
+
+        // ----------------------------------------------------
+        // Test 6: Transactional Snapshotting & Isolation
+        // ----------------------------------------------------
+        Console.WriteLine("Test 6: Transactional Snapshotting & Working Copy Isolation...");
+        var liveVm = new MainViewModel();
+        int liveCustomCount = liveVm.CustomMaterials.Count;
+        string liveShieldMat = liveVm.EnvironmentShieldMaterial;
+
+        var workingVm = liveVm.CreateConfigurationWorkingCopy();
+        Require(workingVm.CustomMaterials.Count == liveCustomCount, "Working copy should have cloned custom materials");
+
+        // Mutate working copy
+        workingVm.AddCustomMaterial();
+        workingVm.EnvironmentShieldMaterial = "G4_W";
+        Require(liveVm.CustomMaterials.Count == liveCustomCount, "Mutating working copy must not alter live ViewModel");
+        Require(liveVm.EnvironmentShieldMaterial == liveShieldMat, "Mutating working copy shield material must not alter live ViewModel");
+
+        // Commit working copy
+        liveVm.CommitConfigurationFromWorkingCopy(workingVm);
+        Require(liveVm.CustomMaterials.Count == liveCustomCount + 1, "Committing working copy must transfer added custom material");
+        Require(liveVm.EnvironmentShieldMaterial == "G4_W", "Committing working copy must transfer environment shield material");
+        Console.WriteLine("  ✓ Transactional snapshotting and isolation verified.");
+
+        // ----------------------------------------------------
+        // Test 7: SimulationConfig Serialization
+        // ----------------------------------------------------
+        Console.WriteLine("Test 7: SimulationConfig JSON Serialization...");
+        var simConfig = liveVm.CreateSimulationConfig(1234, 1000);
+        Require(simConfig.CustomMaterials != null && simConfig.CustomMaterials.Count > 0, "SimulationConfig must contain custom materials");
+        Require(simConfig.Environment.ShieldMaterial == "G4_W", "EnvironmentConfig must contain shield material");
+
+        string json = JsonSerializer.Serialize(simConfig);
+        Require(json.Contains("custom_materials"), "Serialized JSON must include 'custom_materials'");
+        Require(json.Contains("shield_material"), "Serialized JSON must include 'shield_material'");
+        Require(json.Contains("mass_fraction") || json.Contains("massFractionPercent"), "Serialized JSON must include elemental mass fractions");
+        Console.WriteLine("  ✓ SimulationConfig serialization verified.");
+
+        // ----------------------------------------------------
+        // Test 8: End-to-End Simulation with Custom Material (Stainless Steel 304)
+        // ----------------------------------------------------
+        Console.WriteLine("Test 8: End-to-End Simulation with Custom Material (Stainless Steel 304)...");
+        var customVm = new MainViewModel();
+        customVm.DetectorMaterial = "Custom_StainlessSteel_304";
+        customVm.DetectorDensityGcm3 = 8.00;
+        customVm.TotalEvents = 1000;
+        customVm.Threads = 2;
+
+        var simService = new GammaSandbox.Services.Geant4SimulationService();
+        var customRunConfig = customVm.CreateSimulationConfig(42, 1000);
+        Require(customRunConfig.DetectorMaterial == "Custom_StainlessSteel_304", "Detector material must be Custom_StainlessSteel_304");
+        Require(customRunConfig.CustomMaterials.Any(m => m.Id == "Custom_StainlessSteel_304"), "CustomMaterials must contain Custom_StainlessSteel_304");
+
+        using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var spectrum = simService.RunSimulationAsync(customRunConfig, cts.Token).GetAwaiter().GetResult();
+        Require(spectrum != null, "Spectrum should be generated");
+        Require(spectrum!.TotalSimulatedHistories == 1000, "Should have simulated 1000 histories");
+        Console.WriteLine($"  ✓ End-to-end simulation completed successfully! Scored counts = {spectrum.RawCounts.Sum()}, Histories = {spectrum.TotalSimulatedHistories}");
+
+        Console.WriteLine("\n==================================================");
+        Console.WriteLine("ALL CUSTOM MATERIALS REGRESSION TESTS PASSED! ✓");
+        Console.WriteLine("==================================================");
+    }
+}

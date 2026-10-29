@@ -136,6 +136,14 @@ public sealed class ExperimentSetupSnapshot
     public double EnvironmentRoomDistanceM { get; init; }
     public double EnvironmentTableWidthMm { get; init; }
     public double EnvironmentWallThicknessMm { get; init; }
+    public string EnvironmentShieldMaterial { get; init; } = "G4_Pb";
+    public string EnvironmentTinLinerMaterial { get; init; } = "G4_Sn";
+    public string EnvironmentCopperLinerMaterial { get; init; } = "G4_Cu";
+    public string EnvironmentTableMaterial { get; init; } = "G4_Al";
+    public string EnvironmentWallMaterial { get; init; } = "G4_CONCRETE";
+
+    // Custom Materials
+    public List<CustomMaterialDefinition> CustomMaterials { get; init; } = new();
 
     // 7. Acquisition & MCA
     public bool BatchIncrementUsesTime { get; init; }
@@ -483,6 +491,12 @@ public partial class MainViewModel
             EnvironmentRoomDistanceM = _environmentRoomDistanceM,
             EnvironmentTableWidthMm = _environmentTableWidthMm,
             EnvironmentWallThicknessMm = _environmentWallThicknessMm,
+            EnvironmentShieldMaterial = _environmentShieldMaterial,
+            EnvironmentTinLinerMaterial = _environmentTinLinerMaterial,
+            EnvironmentCopperLinerMaterial = _environmentCopperLinerMaterial,
+            EnvironmentTableMaterial = _environmentTableMaterial,
+            EnvironmentWallMaterial = _environmentWallMaterial,
+            CustomMaterials = CustomMaterials.Select(m => m.Clone()).ToList(),
 
             // 7. Acquisition & MCA
             BatchIncrementUsesTime = _batchIncrementUsesTime,
@@ -630,6 +644,18 @@ public partial class MainViewModel
         _environmentRoomDistanceM = snapshot.EnvironmentRoomDistanceM;
         _environmentTableWidthMm = snapshot.EnvironmentTableWidthMm;
         _environmentWallThicknessMm = snapshot.EnvironmentWallThicknessMm;
+        _environmentShieldMaterial = snapshot.EnvironmentShieldMaterial;
+        _environmentTinLinerMaterial = snapshot.EnvironmentTinLinerMaterial;
+        _environmentCopperLinerMaterial = snapshot.EnvironmentCopperLinerMaterial;
+        _environmentTableMaterial = snapshot.EnvironmentTableMaterial;
+        _environmentWallMaterial = snapshot.EnvironmentWallMaterial;
+
+        CustomMaterials.Clear();
+        foreach (var cm in snapshot.CustomMaterials)
+        {
+            CustomMaterials.Add(cm.Clone());
+            DetectorLibrary.RegisterCustomMaterial(cm);
+        }
 
         _batchIncrementUsesTime = snapshot.BatchIncrementUsesTime;
         _requestedBatchTime = snapshot.RequestedBatchTime;

@@ -26,10 +26,28 @@ public static class DetectorLibrary
         ["GS_CdTe"] = new("GS_CdTe", "CdTe", Categories[3], 5.85, "#9A3412", "#FB923C", false),
         ["GS_PVT"] = new("GS_PVT", "PVT (C₉H₁₀ host)", Categories[4], 1.023, "#7DD3FC", "#0284C7", true)
     };
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DetectorMaterialInfo> _customMaterials = new();
+
+    public static void RegisterCustomMaterial(CustomMaterialDefinition custom)
+    {
+        var info = new DetectorMaterialInfo(
+            custom.Id,
+            custom.Name,
+            custom.Category ?? "Custom Materials",
+            custom.DensityGcm3,
+            "#6366F1",
+            "#A5B4FC",
+            custom.Category?.Contains("Scintillator", StringComparison.OrdinalIgnoreCase) == true);
+        _customMaterials[custom.Id] = info;
+        if (!string.IsNullOrEmpty(custom.Name)) _customMaterials[custom.Name] = info;
+    }
+
     public static bool TryGetMaterial(string id, out DetectorMaterialInfo material)
     {
         string canonical=id switch { "NaI" or "NaI_Tl"=>"G4_SODIUM_IODIDE", "HPGe" or "Ge"=>"G4_Ge", "LaBr3" or "LaBr3_Ce"=>"G4_LANTHANUM_BROMIDE", "CeBr3"=>"G4_CERIUM_BROMIDE", "BGO" or "Bi4Ge3O12"=>"G4_BGO", _=>id };
-        return Materials.TryGetValue(canonical,out material!);
+        if (Materials.TryGetValue(canonical,out material!)) return true;
+        if (_customMaterials.TryGetValue(canonical, out material!)) return true;
+        return false;
     }
     public static DetectorMaterialInfo GetMaterial(string id) => TryGetMaterial(id, out var m) ? m : throw new ArgumentException($"Unsupported detector material '{id}'.");
     public static T Clone<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value))!;
@@ -135,7 +153,12 @@ public static class DetectorValidation
 {
     public static void Validate(SimulationConfig c)
     {
-        DetectorLibrary.GetMaterial(c.DetectorMaterial);
+        bool isCustom = c.CustomMaterials?.Any(m => m.Id == c.DetectorMaterial || m.Name == c.DetectorMaterial) == true ||
+                        DetectorLibrary.TryGetMaterial(c.DetectorMaterial, out _);
+        if (!isCustom)
+        {
+            DetectorLibrary.GetMaterial(c.DetectorMaterial);
+        }
         if (c.CrystalShape is not ("cylindrical" or "rectangular")) throw new ArgumentException("Unsupported crystal shape.");
         if (c.Topology is not ("solid_cylinder" or "coaxial" or "well_type")) throw new ArgumentException("Unsupported detector topology.");
         static void Positive(double x, string name) { if (!double.IsFinite(x) || x <= 0) throw new ArgumentException(name + " must be finite and positive."); }
