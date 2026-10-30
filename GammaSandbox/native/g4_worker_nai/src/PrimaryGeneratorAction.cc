@@ -235,7 +235,7 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
         }
     }
     else {
-        // Uniform disc sampling (point_disk)
+        // Uniform disc sampling (point_disk) or physical encapsulation mount
         G4double standoff = (fConfig.source.standoff_distance_mm >= 0.0) 
                             ? (fConfig.source.standoff_distance_mm * mm) 
                             : (1.0 * mm);
@@ -244,15 +244,52 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
                            ? fDetector->GetSourceZPosition(standoff, fConfig.source.in_well) 
                            : (38.9 * mm + standoff + fConfig.source.z_mm * mm);
 
-        G4double maxRadius = fDetector 
-                             ? fDetector->GetSourceMaxRadius(fConfig.source.in_well) 
-                             : fSourceRadius;
+        if (fConfig.source.encapsulation.enabled) {
+            const auto& enc = fConfig.source.encapsulation;
+            G4double tBody = std::max(0.5 * mm, enc.body_thickness_mm * mm);
+            G4double rBody = std::max(1.0 * mm, (enc.body_diameter_mm / 2.0) * mm);
+            G4double rWell = std::max(0.5 * mm, std::min(rBody - 0.2 * mm, (enc.well_diameter_mm / 2.0) * mm));
+            G4double rActive = std::max(0.2 * mm, std::min(rWell - 0.1 * mm, (enc.active_diameter_mm / 2.0) * mm));
+            G4double tWin = std::max(0.0, enc.window_thickness_mm * mm);
+            G4double tActive = std::max(0.01 * mm, enc.active_thickness_mm * mm);
+            G4double tBack = std::max(0.0, enc.backing_thickness_mm * mm);
 
-        G4double r     = maxRadius * std::sqrt(G4UniformRand());
-        G4double phi   = twopi * G4UniformRand();
-        G4ThreeVector diskLocal(r * std::cos(phi), r * std::sin(phi), 0.0);
-        if (hasSrcRot) diskLocal = rotSrc * diskLocal;
-        localPos.set(srcX + diskLocal.x(), srcY + diskLocal.y(), sourceZ + diskLocal.z());
+            if (tWin + tActive + tBack > tBody) {
+                tBody = tWin + tActive + tBack + 0.1 * mm;
+            }
+
+            G4double zCenter = sourceZ + tBody / 2.0;
+
+            // Uniformly sample decay vertices within the cylinder of the active layer
+            G4double r = rActive * std::sqrt(G4UniformRand());
+            G4double phi = twopi * G4UniformRand();
+            G4double zActiveRel = -tBody / 2.0 + tWin + tActive / 2.0;
+            G4double zActiveSampled = zActiveRel + (G4UniformRand() - 0.5) * tActive;
+
+            G4ThreeVector vertexInEnvelope(r * std::cos(phi), r * std::sin(phi), zActiveSampled);
+
+            G4RotationMatrix rotCombined;
+            if (enc.inverted) {
+                rotCombined.rotateY(180.0 * deg);
+            }
+            if (hasSrcRot) {
+                rotCombined.rotateY(fConfig.source.theta_deg * deg);
+                rotCombined.rotateZ(fConfig.source.phi_deg * deg);
+            }
+
+            G4ThreeVector rotatedVertex = (enc.inverted || hasSrcRot) ? (rotCombined * vertexInEnvelope) : vertexInEnvelope;
+            localPos.set(srcX + rotatedVertex.x(), srcY + rotatedVertex.y(), zCenter + rotatedVertex.z());
+        } else {
+            G4double maxRadius = fDetector 
+                                 ? fDetector->GetSourceMaxRadius(fConfig.source.in_well) 
+                                 : fSourceRadius;
+
+            G4double r     = maxRadius * std::sqrt(G4UniformRand());
+            G4double phi   = twopi * G4UniformRand();
+            G4ThreeVector diskLocal(r * std::cos(phi), r * std::sin(phi), 0.0);
+            if (hasSrcRot) diskLocal = rotSrc * diskLocal;
+            localPos.set(srcX + diskLocal.x(), srcY + diskLocal.y(), sourceZ + diskLocal.z());
+        }
     }
 
     if (detRot) {
@@ -282,6 +319,9 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
                 fParticleGun->SetParticlePosition(pos);
                 fParticleGun->SetParticleEnergy(0.0 * keV);
                 G4ThreeVector ionDir(0, 0, 1);
+                if (fConfig.source.encapsulation.enabled && fConfig.source.encapsulation.inverted) {
+                    ionDir.set(0, 0, -1);
+                }
                 if (hasSrcRot) ionDir = rotSrc * ionDir;
                 if (detRot) ionDir = (*detRot) * ionDir;
                 fParticleGun->SetParticleMomentumDirection(ionDir);

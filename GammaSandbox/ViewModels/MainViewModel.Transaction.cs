@@ -64,6 +64,24 @@ public sealed class ExperimentSetupSnapshot
     public string MatrixMaterial { get; init; } = "G4_WATER";
     public double MatrixDensityGcm3 { get; init; } = 1.0;
     public double ContainerWallMm { get; init; } = 1.0;
+    public string ContainerWallMaterial { get; init; } = "G4_POLYETHYLENE";
+
+    // Encapsulation
+    public int SelectedEncapsulationPresetIndex { get; init; }
+    public bool EncapsulationEnabled { get; init; }
+    public string EncapsulationPreset { get; init; } = "bare";
+    public bool EncapsulationInverted { get; init; }
+    public string EncapsulationBodyMaterial { get; init; } = "G4_PLEXIGLASS";
+    public double EncapsulationBodyDiameterMm { get; init; } = 25.4;
+    public double EncapsulationBodyThicknessMm { get; init; } = 3.18;
+    public double EncapsulationWellDiameterMm { get; init; } = 6.35;
+    public double EncapsulationWindowThicknessMm { get; init; } = 0.38;
+    public string EncapsulationWindowMaterial { get; init; } = "G4_PLEXIGLASS";
+    public string EncapsulationPlugMaterial { get; init; } = "Epoxy";
+    public double EncapsulationActiveDiameterMm { get; init; } = 5.0;
+    public double EncapsulationActiveThicknessMm { get; init; } = 0.10;
+    public string EncapsulationBackingMaterial { get; init; } = "Stainless Steel";
+    public double EncapsulationBackingThicknessMm { get; init; } = 0.25;
     public double SourceXMm { get; init; }
     public double SourceYMm { get; init; }
     public double SourceZMm { get; init; }
@@ -214,6 +232,22 @@ public sealed class ExperimentSetupSnapshot
             MatrixMaterial != other.MatrixMaterial ||
             Math.Abs(MatrixDensityGcm3 - other.MatrixDensityGcm3) > 1e-4 ||
             Math.Abs(ContainerWallMm - other.ContainerWallMm) > 1e-4 ||
+            ContainerWallMaterial != other.ContainerWallMaterial ||
+            SelectedEncapsulationPresetIndex != other.SelectedEncapsulationPresetIndex ||
+            EncapsulationEnabled != other.EncapsulationEnabled ||
+            EncapsulationPreset != other.EncapsulationPreset ||
+            EncapsulationInverted != other.EncapsulationInverted ||
+            EncapsulationBodyMaterial != other.EncapsulationBodyMaterial ||
+            Math.Abs(EncapsulationBodyDiameterMm - other.EncapsulationBodyDiameterMm) > 1e-4 ||
+            Math.Abs(EncapsulationBodyThicknessMm - other.EncapsulationBodyThicknessMm) > 1e-4 ||
+            Math.Abs(EncapsulationWellDiameterMm - other.EncapsulationWellDiameterMm) > 1e-4 ||
+            Math.Abs(EncapsulationWindowThicknessMm - other.EncapsulationWindowThicknessMm) > 1e-4 ||
+            EncapsulationWindowMaterial != other.EncapsulationWindowMaterial ||
+            EncapsulationPlugMaterial != other.EncapsulationPlugMaterial ||
+            Math.Abs(EncapsulationActiveDiameterMm - other.EncapsulationActiveDiameterMm) > 1e-4 ||
+            Math.Abs(EncapsulationActiveThicknessMm - other.EncapsulationActiveThicknessMm) > 1e-4 ||
+            EncapsulationBackingMaterial != other.EncapsulationBackingMaterial ||
+            Math.Abs(EncapsulationBackingThicknessMm - other.EncapsulationBackingThicknessMm) > 1e-4 ||
             Math.Abs(SourceXMm - other.SourceXMm) > 1e-4 ||
             Math.Abs(SourceYMm - other.SourceYMm) > 1e-4 ||
             Math.Abs(SourceZMm - other.SourceZMm) > 1e-4 ||
@@ -419,6 +453,22 @@ public partial class MainViewModel
             MatrixMaterial = _matrixMaterial,
             MatrixDensityGcm3 = _matrixDensityGcm3,
             ContainerWallMm = _containerWallMm,
+            ContainerWallMaterial = _containerWallMaterial,
+            SelectedEncapsulationPresetIndex = _selectedEncapsulationPresetIndex,
+            EncapsulationEnabled = _encapsulationEnabled,
+            EncapsulationPreset = _encapsulationPreset,
+            EncapsulationInverted = _encapsulationInverted,
+            EncapsulationBodyMaterial = _encapsulationBodyMaterial,
+            EncapsulationBodyDiameterMm = _encapsulationBodyDiameterMm,
+            EncapsulationBodyThicknessMm = _encapsulationBodyThicknessMm,
+            EncapsulationWellDiameterMm = _encapsulationWellDiameterMm,
+            EncapsulationWindowThicknessMm = _encapsulationWindowThicknessMm,
+            EncapsulationWindowMaterial = _encapsulationWindowMaterial,
+            EncapsulationPlugMaterial = _encapsulationPlugMaterial,
+            EncapsulationActiveDiameterMm = _encapsulationActiveDiameterMm,
+            EncapsulationActiveThicknessMm = _encapsulationActiveThicknessMm,
+            EncapsulationBackingMaterial = _encapsulationBackingMaterial,
+            EncapsulationBackingThicknessMm = _encapsulationBackingThicknessMm,
             SourceXMm = _sourceXMm,
             SourceYMm = _sourceYMm,
             SourceZMm = _sourceZMm,
@@ -575,6 +625,22 @@ public partial class MainViewModel
         _matrixMaterial = snapshot.MatrixMaterial;
         _matrixDensityGcm3 = snapshot.MatrixDensityGcm3;
         _containerWallMm = snapshot.ContainerWallMm;
+        _containerWallMaterial = snapshot.ContainerWallMaterial;
+        _selectedEncapsulationPresetIndex = snapshot.SelectedEncapsulationPresetIndex;
+        _encapsulationEnabled = snapshot.EncapsulationEnabled;
+        _encapsulationPreset = snapshot.EncapsulationPreset;
+        _encapsulationInverted = snapshot.EncapsulationInverted;
+        _encapsulationBodyMaterial = snapshot.EncapsulationBodyMaterial;
+        _encapsulationBodyDiameterMm = snapshot.EncapsulationBodyDiameterMm;
+        _encapsulationBodyThicknessMm = snapshot.EncapsulationBodyThicknessMm;
+        _encapsulationWellDiameterMm = snapshot.EncapsulationWellDiameterMm;
+        _encapsulationWindowThicknessMm = snapshot.EncapsulationWindowThicknessMm;
+        _encapsulationWindowMaterial = snapshot.EncapsulationWindowMaterial;
+        _encapsulationPlugMaterial = snapshot.EncapsulationPlugMaterial;
+        _encapsulationActiveDiameterMm = snapshot.EncapsulationActiveDiameterMm;
+        _encapsulationActiveThicknessMm = snapshot.EncapsulationActiveThicknessMm;
+        _encapsulationBackingMaterial = snapshot.EncapsulationBackingMaterial;
+        _encapsulationBackingThicknessMm = snapshot.EncapsulationBackingThicknessMm;
         _sourceXMm = snapshot.SourceXMm;
         _sourceYMm = snapshot.SourceYMm;
         _sourceZMm = snapshot.SourceZMm;
@@ -778,6 +844,29 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(VialHeightMm));
         OnPropertyChanged(nameof(VialFillVolumeMl));
         OnPropertyChanged(nameof(MarinelliVolumeMl));
+        OnPropertyChanged(nameof(ContainerWallMm));
+        OnPropertyChanged(nameof(ContainerWallMaterial));
+        OnPropertyChanged(nameof(SelectedContainerWallMaterialItem));
+        OnPropertyChanged(nameof(SelectedEncapsulationPresetIndex));
+        OnPropertyChanged(nameof(EncapsulationEnabled));
+        OnPropertyChanged(nameof(EncapsulationPreset));
+        OnPropertyChanged(nameof(EncapsulationInverted));
+        OnPropertyChanged(nameof(IsCustomEncapsulation));
+        OnPropertyChanged(nameof(EncapsulationBodyMaterial));
+        OnPropertyChanged(nameof(SelectedEncapsulationBodyMaterialItem));
+        OnPropertyChanged(nameof(EncapsulationBodyDiameterMm));
+        OnPropertyChanged(nameof(EncapsulationBodyThicknessMm));
+        OnPropertyChanged(nameof(EncapsulationWellDiameterMm));
+        OnPropertyChanged(nameof(EncapsulationWindowThicknessMm));
+        OnPropertyChanged(nameof(EncapsulationWindowMaterial));
+        OnPropertyChanged(nameof(SelectedEncapsulationWindowMaterialItem));
+        OnPropertyChanged(nameof(EncapsulationPlugMaterial));
+        OnPropertyChanged(nameof(SelectedEncapsulationPlugMaterialItem));
+        OnPropertyChanged(nameof(EncapsulationActiveDiameterMm));
+        OnPropertyChanged(nameof(EncapsulationActiveThicknessMm));
+        OnPropertyChanged(nameof(EncapsulationBackingMaterial));
+        OnPropertyChanged(nameof(SelectedEncapsulationBackingMaterialItem));
+        OnPropertyChanged(nameof(EncapsulationBackingThicknessMm));
         OnPropertyChanged(nameof(MatrixDensityGcm3));
         OnPropertyChanged(nameof(SourceXMm));
         OnPropertyChanged(nameof(SourceYMm));

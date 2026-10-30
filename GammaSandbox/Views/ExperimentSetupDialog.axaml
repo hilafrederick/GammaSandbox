@@ -8,8 +8,8 @@
         x:Class="GammaSandbox.Views.ExperimentSetupDialog"
         x:DataType="vm:MainViewModel"
         Title="Experiment Setup — Hardware, Geometry &amp; Physics Configuration"
-        Width="1040" Height="730"
-        MinWidth="940" MinHeight="580"
+        Width="1140" Height="740"
+        MinWidth="1040" MinHeight="580"
         WindowStartupLocation="CenterOwner">
     <Window.Resources>
         <SolidColorBrush x:Key="CardBackground" Color="#F8FAFC" />
@@ -70,7 +70,7 @@
         <Style Selector="TabItem">
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Padding" Value="12,8"/>
             <Setter Property="MinHeight" Value="44"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
@@ -132,7 +132,8 @@
                                                     </ComboBox>
                                                     <Button Grid.Column="1" Content="+ Add Nuclide" 
                                                             Background="{DynamicResource SystemAccentColor}" Foreground="White"
-                                                            FontWeight="Bold" Padding="14,6" FontSize="11.5" Height="32"
+                                                            FontWeight="Bold" Padding="14,0" FontSize="11.5" Height="32"
+                                                            VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                                             Click="OnAddNuclideToCocktailClicked" 
                                                             ToolTip.Tip="Add selected nuclide into the decay mixture"/>
                                                 </Grid>
@@ -364,13 +365,30 @@
                                                   SelectedIndex="{Binding SelectedSourceGeometryIndex, Mode=TwoWay}"
                                                   HorizontalAlignment="Stretch"/>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
+                                    <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3" IsVisible="{Binding !IsPointDisk}">
                                         <TextBlock Text="Sample Container Preset:" FontSize="11.5" Opacity="0.8"/>
                                         <ComboBox ItemsSource="{Binding ContainerPresets}"
                                                   SelectedIndex="{Binding SelectedContainerPresetIndex}"
                                                   HorizontalAlignment="Stretch">
                                             <ComboBox.ItemTemplate>
                                                 <DataTemplate x:DataType="models:ContainerPreset">
+                                                    <Grid ColumnDefinitions="*, Auto">
+                                                        <TextBlock Grid.Column="0" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                        <Border Grid.Column="1" Classes="status-badge" Margin="8,0,0,0" IsVisible="{Binding BadgeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                            <TextBlock Text="{Binding BadgeText}"/>
+                                                        </Border>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3" IsVisible="{Binding IsPointDisk}">
+                                        <TextBlock Text="Sample Container Preset:" FontSize="11.5" Opacity="0.8"/>
+                                        <ComboBox ItemsSource="{Binding EncapsulationPresets}"
+                                                  SelectedIndex="{Binding SelectedEncapsulationPresetIndex, Mode=TwoWay}"
+                                                  HorizontalAlignment="Stretch">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="models:EncapsulationPreset">
                                                     <Grid ColumnDefinitions="*, Auto">
                                                         <TextBlock Grid.Column="0" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                                         <Border Grid.Column="1" Classes="status-badge" Margin="8,0,0,0" IsVisible="{Binding BadgeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
@@ -403,6 +421,165 @@
                                         <TextBox Text="{Binding SourceDiskRadiusMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
+
+                                <!-- Encapsulation & Calibration Check Source Mount Group -->
+                                <Border Background="{DynamicResource SystemChromeLowColor}" CornerRadius="6" Padding="10,8" Margin="0,2,0,0" IsVisible="{Binding IsPointDisk}">
+                                    <StackPanel Spacing="8">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="🛡️ Physical Encapsulation &amp; Check Source Mount" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center"/>
+                                            <CheckBox Grid.Column="1" Content="Invert (Backing/Epoxy faces detector)" IsChecked="{Binding EncapsulationInverted, Mode=TwoWay}" FontSize="11" Margin="8,0,0,0" ToolTip.Tip="Flips source 180° around Y-axis so backing/epoxy faces detector entrance window"/>
+                                        </Grid>
+
+                                        <!-- Specs Summary of Selected Form Factor (Visible when !IsCustomEncapsulation) -->
+                                        <Border Background="{DynamicResource CardBackground}" BorderBrush="#CBD5E1" BorderThickness="1"
+                                                CornerRadius="6" Padding="10,8" IsVisible="{Binding !IsCustomEncapsulation}">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="{Binding SelectedEncapsulationPreset.Subtitle}" FontSize="10.5" Opacity="0.8" TextWrapping="Wrap"/>
+
+                                                <!-- Form Factor Dimension & Material Specs (When Encapsulated) -->
+                                                <Grid ColumnDefinitions="*,*,*,*" IsVisible="{Binding EncapsulationEnabled}">
+                                                    <!-- Body / Ring -->
+                                                    <StackPanel Grid.Column="0" Spacing="2">
+                                                        <TextBlock Text="Body / Mount" FontSize="10" FontWeight="SemiBold" Opacity="0.6"/>
+                                                        <TextBlock Text="{Binding EncapsulationBodyDiameterMm, StringFormat='⌀ {0:0.##} mm'}" FontSize="11" FontWeight="Bold"/>
+                                                        <TextBlock Text="{Binding EncapsulationBodyThicknessMm, StringFormat='Thick: {0:0.##} mm'}" FontSize="10" Opacity="0.8"/>
+                                                        <TextBlock Text="{Binding EncapsulationBodyMaterial}" FontSize="10" Opacity="0.7" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+
+                                                    <!-- Active Spot -->
+                                                    <StackPanel Grid.Column="1" Spacing="2">
+                                                        <TextBlock Text="Active Spot" FontSize="10" FontWeight="SemiBold" Opacity="0.6"/>
+                                                        <TextBlock Text="{Binding EncapsulationActiveDiameterMm, StringFormat='⌀ {0:0.##} mm'}" FontSize="11" FontWeight="Bold"/>
+                                                        <TextBlock Text="{Binding EncapsulationActiveThicknessMm, StringFormat='Thick: {0:0.###} mm'}" FontSize="10" Opacity="0.8"/>
+                                                        <TextBlock Text="{Binding EncapsulationPlugMaterial, StringFormat='Plug: {0}'}" FontSize="10" Opacity="0.7" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+
+                                                    <!-- Window / Face -->
+                                                    <StackPanel Grid.Column="2" Spacing="2">
+                                                        <TextBlock Text="Window / Face" FontSize="10" FontWeight="SemiBold" Opacity="0.6"/>
+                                                        <TextBlock Text="{Binding EncapsulationWindowThicknessMm, StringFormat='Thick: {0:0.###} mm'}" FontSize="11" FontWeight="Bold"/>
+                                                        <TextBlock Text="{Binding EncapsulationWindowMaterial}" FontSize="10" Opacity="0.7" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+
+                                                    <!-- Backing Layer -->
+                                                    <StackPanel Grid.Column="3" Spacing="2">
+                                                        <TextBlock Text="Backing Layer" FontSize="10" FontWeight="SemiBold" Opacity="0.6"/>
+                                                        <TextBlock Text="{Binding EncapsulationBackingThicknessMm, StringFormat='Thick: {0:0.###} mm'}" FontSize="11" FontWeight="Bold"/>
+                                                        <TextBlock Text="{Binding EncapsulationBackingMaterial}" FontSize="10" Opacity="0.7" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <!-- Bare Unencapsulated Message -->
+                                                <TextBlock Text="Bare point / thin disk source with negligible self-absorption and no mounting attenuation."
+                                                           FontSize="10.5" Opacity="0.7" IsVisible="{Binding !EncapsulationEnabled}"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Custom Multi-Layer Stack Controls (Revealed when IsCustomEncapsulation) -->
+                                        <StackPanel Spacing="8" IsVisible="{Binding IsCustomEncapsulation}" Margin="0,4,0,0">
+                                            <TextBlock Text="Custom Multi-Layer Stack Dimensions &amp; Materials" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource SystemAccentColor}"/>
+
+                                            <!-- Layer 1: Mount Body / Outer Capsule Ring -->
+                                            <Border Background="{DynamicResource CardBackground}" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                                                <StackPanel Spacing="5">
+                                                    <TextBlock Text="1. Mount Body / Outer Capsule" FontWeight="SemiBold" FontSize="10.5" Opacity="0.85"/>
+                                                    <Grid ColumnDefinitions="2*,*,*">
+                                                        <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="2">
+                                                            <TextBlock Text="Body/Ring Material:" FontSize="10" Opacity="0.8"/>
+                                                            <ComboBox Classes="material-picker"
+                                                                      ItemsSource="{Binding AvailableEncapsulationBodyMaterialOptions}"
+                                                                      SelectedItem="{Binding SelectedEncapsulationBodyMaterialItem, Mode=TwoWay}"
+                                                                      ItemTemplate="{StaticResource MaterialDropdownItemTemplate}"
+                                                                      HorizontalAlignment="Stretch"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="1" Margin="4,0,4,0" Spacing="2">
+                                                            <TextBlock Text="Outer Dia (mm):" FontSize="10" Opacity="0.8"/>
+                                                            <TextBox Text="{Binding EncapsulationBodyDiameterMm, Mode=TwoWay}"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2" Margin="4,0,0,0" Spacing="2">
+                                                            <TextBlock Text="Thickness (mm):" FontSize="10" Opacity="0.8"/>
+                                                            <TextBox Text="{Binding EncapsulationBodyThicknessMm, Mode=TwoWay}"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- Layer 2: Central Recessed Well & Plug Seal -->
+                                            <Border Background="{DynamicResource CardBackground}" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                                                <StackPanel Spacing="5">
+                                                    <TextBlock Text="2. Central Recessed Well &amp; Seal Plug" FontWeight="SemiBold" FontSize="10.5" Opacity="0.85"/>
+                                                    <Grid ColumnDefinitions="2*,*,*">
+                                                        <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="2">
+                                                            <TextBlock Text="Well Plug Fill Material:" FontSize="10" Opacity="0.8"/>
+                                                            <ComboBox Classes="material-picker"
+                                                                      ItemsSource="{Binding AvailableEncapsulationPlugMaterialOptions}"
+                                                                      SelectedItem="{Binding SelectedEncapsulationPlugMaterialItem, Mode=TwoWay}"
+                                                                      ItemTemplate="{StaticResource MaterialDropdownItemTemplate}"
+                                                                      HorizontalAlignment="Stretch"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="1" Margin="4,0,4,0" Spacing="2">
+                                                            <TextBlock Text="Well Dia (mm):" FontSize="10" Opacity="0.8"/>
+                                                            <TextBox Text="{Binding EncapsulationWellDiameterMm, Mode=TwoWay}"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2" Margin="4,0,0,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="(Epoxy/plug flush fill)" FontSize="9.5" Opacity="0.6" Margin="4,16,0,0"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- Layer 3: Active Radioactive Core Deposit -->
+                                            <Border Background="{DynamicResource CardBackground}" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                                                <StackPanel Spacing="5">
+                                                    <TextBlock Text="3. Active Radioactive Core / Deposit Spot" FontWeight="SemiBold" FontSize="10.5" Opacity="0.85"/>
+                                                    <Grid ColumnDefinitions="*,*">
+                                                        <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="2">
+                                                            <TextBlock Text="Active Core Diameter (mm):" FontSize="10" Opacity="0.8"/>
+                                                            <TextBox Text="{Binding EncapsulationActiveDiameterMm, Mode=TwoWay}"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="2">
+                                                            <TextBlock Text="Active Layer Thickness (mm):" FontSize="10" Opacity="0.8"/>
+                                                            <TextBox Text="{Binding EncapsulationActiveThicknessMm, Mode=TwoWay}"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- Layer 4: Front Window & Rear Backing Layers -->
+                                            <Border Background="{DynamicResource CardBackground}" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                                                <StackPanel Spacing="5">
+                                                    <TextBlock Text="4. Front Entrance Window &amp; Rear Backing Substrate" FontWeight="SemiBold" FontSize="10.5" Opacity="0.85"/>
+                                                    <Grid ColumnDefinitions="*,*,*,*">
+                                                        <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="2">
+                                                            <TextBlock Text="Window Material:" FontSize="10" Opacity="0.8"/>
+                                                            <ComboBox Classes="material-picker"
+                                                                      ItemsSource="{Binding AvailableEncapsulationWindowMaterialOptions}"
+                                                                      SelectedItem="{Binding SelectedEncapsulationWindowMaterialItem, Mode=TwoWay}"
+                                                                      ItemTemplate="{StaticResource MaterialDropdownItemTemplate}"
+                                                                      HorizontalAlignment="Stretch"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="1" Margin="4,0,4,0" Spacing="2">
+                                                            <TextBlock Text="Window Thick (mm):" FontSize="10" Opacity="0.8"/>
+                                                            <TextBox Text="{Binding EncapsulationWindowThicknessMm, Mode=TwoWay}"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="2" Margin="4,0,4,0" Spacing="2">
+                                                            <TextBlock Text="Backing Material:" FontSize="10" Opacity="0.8"/>
+                                                            <ComboBox Classes="material-picker"
+                                                                      ItemsSource="{Binding AvailableEncapsulationBackingMaterialOptions}"
+                                                                      SelectedItem="{Binding SelectedEncapsulationBackingMaterialItem, Mode=TwoWay}"
+                                                                      ItemTemplate="{StaticResource MaterialDropdownItemTemplate}"
+                                                                      HorizontalAlignment="Stretch"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="3" Margin="4,0,0,0" Spacing="2">
+                                                            <TextBlock Text="Backing Thick (mm):" FontSize="10" Opacity="0.8"/>
+                                                            <TextBox Text="{Binding EncapsulationBackingThicknessMm, Mode=TwoWay}"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
 
                                 <!-- Cylindrical Vial Controls -->
                                 <Grid ColumnDefinitions="*,*,*,*" IsVisible="{Binding IsVial}">
@@ -453,6 +630,26 @@
                                     <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
                                         <TextBlock Text="Matrix Density ρ (g/cm³):" FontSize="10.5" Opacity="0.8"/>
                                         <TextBox Text="{Binding MatrixDensityGcm3, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Container Wall Material & Thickness (for Volumetric Containers) -->
+                                <Grid ColumnDefinitions="*,*" Margin="0,4,0,0" IsVisible="{Binding !IsPointDisk}">
+                                    <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
+                                        <TextBlock Text="Container Wall Material:" FontSize="10.5" Opacity="0.8"/>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <ComboBox Grid.Column="0"
+                                                      Classes="material-picker"
+                                                      ItemsSource="{Binding AvailableContainerWallMaterialOptions}"
+                                                      SelectedItem="{Binding SelectedContainerWallMaterialItem, Mode=TwoWay}"
+                                                      ItemTemplate="{StaticResource MaterialDropdownItemTemplate}"
+                                                      HorizontalAlignment="Stretch"/>
+                                            <Button Grid.Column="1" Content="🧪" ToolTip.Tip="Manage Materials &amp; Media" Click="OnNavigateToMaterialsClicked" Padding="6,4" Margin="4,0,0,0"/>
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
+                                        <TextBlock Text="Wall Thickness (mm):" FontSize="10.5" Opacity="0.8"/>
+                                        <TextBox Text="{Binding ContainerWallMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
 

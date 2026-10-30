@@ -237,6 +237,100 @@ internal static class Program
         Require(spectrum!.TotalSimulatedHistories == 1000, "Should have simulated 1000 histories");
         Console.WriteLine($"  ✓ End-to-end simulation completed successfully! Scored counts = {spectrum.RawCounts.Sum()}, Histories = {spectrum.TotalSimulatedHistories}");
 
+        // ----------------------------------------------------
+        // Test 9: Physical Source Encapsulation Presets & Serialization
+        // ----------------------------------------------------
+        Console.WriteLine("Test 9: Source Encapsulation Presets, Orientation & IPC Serialization...");
+        var encPresets = EncapsulationPresetLibrary.Presets;
+        Require(encPresets.Count == 7, $"Expected 7 presets in library (bare + 6 standard forms), but found {encPresets.Count}");
+        Require(encPresets[0].Id == "bare" && !encPresets[0].Enabled, "Preset 0 must be unencapsulated bare source");
+        Require(encPresets[1].Id == "acrylic_coin_well" && encPresets[1].BodyDiameterMm == 25.4 && encPresets[1].BodyThicknessMm == 3.18, "Preset 1 must be 1\" Acrylic coin");
+        Require(encPresets[2].Id == "plastic_capsule" && encPresets[2].BodyThicknessMm == 6.35, "Preset 2 must be 1\" heavy duty plastic capsule");
+        Require(encPresets[3].Id == "thin_window_ring" && encPresets[3].BodyMaterial == "G4_Al", "Preset 3 must be 1\" thin window ring mount");
+        Require(encPresets[4].Id == "solid_substrate_mount" && encPresets[4].BackingMaterial == "Stainless Steel", "Preset 4 must be 1\" solid substrate mount");
+        Require(encPresets[5].Id == "planchet_smear" && encPresets[5].BodyDiameterMm == 50.8, "Preset 5 must be 2\" planchet filter paper smear");
+        Require(encPresets[6].Id == "custom_layers" && encPresets[6].IsCustom, "Preset 6 must be custom multi-layer stack");
+
+        var encVm = new MainViewModel();
+        Require(encVm.EncapsulationPresets.Count == 7, "ViewModel should expose all 7 presets");
+        Require(!encVm.EncapsulationEnabled, "Default encapsulation should be disabled (bare)");
+
+        // Apply Preset 1: Standard 1" Acrylic Coin
+        encVm.SelectedEncapsulationPresetIndex = 1;
+        Require(encVm.EncapsulationEnabled, "Acrylic coin preset must enable encapsulation");
+        Require(encVm.EncapsulationBodyMaterial == "G4_PLEXIGLASS", "Body material should be G4_PLEXIGLASS");
+        Require(Math.Abs(encVm.EncapsulationWindowThicknessMm - 0.38) < 1e-4, "Window thickness should be 0.38 mm");
+        Require(encVm.EncapsulationPlugMaterial == "Epoxy", "Plug material should be Epoxy");
+        Require(Math.Abs(encVm.EncapsulationActiveDiameterMm - 5.0) < 1e-4, "Active diameter should be 5.0 mm");
+        Require(!encVm.EncapsulationInverted, "Default orientation should be normal (not inverted)");
+
+        // Container wall material adapter test
+        var wallOptions = encVm.AvailableContainerWallMaterialOptions;
+        Require(wallOptions.Any(o => o.Id == "G4_POLYETHYLENE"), "Wall options must include G4_POLYETHYLENE");
+        encVm.ContainerWallMaterial = "G4_Pyrex_Glass";
+        Require(encVm.SelectedContainerWallMaterialItem?.Id == "G4_Pyrex_Glass", "SelectedContainerWallMaterialItem should reflect updated material");
+
+        // Transactional working copy test with encapsulation
+        var encWorkingCopy = encVm.CreateConfigurationWorkingCopy();
+        Require(encWorkingCopy.EncapsulationEnabled, "Working copy should have EncapsulationEnabled = true");
+        Require(encWorkingCopy.SelectedEncapsulationPresetIndex == 1, "Working copy should preserve preset index");
+        Require(encWorkingCopy.ContainerWallMaterial == "G4_Pyrex_Glass", "Working copy should preserve ContainerWallMaterial");
+
+        // Invert orientation on working copy
+        encWorkingCopy.EncapsulationInverted = true;
+        encVm.CommitConfigurationFromWorkingCopy(encWorkingCopy);
+        Require(encVm.EncapsulationInverted, "Committed ViewModel should reflect inverted orientation");
+
+        // IPC Daemon Config serialization test
+        var encSimConfig = encVm.CreateSimulationConfig(999, 1000);
+        Require(encSimConfig.Encapsulation.Enabled, "SimulationConfig Encapsulation.Enabled must be true");
+        Require(encSimConfig.Encapsulation.Inverted, "SimulationConfig Encapsulation.Inverted must be true");
+        Require(encSimConfig.Matrix.ContainerWallMaterial == "G4_Pyrex_Glass", "SimulationConfig ContainerWallMaterial must be G4_Pyrex_Glass");
+
+        string encJson = JsonSerializer.Serialize(encSimConfig);
+        Require(encJson.Contains("\"encapsulation\""), "JSON payload must contain 'encapsulation'");
+        Require(encJson.Contains("\"body_material\"") || encJson.Contains("\"bodyMaterial\""), "JSON payload must contain 'body_material'");
+        Require(encJson.Contains("\"container_wall_material\"") || encJson.Contains("\"containerWallMaterial\""), "JSON payload must contain 'container_wall_material'");
+        Console.WriteLine("  ✓ Presets, orientation, and serialization verified.");
+
+        // ----------------------------------------------------
+        // Test 10: End-to-End Simulation with Standard 1" Acrylic Coin
+        // ----------------------------------------------------
+        Console.WriteLine("Test 10: End-to-End Simulation with Standard 1\" Acrylic Coin Check Source...");
+        var coinVm = new MainViewModel();
+        var cs137 = coinVm.Nuclides.FirstOrDefault(n => n.Id == "Cs-137") ?? coinVm.SelectedNuclide;
+        coinVm.SelectedNuclide = cs137;
+        coinVm.StandoffDistanceMm = 15.0; // 15 mm standoff from front window
+        coinVm.SelectedEncapsulationPresetIndex = 1; // Standard 1" Acrylic Coin (Epoxy Well)
+        coinVm.EncapsulationInverted = false;
+        coinVm.TotalEvents = 2000;
+        coinVm.Threads = 2;
+
+        var coinRunConfigNormal = coinVm.CreateSimulationConfig(101, 2000);
+        Require(coinRunConfigNormal.Encapsulation.Enabled, "Config must have encapsulation enabled");
+        Require(!coinRunConfigNormal.Encapsulation.Inverted, "Config must be in normal orientation");
+
+        using var ctsCoinNormal = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var normalSpectrum = simService.RunSimulationAsync(coinRunConfigNormal, ctsCoinNormal.Token).GetAwaiter().GetResult();
+        Require(normalSpectrum != null, "Normal coin spectrum should be generated");
+        Require(normalSpectrum!.TotalSimulatedHistories == 2000, "Should have simulated 2000 histories");
+        long normalCounts = normalSpectrum.RawCounts.Sum();
+        Require(normalCounts > 0, "Normal orientation should detect counts");
+        Console.WriteLine($"  ✓ Normal orientation run completed: counts = {normalCounts}, histories = {normalSpectrum.TotalSimulatedHistories}");
+
+        // Now run inverted orientation (backing & epoxy facing detector window)
+        coinVm.EncapsulationInverted = true;
+        var coinRunConfigInverted = coinVm.CreateSimulationConfig(101, 2000);
+        Require(coinRunConfigInverted.Encapsulation.Inverted, "Config must be inverted");
+
+        using var ctsCoinInverted = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var invertedSpectrum = simService.RunSimulationAsync(coinRunConfigInverted, ctsCoinInverted.Token).GetAwaiter().GetResult();
+        Require(invertedSpectrum != null, "Inverted coin spectrum should be generated");
+        Require(invertedSpectrum!.TotalSimulatedHistories == 2000, "Should have simulated 2000 histories");
+        long invertedCounts = invertedSpectrum.RawCounts.Sum();
+        Require(invertedCounts > 0, "Inverted orientation should detect counts");
+        Console.WriteLine($"  ✓ Inverted orientation run completed: counts = {invertedCounts}, histories = {invertedSpectrum.TotalSimulatedHistories}");
+
         Console.WriteLine("\n==================================================");
         Console.WriteLine("ALL CUSTOM MATERIALS REGRESSION TESTS PASSED! ✓");
         Console.WriteLine("==================================================");

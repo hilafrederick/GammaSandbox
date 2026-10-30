@@ -77,6 +77,7 @@ private:
 
     void ConstructVialGeometry(G4LogicalVolume* logicWorld);
     void ConstructMarinelliGeometry(G4LogicalVolume* logicWorld);
+    void ConstructEncapsulatedSourceGeometry(G4LogicalVolume* logicWorld);
 
     void ConstructEnvironmentGeometry(G4LogicalVolume* logicWorld);
     void ConstructLeadShieldGeometry(G4LogicalVolume* logicWorld);

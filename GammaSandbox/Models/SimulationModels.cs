@@ -46,6 +46,8 @@ namespace GammaSandbox.Models
         public double DensityGcm3 { get; set; } = 1.0;
         public double FillHeightMm { get; set; } = 40.0;
         public double ContainerWallMm { get; set; } = 1.0;
+        [JsonPropertyName("container_wall_material")]
+        public string ContainerWallMaterial { get; set; } = "G4_POLYETHYLENE";
     }
 
     public class VialConfig
@@ -71,6 +73,7 @@ namespace GammaSandbox.Models
         public double MatrixDensityGcm3 { get; set; } = 1.0;
         public double MatrixFillHeightMm { get; set; } = 40.0;
         public double ContainerWallMm { get; set; } = 1.0;
+        public string ContainerWallMaterial { get; set; } = "G4_POLYETHYLENE";
         public double VialOuterRadiusMm { get; set; } = 12.0;
         public double VialHeightMm { get; set; } = 50.0;
         public double MarinelliOuterRadiusMm { get; set; } = 65.0;
@@ -191,6 +194,241 @@ namespace GammaSandbox.Models
                 MarinelliTotalHeightMm = 100.0,
                 MarinelliWellDepthMm = 65.0,
                 MarinelliAnnularGapMm = 2.0,
+                IsCustom = true
+            }
+        };
+    }
+
+    public class EncapsulationConfig
+    {
+        [JsonPropertyName("enabled")]
+        public bool Enabled { get; set; } = false;
+
+        [JsonPropertyName("preset")]
+        public string Preset { get; set; } = "bare";
+
+        [JsonPropertyName("inverted")]
+        public bool Inverted { get; set; } = false;
+
+        [JsonPropertyName("body_material")]
+        public string BodyMaterial { get; set; } = "G4_PLEXIGLASS";
+
+        [JsonPropertyName("body_diameter_mm")]
+        public double BodyDiameterMm { get; set; } = 25.4;
+
+        [JsonPropertyName("body_thickness_mm")]
+        public double BodyThicknessMm { get; set; } = 3.18;
+
+        [JsonPropertyName("well_diameter_mm")]
+        public double WellDiameterMm { get; set; } = 6.35;
+
+        [JsonPropertyName("window_thickness_mm")]
+        public double WindowThicknessMm { get; set; } = 0.38;
+
+        [JsonPropertyName("window_material")]
+        public string WindowMaterial { get; set; } = "G4_PLEXIGLASS";
+
+        [JsonPropertyName("plug_material")]
+        public string PlugMaterial { get; set; } = "Epoxy";
+
+        [JsonPropertyName("active_diameter_mm")]
+        public double ActiveDiameterMm { get; set; } = 5.0;
+
+        [JsonPropertyName("active_thickness_mm")]
+        public double ActiveThicknessMm { get; set; } = 0.10;
+
+        [JsonPropertyName("backing_material")]
+        public string BackingMaterial { get; set; } = "G4_PLEXIGLASS";
+
+        [JsonPropertyName("backing_thickness_mm")]
+        public double BackingThicknessMm { get; set; } = 0.0;
+
+        public EncapsulationConfig Clone() => new()
+        {
+            Enabled = Enabled,
+            Preset = Preset,
+            Inverted = Inverted,
+            BodyMaterial = BodyMaterial,
+            BodyDiameterMm = BodyDiameterMm,
+            BodyThicknessMm = BodyThicknessMm,
+            WellDiameterMm = WellDiameterMm,
+            WindowThicknessMm = WindowThicknessMm,
+            WindowMaterial = WindowMaterial,
+            PlugMaterial = PlugMaterial,
+            ActiveDiameterMm = ActiveDiameterMm,
+            ActiveThicknessMm = ActiveThicknessMm,
+            BackingMaterial = BackingMaterial,
+            BackingThicknessMm = BackingThicknessMm
+        };
+    }
+
+    public class EncapsulationPreset
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string Subtitle { get; set; } = string.Empty;
+        public bool Enabled { get; set; } = true;
+        public string BodyMaterial { get; set; } = "G4_PLEXIGLASS";
+        public double BodyDiameterMm { get; set; } = 25.4;
+        public double BodyThicknessMm { get; set; } = 3.18;
+        public double WellDiameterMm { get; set; } = 6.35;
+        public double WindowThicknessMm { get; set; } = 0.38;
+        public string WindowMaterial { get; set; } = "G4_PLEXIGLASS";
+        public string PlugMaterial { get; set; } = "Epoxy";
+        public double ActiveDiameterMm { get; set; } = 5.0;
+        public double ActiveThicknessMm { get; set; } = 0.10;
+        public string BackingMaterial { get; set; } = "G4_PLEXIGLASS";
+        public double BackingThicknessMm { get; set; } = 0.0;
+        public bool IsCustom { get; set; } = false;
+
+        public string BadgeText => Id switch
+        {
+            "bare" => "Bare",
+            "acrylic_coin_well" => "1\" Acrylic",
+            "plastic_capsule" => "1\" Capsule",
+            "thin_window_ring" => "Thin Window",
+            "solid_substrate_mount" => "SS Mount",
+            "planchet_smear" => "2\" Planchet",
+            "custom_layers" => "Custom",
+            _ => "Check Source"
+        };
+    }
+
+    public static class EncapsulationPresetLibrary
+    {
+        public static readonly IReadOnlyList<EncapsulationPreset> Presets = new List<EncapsulationPreset>
+        {
+            new EncapsulationPreset
+            {
+                Id = "bare",
+                Name = "Bare Point / Thin Disk (Unencapsulated)",
+                Subtitle = "Ideal bare deposit with no encapsulation or backing.",
+                Enabled = false,
+                BodyMaterial = "G4_PLEXIGLASS",
+                BodyDiameterMm = 25.4,
+                BodyThicknessMm = 3.18,
+                WellDiameterMm = 6.35,
+                WindowThicknessMm = 0.0,
+                WindowMaterial = "G4_PLEXIGLASS",
+                PlugMaterial = "Air",
+                ActiveDiameterMm = 5.0,
+                ActiveThicknessMm = 0.05,
+                BackingMaterial = "G4_PLEXIGLASS",
+                BackingThicknessMm = 0.0,
+                IsCustom = false
+            },
+            new EncapsulationPreset
+            {
+                Id = "acrylic_coin_well",
+                Name = "Standard 1\" Acrylic Coin (Epoxy Well)",
+                Subtitle = "Common 1-inch acrylic check source with active spot sealed in epoxy, e.g. Spectrum Techniques / E&Z",
+                Enabled = true,
+                BodyMaterial = "G4_PLEXIGLASS",
+                BodyDiameterMm = 25.4,
+                BodyThicknessMm = 3.18,
+                WellDiameterMm = 6.35,
+                WindowThicknessMm = 0.38,
+                WindowMaterial = "G4_PLEXIGLASS",
+                PlugMaterial = "Epoxy",
+                ActiveDiameterMm = 5.0,
+                ActiveThicknessMm = 0.10,
+                BackingMaterial = "G4_PLEXIGLASS",
+                BackingThicknessMm = 0.0,
+                IsCustom = false
+            },
+            new EncapsulationPreset
+            {
+                Id = "plastic_capsule",
+                Name = "1\" Heavy-Duty Plastic Capsule",
+                Subtitle = "Thick plastic capsule with recessed active plug, e.g. E&Z Type D",
+                Enabled = true,
+                BodyMaterial = "G4_POLYETHYLENE",
+                BodyDiameterMm = 25.4,
+                BodyThicknessMm = 6.35,
+                WellDiameterMm = 6.35,
+                WindowThicknessMm = 2.77,
+                WindowMaterial = "G4_POLYETHYLENE",
+                PlugMaterial = "Epoxy",
+                ActiveDiameterMm = 5.0,
+                ActiveThicknessMm = 0.40,
+                BackingMaterial = "G4_POLYETHYLENE",
+                BackingThicknessMm = 3.18,
+                IsCustom = false
+            },
+            new EncapsulationPreset
+            {
+                Id = "thin_window_ring",
+                Name = "1\" Thin Window / Low-Scatter Ring Mount",
+                Subtitle = "Low-scatter foil mount for precision alpha/beta/gamma calibration, e.g. Type M/MF-2",
+                Enabled = true,
+                BodyMaterial = "G4_Al",
+                BodyDiameterMm = 25.4,
+                BodyThicknessMm = 3.18,
+                WellDiameterMm = 19.05,
+                WindowThicknessMm = 0.006, // ~0.9 mg/cm2 Mylar
+                WindowMaterial = "G4_MYLAR",
+                PlugMaterial = "Air",
+                ActiveDiameterMm = 3.0,
+                ActiveThicknessMm = 0.05,
+                BackingMaterial = "G4_MYLAR",
+                BackingThicknessMm = 0.065, // ~9 mg/cm2 Mylar substrate
+                IsCustom = false
+            },
+            new EncapsulationPreset
+            {
+                Id = "solid_substrate_mount",
+                Name = "1\" Solid Substrate Mount",
+                Subtitle = "Metal backed disc standard with protective thin window, e.g. Type A-1",
+                Enabled = true,
+                BodyMaterial = "G4_Al",
+                BodyDiameterMm = 25.4,
+                BodyThicknessMm = 3.18,
+                WellDiameterMm = 19.05,
+                WindowThicknessMm = 0.006, // 0.9 mg/cm2 aluminized Mylar
+                WindowMaterial = "G4_MYLAR",
+                PlugMaterial = "Air",
+                ActiveDiameterMm = 5.0,
+                ActiveThicknessMm = 0.05,
+                BackingMaterial = "Stainless Steel",
+                BackingThicknessMm = 0.25,
+                IsCustom = false
+            },
+            new EncapsulationPreset
+            {
+                Id = "planchet_smear",
+                Name = "2\" Planchet / Filter Paper Smear",
+                Subtitle = "Large area planchet for air filters and surface smear counting, e.g. EAB-PL/FP",
+                Enabled = true,
+                BodyMaterial = "Stainless Steel",
+                BodyDiameterMm = 50.8,
+                BodyThicknessMm = 3.18,
+                WellDiameterMm = 47.0,
+                WindowThicknessMm = 0.006,
+                WindowMaterial = "G4_MYLAR",
+                PlugMaterial = "Air",
+                ActiveDiameterMm = 45.0,
+                ActiveThicknessMm = 0.15,
+                BackingMaterial = "FilterPaper",
+                BackingThicknessMm = 0.50,
+                IsCustom = false
+            },
+            new EncapsulationPreset
+            {
+                Id = "custom_layers",
+                Name = "Custom Multi-Layer Stack...",
+                Subtitle = "User-editable dimensions, materials, and layers for physical check source mounts.",
+                Enabled = true,
+                BodyMaterial = "G4_PLEXIGLASS",
+                BodyDiameterMm = 25.4,
+                BodyThicknessMm = 3.18,
+                WellDiameterMm = 6.35,
+                WindowThicknessMm = 0.38,
+                WindowMaterial = "G4_PLEXIGLASS",
+                PlugMaterial = "Epoxy",
+                ActiveDiameterMm = 5.0,
+                ActiveThicknessMm = 0.10,
+                BackingMaterial = "Stainless Steel",
+                BackingThicknessMm = 0.25,
                 IsCustom = true
             }
         };
@@ -2196,6 +2434,8 @@ namespace GammaSandbox.Models
         // Volumetric Container & Matrix Modeling
         public string SourceGeometry { get; set; } = "point_disk"; // "point_disk", "cylinder_vial", "marinelli"
         public SourceMatrixConfig Matrix { get; set; } = new();
+        [JsonPropertyName("encapsulation")]
+        public EncapsulationConfig Encapsulation { get; set; } = new();
         public VialConfig Vial { get; set; } = new();
         public MarinelliConfig Marinelli { get; set; } = new();
 

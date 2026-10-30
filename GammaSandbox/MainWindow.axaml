@@ -1,4 +1,4 @@
-﻿<Window xmlns="https://github.com/avaloniaui"
+<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:GammaSandbox.ViewModels"
         xmlns:models="using:GammaSandbox.Models"
@@ -136,8 +136,8 @@
             <Setter Property="Background" Value="#EFF6FF"/>
             <Setter Property="BorderBrush" Value="#93C5FD"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="12"/>
-            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="8,2"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style Selector="Border.HeaderBadge > TextBlock, Border.status-badge > TextBlock">
@@ -148,6 +148,18 @@
         </Style>
 
         <!-- MCA Bottom Pane Spectrometry Table: Muted, gentle neutral gray on hover and selection -->
+        <Style Selector="Border#McaBottomPane TabItem">
+            <Setter Property="MinHeight" Value="42"/>
+            <Setter Property="Padding" Value="16,8,16,2"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Border#McaBottomPane TabItem:selected /template/ Border#PART_SelectedPipe">
+            <Setter Property="VerticalAlignment" Value="Bottom"/>
+            <Setter Property="Margin" Value="0,0,0,0"/>
+            <Setter Property="Height" Value="2.5"/>
+        </Style>
         <Style Selector="Border#McaBottomPane ListBox">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -304,10 +316,12 @@
         <!-- Central View Workspace Tabs: Spans 100% Client Width -->
         <TabControl x:Name="MainTabControl" Margin="8,4,8,8" FontFamily="Segoe UI Emoji, Segoe UI, -apple-system, sans-serif">
             <TabControl.Styles>
-                <Style Selector="TabItem">
+                <Style Selector="TabControl#MainTabControl > TabItem">
                     <Setter Property="FontSize" Value="13"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
-                    <Setter Property="Padding" Value="14,7"/>
+                    <Setter Property="MinHeight" Value="38"/>
+                    <Setter Property="Padding" Value="14,8,14,6"/>
+                    <Setter Property="VerticalContentAlignment" Value="Center"/>
                 </Style>
             </TabControl.Styles>
 
@@ -350,7 +364,9 @@
                                 <Button x:Name="RunButton"
                                         Content="▶ Run (F5)" 
                                         Background="#059669" Foreground="White" FontWeight="Bold" 
-                                        Padding="10,5" FontSize="11"
+                                        Height="28" Padding="10,0" FontSize="11"
+                                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                        FontFamily="Segoe UI, Segoe UI Emoji, sans-serif"
                                         IsEnabled="{Binding CanRun}" 
                                         IsVisible="{Binding !IsSimulationBusy}"
                                         Click="OnRunButtonClicked" 
@@ -359,7 +375,9 @@
                                 <Button x:Name="ContinuousButton"
                                         Content="{Binding ContinuousButtonText}" 
                                         Background="{Binding ContinuousButtonBackground}" Foreground="White" FontWeight="SemiBold" 
-                                        Padding="10,5" FontSize="11"
+                                        Height="28" Padding="10,0" FontSize="11"
+                                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                        FontFamily="Segoe UI, Segoe UI Emoji, sans-serif"
                                         IsEnabled="{Binding CanRun}"
                                         IsVisible="{Binding !IsSimulationBusy}"
                                         Click="OnContinuousButtonClicked" 
@@ -368,7 +386,9 @@
                                 <Button x:Name="StopButton"
                                         Content="⏹ Stop (Esc)"
                                         Background="#DC2626" Foreground="White" FontWeight="Bold" 
-                                        Padding="10,5" FontSize="11"
+                                        Height="28" Padding="10,0" FontSize="11"
+                                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                        FontFamily="Segoe UI, Segoe UI Emoji, sans-serif"
                                         IsEnabled="{Binding IsSimulationBusy}"
                                         IsVisible="{Binding IsSimulationBusy}"
                                         Click="OnStopButtonClicked" 
@@ -388,7 +408,9 @@
 
                                 <Button x:Name="ClearButton"
                                         Content="🗑 Clear" 
-                                        Padding="8,5" FontSize="11"
+                                        Height="28" Padding="8,0" FontSize="11"
+                                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                        FontFamily="Segoe UI, Segoe UI Emoji, sans-serif"
                                         IsEnabled="{Binding CanClear}" 
                                         IsVisible="{Binding CanClear}"
                                         Click="OnClearButtonClicked" 
@@ -442,16 +464,16 @@
                                          IsVisible="{Binding IsSimulationBusy}"/>
 
                             <!-- 5. Live Acquisition Status Badge -->
-                            <Border Grid.Column="5" Classes="HeaderBadge status-badge" VerticalAlignment="Center" Padding="10,4" Background="#EFF6FF" BorderBrush="#93C5FD" BorderThickness="1" CornerRadius="12">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <StackPanel Orientation="Horizontal" Spacing="3">
-                                        <TextBlock Text="Histories:" FontSize="10.5" Opacity="0.7"/>
-                                        <TextBlock Text="{Binding LiveHistoriesSimulatedText}" FontSize="10.5" FontWeight="Bold" Foreground="#1D4ED8"/>
+                            <Border Grid.Column="5" Classes="HeaderBadge status-badge" VerticalAlignment="Center" Padding="8,2" CornerRadius="10">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                        <TextBlock Text="Histories:" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding LiveHistoriesSimulatedText}" FontSize="10.5" FontWeight="Bold" Foreground="#1D4ED8" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <TextBlock Text="•" FontSize="10" Opacity="0.4" VerticalAlignment="Center"/>
-                                    <StackPanel Orientation="Horizontal" Spacing="3">
-                                        <TextBlock Text="Live s:" FontSize="10.5" Opacity="0.7"/>
-                                        <TextBlock Text="{Binding LiveEffectiveTimeText}" FontSize="10.5" FontWeight="Bold" Foreground="#059669"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                        <TextBlock Text="Live s:" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding LiveEffectiveTimeText}" FontSize="10.5" FontWeight="Bold" Foreground="#059669" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
@@ -568,24 +590,34 @@
                                 MinHeight="120"
                                 Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
                             <Grid>
-                                <TabControl>
+                                <TabControl x:Name="McaBottomTabControl">
+                                    <TabControl.Styles>
+                                        <Style Selector="TabItem">
+                                            <Setter Property="MinHeight" Value="42"/>
+                                            <Setter Property="Padding" Value="16,8,16,2"/>
+                                            <Setter Property="FontSize" Value="12.5"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                            <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                        </Style>
+                                        <Style Selector="TabItem:selected /template/ Border#PART_SelectedPipe">
+                                            <Setter Property="VerticalAlignment" Value="Bottom"/>
+                                            <Setter Property="Margin" Value="0,0,0,0"/>
+                                            <Setter Property="Height" Value="2.5"/>
+                                        </Style>
+                                    </TabControl.Styles>
                             <!-- Sub-Tab 1: Quantitative ROI Spectrometry & Peak Fitting -->
-                            <TabItem>
+                            <TabItem MinHeight="42" Padding="16,8,16,2" VerticalContentAlignment="Center">
                                 <TabItem.Header>
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <TextBlock Text="🎯 Quantitative ROIs &amp; Peak Fitting" FontWeight="SemiBold" FontSize="11.5"/>
-                                        <Border Background="{DynamicResource SystemAccentColor}" Padding="5,1" CornerRadius="8">
-                                            <TextBlock Text="{Binding Rois.Count, StringFormat='{}{0} Peak(s)'}" FontSize="10" Foreground="White" FontWeight="Bold"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,2,0,9">
+                                        <TextBlock Text="🎯 Quantitative ROIs &amp; Peak Fitting" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center"/>
+                                        <Border Background="{DynamicResource SystemAccentColor}" Padding="6,2" CornerRadius="8" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Rois.Count, StringFormat='{}{0} Peak(s)'}" FontSize="10" Foreground="White" FontWeight="Bold" VerticalAlignment="Center"/>
                                         </Border>
                                     </StackPanel>
                                 </TabItem.Header>
                                 <Grid RowDefinitions="Auto,Auto,*" Margin="2,4,2,2">
                                     <!-- ROI Action Bar -->
                                     <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,6">
-                                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                            <TextBlock Text="🎯 Quantitative ROI Spectrometry &amp; Peak Fitting" FontWeight="Bold" FontSize="12"/>
-                                        </StackPanel>
-
                                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
                                             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                                 <TextBlock Text="ROI (keV):" FontSize="11" VerticalAlignment="Center" Opacity="0.8"/>
@@ -732,12 +764,12 @@
                             </TabItem>
 
                             <!-- Sub-Tab 2: Expected Emission Lines & Tally Table -->
-                            <TabItem>
+                            <TabItem MinHeight="42" Padding="16,8,16,2" VerticalContentAlignment="Center">
                                 <TabItem.Header>
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <TextBlock Text="📊 Expected Emission Lines &amp; Tally" FontWeight="SemiBold" FontSize="11.5"/>
-                                        <Border Background="#0284C7" Padding="5,1" CornerRadius="8">
-                                            <TextBlock Text="{Binding ExpectedLinesSummaryBadge}" FontSize="10" Foreground="White" FontWeight="Bold"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,2,0,9">
+                                        <TextBlock Text="📊 Expected Emission Lines &amp; Tally" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center"/>
+                                        <Border Background="#0284C7" Padding="6,2" CornerRadius="8" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding ExpectedLinesSummaryBadge}" FontSize="10" Foreground="White" FontWeight="Bold" VerticalAlignment="Center"/>
                                         </Border>
                                     </StackPanel>
                                 </TabItem.Header>
@@ -745,7 +777,6 @@
                                     <!-- Action Bar -->
                                     <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,6">
                                         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                            <TextBlock Text="📊 Expected Gamma &amp; X-Ray Emission Lines" FontWeight="Bold" FontSize="12"/>
                                             <Border Background="#F1F5F9" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="6,1.5">
                                                 <TextBlock Text="Theoretical Nuclear Decay Data" FontSize="10.5" Foreground="#64748B"/>
                                             </Border>
@@ -919,7 +950,9 @@
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,0,12,0">
                                 <Button x:Name="TraceButton"
                                         Content="🎲 Trace 3D Histories (F5)" 
-                                        Padding="12,5" FontSize="11" FontWeight="Bold"
+                                        Height="28" Padding="10,0" FontSize="11" FontWeight="Bold"
+                                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                        FontFamily="Segoe UI, Segoe UI Emoji, sans-serif"
                                         Background="#059669" Foreground="White"
                                         Click="OnTraceTracksClicked" 
                                         IsEnabled="{Binding CanTraceTrajectories}"
@@ -928,7 +961,9 @@
 
                                 <Button x:Name="AppendTracksButton"
                                         Content="➕ Append Tracks" 
-                                        Padding="10,5" FontSize="11" FontWeight="SemiBold"
+                                        Height="28" Padding="10,0" FontSize="11" FontWeight="SemiBold"
+                                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                        FontFamily="Segoe UI, Segoe UI Emoji, sans-serif"
                                         Background="#2563EB" Foreground="White"
                                         Click="OnAppendTracksClicked" 
                                         IsEnabled="{Binding CanTraceTrajectories}"
@@ -937,7 +972,9 @@
 
                                 <Button x:Name="StopTrajectoryButton"
                                         Content="⏹ Stop (Esc)"
-                                        Padding="10,5" FontSize="11" FontWeight="Bold"
+                                        Height="28" Padding="10,0" FontSize="11" FontWeight="Bold"
+                                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                        FontFamily="Segoe UI, Segoe UI Emoji, sans-serif"
                                         Background="#DC2626" Foreground="White"
                                         Click="OnStopTrajectoryClicked" 
                                         IsEnabled="{Binding IsTracingTrajectories}"
@@ -946,7 +983,9 @@
 
                                 <Button x:Name="ClearTracksButton"
                                         Content="🗑 Clear Tracks" 
-                                        Padding="8,5" FontSize="11"
+                                        Height="28" Padding="8,0" FontSize="11"
+                                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                        FontFamily="Segoe UI, Segoe UI Emoji, sans-serif"
                                         Click="OnClearTracksClicked" 
                                         IsEnabled="{Binding CanClearTracks}"
                                         IsVisible="{Binding CanClearTracks}"
@@ -959,8 +998,8 @@
                                        VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" 
                                        Foreground="{DynamicResource SystemAccentColor}" Margin="0,0,12,0"/>
 
-                            <Border x:Name="TrajectoryStatusBadge" Grid.Column="4" Classes="HeaderBadge status-badge" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="10,4" Background="#EFF6FF" BorderBrush="#93C5FD" BorderThickness="1" CornerRadius="12">
-                                <TextBlock Text="{Binding TrajectorySummaryText}" ToolTip.Tip="{Binding TrajectorySummaryText}"/>
+                            <Border x:Name="TrajectoryStatusBadge" Grid.Column="4" Classes="HeaderBadge status-badge" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="8,2" CornerRadius="10">
+                                <TextBlock Text="{Binding TrajectorySummaryText}" ToolTip.Tip="{Binding TrajectorySummaryText}" VerticalAlignment="Center"/>
                             </Border>
                         </Grid>
                     </Border>
@@ -993,13 +1032,13 @@
                                       FontSize="11.5"
                                       ToolTip.Tip="Filter events that deposited energy in the detector"/>
 
-                            <!-- Show Shield Enclosure Checkbox -->
+                            <!-- Show External Environment Checkbox -->
                             <CheckBox Grid.Column="2" 
-                                      Content="Show Shield Enclosure" 
+                                      Content="Show External Environment" 
                                       IsChecked="{Binding ShowShieldEnclosure, Mode=TwoWay}"
                                       Margin="0,0,10,0"
                                       FontSize="11.5"
-                                      ToolTip.Tip="Toggle 3D visualization of surrounding shield walls, graded liners, or counting bench"/>
+                                      ToolTip.Tip="Toggle 3D visualization of the external environment (shield castle, graded liners, table, and counting room walls)"/>
 
                             <!-- Camera Preset Buttons -->
                             <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">

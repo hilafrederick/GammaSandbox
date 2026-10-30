@@ -107,7 +107,36 @@ void DetectorConstruction::DefineMaterials()
     fConcreteMaterial = nist->FindOrBuildMaterial("G4_CONCRETE");
     nist->FindOrBuildMaterial("G4_PLEXIGLASS");
     nist->FindOrBuildMaterial("G4_TEFLON");
+    nist->FindOrBuildMaterial("G4_POLYETHYLENE");
+    nist->FindOrBuildMaterial("G4_MYLAR");
+    nist->FindOrBuildMaterial("G4_KAPTON");
+    nist->FindOrBuildMaterial("G4_STAINLESS-STEEL");
+    nist->FindOrBuildMaterial("G4_Pt");
     nist->FindOrBuildMaterial("G4_Co");
+
+    // Epoxy resin: standard bisphenol-A epoxy formulation, density ~1.18 g/cm3
+    if (!G4Material::GetMaterial("Epoxy", false)) {
+        auto elC = nist->FindOrBuildElement("C");
+        auto elH = nist->FindOrBuildElement("H");
+        auto elO = nist->FindOrBuildElement("O");
+        auto elN = nist->FindOrBuildElement("N");
+        auto matEpoxy = new G4Material("Epoxy", 1.18 * g/cm3, 4);
+        matEpoxy->AddElement(elC, 0.728);
+        matEpoxy->AddElement(elH, 0.070);
+        matEpoxy->AddElement(elO, 0.145);
+        matEpoxy->AddElement(elN, 0.057);
+    }
+
+    // Filter Paper / Cellulose: (C6H10O5)_n, density ~0.85 g/cm3
+    if (!G4Material::GetMaterial("FilterPaper", false)) {
+        auto elC = nist->FindOrBuildElement("C");
+        auto elH = nist->FindOrBuildElement("H");
+        auto elO = nist->FindOrBuildElement("O");
+        auto matPaper = new G4Material("FilterPaper", 0.85 * g/cm3, 3);
+        matPaper->AddElement(elC, 6);
+        matPaper->AddElement(elH, 10);
+        matPaper->AddElement(elO, 5);
+    }
 
     if (!fBeMaterial) {
         fBeMaterial = G4Material::GetMaterial("Window_Be", false);
@@ -333,19 +362,38 @@ void DetectorConstruction::DefineMaterials()
     } else if (matrixMatName == "G4_AIR" || matrixMatName == "air" || matrixMatName == "Air") {
         fMatrixMaterial = nist->FindOrBuildMaterial("G4_AIR");
     } else {
-        fMatrixMaterial = nist->FindOrBuildMaterial(matrixMatName);
-        if (!fMatrixMaterial) {
-            fMatrixMaterial = nist->FindOrBuildMaterial("G4_WATER");
+        auto existing = G4Material::GetMaterial(matrixMatName, false);
+        if (existing) {
+            fMatrixMaterial = existing;
+        } else {
+            fMatrixMaterial = nist->FindOrBuildMaterial(matrixMatName);
+            if (!fMatrixMaterial) {
+                fMatrixMaterial = ResolveStructuralMaterial(matrixMatName);
+            }
+            if (!fMatrixMaterial) {
+                fMatrixMaterial = nist->FindOrBuildMaterial("G4_WATER");
+            }
         }
     }
 }
 
 G4Material* DetectorConstruction::ResolveStructuralMaterial(const std::string& matName) const
 {
+    if (matName.empty()) return fAlMaterial;
     auto existing = G4Material::GetMaterial(matName, false);
     if (existing) return existing;
     auto nistMat = G4NistManager::Instance()->FindOrBuildMaterial(matName);
     if (nistMat) return nistMat;
+
+    // Check custom materials by ID or Name
+    for (const auto& cm : fCustomMaterials) {
+        if (cm.id == matName || cm.name == matName) {
+            auto mat = G4Material::GetMaterial(cm.id, false);
+            if (mat) return mat;
+            mat = G4Material::GetMaterial(cm.name, false);
+            if (mat) return mat;
+        }
+    }
 
     if (matName == "G4_Be" || matName == "Be" || matName == "Beryllium" || matName == "beryllium") {
         return fBeMaterial ? fBeMaterial : fAlMaterial;
@@ -353,12 +401,53 @@ G4Material* DetectorConstruction::ResolveStructuralMaterial(const std::string& m
     if (matName == "G4_GRAPHITE" || matName == "Carbon" || matName == "carbon" || matName == "CarbonComposite") {
         return fCarbonMaterial ? fCarbonMaterial : fAlMaterial;
     }
-    if (matName == "G4_POLYETHYLENE" || matName == "Plastic" || matName == "plastic" || matName == "PE") {
-        return fContainerMaterial ? fContainerMaterial : fAlMaterial;
+    if (matName == "G4_POLYETHYLENE" || matName == "Plastic" || matName == "plastic" || matName == "PE" || matName == "Polyethylene") {
+        auto pe = G4NistManager::Instance()->FindOrBuildMaterial("G4_POLYETHYLENE");
+        return pe ? pe : (fContainerMaterial ? fContainerMaterial : fAlMaterial);
     }
-    if (matName == "G4_PLEXIGLASS" || matName == "PMMA" || matName == "Acrylic") {
+    if (matName == "G4_PLEXIGLASS" || matName == "PMMA" || matName == "Acrylic" || matName == "acrylic" || matName == "Plexiglas") {
         auto pmma = G4NistManager::Instance()->FindOrBuildMaterial("G4_PLEXIGLASS");
-        return pmma ? pmma : fContainerMaterial;
+        return pmma ? pmma : (fContainerMaterial ? fContainerMaterial : fAlMaterial);
+    }
+    if (matName == "G4_Pyrex_Glass" || matName == "Pyrex" || matName == "pyrex" || matName == "Borosilicate" || matName == "borosilicate" || matName == "Glass" || matName == "glass") {
+        return fGlassMaterial ? fGlassMaterial : fAlMaterial;
+    }
+    if (matName == "G4_TEFLON" || matName == "Teflon" || matName == "teflon" || matName == "PTFE" || matName == "ptfe") {
+        auto tef = G4NistManager::Instance()->FindOrBuildMaterial("G4_TEFLON");
+        return tef ? tef : fAlMaterial;
+    }
+    if (matName == "G4_MYLAR" || matName == "Mylar" || matName == "mylar" || matName == "Aluminized Mylar" || matName == "AluminizedMylar") {
+        auto mylar = G4NistManager::Instance()->FindOrBuildMaterial("G4_MYLAR");
+        return mylar ? mylar : fAlMaterial;
+    }
+    if (matName == "G4_KAPTON" || matName == "Kapton" || matName == "kapton") {
+        auto kapton = G4NistManager::Instance()->FindOrBuildMaterial("G4_KAPTON");
+        return kapton ? kapton : fAlMaterial;
+    }
+    if (matName == "G4_STAINLESS-STEEL" || matName == "Stainless Steel" || matName == "StainlessSteel" || matName == "SS" || matName == "SS304" || matName == "Steel" || matName == "steel") {
+        auto ss = G4NistManager::Instance()->FindOrBuildMaterial("G4_STAINLESS-STEEL");
+        return ss ? ss : fAlMaterial;
+    }
+    if (matName == "G4_Pt" || matName == "Pt" || matName == "Platinum" || matName == "platinum") {
+        auto pt = G4NistManager::Instance()->FindOrBuildMaterial("G4_Pt");
+        return pt ? pt : fAlMaterial;
+    }
+    if (matName == "Epoxy" || matName == "epoxy") {
+        auto epoxy = G4Material::GetMaterial("Epoxy", false);
+        return epoxy ? epoxy : (fContainerMaterial ? fContainerMaterial : fAlMaterial);
+    }
+    if (matName == "FilterPaper" || matName == "Filter Paper" || matName == "filter_paper" || matName == "Filter_Paper" || matName == "Cellulose" || matName == "cellulose" || matName == "Paper" || matName == "paper") {
+        auto paper = G4Material::GetMaterial("FilterPaper", false);
+        return paper ? paper : fAlMaterial;
+    }
+    if (matName == "G4_AIR" || matName == "Air" || matName == "air") {
+        return G4NistManager::Instance()->FindOrBuildMaterial("G4_AIR");
+    }
+    if (matName == "G4_Galactic" || matName == "Vacuum" || matName == "vacuum" || matName == "Void" || matName == "void") {
+        return fVacuumMaterial;
+    }
+    if (matName == "G4_Al" || matName == "Al" || matName == "Aluminum" || matName == "aluminum") {
+        return fAlMaterial;
     }
     return fAlMaterial;
 }
@@ -479,6 +568,9 @@ G4VPhysicalVolume* DetectorConstruction::ConstructGeometry()
         ConstructMarinelliGeometry(logicWorld);
     } else {
         fMatrixBounds.geometry = "point_disk";
+        if (fSourceConfig.encapsulation.enabled) {
+            ConstructEncapsulatedSourceGeometry(logicWorld);
+        }
     }
 
     ConstructEnvironmentGeometry(logicWorld);
@@ -968,9 +1060,15 @@ void DetectorConstruction::ConstructVialGeometry(G4LogicalVolume* logicWorld)
     }
 
     // Outer vial container
+    std::string wallMatName = !fSourceConfig.matrix.container_wall_material.empty()
+        ? fSourceConfig.matrix.container_wall_material
+        : "G4_POLYETHYLENE";
+    G4Material* vialWallMat = ResolveStructuralMaterial(wallMatName);
+    if (!vialWallMat) vialWallMat = fContainerMaterial;
+
     G4double zVialCenter = zVialBot + hVial / 2.0;
     auto sVialOuter = new G4Tubs("VialOuter_Solid", 0.0, rVialOut, hVial / 2.0, 0.0, 360.0 * deg);
-    auto lVialOuter = new G4LogicalVolume(sVialOuter, fContainerMaterial, "VialOuter_Log");
+    auto lVialOuter = new G4LogicalVolume(sVialOuter, vialWallMat, "VialOuter_Log");
 
     G4ThreeVector detOffset(fConfig.x_mm * mm, fConfig.y_mm * mm, fConfig.z_mm * mm);
     G4ThreeVector vialLocalCenter(baseX, baseY, zVialCenter);
@@ -1023,6 +1121,12 @@ void DetectorConstruction::ConstructMarinelliGeometry(G4LogicalVolume* logicWorl
     G4double tWall = std::max(0.5 * mm, fSourceConfig.matrix.container_wall_mm * mm);
     G4double gap = std::max(0.5 * mm, fSourceConfig.marinelli.annular_gap_mm * mm);
 
+    std::string wallMatName = !fSourceConfig.matrix.container_wall_material.empty()
+        ? fSourceConfig.matrix.container_wall_material
+        : "G4_POLYETHYLENE";
+    G4Material* marWallMat = ResolveStructuralMaterial(wallMatName);
+    if (!marWallMat) marWallMat = fContainerMaterial;
+
     G4double rDetOuter = fCrystalRadius + fReflectorThickness + fAlThickness;
     if (fConfig.topology == "coaxial") {
         G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
@@ -1067,18 +1171,18 @@ void DetectorConstruction::ConstructMarinelliGeometry(G4LogicalVolume* logicWorl
     if (lenInnerWall > 0.0) {
         G4double zInnerCenter = (zMarBot + tWall + zCavCeil) / 2.0;
         auto sInnerWall = new G4Tubs("MarInnerWall_Solid", rCav, rCav + tWall, lenInnerWall / 2.0, 0.0, 360.0 * deg);
-        auto lInnerWall = new G4LogicalVolume(sInnerWall, fContainerMaterial, "MarInnerWall_Log");
+        auto lInnerWall = new G4LogicalVolume(sInnerWall, marWallMat, "MarInnerWall_Log");
         placeMarPart(lInnerWall, "MarInnerWall_Phys", zInnerCenter);
     }
 
     // 2. Cavity ceiling plate: [0, rCav + tWall] from zCavCeil to zCavCeil + tWall
     auto sCeilPlate = new G4Tubs("MarCeilPlate_Solid", 0.0, rCav + tWall, tWall / 2.0, 0.0, 360.0 * deg);
-    auto lCeilPlate = new G4LogicalVolume(sCeilPlate, fContainerMaterial, "MarCeilPlate_Log");
+    auto lCeilPlate = new G4LogicalVolume(sCeilPlate, marWallMat, "MarCeilPlate_Log");
     placeMarPart(lCeilPlate, "MarCeilPlate_Phys", zCavCeil + tWall / 2.0);
 
     // 3. Beaker bottom plate: [rCav, rMarOuter] from zMarBot to zMarBot + tWall
     auto sBotPlate = new G4Tubs("MarBotPlate_Solid", rCav, rMarOuter, tWall / 2.0, 0.0, 360.0 * deg);
-    auto lBotPlate = new G4LogicalVolume(sBotPlate, fContainerMaterial, "MarBotPlate_Log");
+    auto lBotPlate = new G4LogicalVolume(sBotPlate, marWallMat, "MarBotPlate_Log");
     placeMarPart(lBotPlate, "MarBotPlate_Phys", zMarBot + tWall / 2.0);
 
     // 4. Beaker outer wall: [rMarOuter - tWall, rMarOuter] from zMarBot + tWall to zMarTop - tWall
@@ -1086,13 +1190,13 @@ void DetectorConstruction::ConstructMarinelliGeometry(G4LogicalVolume* logicWorl
     if (lenOuterWall > 0.0) {
         G4double zOuterCenter = (zMarBot + tWall + zMarTop - tWall) / 2.0;
         auto sOuterWall = new G4Tubs("MarOuterWall_Solid", rMarOuter - tWall, rMarOuter, lenOuterWall / 2.0, 0.0, 360.0 * deg);
-        auto lOuterWall = new G4LogicalVolume(sOuterWall, fContainerMaterial, "MarOuterWall_Log");
+        auto lOuterWall = new G4LogicalVolume(sOuterWall, marWallMat, "MarOuterWall_Log");
         placeMarPart(lOuterWall, "MarOuterWall_Phys", zOuterCenter);
     }
 
     // 5. Beaker top lid: [0, rMarOuter] from zMarTop - tWall to zMarTop
     auto sTopLid = new G4Tubs("MarTopLid_Solid", 0.0, rMarOuter, tWall / 2.0, 0.0, 360.0 * deg);
-    auto lTopLid = new G4LogicalVolume(sTopLid, fContainerMaterial, "MarTopLid_Log");
+    auto lTopLid = new G4LogicalVolume(sTopLid, marWallMat, "MarTopLid_Log");
     placeMarPart(lTopLid, "MarTopLid_Phys", zMarTop - tWall / 2.0);
 
     // Sample Matrix Fill:
@@ -1358,6 +1462,118 @@ void DetectorConstruction::ConstructCountingRoomGeometry(G4LogicalVolume* logicW
         auto sWallN = new G4Box("RoomWallN_Solid", dRoom + tWall, tWall / 2.0, dRoom);
         auto lWallN = new G4LogicalVolume(sWallN, wallMat, "RoomWallN_Log");
         new G4PVPlacement(nullptr, G4ThreeVector(0, +dRoom + tWall / 2.0, 0), lWallN, "RoomWallN_Phys",
+                          logicWorld, false, 0, false);
+    }
+}
+
+void DetectorConstruction::ConstructEncapsulatedSourceGeometry(G4LogicalVolume* logicWorld)
+{
+    const auto& enc = fSourceConfig.encapsulation;
+    if (!enc.enabled) return;
+
+    G4double standoff = std::max(0.0, fSourceConfig.standoff_distance_mm) * mm;
+    G4double zFront = GetSourceZPosition(standoff, fSourceConfig.in_well);
+
+    G4double tBody = std::max(0.5 * mm, enc.body_thickness_mm * mm);
+    G4double rBody = std::max(1.0 * mm, (enc.body_diameter_mm / 2.0) * mm);
+    G4double rWell = std::max(0.5 * mm, std::min(rBody - 0.2 * mm, (enc.well_diameter_mm / 2.0) * mm));
+    G4double rActive = std::max(0.2 * mm, std::min(rWell - 0.1 * mm, (enc.active_diameter_mm / 2.0) * mm));
+    G4double tWin = std::max(0.0, enc.window_thickness_mm * mm);
+    G4double tActive = std::max(0.01 * mm, enc.active_thickness_mm * mm);
+    G4double tBack = std::max(0.0, enc.backing_thickness_mm * mm);
+
+    if (tWin + tActive + tBack > tBody) {
+        tBody = tWin + tActive + tBack + 0.1 * mm;
+    }
+
+    G4double zCenter = zFront + tBody / 2.0;
+    G4double baseX = fSourceConfig.x_mm * mm;
+    G4double baseY = fSourceConfig.y_mm * mm;
+
+    G4ThreeVector detOffset(fConfig.x_mm * mm, fConfig.y_mm * mm, fConfig.z_mm * mm);
+    G4ThreeVector encLocalCenter(baseX, baseY, zCenter);
+    G4ThreeVector encWorldCenter = fDetRot ? (detOffset + (*fDetRot) * encLocalCenter) : (detOffset + encLocalCenter);
+
+    G4RotationMatrix rotCombined;
+    if (enc.inverted) {
+        rotCombined.rotateY(180.0 * deg);
+    }
+    bool hasSrcRot = (std::abs(fSourceConfig.theta_deg) > 1e-4 || std::abs(fSourceConfig.phi_deg) > 1e-4);
+    if (hasSrcRot) {
+        rotCombined.rotateY(fSourceConfig.theta_deg * deg);
+        rotCombined.rotateZ(fSourceConfig.phi_deg * deg);
+    }
+    if (fDetRot) {
+        rotCombined = (*fDetRot) * rotCombined;
+    }
+
+    // Resolve materials
+    G4Material* bodyMat = ResolveStructuralMaterial(enc.body_material);
+    if (!bodyMat) bodyMat = fAlMaterial;
+    G4Material* winMat = ResolveStructuralMaterial(enc.window_material);
+    if (!winMat) winMat = bodyMat;
+    G4Material* plugMat = ResolveStructuralMaterial(enc.plug_material);
+    if (!plugMat) plugMat = bodyMat;
+    G4Material* backMat = ResolveStructuralMaterial(enc.backing_material);
+    if (!backMat) backMat = bodyMat;
+
+    G4Material* envMat = (fEnvConfig.atmosphere == "vacuum" || fEnvConfig.atmosphere == "void")
+                         ? fVacuumMaterial
+                         : G4NistManager::Instance()->FindOrBuildMaterial("G4_AIR");
+
+    auto sEnvelope = new G4Tubs("Encapsulation_Envelope_Solid", 0.0, rBody, tBody / 2.0, 0.0, 360.0 * deg);
+    auto lEnvelope = new G4LogicalVolume(sEnvelope, envMat, "Encapsulation_Envelope_Log");
+
+    // 1. Outer rim of the body: [rWell, rBody] across full length [-tBody/2, +tBody/2]
+    auto sRim = new G4Tubs("Enc_BodyRim_Solid", rWell, rBody, tBody / 2.0, 0.0, 360.0 * deg);
+    auto lRim = new G4LogicalVolume(sRim, bodyMat, "Enc_BodyRim_Log");
+    new G4PVPlacement(nullptr, G4ThreeVector(0, 0, 0), lRim, "Enc_BodyRim_Phys", lEnvelope, false, 0, false);
+
+    // 2. Central cavity: r in [0, rWell]
+    // a. Window disc (if tWin > 0.0005 mm)
+    if (tWin > 0.0005 * mm) {
+        auto sWin = new G4Tubs("Enc_Window_Solid", 0.0, rWell, tWin / 2.0, 0.0, 360.0 * deg);
+        auto lWin = new G4LogicalVolume(sWin, winMat, "Enc_Window_Log");
+        G4double zWinLoc = -tBody / 2.0 + tWin / 2.0;
+        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, zWinLoc), lWin, "Enc_Window_Phys", lEnvelope, false, 0, false);
+    }
+
+    // b. Active core deposit disk: [0, rActive] at z in [-tBody/2 + tWin, -tBody/2 + tWin + tActive]
+    G4double zActiveLoc = -tBody / 2.0 + tWin + tActive / 2.0;
+    auto sActive = new G4Tubs("Enc_ActiveCore_Solid", 0.0, rActive, tActive / 2.0, 0.0, 360.0 * deg);
+    auto lActive = new G4LogicalVolume(sActive, plugMat, "Enc_ActiveCore_Log");
+    new G4PVPlacement(nullptr, G4ThreeVector(0, 0, zActiveLoc), lActive, "Enc_ActiveCore_Phys", lEnvelope, false, 0, false);
+
+    // Annulus surrounding active core inside well: [rActive, rWell]
+    if (rWell > rActive + 0.01 * mm) {
+        auto sActiveAnnulus = new G4Tubs("Enc_ActiveAnnulus_Solid", rActive, rWell, tActive / 2.0, 0.0, 360.0 * deg);
+        auto lActiveAnnulus = new G4LogicalVolume(sActiveAnnulus, plugMat, "Enc_ActiveAnnulus_Log");
+        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, zActiveLoc), lActiveAnnulus, "Enc_ActiveAnnulus_Phys", lEnvelope, false, 0, false);
+    }
+
+    // c. Well filler / plug between active core and backing:
+    G4double tPlug = (tBody - tBack) - (tWin + tActive);
+    if (tPlug > 0.001 * mm) {
+        G4double zPlugLoc = -tBody / 2.0 + tWin + tActive + tPlug / 2.0;
+        auto sPlug = new G4Tubs("Enc_WellPlug_Solid", 0.0, rWell, tPlug / 2.0, 0.0, 360.0 * deg);
+        auto lPlug = new G4LogicalVolume(sPlug, plugMat, "Enc_WellPlug_Log");
+        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, zPlugLoc), lPlug, "Enc_WellPlug_Phys", lEnvelope, false, 0, false);
+    }
+
+    // d. Backing substrate at the back: [0, rWell] (if tBack > 0.0005 mm)
+    if (tBack > 0.0005 * mm) {
+        G4double zBackLoc = tBody / 2.0 - tBack / 2.0;
+        auto sBack = new G4Tubs("Enc_Backing_Solid", 0.0, rWell, tBack / 2.0, 0.0, 360.0 * deg);
+        auto lBack = new G4LogicalVolume(sBack, backMat, "Enc_Backing_Log");
+        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, zBackLoc), lBack, "Enc_Backing_Phys", lEnvelope, false, 0, false);
+    }
+
+    // Place Envelope in World
+    if (fDetRot != nullptr || hasSrcRot || enc.inverted) {
+        new G4PVPlacement(G4Transform3D(rotCombined, encWorldCenter), lEnvelope, "Encapsulation_Envelope_Phys",
+                          logicWorld, false, 0, false);
+    } else {
+        new G4PVPlacement(nullptr, encWorldCenter, lEnvelope, "Encapsulation_Envelope_Phys",
                           logicWorld, false, 0, false);
     }
 }

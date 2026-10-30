@@ -292,6 +292,16 @@ namespace GammaSandbox.ViewModels
             OnPropertyChanged(nameof(SelectedWallMaterialItem));
             OnPropertyChanged(nameof(AvailableMatrixMaterialOptions));
             OnPropertyChanged(nameof(SelectedMatrixMaterialItem));
+            OnPropertyChanged(nameof(AvailableContainerWallMaterialOptions));
+            OnPropertyChanged(nameof(SelectedContainerWallMaterialItem));
+            OnPropertyChanged(nameof(AvailableEncapsulationBodyMaterialOptions));
+            OnPropertyChanged(nameof(SelectedEncapsulationBodyMaterialItem));
+            OnPropertyChanged(nameof(AvailableEncapsulationWindowMaterialOptions));
+            OnPropertyChanged(nameof(SelectedEncapsulationWindowMaterialItem));
+            OnPropertyChanged(nameof(AvailableEncapsulationPlugMaterialOptions));
+            OnPropertyChanged(nameof(SelectedEncapsulationPlugMaterialItem));
+            OnPropertyChanged(nameof(AvailableEncapsulationBackingMaterialOptions));
+            OnPropertyChanged(nameof(SelectedEncapsulationBackingMaterialItem));
         }
 
         private readonly record struct BuiltinMaterialOption(string Id, string Name, double Density, string? Formula = null);
@@ -529,10 +539,13 @@ namespace GammaSandbox.ViewModels
         // 9. Sample Matrix Material
         public IReadOnlyList<MaterialDropdownItem> AvailableMatrixMaterialOptions => BuildDropdownOptions(new BuiltinMaterialOption[]
         {
-            new("G4_WATER", "Water (Aqueous)", 1.00, "H₂O"),
-            new("G4_AIR", "Air (Void)", 0.0012, "Air STP"),
+            new("G4_WATER", "Water / Aqueous", 1.00, "H₂O"),
+            new("G4_SILICON_DIOXIDE", "Soil / Sand / Sediment", 1.50, "SiO₂"),
+            new("Epoxy", "Standard Epoxy Matrix", 1.15, "Bisphenol A"),
+            new("G4_AIR", "Air / Gas / Void", 0.0012, "Air STP"),
             new("G4_POLYETHYLENE", "Polyethylene Matrix", 0.94, "(C₂H₄)ₙ"),
-            new("G4_CELLULOSE_CELLOPHANE", "Cellulose / Organic", 1.42, "C₆H₁₀O₅")
+            new("G4_CELLULOSE_CELLOPHANE", "Cellulose / Biomass / Organic", 0.60, "C₆H₁₀O₅"),
+            new("G4_CONCRETE", "Concrete / Mineral Aggregate", 2.30, "NIST Concrete")
         }, "Sample Matrix");
 
         public MaterialDropdownItem? SelectedMatrixMaterialItem
@@ -544,11 +557,131 @@ namespace GammaSandbox.ViewModels
                 if (value != null && !value.IsHeader && !string.Equals(MatrixMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
                 {
                     MatrixMaterial = value.Id;
-                    if (value.IsCustom)
+                    if (value.DensityGcm3 > 0)
                     {
                         MatrixDensityGcm3 = value.DensityGcm3;
                     }
                     OnPropertyChanged(nameof(SelectedMatrixMaterialItem));
+                }
+            }
+        }
+
+        // 10. Container Wall Material (for Vials & Marinelli Beakers)
+        public IReadOnlyList<MaterialDropdownItem> AvailableContainerWallMaterialOptions => BuildDropdownOptions(new BuiltinMaterialOption[]
+        {
+            new("G4_POLYETHYLENE", "Polyethylene (PE)", 0.94, "(C₂H₄)ₙ"),
+            new("G4_PLEXIGLASS", "Acrylic / Plexiglas", 1.19, "(C₅O₂H₈)ₙ"),
+            new("G4_Pyrex_Glass", "Borosilicate / Pyrex Glass", 2.23, "SiO₂-B₂O₃"),
+            new("G4_Al", "Aluminum (Al)", 2.70, "Al"),
+            new("G4_TEFLON", "PTFE / Teflon", 2.20, "(C₂F₄)ₙ")
+        }, "General");
+
+        public MaterialDropdownItem? SelectedContainerWallMaterialItem
+        {
+            get => AvailableContainerWallMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, ContainerWallMaterial, StringComparison.OrdinalIgnoreCase))
+                   ?? AvailableContainerWallMaterialOptions.FirstOrDefault(x => !x.IsHeader);
+            set
+            {
+                if (value != null && !value.IsHeader && !string.Equals(ContainerWallMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    ContainerWallMaterial = value.Id;
+                    OnPropertyChanged(nameof(SelectedContainerWallMaterialItem));
+                }
+            }
+        }
+
+        // 11. Encapsulation Mount: Body / Ring Material
+        public IReadOnlyList<MaterialDropdownItem> AvailableEncapsulationBodyMaterialOptions => BuildDropdownOptions(new BuiltinMaterialOption[]
+        {
+            new("G4_PLEXIGLASS", "Acrylic / Plexiglas", 1.19, "(C₅O₂H₈)ₙ"),
+            new("G4_Al", "Aluminum", 2.70, "Al"),
+            new("G4_POLYETHYLENE", "Polyethylene / Plastic", 0.94, "(C₂H₄)ₙ"),
+            new("G4_STAINLESS-STEEL", "Stainless Steel", 8.00, "Fe-Cr-Ni"),
+            new("G4_TEFLON", "PTFE / Teflon", 2.20, "(C₂F₄)ₙ")
+        }, "General");
+
+        public MaterialDropdownItem? SelectedEncapsulationBodyMaterialItem
+        {
+            get => AvailableEncapsulationBodyMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EncapsulationBodyMaterial, StringComparison.OrdinalIgnoreCase))
+                   ?? AvailableEncapsulationBodyMaterialOptions.FirstOrDefault(x => !x.IsHeader);
+            set
+            {
+                if (value != null && !value.IsHeader && !string.Equals(EncapsulationBodyMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    EncapsulationBodyMaterial = value.Id;
+                    OnPropertyChanged(nameof(SelectedEncapsulationBodyMaterialItem));
+                }
+            }
+        }
+
+        // 12. Encapsulation Mount: Window / Cover Material
+        public IReadOnlyList<MaterialDropdownItem> AvailableEncapsulationWindowMaterialOptions => BuildDropdownOptions(new BuiltinMaterialOption[]
+        {
+            new("G4_PLEXIGLASS", "Acrylic (Plexiglas)", 1.19, "(C₅O₂H₈)ₙ"),
+            new("G4_MYLAR", "Mylar Foil", 1.40, "(C₁₀H₈O₄)ₙ"),
+            new("G4_KAPTON", "Kapton Polyimide", 1.42, "C₂₂H₁₀N₂O₅"),
+            new("G4_Al", "Aluminum Foil", 2.70, "Al"),
+            new("G4_POLYETHYLENE", "Polyethylene Film", 0.94, "(C₂H₄)ₙ")
+        }, "General");
+
+        public MaterialDropdownItem? SelectedEncapsulationWindowMaterialItem
+        {
+            get => AvailableEncapsulationWindowMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EncapsulationWindowMaterial, StringComparison.OrdinalIgnoreCase))
+                   ?? AvailableEncapsulationWindowMaterialOptions.FirstOrDefault(x => !x.IsHeader);
+            set
+            {
+                if (value != null && !value.IsHeader && !string.Equals(EncapsulationWindowMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    EncapsulationWindowMaterial = value.Id;
+                    OnPropertyChanged(nameof(SelectedEncapsulationWindowMaterialItem));
+                }
+            }
+        }
+
+        // 13. Encapsulation Mount: Plug / Core Matrix Material
+        public IReadOnlyList<MaterialDropdownItem> AvailableEncapsulationPlugMaterialOptions => BuildDropdownOptions(new BuiltinMaterialOption[]
+        {
+            new("Epoxy", "Epoxy Resin Plug", 1.18, "Bisphenol A"),
+            new("Air", "Air (Void / Gas Gap)", 0.0012, "Air STP"),
+            new("G4_POLYETHYLENE", "Polyethylene Plug", 0.94, "(C₂H₄)ₙ"),
+            new("G4_PLEXIGLASS", "Acrylic Plug", 1.19, "(C₅O₂H₈)ₙ")
+        }, "General");
+
+        public MaterialDropdownItem? SelectedEncapsulationPlugMaterialItem
+        {
+            get => AvailableEncapsulationPlugMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EncapsulationPlugMaterial, StringComparison.OrdinalIgnoreCase))
+                   ?? AvailableEncapsulationPlugMaterialOptions.FirstOrDefault(x => !x.IsHeader);
+            set
+            {
+                if (value != null && !value.IsHeader && !string.Equals(EncapsulationPlugMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    EncapsulationPlugMaterial = value.Id;
+                    OnPropertyChanged(nameof(SelectedEncapsulationPlugMaterialItem));
+                }
+            }
+        }
+
+        // 14. Encapsulation Mount: Backing Substrate Material
+        public IReadOnlyList<MaterialDropdownItem> AvailableEncapsulationBackingMaterialOptions => BuildDropdownOptions(new BuiltinMaterialOption[]
+        {
+            new("G4_PLEXIGLASS", "Acrylic Base", 1.19, "(C₅O₂H₈)ₙ"),
+            new("G4_STAINLESS-STEEL", "Stainless Steel", 8.00, "Fe-Cr-Ni"),
+            new("G4_Al", "Aluminum", 2.70, "Al"),
+            new("G4_Pt", "Platinum Disc", 21.45, "Pt"),
+            new("G4_MYLAR", "Mylar Film", 1.40, "(C₁₀H₈O₄)ₙ"),
+            new("FilterPaper", "Filter Paper / Cellulose", 0.85, "(C₆H₁₀O₅)ₙ")
+        }, "General");
+
+        public MaterialDropdownItem? SelectedEncapsulationBackingMaterialItem
+        {
+            get => AvailableEncapsulationBackingMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EncapsulationBackingMaterial, StringComparison.OrdinalIgnoreCase))
+                   ?? AvailableEncapsulationBackingMaterialOptions.FirstOrDefault(x => !x.IsHeader);
+            set
+            {
+                if (value != null && !value.IsHeader && !string.Equals(EncapsulationBackingMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    EncapsulationBackingMaterial = value.Id;
+                    OnPropertyChanged(nameof(SelectedEncapsulationBackingMaterialItem));
                 }
             }
         }

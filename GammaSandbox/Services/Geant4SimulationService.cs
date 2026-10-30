@@ -373,7 +373,25 @@ namespace GammaSandbox.Services
                         material = config.Matrix.Material,
                         density_g_cm3 = config.Matrix.DensityGcm3,
                         fill_height_mm = config.Matrix.FillHeightMm,
-                        container_wall_mm = config.Matrix.ContainerWallMm
+                        container_wall_mm = config.Matrix.ContainerWallMm,
+                        container_wall_material = config.Matrix.ContainerWallMaterial
+                    },
+                    encapsulation = new
+                    {
+                        enabled = config.Encapsulation?.Enabled ?? false,
+                        preset = config.Encapsulation?.Preset ?? "bare",
+                        inverted = config.Encapsulation?.Inverted ?? false,
+                        body_material = config.Encapsulation?.BodyMaterial ?? "G4_PLEXIGLASS",
+                        body_diameter_mm = config.Encapsulation?.BodyDiameterMm ?? 25.4,
+                        body_thickness_mm = config.Encapsulation?.BodyThicknessMm ?? 3.18,
+                        well_diameter_mm = config.Encapsulation?.WellDiameterMm ?? 6.35,
+                        window_thickness_mm = config.Encapsulation?.WindowThicknessMm ?? 0.38,
+                        window_material = config.Encapsulation?.WindowMaterial ?? "G4_PLEXIGLASS",
+                        plug_material = config.Encapsulation?.PlugMaterial ?? "Epoxy",
+                        active_diameter_mm = config.Encapsulation?.ActiveDiameterMm ?? 5.0,
+                        active_thickness_mm = config.Encapsulation?.ActiveThicknessMm ?? 0.10,
+                        backing_material = config.Encapsulation?.BackingMaterial ?? "G4_PLEXIGLASS",
+                        backing_thickness_mm = config.Encapsulation?.BackingThicknessMm ?? 0.0
                     },
                     vial = new
                     {
@@ -417,7 +435,25 @@ namespace GammaSandbox.Services
                         material = config.Matrix.Material,
                         density_g_cm3 = config.Matrix.DensityGcm3,
                         fill_height_mm = config.Matrix.FillHeightMm,
-                        container_wall_mm = config.Matrix.ContainerWallMm
+                        container_wall_mm = config.Matrix.ContainerWallMm,
+                        container_wall_material = config.Matrix.ContainerWallMaterial
+                    },
+                    encapsulation = new
+                    {
+                        enabled = config.Encapsulation?.Enabled ?? false,
+                        preset = config.Encapsulation?.Preset ?? "bare",
+                        inverted = config.Encapsulation?.Inverted ?? false,
+                        body_material = config.Encapsulation?.BodyMaterial ?? "G4_PLEXIGLASS",
+                        body_diameter_mm = config.Encapsulation?.BodyDiameterMm ?? 25.4,
+                        body_thickness_mm = config.Encapsulation?.BodyThicknessMm ?? 3.18,
+                        well_diameter_mm = config.Encapsulation?.WellDiameterMm ?? 6.35,
+                        window_thickness_mm = config.Encapsulation?.WindowThicknessMm ?? 0.38,
+                        window_material = config.Encapsulation?.WindowMaterial ?? "G4_PLEXIGLASS",
+                        plug_material = config.Encapsulation?.PlugMaterial ?? "Epoxy",
+                        active_diameter_mm = config.Encapsulation?.ActiveDiameterMm ?? 5.0,
+                        active_thickness_mm = config.Encapsulation?.ActiveThicknessMm ?? 0.10,
+                        backing_material = config.Encapsulation?.BackingMaterial ?? "G4_PLEXIGLASS",
+                        backing_thickness_mm = config.Encapsulation?.BackingThicknessMm ?? 0.0
                     },
                     vial = new
                     {
@@ -499,7 +535,25 @@ namespace GammaSandbox.Services
                         material = config.Matrix.Material,
                         density_g_cm3 = config.Matrix.DensityGcm3,
                         fill_height_mm = config.Matrix.FillHeightMm,
-                        container_wall_mm = config.Matrix.ContainerWallMm
+                        container_wall_mm = config.Matrix.ContainerWallMm,
+                        container_wall_material = config.Matrix.ContainerWallMaterial
+                    },
+                    encapsulation = new
+                    {
+                        enabled = config.Encapsulation?.Enabled ?? false,
+                        preset = config.Encapsulation?.Preset ?? "bare",
+                        inverted = config.Encapsulation?.Inverted ?? false,
+                        body_material = config.Encapsulation?.BodyMaterial ?? "G4_PLEXIGLASS",
+                        body_diameter_mm = config.Encapsulation?.BodyDiameterMm ?? 25.4,
+                        body_thickness_mm = config.Encapsulation?.BodyThicknessMm ?? 3.18,
+                        well_diameter_mm = config.Encapsulation?.WellDiameterMm ?? 6.35,
+                        window_thickness_mm = config.Encapsulation?.WindowThicknessMm ?? 0.38,
+                        window_material = config.Encapsulation?.WindowMaterial ?? "G4_PLEXIGLASS",
+                        plug_material = config.Encapsulation?.PlugMaterial ?? "Epoxy",
+                        active_diameter_mm = config.Encapsulation?.ActiveDiameterMm ?? 5.0,
+                        active_thickness_mm = config.Encapsulation?.ActiveThicknessMm ?? 0.10,
+                        backing_material = config.Encapsulation?.BackingMaterial ?? "G4_PLEXIGLASS",
+                        backing_thickness_mm = config.Encapsulation?.BackingThicknessMm ?? 0.0
                     },
                     vial = new
                     {

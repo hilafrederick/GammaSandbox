@@ -274,12 +274,30 @@ namespace GammaSandbox.ViewModels
         private double _matrixDensityGcm3 = 1.0;
         private double _matrixFillHeightMm = 40.0;
         private double _containerWallMm = 1.0;
+        private string _containerWallMaterial = "G4_POLYETHYLENE";
         private double _vialOuterRadiusMm = 12.0;
         private double _vialHeightMm = 50.0;
         private double _marinelliOuterRadiusMm = 65.0;
         private double _marinelliTotalHeightMm = 100.0;
         private double _marinelliWellDepthMm = 65.0;
         private double _marinelliAnnularGapMm = 2.0;
+
+        // Physical Source Encapsulation & Generic Calibration Check Source Form Factors
+        private int _selectedEncapsulationPresetIndex = 0;
+        private bool _encapsulationEnabled = false;
+        private string _encapsulationPreset = "bare";
+        private bool _encapsulationInverted = false;
+        private string _encapsulationBodyMaterial = "G4_PLEXIGLASS";
+        private double _encapsulationBodyDiameterMm = 25.4;
+        private double _encapsulationBodyThicknessMm = 3.18;
+        private double _encapsulationWellDiameterMm = 6.35;
+        private double _encapsulationWindowThicknessMm = 0.38;
+        private string _encapsulationWindowMaterial = "G4_PLEXIGLASS";
+        private string _encapsulationPlugMaterial = "Epoxy";
+        private double _encapsulationActiveDiameterMm = 5.0;
+        private double _encapsulationActiveThicknessMm = 0.10;
+        private string _encapsulationBackingMaterial = "G4_PLEXIGLASS";
+        private double _encapsulationBackingThicknessMm = 0.0;
 
         // Measurement Environment & Shielding Configurations
         private int _selectedEnvironmentPresetIndex = 0; // Default: Bare / Floating
@@ -2054,16 +2072,36 @@ namespace GammaSandbox.ViewModels
             {
                 if (_sourceGeometry == "point_disk")
                 {
-                    return "Point / Thin Disk check source (negligible self-absorption)";
+                    if (_encapsulationEnabled)
+                    {
+                        string presetName = SelectedEncapsulationPreset?.Name ?? "Encapsulated Source";
+                        string invTag = _encapsulationInverted ? " [INVERTED: Backing faces detector]" : "";
+                        return $"Encapsulated Check Source: {presetName}{invTag}\n" +
+                               $"Body: Ø {_encapsulationBodyDiameterMm:F1} mm × {_encapsulationBodyThicknessMm:F2} mm • Well: Ø {_encapsulationWellDiameterMm:F1} mm • Window: {_encapsulationWindowThicknessMm:F2} mm ({_encapsulationWindowMaterial})";
+                    }
+                    return "Point / Thin Disk check source (bare, negligible self-absorption)";
                 }
                 string matName = _matrixMaterial switch
                 {
                     "G4_WATER" => "Water",
                     "G4_SILICON_DIOXIDE" => "Soil / Sediment (SiO₂)",
+                    "Epoxy" => "Epoxy Matrix",
                     "G4_AIR" => "Air",
+                    "G4_POLYETHYLENE" => "Polyethylene Matrix",
+                    "G4_CELLULOSE_CELLOPHANE" => "Cellulose / Organic",
+                    "G4_CONCRETE" => "Concrete",
                     _ => _matrixMaterial
                 };
-                return $"Volumetric Matrix: {matName} (ρ={_matrixDensityGcm3:F2} g/cm³)\n" +
+                string wallName = _containerWallMaterial switch
+                {
+                    "G4_POLYETHYLENE" => "Polyethylene",
+                    "G4_PLEXIGLASS" => "Acrylic (Plexiglas)",
+                    "G4_Pyrex_Glass" => "Borosilicate Glass",
+                    "G4_Al" => "Aluminum",
+                    "G4_TEFLON" => "Teflon",
+                    _ => _containerWallMaterial
+                };
+                return $"Volumetric Matrix: {matName} (ρ={_matrixDensityGcm3:F2} g/cm³) in {wallName} Wall ({_containerWallMm:F1} mm)\n" +
                        $"Sample Fill: {_matrixFillHeightMm:F1} mm • Volume: {SampleVolumeMl:F1} mL • Mass: {SampleMassGrams:F1} g";
             }
         }
@@ -2079,6 +2117,10 @@ namespace GammaSandbox.ViewModels
             _matrixDensityGcm3 = cp.MatrixDensityGcm3;
             _matrixFillHeightMm = cp.MatrixFillHeightMm;
             _containerWallMm = cp.ContainerWallMm;
+            if (!string.IsNullOrEmpty(cp.ContainerWallMaterial))
+            {
+                _containerWallMaterial = cp.ContainerWallMaterial;
+            }
 
             if (cp.Geometry == "cylinder_vial")
             {
@@ -2103,9 +2145,12 @@ namespace GammaSandbox.ViewModels
             OnPropertyChanged(nameof(IsCustomContainerPreset));
             OnPropertyChanged(nameof(IsCustomContainer));
             OnPropertyChanged(nameof(MatrixMaterial));
+            OnPropertyChanged(nameof(SelectedMatrixMaterialItem));
             OnPropertyChanged(nameof(MatrixDensityGcm3));
             OnPropertyChanged(nameof(MatrixFillHeightMm));
             OnPropertyChanged(nameof(ContainerWallMm));
+            OnPropertyChanged(nameof(ContainerWallMaterial));
+            OnPropertyChanged(nameof(SelectedContainerWallMaterialItem));
             OnPropertyChanged(nameof(VialOuterRadiusMm));
             OnPropertyChanged(nameof(VialHeightMm));
             OnPropertyChanged(nameof(MarinelliOuterRadiusMm));
@@ -2120,6 +2165,293 @@ namespace GammaSandbox.ViewModels
             OnPropertyChanged(nameof(VialDiameterMm));
             OnPropertyChanged(nameof(VialFillVolumeMl));
             OnPropertyChanged(nameof(MarinelliVolumeMl));
+            InvalidateDetectorSpectrum();
+            GeometryChanged?.Invoke();
+        }
+
+        public string ContainerWallMaterial
+        {
+            get => _containerWallMaterial;
+            set
+            {
+                if (SetField(ref _containerWallMaterial, value))
+                {
+                    OnPropertyChanged(nameof(ContainerInfoText));
+                    OnPropertyChanged(nameof(SelectedContainerWallMaterialItem));
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        // Physical Source Encapsulation & Generic Calibration Check Source Form Factors
+        public IReadOnlyList<EncapsulationPreset> EncapsulationPresets => EncapsulationPresetLibrary.Presets;
+
+        public int SelectedEncapsulationPresetIndex
+        {
+            get => _selectedEncapsulationPresetIndex;
+            set
+            {
+                if (SetField(ref _selectedEncapsulationPresetIndex, value))
+                {
+                    ApplyEncapsulationPreset(value);
+                    OnPropertyChanged(nameof(SelectedEncapsulationPreset));
+                    OnPropertyChanged(nameof(IsCustomEncapsulation));
+                    OnPropertyChanged(nameof(EncapsulationSummaryBadge));
+                    OnPropertyChanged(nameof(ContainerInfoText));
+                }
+            }
+        }
+
+        public EncapsulationPreset? SelectedEncapsulationPreset =>
+            (_selectedEncapsulationPresetIndex >= 0 && _selectedEncapsulationPresetIndex < EncapsulationPresets.Count)
+                ? EncapsulationPresets[_selectedEncapsulationPresetIndex]
+                : null;
+
+        public bool IsCustomEncapsulation => _encapsulationPreset == "custom_layers" ||
+                                            (SelectedEncapsulationPreset?.IsCustom ?? false);
+
+        public string EncapsulationSummaryBadge => EncapsulationEnabled 
+            ? (EncapsulationInverted ? $"{SelectedEncapsulationPreset?.BadgeText ?? "Mount"} (Inv)" : (SelectedEncapsulationPreset?.BadgeText ?? "Mount"))
+            : "Bare";
+
+        public bool EncapsulationEnabled
+        {
+            get => _encapsulationEnabled;
+            set
+            {
+                if (SetField(ref _encapsulationEnabled, value))
+                {
+                    OnPropertyChanged(nameof(EncapsulationSummaryBadge));
+                    OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public string EncapsulationPreset
+        {
+            get => _encapsulationPreset;
+            set
+            {
+                if (SetField(ref _encapsulationPreset, value))
+                {
+                    OnPropertyChanged(nameof(IsCustomEncapsulation));
+                    OnPropertyChanged(nameof(EncapsulationSummaryBadge));
+                    OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public bool EncapsulationInverted
+        {
+            get => _encapsulationInverted;
+            set
+            {
+                if (SetField(ref _encapsulationInverted, value))
+                {
+                    OnPropertyChanged(nameof(EncapsulationSummaryBadge));
+                    OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public string EncapsulationBodyMaterial
+        {
+            get => _encapsulationBodyMaterial;
+            set
+            {
+                if (SetField(ref _encapsulationBodyMaterial, value))
+                {
+                    OnPropertyChanged(nameof(SelectedEncapsulationBodyMaterialItem));
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double EncapsulationBodyDiameterMm
+        {
+            get => _encapsulationBodyDiameterMm;
+            set
+            {
+                if (SetField(ref _encapsulationBodyDiameterMm, value))
+                {
+                    OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double EncapsulationBodyThicknessMm
+        {
+            get => _encapsulationBodyThicknessMm;
+            set
+            {
+                if (SetField(ref _encapsulationBodyThicknessMm, value))
+                {
+                    OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double EncapsulationWellDiameterMm
+        {
+            get => _encapsulationWellDiameterMm;
+            set
+            {
+                if (SetField(ref _encapsulationWellDiameterMm, value))
+                {
+                    OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double EncapsulationWindowThicknessMm
+        {
+            get => _encapsulationWindowThicknessMm;
+            set
+            {
+                if (SetField(ref _encapsulationWindowThicknessMm, value))
+                {
+                    OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public string EncapsulationWindowMaterial
+        {
+            get => _encapsulationWindowMaterial;
+            set
+            {
+                if (SetField(ref _encapsulationWindowMaterial, value))
+                {
+                    OnPropertyChanged(nameof(SelectedEncapsulationWindowMaterialItem));
+                    OnPropertyChanged(nameof(ContainerInfoText));
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public string EncapsulationPlugMaterial
+        {
+            get => _encapsulationPlugMaterial;
+            set
+            {
+                if (SetField(ref _encapsulationPlugMaterial, value))
+                {
+                    OnPropertyChanged(nameof(SelectedEncapsulationPlugMaterialItem));
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double EncapsulationActiveDiameterMm
+        {
+            get => _encapsulationActiveDiameterMm;
+            set
+            {
+                if (SetField(ref _encapsulationActiveDiameterMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double EncapsulationActiveThicknessMm
+        {
+            get => _encapsulationActiveThicknessMm;
+            set
+            {
+                if (SetField(ref _encapsulationActiveThicknessMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public string EncapsulationBackingMaterial
+        {
+            get => _encapsulationBackingMaterial;
+            set
+            {
+                if (SetField(ref _encapsulationBackingMaterial, value))
+                {
+                    OnPropertyChanged(nameof(SelectedEncapsulationBackingMaterialItem));
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public double EncapsulationBackingThicknessMm
+        {
+            get => _encapsulationBackingThicknessMm;
+            set
+            {
+                if (SetField(ref _encapsulationBackingThicknessMm, value))
+                {
+                    InvalidateDetectorSpectrum();
+                    GeometryChanged?.Invoke();
+                }
+            }
+        }
+
+        public void ApplyEncapsulationPreset(int index)
+        {
+            if (index < 0 || index >= EncapsulationPresets.Count) return;
+            var preset = EncapsulationPresets[index];
+            _encapsulationEnabled = preset.Enabled;
+            _encapsulationPreset = preset.Id;
+            _encapsulationBodyMaterial = preset.BodyMaterial;
+            _encapsulationBodyDiameterMm = preset.BodyDiameterMm;
+            _encapsulationBodyThicknessMm = preset.BodyThicknessMm;
+            _encapsulationWellDiameterMm = preset.WellDiameterMm;
+            _encapsulationWindowThicknessMm = preset.WindowThicknessMm;
+            _encapsulationWindowMaterial = preset.WindowMaterial;
+            _encapsulationPlugMaterial = preset.PlugMaterial;
+            _encapsulationActiveDiameterMm = preset.ActiveDiameterMm;
+            _encapsulationActiveThicknessMm = preset.ActiveThicknessMm;
+            _encapsulationBackingMaterial = preset.BackingMaterial;
+            _encapsulationBackingThicknessMm = preset.BackingThicknessMm;
+
+            OnPropertyChanged(nameof(EncapsulationEnabled));
+            OnPropertyChanged(nameof(EncapsulationPreset));
+            OnPropertyChanged(nameof(EncapsulationBodyMaterial));
+            OnPropertyChanged(nameof(SelectedEncapsulationBodyMaterialItem));
+            OnPropertyChanged(nameof(EncapsulationBodyDiameterMm));
+            OnPropertyChanged(nameof(EncapsulationBodyThicknessMm));
+            OnPropertyChanged(nameof(EncapsulationWellDiameterMm));
+            OnPropertyChanged(nameof(EncapsulationWindowThicknessMm));
+            OnPropertyChanged(nameof(EncapsulationWindowMaterial));
+            OnPropertyChanged(nameof(SelectedEncapsulationWindowMaterialItem));
+            OnPropertyChanged(nameof(EncapsulationPlugMaterial));
+            OnPropertyChanged(nameof(SelectedEncapsulationPlugMaterialItem));
+            OnPropertyChanged(nameof(EncapsulationActiveDiameterMm));
+            OnPropertyChanged(nameof(EncapsulationActiveThicknessMm));
+            OnPropertyChanged(nameof(EncapsulationBackingMaterial));
+            OnPropertyChanged(nameof(SelectedEncapsulationBackingMaterialItem));
+            OnPropertyChanged(nameof(EncapsulationBackingThicknessMm));
+            OnPropertyChanged(nameof(IsCustomEncapsulation));
+            OnPropertyChanged(nameof(EncapsulationSummaryBadge));
+            OnPropertyChanged(nameof(ContainerInfoText));
+
             InvalidateDetectorSpectrum();
             GeometryChanged?.Invoke();
         }
@@ -4353,7 +4685,25 @@ namespace GammaSandbox.ViewModels
                     Material = MatrixMaterial,
                     DensityGcm3 = MatrixDensityGcm3,
                     FillHeightMm = MatrixFillHeightMm,
-                    ContainerWallMm = ContainerWallMm
+                    ContainerWallMm = ContainerWallMm,
+                    ContainerWallMaterial = ContainerWallMaterial
+                },
+                Encapsulation = new EncapsulationConfig
+                {
+                    Enabled = EncapsulationEnabled,
+                    Preset = EncapsulationPreset,
+                    Inverted = EncapsulationInverted,
+                    BodyMaterial = EncapsulationBodyMaterial,
+                    BodyDiameterMm = EncapsulationBodyDiameterMm,
+                    BodyThicknessMm = EncapsulationBodyThicknessMm,
+                    WellDiameterMm = EncapsulationWellDiameterMm,
+                    WindowThicknessMm = EncapsulationWindowThicknessMm,
+                    WindowMaterial = EncapsulationWindowMaterial,
+                    PlugMaterial = EncapsulationPlugMaterial,
+                    ActiveDiameterMm = EncapsulationActiveDiameterMm,
+                    ActiveThicknessMm = EncapsulationActiveThicknessMm,
+                    BackingMaterial = EncapsulationBackingMaterial,
+                    BackingThicknessMm = EncapsulationBackingThicknessMm
                 },
                 Vial = new VialConfig
                 {

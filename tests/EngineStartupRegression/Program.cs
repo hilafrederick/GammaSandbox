@@ -467,9 +467,9 @@ internal static class Program
                 Dispatcher.UIThread.RunJobs();
                 Require(inputHandledFirst && logUpdates <= 5 && windowVm.LogOutput.Contains("Worker burst 999"),
                     "Worker logging starved input or updated the text box once per log line");
-                var setup = new GammaSandbox.Views.ExperimentSetupDialog(setupVm, 3);
+                var setup = new GammaSandbox.Views.ExperimentSetupDialog(setupVm, 4);
                 var setupTabs = setup.FindControl<TabControl>("SetupTabControl")!;
-                var setupContent = (Control)((TabItem)setupTabs.Items[3]!).Content!;
+                var setupContent = (Control)((TabItem)setupTabs.Items[4]!).Content!;
                 setupContent.DataContext = setupVm;
                 setupContent.Measure(new Size(900, 720));
                 setupContent.Arrange(new Rect(0, 0, 900, 720));

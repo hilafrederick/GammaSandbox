@@ -86,6 +86,24 @@ struct SourceMatrixConfig {
     double density_g_cm3 = 1.0;
     double fill_height_mm = 40.0;
     double container_wall_mm = 1.0;
+    std::string container_wall_material = "G4_POLYETHYLENE";
+};
+
+struct EncapsulationConfig {
+    bool enabled = false;
+    std::string preset = "bare";
+    bool inverted = false;
+    std::string body_material = "G4_PLEXIGLASS";
+    double body_diameter_mm = 25.4;
+    double body_thickness_mm = 3.18;
+    double well_diameter_mm = 6.35;
+    double window_thickness_mm = 0.38;
+    std::string window_material = "G4_PLEXIGLASS";
+    std::string plug_material = "Epoxy";
+    double active_diameter_mm = 5.0;
+    double active_thickness_mm = 0.10;
+    std::string backing_material = "G4_PLEXIGLASS";
+    double backing_thickness_mm = 0.0;
 };
 
 struct VialConfig {
@@ -128,6 +146,7 @@ struct SourceConfig {
     SourceMatrixConfig matrix;
     VialConfig vial;
     MarinelliConfig marinelli;
+    EncapsulationConfig encapsulation;
 };
 
 struct TrajectoryConfig {
@@ -490,6 +509,8 @@ struct SimConfig {
                     if (m.has("density_g_cm3")) source.matrix.density_g_cm3 = m["density_g_cm3"].get_double(source.matrix.density_g_cm3);
                     if (m.has("fill_height_mm")) source.matrix.fill_height_mm = m["fill_height_mm"].get_double(source.matrix.fill_height_mm);
                     if (m.has("container_wall_mm")) source.matrix.container_wall_mm = m["container_wall_mm"].get_double(source.matrix.container_wall_mm);
+                    if (m.has("container_wall_material")) source.matrix.container_wall_material = m["container_wall_material"].get_string(source.matrix.container_wall_material);
+                    if (m.has("containerWallMaterial")) source.matrix.container_wall_material = m["containerWallMaterial"].get_string(source.matrix.container_wall_material);
                 }
 
                 if (src.has("vial")) {
@@ -504,6 +525,35 @@ struct SimConfig {
                     if (mar.has("total_height_mm")) source.marinelli.total_height_mm = mar["total_height_mm"].get_double(source.marinelli.total_height_mm);
                     if (mar.has("well_depth_mm")) source.marinelli.well_depth_mm = mar["well_depth_mm"].get_double(source.marinelli.well_depth_mm);
                     if (mar.has("annular_gap_mm")) source.marinelli.annular_gap_mm = mar["annular_gap_mm"].get_double(source.marinelli.annular_gap_mm);
+                }
+
+                if (src.has("encapsulation") || root.has("encapsulation")) {
+                    auto enc = src.has("encapsulation") ? src["encapsulation"] : root["encapsulation"];
+                    if (enc.has("enabled")) source.encapsulation.enabled = enc["enabled"].get_bool(source.encapsulation.enabled);
+                    if (enc.has("preset")) source.encapsulation.preset = enc["preset"].get_string(source.encapsulation.preset);
+                    if (enc.has("inverted")) source.encapsulation.inverted = enc["inverted"].get_bool(source.encapsulation.inverted);
+                    if (enc.has("body_material")) source.encapsulation.body_material = enc["body_material"].get_string(source.encapsulation.body_material);
+                    if (enc.has("bodyMaterial")) source.encapsulation.body_material = enc["bodyMaterial"].get_string(source.encapsulation.body_material);
+                    if (enc.has("body_diameter_mm")) source.encapsulation.body_diameter_mm = enc["body_diameter_mm"].get_double(source.encapsulation.body_diameter_mm);
+                    if (enc.has("bodyDiameterMm")) source.encapsulation.body_diameter_mm = enc["bodyDiameterMm"].get_double(source.encapsulation.body_diameter_mm);
+                    if (enc.has("body_thickness_mm")) source.encapsulation.body_thickness_mm = enc["body_thickness_mm"].get_double(source.encapsulation.body_thickness_mm);
+                    if (enc.has("bodyThicknessMm")) source.encapsulation.body_thickness_mm = enc["bodyThicknessMm"].get_double(source.encapsulation.body_thickness_mm);
+                    if (enc.has("well_diameter_mm")) source.encapsulation.well_diameter_mm = enc["well_diameter_mm"].get_double(source.encapsulation.well_diameter_mm);
+                    if (enc.has("wellDiameterMm")) source.encapsulation.well_diameter_mm = enc["wellDiameterMm"].get_double(source.encapsulation.well_diameter_mm);
+                    if (enc.has("window_thickness_mm")) source.encapsulation.window_thickness_mm = enc["window_thickness_mm"].get_double(source.encapsulation.window_thickness_mm);
+                    if (enc.has("windowThicknessMm")) source.encapsulation.window_thickness_mm = enc["windowThicknessMm"].get_double(source.encapsulation.window_thickness_mm);
+                    if (enc.has("window_material")) source.encapsulation.window_material = enc["window_material"].get_string(source.encapsulation.window_material);
+                    if (enc.has("windowMaterial")) source.encapsulation.window_material = enc["windowMaterial"].get_string(source.encapsulation.window_material);
+                    if (enc.has("plug_material")) source.encapsulation.plug_material = enc["plug_material"].get_string(source.encapsulation.plug_material);
+                    if (enc.has("plugMaterial")) source.encapsulation.plug_material = enc["plugMaterial"].get_string(source.encapsulation.plug_material);
+                    if (enc.has("active_diameter_mm")) source.encapsulation.active_diameter_mm = enc["active_diameter_mm"].get_double(source.encapsulation.active_diameter_mm);
+                    if (enc.has("activeDiameterMm")) source.encapsulation.active_diameter_mm = enc["activeDiameterMm"].get_double(source.encapsulation.active_diameter_mm);
+                    if (enc.has("active_thickness_mm")) source.encapsulation.active_thickness_mm = enc["active_thickness_mm"].get_double(source.encapsulation.active_thickness_mm);
+                    if (enc.has("activeThicknessMm")) source.encapsulation.active_thickness_mm = enc["activeThicknessMm"].get_double(source.encapsulation.active_thickness_mm);
+                    if (enc.has("backing_material")) source.encapsulation.backing_material = enc["backing_material"].get_string(source.encapsulation.backing_material);
+                    if (enc.has("backingMaterial")) source.encapsulation.backing_material = enc["backingMaterial"].get_string(source.encapsulation.backing_material);
+                    if (enc.has("backing_thickness_mm")) source.encapsulation.backing_thickness_mm = enc["backing_thickness_mm"].get_double(source.encapsulation.backing_thickness_mm);
+                    if (enc.has("backingThicknessMm")) source.encapsulation.backing_thickness_mm = enc["backingThicknessMm"].get_double(source.encapsulation.backing_thickness_mm);
                 }
 
                 if (src.has("source_mode")) source.source_mode = src["source_mode"].get_string(source.source_mode);

@@ -675,8 +675,18 @@ namespace GammaSandbox.Views
                     Matrix4x4 vialLocalTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + hVial * 0.5f);
                     Matrix4x4 vialTransform = vialLocalTransform * detTransform;
 
-                    // Outer Vial Wall
-                    var vialColor = Color.FromArgb(25, 16, 185, 129); // Faint emerald glass
+                    // Outer Vial Wall (color adapts to container wall material)
+                    var wallMat = vm.ContainerWallMaterial?.ToLowerInvariant() ?? "";
+                    Color vialColor = wallMat.Contains("glass") || wallMat.Contains("pyrex")
+                        ? Color.FromArgb(28, 16, 185, 129) // emerald glass
+                        : wallMat.Contains("plexi") || wallMat.Contains("acrylic")
+                            ? Color.FromArgb(32, 245, 158, 11) // amber acrylic
+                            : wallMat.Contains("al") || wallMat.Contains("metal") || wallMat.Contains("steel")
+                                ? Color.FromArgb(40, 148, 163, 184) // silver metal
+                                : wallMat.Contains("teflon") || wallMat.Contains("ptfe")
+                                    ? Color.FromArgb(35, 241, 245, 249) // white teflon
+                                    : Color.FromArgb(25, 56, 189, 248); // polyethylene blue
+
                     AddCylinderFacets(backFacets, frontFacets, cam, rVial, -hVial * 0.5f, hVial * 0.5f, vialColor, null, true, true, 24, vialTransform);
 
                     // Liquid Matrix Fill
@@ -693,9 +703,77 @@ namespace GammaSandbox.Views
                     Matrix4x4 marLocalTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + hMar * 0.5f);
                     Matrix4x4 marTransform = marLocalTransform * detTransform;
 
-                    var marColor = Color.FromArgb(30, 129, 140, 248); // Translucent indigo
+                    var marWallMat = vm.ContainerWallMaterial?.ToLowerInvariant() ?? "";
+                    Color marColor = marWallMat.Contains("plexi") || marWallMat.Contains("acrylic")
+                        ? Color.FromArgb(35, 245, 158, 11)
+                        : Color.FromArgb(30, 56, 189, 248);
+
                     AddCylinderFacets(backFacets, frontFacets, cam, rMar, -hMar * 0.5f, hMar * 0.5f, marColor, null, true, true, 28, marTransform);
                     AddCylinderFacets(backFacets, frontFacets, cam, rWellMar, -hMar * 0.5f, -hMar * 0.5f + hWellMar, marColor, null, false, true, 24, marTransform);
+                }
+                else
+                {
+                    // Point / Disk / Encapsulated Check Source
+                    float zBase = (float)(inWell ? ((lCryst / 2.0) - dWell + bottomGap + srcZOffset) : (frontWindowZ + standoff + srcZOffset));
+
+                    if (vm.EncapsulationEnabled)
+                    {
+                        float rBody = (float)Math.Max(1.0, vm.EncapsulationBodyDiameterMm / 2.0);
+                        float hBody = (float)Math.Max(0.5, vm.EncapsulationBodyThicknessMm);
+                        float rWellCoin = (float)Math.Min(rBody - 0.2, Math.Max(0.5, vm.EncapsulationWellDiameterMm / 2.0));
+                        float rAct = (float)Math.Min(rWellCoin - 0.1, Math.Max(0.2, vm.EncapsulationActiveDiameterMm / 2.0));
+                        float hAct = (float)Math.Max(0.05, vm.EncapsulationActiveThicknessMm);
+                        float hWin = (float)Math.Max(0.0, vm.EncapsulationWindowThicknessMm);
+                        float hBack = (float)Math.Max(0.0, vm.EncapsulationBackingThicknessMm);
+
+                        Matrix4x4 invertRot = vm.EncapsulationInverted ? Matrix4x4.CreateRotationY((float)Math.PI) : Matrix4x4.Identity;
+                        Matrix4x4 coinLocalTransform = invertRot * srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase);
+                        Matrix4x4 coinTransform = coinLocalTransform * detTransform;
+
+                        // Body color by material
+                        string bodyMat = vm.EncapsulationBodyMaterial?.ToLowerInvariant() ?? "";
+                        Color bodyColor = bodyMat.Contains("plexi") || bodyMat.Contains("pmma") || bodyMat.Contains("acrylic")
+                            ? Color.FromArgb(45, 245, 158, 11) // Amber acrylic
+                            : bodyMat.Contains("al") || bodyMat.Contains("steel") || bodyMat.Contains("metal")
+                                ? Color.FromArgb(60, 148, 163, 184) // Metal silver
+                                : bodyMat.Contains("filter") || bodyMat.Contains("paper")
+                                    ? Color.FromArgb(50, 241, 245, 249)
+                                    : Color.FromArgb(40, 56, 189, 248); // Polyethylene / plastic
+
+                        // 1. Outer Body Ring / Cylinder
+                        AddCylinderFacets(backFacets, frontFacets, cam, rBody, -hBody * 0.5f, hBody * 0.5f, bodyColor, null, true, true, 28, coinTransform);
+
+                        // 2. Epoxy / Well Plug Fill
+                        var plugColor = Color.FromArgb(60, 217, 119, 6); // Amber epoxy
+                        float zPlugBot = -hBody * 0.5f + hWin;
+                        float zPlugTop = hBody * 0.5f - hBack;
+                        if (zPlugTop > zPlugBot)
+                        {
+                            AddCylinderFacets(backFacets, frontFacets, cam, rWellCoin, zPlugBot, zPlugTop, plugColor, null, false, false, 24, coinTransform);
+                        }
+
+                        // 3. Active Core Layer (Bright Red Active Spot)
+                        var actColor = Color.FromArgb(220, 239, 68, 68); // Glowing red active deposit
+                        float zActCenter = -hBody * 0.5f + hWin + hAct * 0.5f;
+                        AddCylinderFacets(backFacets, frontFacets, cam, rAct, zActCenter - hAct * 0.5f, zActCenter + hAct * 0.5f, actColor, null, true, true, 24, coinTransform);
+
+                        // 4. Backing Substrate (if present)
+                        if (hBack > 0.01f)
+                        {
+                            var backColor = Color.FromArgb(70, 71, 85, 105); // Steel/Substrate
+                            AddCylinderFacets(backFacets, frontFacets, cam, rWellCoin, hBody * 0.5f - hBack, hBody * 0.5f, backColor, null, true, false, 24, coinTransform);
+                        }
+                    }
+                    else
+                    {
+                        // Bare Point / Thin Disk
+                        float rDisk = (float)Math.Max(1.0, vm.SourceDiskRadiusMm);
+                        float hDisk = 0.5f; // Thin disk
+                        Matrix4x4 diskLocalTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase);
+                        Matrix4x4 diskTransform = diskLocalTransform * detTransform;
+                        var diskColor = Color.FromArgb(200, 239, 68, 68); // Red
+                        AddCylinderFacets(backFacets, frontFacets, cam, rDisk, -hDisk * 0.5f, hDisk * 0.5f, diskColor, null, true, true, 24, diskTransform);
+                    }
                 }
             }
 
