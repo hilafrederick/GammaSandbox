@@ -23,7 +23,7 @@ void SteppingAction::UserSteppingAction(const G4Step* step)
         if (touchable->GetVolume()->GetLogicalVolume() == fCrystalVolume) {
             G4double edep = step->GetTotalEnergyDeposit();
             if (edep > 0.0) {
-                fEventAction->AddEdep(edep);
+                fEventAction->AddTimedEdep(edep, step->GetPostStepPoint()->GetGlobalTime());
             }
         }
     }

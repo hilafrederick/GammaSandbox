@@ -1800,13 +1800,20 @@ namespace GammaSandbox
         private void OnSelectCocktailPresetMenuItemClicked(object? sender, RoutedEventArgs e)
         {
             if (!_viewModel.CanEditParameters) return;
-            if (sender is MenuItem item && item.Tag is string tagStr && int.TryParse(tagStr, out int idx))
+            if (sender is MenuItem item && item.Tag is string presetId)
             {
-                if (idx >= 0 && idx < _viewModel.CocktailPresets.Count)
-                {
-                    _viewModel.SelectedCocktailPresetIndex = idx;
-                    _viewModel.StatusText = $"Applied Cocktail Preset: {_viewModel.CocktailPresets[idx].Name}";
-                }
+                _viewModel.ApplyCocktailPresetById(presetId);
+                _viewModel.StatusText = $"Applied Cocktail Preset: {_viewModel.CocktailPresets[_viewModel.SelectedCocktailPresetIndex].Name}";
+            }
+        }
+
+        private void OnSelectPhotonPresetMenuItemClicked(object? sender, RoutedEventArgs e)
+        {
+            if (!_viewModel.CanEditParameters) return;
+            if (sender is MenuItem item && item.Tag is string id)
+            {
+                _viewModel.ApplyDiscreteLinesPresetById(id);
+                _viewModel.StatusText = _viewModel.PhotonSourceSummary;
             }
         }
 

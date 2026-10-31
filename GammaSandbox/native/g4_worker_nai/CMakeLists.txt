@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.16...3.27)
 project(g4_worker_nai LANGUAGES CXX)
+include(CTest)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,3 +26,9 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 target_link_libraries(${PROJECT_NAME} PRIVATE
   ${Geant4_LIBRARIES}
 )
+
+if(BUILD_TESTING)
+  add_executable(decay_window_test tests/DecayWindowTest.cc)
+  target_include_directories(decay_window_test PRIVATE "${PROJECT_SOURCE_DIR}/include")
+  add_test(NAME decay_window_boundaries COMMAND decay_window_test)
+endif()

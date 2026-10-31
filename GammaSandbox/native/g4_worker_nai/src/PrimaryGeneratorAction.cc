@@ -1,5 +1,7 @@
 #include "PrimaryGeneratorAction.hh"
 #include "DetectorConstruction.hh"
+#include "Run.hh"
+#include "G4RunManager.hh"
 
 #include "G4Event.hh"
 #include "G4ParticleGun.hh"
@@ -75,6 +77,7 @@ void PrimaryGeneratorAction::SyncConfiguration(const SimConfig& config)
             n.a = fConfig.source.a;
             n.isomer_level = fConfig.source.isomer_level;
             n.isomer_energy_kev = fConfig.source.isomer_energy_kev;
+            n.float_level_base = fConfig.source.float_level_base;
             n.activity_kBq = 37.0;
             n.weight = 1.0;
             if (n.z <= 0 || n.a <= 0) {
@@ -94,7 +97,8 @@ void PrimaryGeneratorAction::SyncConfiguration(const SimConfig& config)
         }
 
         for (const auto& n : fNuclideList) {
-            double lambda = n.half_life_s > 0 && std::isfinite(n.half_life_s) ? std::log(2.0) / n.half_life_s : 0;
+            double halfLife = n.activity_model == "supported_equilibrium" ? n.activity_half_life_s : n.half_life_s;
+            double lambda = halfLife > 0 && std::isfinite(halfLife) ? std::log(2.0) / halfLife : 0;
             fAcquisitionClock.components.push_back({n.activity_kBq * 1000.0, lambda});
         }
 
@@ -161,6 +165,9 @@ PrimaryGeneratorAction::~PrimaryGeneratorAction()
 G4ParticleDefinition* PrimaryGeneratorAction::GetOrInstantiateIon(const NuclideSourceConfig& n)
 {
     auto ionTable = G4IonTable::GetIonTable();
+    if (!n.float_level_base.empty()) {
+        return ionTable->GetIon(n.z, n.a, n.isomer_energy_kev * keV, n.float_level_base[0], 0);
+    }
     if (n.z == 49 && n.a == 116 && n.isomer_level > 0) {
         return ionTable->GetIon(49, 116, 127.3 * keV);
     }
@@ -183,6 +190,10 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
         SyncConfiguration(g_ActiveSimConfig);
         fSyncedEpoch = curEpoch;
     }
+
+    auto profile = fConfig.profile_transport
+        ? &static_cast<Run*>(G4RunManager::GetRunManager()->GetNonConstCurrentRun())->Profile() : nullptr;
+    ProfileTimer generationTimer(profile ? &profile->generationSeconds : nullptr);
 
     const auto& bounds = fDetector ? fDetector->GetMatrixSamplingBounds() : MatrixSamplingBounds();
     G4ThreeVector pos;
@@ -302,6 +313,7 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
         // Mode 1: Radioactive Decay Multi-Nuclide Mixture & Cascade Emissions
         if (!fNuclideList.empty()) {
             if (fConfig.source.evolve_activity) {
+                ProfileTimer weightTimer(profile ? &profile->weightSeconds : nullptr);
                 auto weights = fAcquisitionClock.Weights(static_cast<double>(fConfig.source.acquisition_history_offset) + anEvent->GetEventID());
                 double total = 0;
                 for (size_t i = 0; i < weights.size(); ++i) { total += weights[i]; fNuclideCdf[i] = total; }
@@ -312,7 +324,11 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
             size_t idx = std::distance(fNuclideCdf.begin(), it);
             if (idx >= fNuclideList.size()) idx = fNuclideList.size() - 1;
 
-            G4ParticleDefinition* ion = GetOrInstantiateIon(fNuclideList[idx]);
+            G4ParticleDefinition* ion;
+            {
+                ProfileTimer ionTimer(profile ? &profile->ionLookupSeconds : nullptr);
+                ion = GetOrInstantiateIon(fNuclideList[idx]);
+            }
             if (ion) {
                 fParticleGun->SetParticleDefinition(ion);
                 fParticleGun->SetParticleCharge(0.0);

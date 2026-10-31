@@ -10,6 +10,8 @@ public partial class MainViewModel
     private static bool IsAcquisitionSetting(string? name) => name != null && (
         name.StartsWith("Detector", StringComparison.Ordinal) ||
         name.StartsWith("Source", StringComparison.Ordinal) ||
+        name.StartsWith("Photon", StringComparison.Ordinal) ||
+        name.StartsWith("DecayTiming", StringComparison.Ordinal) || name.StartsWith("CoincidenceWindow", StringComparison.Ordinal) ||
         name.StartsWith("Environment", StringComparison.Ordinal) ||
         name.StartsWith("Coaxial", StringComparison.Ordinal) ||
         name.StartsWith("Well", StringComparison.Ordinal) ||

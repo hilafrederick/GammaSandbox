@@ -690,6 +690,8 @@ namespace GammaSandbox.Models
                 if (_nuclide != value)
                 {
                     _nuclide = value;
+                    // An edited identity no longer belongs to the original supported inventory.
+                    Support = null;
                     OnPropertyChanged(nameof(Nuclide));
                     NotifyCalculated();
                 }
@@ -768,7 +770,7 @@ namespace GammaSandbox.Models
             get
             {
                 if (!IsEnabled || Nuclide == null) return 0.0;
-                double halfLife = Nuclide.HalfLifeSeconds;
+                double halfLife = ActivityHalfLifeSeconds;
                 return NuclideDefinition.CalculateActivityAtTime(_activityKBq * 1000.0, halfLife, CoolingTimeMinutes * 60.0) / 1000.0;
             }
         }
@@ -778,18 +780,27 @@ namespace GammaSandbox.Models
             get
             {
                 if (!IsEnabled || Nuclide == null) return 0.0;
-                double halfLife = Nuclide.HalfLifeSeconds;
+                double halfLife = ActivityHalfLifeSeconds;
                 return NuclideDefinition.CalculateExpectedDecays(_activityKBq * 1000.0, halfLife, CoolingTimeMinutes * 60.0, LiveTimeSeconds);
             }
         }
 
-        public string CurrentActivityDisplay => $"{CurrentActivityKBq:N2} kBq ({CurrentActivityKBq / 37.0:N3} μCi)";
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public ActivitySupport? Support { get; private set; }
+        [JsonIgnore]
+        public double ActivityHalfLifeSeconds => Support?.ParentHalfLifeSeconds ?? Nuclide.HalfLifeSeconds;
+        [JsonIgnore]
+        public string ActivityModel => Support == null ? "independent_inventory" : "supported_equilibrium";
+        public string CurrentActivityDisplay => $"{CurrentActivityKBq:N2} kBq ({CurrentActivityKBq / 37.0:N3} μCi)" +
+            (Support == null ? "" : $" • supported by {Support.ParentNuclideId}");
         public string ExpectedDecaysDisplay => $"{ExpectedDecays:N0} decays";
 
-        public SourceNuclideItem(NuclideDefinition nuclide, double activityKBq = 37.0)
+        public SourceNuclideItem(NuclideDefinition nuclide, double activityKBq = 37.0, ActivitySupport? support = null)
         {
+            support?.Validate();
             _nuclide = nuclide;
             _activityKBq = activityKBq;
+            Support = support;
         }
 
         public void UpdateTiming(double coolingMinutes, double liveSeconds)
@@ -1027,7 +1038,9 @@ namespace GammaSandbox.Models
                     new DiscreteLineItem(30.85, 1.0, "Cs Kα (30.9 keV)"),
                     new DiscreteLineItem(74.97, 1.0, "Pb Kα₁ (75.0 keV)")
                 }
-            }
+            },
+            EquilibriumPhotonLibrary.Thorium.ToPreset(),
+            EquilibriumPhotonLibrary.Radium.ToPreset()
         };
     }
 
@@ -1108,6 +1121,8 @@ namespace GammaSandbox.Models
 
     public class NuclideCocktailPreset
     {
+        public string Id { get; set; } = string.Empty;
+        public ActivitySupport? Support { get; set; }
         public string Name { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public List<(string NuclideId, double ActivityKBq)> Components { get; set; } = new();
@@ -1119,35 +1134,42 @@ namespace GammaSandbox.Models
         {
             new NuclideCocktailPreset
             {
+                Id = "cs137_co60",
                 Name = "Cs-137 + Co-60 Standard Benchmark",
                 Description = "Cs-137 (37 kBq) + Co-60 (18.5 kBq) standard calibration mixture.",
                 Components = new() { ("Cs137", 37.0), ("Co60", 18.5) }
             },
             new NuclideCocktailPreset
             {
+                Id = "triple_calibration",
                 Name = "Triple Calibration Standard (Am-241 + Cs-137 + Co-60)",
                 Description = "Full-range 59.5, 661.7, 1173.2, 1332.5 keV laboratory calibration standard.",
                 Components = new() { ("Am241", 37.0), ("Cs137", 37.0), ("Co60", 18.5) }
             },
             new NuclideCocktailPreset
             {
-                Name = "Thorium Progeny Cocktail (Ac-228 + Pb-212 + Tl-208)",
-                Description = "Prominent gamma emitters from the Thorium natural series.",
-                Components = new() { ("Ac228", 20.0), ("Pb212", 30.0), ("Tl208", 15.0) }
+                Id = "th232_eq_gamma_roots",
+                Name = "Th-232 Equilibrium: Selected Gamma Emitters",
+                Description = "Ac-228, Pb-212 and Tl-208 supported by 100 kBq parent-equivalent Th-232; ratios 1:1:0.3594. Reduced gamma inventory with local decay-block timing; no random pileup.",
+                Support = new("th232_eq_gamma_roots", 2, "Th232", 4.43e17, "RadioactiveDecay6.1.2; Bi-212 alpha branch=0.3594"),
+                Components = new() { ("Ac228", 100.0), ("Pb212", 100.0), ("Tl208", 35.94) }
             },
             new NuclideCocktailPreset
             {
-                Name = "Uranium / Radium Progeny Cocktail (Pb-214 + Bi-214)",
-                Description = "Key gamma emitters from the Uranium-238 / Radium-226 decay chain.",
-                Components = new() { ("Pb214", 25.0), ("Bi214", 25.0) }
+                Id = "ra226_eq_lower_gamma_roots",
+                Name = "Ra-226 Equilibrium: Selected Lower-Chain Gamma Emitters",
+                Description = "Ra-226, Pb-214 and Bi-214 supported by 100 kBq parent-equivalent Ra-226; assumes retained radon and established equilibrium. Reduced lower-chain inventory with local decay-block timing; no random pileup.",
+                Support = new("ra226_eq_lower_gamma_roots", 2, "Ra226", 5.049e10, "RadioactiveDecay6.1.2"),
+                Components = new() { ("Ra226", 100.0), ("Pb214", 100.0), ("Bi214", 100.0) }
             },
             new NuclideCocktailPreset
             {
+                Id = "environmental_mix",
                 Name = "Environmental Mix (K-40 + Cs-137 + Tl-208)",
                 Description = "Common natural and anthropogenic isotopes in soil and environmental samples.",
                 Components = new() { ("K40", 50.0), ("Cs137", 20.0), ("Tl208", 10.0) }
             }
-        };
+        }.Concat(ExtendedDecaySeries.Presets).ToList();
     }
 
     public class GammaLine
@@ -1465,6 +1487,10 @@ namespace GammaSandbox.Models
         [JsonPropertyName("isomerEnergyKeV")]
         public double IsomerEnergyKeV { get; set; } = 0.0;
 
+        [JsonPropertyName("floatLevelBase")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? FloatLevelBase { get; set; }
+
         // Unified Target / Characteristic Photopeak Lines for Automated ROI Seeding
         [JsonPropertyName("targetLines")]
         public List<TargetLine> TargetLines { get; set; } = new();
@@ -1528,7 +1554,7 @@ namespace GammaSandbox.Models
                         .Where(tl => !tl.IsSumPeak)
                         .Select(tl => new GammaLine(
                             tl.EnergyKeV,
-                            tl.Intensity > 1.0 ? tl.Intensity / 100.0 : tl.Intensity,
+                            tl.Intensity / 100.0,
                             tl.Label,
                             tl.IsXRay,
                             tl.IsAnnihilation))
@@ -2435,6 +2461,11 @@ namespace GammaSandbox.Models
 
     public class SimulationConfig
     {
+        // Diagnostic benchmark control; does not change the physical source or persisted experiment.
+        [JsonIgnore]
+        public bool ProfileTransport { get; set; }
+        [JsonIgnore]
+        public bool RecordDecayPhotons { get; set; }
         public PhysicsConfiguration Physics { get; init; } = PhysicsConfiguration.Default;
         public long TotalEvents { get; set; } = 100_000;
         public long AcquisitionHistoryOffset { get; set; }
@@ -2455,6 +2486,8 @@ namespace GammaSandbox.Models
         public bool RecordTrajectories { get; set; } = false;
         public int MaxRecordedTrajectories { get; set; } = 0;
         public double CoincidenceWindowSeconds { get; set; } = 10.0e-6;
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public DecayTimingMode DecayTimingMode { get; set; }
 
         // Nuclide and Activity Modeling
         public NuclideDefinition? Nuclide { get; set; }
@@ -2462,6 +2495,8 @@ namespace GammaSandbox.Models
         public double CoolingTimeSeconds { get; set; } = 0.0;
         public double LiveTimeSeconds { get; set; } = 60.0;
         public double EffectiveEmissionRate { get; set; } = 10_000.0;
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public PhotonSourceSettings? PhotonSource { get; set; }
         public double StandoffDistanceMm { get; set; } = 10.0;
         public double SourceDiskRadiusMm { get; set; } = 2.5;
 
@@ -2547,7 +2582,7 @@ namespace GammaSandbox.Models
         {
             var copy=(SimulationConfig)MemberwiseClone();
             // Source inventories can contain infinite half-lives and have their own spectrum metadata.
-            copy.AcquisitionClock=null; copy.Nuclide=null;
+            copy.AcquisitionClock=null; copy.Nuclide=null; copy.PhotonSource=null;
             copy.NuclideMixture=new(); copy.DiscreteLines=new(); copy.SpectrumBins=new();
             copy.CustomMaterials=CustomMaterials?.Select(m => m.Clone()).ToList() ?? new();
             copy.Well=DetectorLibrary.Clone(Well); copy.Coaxial=DetectorLibrary.Clone(Coaxial); copy.Scintillator=DetectorLibrary.Clone(Scintillator);
@@ -2558,6 +2593,30 @@ namespace GammaSandbox.Models
 
     public class SpectrumMetadata
     {
+        [JsonPropertyName("decayPhotons")]
+        public List<DecayPhotonTally>? DecayPhotons { get; set; }
+        [JsonPropertyName("transportProfile")]
+        public TransportProfile? TransportProfile { get; set; }
+        [JsonPropertyName("timingDiagnostics")]
+        public TimingDiagnostics? TimingDiagnostics { get; set; }
+        [JsonPropertyName("decayOwnershipPolicy")]
+        public string DecayOwnershipPolicy { get; set; } = string.Empty;
+        [JsonPropertyName("coincidenceWindowSeconds")]
+        public double CoincidenceWindowSeconds { get; set; }
+        [JsonPropertyName("primaryPhotonHistories")]
+        public List<PhotonLineHistory>? PrimaryPhotonHistories { get; set; }
+        [JsonPropertyName("photonSource")]
+        public PhotonSourceSettings? PhotonSource { get; set; }
+        [JsonPropertyName("photonEvaluation")]
+        public EquilibriumPhotonDefinition? PhotonEvaluation { get; set; }
+        [JsonPropertyName("sourceModelVersion")]
+        public int SourceModelVersion { get; set; }
+        [JsonPropertyName("sourceSignature")]
+        public string SourceSignature { get; set; } = string.Empty;
+        [JsonPropertyName("timingPolicy")]
+        public string TimingPolicy { get; set; } = string.Empty;
+        [JsonPropertyName("transportPolicy")]
+        public string TransportPolicy { get; set; } = string.Empty;
         public SimulationConfig? DetectorConfiguration { get; set; }
         [JsonPropertyName("physics")]
         public PhysicsProvenance? Physics { get; init; }
@@ -2874,7 +2933,7 @@ namespace GammaSandbox.Models
             DiscreteLines = discreteLines;
             SpectrumBins = spectrumBins;
 
-            Clock = acquisitionClock ?? AcquisitionClock.Create(emissionMode, Nuclide, activityKBq, coolingTimeSeconds, effectiveEmissionRate, nuclideMixture);
+            Clock = acquisitionClock ?? AcquisitionClock.Create(emissionMode, Nuclide, activityKBq, coolingTimeSeconds, effectiveEmissionRate, nuclideMixture, Metadata.PhotonSource);
             AcquisitionHistoryOffset = acquisitionHistoryOffset;
             Pulses = result.Pulses;
             _ = Clock.TimeAtHistories(AcquisitionHistoryOffset + (double)TotalSimulatedHistories);
@@ -2908,10 +2967,64 @@ namespace GammaSandbox.Models
                 throw new ArgumentException("Spectra from different or unknown physics configurations cannot accumulate.", nameof(additional));
         }
 
+        public long? RecordedPhotonsAtEnergy(double energyKeV)
+        {
+            var records = Metadata.PrimaryPhotonHistories;
+            if (EmissionMode != SourceEmissionMode.DiscreteLines || records == null || records.Sum(p => p.Histories) != TotalSimulatedHistories)
+                return null; // Partial continuous playback retains an explicitly estimated denominator.
+            return records.Where(p => Math.Abs(p.EnergyKeV - energyKeV) < 1e-6).Sum(p => p.Histories);
+        }
+
+        public void MergePhotonHistories(McaSpectrum additional)
+        {
+            if (additional.Metadata.PrimaryPhotonHistories == null) return;
+            Metadata.PrimaryPhotonHistories ??= new();
+            foreach (var item in additional.Metadata.PrimaryPhotonHistories)
+            {
+                var existing = Metadata.PrimaryPhotonHistories.FirstOrDefault(p => Math.Abs(p.EnergyKeV - item.EnergyKeV) < 1e-6);
+                if (existing == null) Metadata.PrimaryPhotonHistories.Add(new() { EnergyKeV = item.EnergyKeV, Histories = item.Histories });
+                else existing.Histories += item.Histories;
+            }
+        }
+
+        public void MergeTimingDiagnostics(McaSpectrum additional)
+        {
+            if (additional.Metadata.DecayPhotons != null)
+            {
+                Metadata.DecayPhotons ??= new();
+                foreach (var item in additional.Metadata.DecayPhotons)
+                {
+                    var target = Metadata.DecayPhotons.FirstOrDefault(p => p.EnergyKeV == item.EnergyKeV);
+                    if (target == null) Metadata.DecayPhotons.Add(new() { EnergyKeV = item.EnergyKeV, Photons = item.Photons });
+                    else target.Photons += item.Photons;
+                }
+            }
+            if (additional.Metadata.TransportProfile != null)
+            {
+                Metadata.TransportProfile ??= new();
+                Metadata.TransportProfile.Merge(additional.Metadata.TransportProfile);
+            }
+            if (additional.Metadata.TimingDiagnostics == null) return;
+            Metadata.TimingDiagnostics ??= new();
+            Metadata.TimingDiagnostics.Merge(additional.Metadata.TimingDiagnostics);
+        }
+
+        public void EnsureCompatibleAcquisition(McaSpectrum additional)
+        {
+            EnsureCompatiblePhysics(additional);
+            if (Metadata.SourceModelVersion != additional.Metadata.SourceModelVersion ||
+                Metadata.SourceSignature != additional.Metadata.SourceSignature ||
+                Metadata.TimingPolicy != additional.Metadata.TimingPolicy ||
+                Metadata.TransportPolicy != additional.Metadata.TransportPolicy ||
+                Metadata.DecayOwnershipPolicy != additional.Metadata.DecayOwnershipPolicy ||
+                Metadata.CoincidenceWindowSeconds != additional.Metadata.CoincidenceWindowSeconds)
+                throw new ArgumentException("Spectra from different source or timing models cannot accumulate.", nameof(additional));
+        }
+
         public void Accumulate(McaSpectrum additional, bool updateConvolution = true)
         {
             if (additional == null) return;
-            EnsureCompatiblePhysics(additional);
+            EnsureCompatibleAcquisition(additional);
             if (Channels != additional.Channels || MaxEnergyKeV != additional.MaxEnergyKeV ||
                 !Clock.SameSource(additional.Clock))
                 throw new ArgumentException("Accumulated spectra must use the same calibration and initial source profile.", nameof(additional));
@@ -2936,6 +3049,8 @@ namespace GammaSandbox.Models
             }
             foreach (var item in additional.Metadata.PrimaryNuclideHistories)
                 Metadata.PrimaryNuclideHistories[item.Key] = Metadata.PrimaryNuclideHistories.GetValueOrDefault(item.Key) + item.Value;
+            MergePhotonHistories(additional);
+            MergeTimingDiagnostics(additional);
             Metadata.TotalEvents += additional.Metadata.TotalEvents;
             Metadata.ScoredEvents += additional.Metadata.ScoredEvents;
             Metadata.ElapsedSeconds += additional.Metadata.ElapsedSeconds;
@@ -3645,7 +3760,7 @@ namespace GammaSandbox.Models
                         {
                             var item = enabledMixture[idx];
                             double actBq = item.CurrentActivityKBq * 1000.0;
-                            double hl = item.Nuclide!.HalfLifeSeconds;
+                            double hl = item.ActivityHalfLifeSeconds;
                             double w = NuclideDefinition.CalculateExpectedDecays(actBq, hl, t0, tLive);
                             weights[idx] = w;
                             weightSum += w;
@@ -3787,6 +3902,8 @@ namespace GammaSandbox.Models
             {
                 var isolatedGamma = gammasInRoi[0];
                 double expectedPhotons = isolatedGamma.ExpectedDecays * isolatedGamma.Yield;
+                if (EmissionMode == SourceEmissionMode.DiscreteLines)
+                    expectedPhotons = RecordedPhotonsAtEnergy(isolatedGamma.EnergyKeV) ?? expectedPhotons;
                 if (expectedPhotons > 0.0)
                 {
                     roi.HasIsolatedGammaLine = true;

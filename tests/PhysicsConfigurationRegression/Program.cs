@@ -108,7 +108,8 @@ SimulationConfig Config(PhysicsConfiguration physics, long events = 1000, double
     Seed = 4321, EmissionMode = SourceEmissionMode.DiscreteLines, MonoEnergyKeV = energy,
     DiscreteLines = new() { new() { EnergyKeV = energy, Intensity = 1 } },
     RecordTrajectories = tracks, MaxRecordedTrajectories = tracks ? (int)events : 0,
-    ResolutionCoeffA = 0, ResolutionCoeffB = 0, ResolutionCoeffC = 0
+    // Transport assertions use RawCounts; use a valid constant 1 keV response for managed validation.
+    ResolutionCoeffA = .001, ResolutionCoeffB = 0, ResolutionCoeffC = 0
 };
 var first = await service.RunSimulationAsync(Config(defaults));
 var e = first.Metadata.Physics!.Effective;

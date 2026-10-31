@@ -34,8 +34,12 @@ void Run::Merge(const G4Run* aRun)
 {
     const auto localRun = static_cast<const Run*>(aRun);
     if (localRun) {
+        fProfile.Merge(localRun->fProfile);
+        for (const auto& item : localRun->fDecayPhotons) fDecayPhotons[item.first] += item.second;
+        fTiming.Merge(localRun->fTiming);
         fScoredEvents += localRun->fScoredEvents;
         for (const auto& item : localRun->fPrimaryHistories) fPrimaryHistories[item.first] += item.second;
+        for (const auto& item : localRun->fPrimaryPhotonHistories) fPrimaryPhotonHistories[item.first] += item.second;
         fPulses.insert(fPulses.end(), localRun->fPulses.begin(), localRun->fPulses.end());
         for (int i = 0; i < fChannels && i < static_cast<int>(localRun->fRawCounts.size()); ++i) {
             fRawCounts[i] += localRun->fRawCounts[i];

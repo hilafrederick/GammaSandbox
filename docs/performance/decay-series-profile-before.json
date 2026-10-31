@@ -1,0 +1,1175 @@
+{
+  "utc": "2026-10-31T12:46:18.9452162Z",
+  "machine": "APRS_PREDATOR",
+  "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "logicalProcessors": 28,
+  "workerSha256": "67DC6A60697177510C501DF8FD1554C3989C3347200B1F5741B3A17272D19B5F",
+  "radioactiveData": "C:\\Custom\\Geant4\\install\\share\\Geant4\\data\\RadioactiveDecay6.1.2",
+  "dataSha256": {
+    "z89.a228": "DB5DB5A4485F246C5D2607CBBF58772CE77ED51A042A6EE7B46CCD64A30B94E0",
+    "z82.a212": "28A3D75189806ED73D538993FAEC5FBB655D676CD8F4598152FA44A384A7C806",
+    "z81.a208": "03B6E0C23BBD591BF3B7932D03BD44E3D1AD35A38A49560D3C6AA01DEACA79AC",
+    "z88.a226": "F5460B1E1B2E317CCA56483161DE9EAA032B032E42E25B1228300A28463CFFE0",
+    "z82.a214": "56CA98F45E5EC27EB91255759CA3CE9E4C60D9DDAFFF1569CC1A891EB091AA5B",
+    "z83.a214": "47A1252DD520ABEC8E3501CF8550646C5C899A8D8F929F820B027B001A2FF0C0",
+    "z84.a214": "082EFC57702464871D6E4BD954FF3B2CD665347629844A2F7E65F6212B835690",
+    "z84.a212": "C007EC49416A3B05E3AE96AB430295553508276E5851ECB6DE12097C150A0764"
+  },
+  "geometry": "default NaI cylindrical 76.2 x 76.2 mm; point disk; default source encapsulation; 4096 channels / 4000 keV; default EM/cuts; full transport; local timing 10 us; trajectories off",
+  "rows": [
+    {
+      "source": "th232_eq_gamma_roots",
+      "threads": 1,
+      "repeat": 0,
+      "seed": 4321,
+      "events": 100000,
+      "profile": true,
+      "nativeSeconds": 16.2608,
+      "wallSeconds": 16.2677551,
+      "counts": 28751,
+      "rawSha256": "67F617CCE01ADA4CEE9AE5A28C7B77628C6F5035E62F76F769CC743D1F85F08B",
+      "sourceSignature": "0EEDF1FD85B1543C3C6F028DA41905F564012CC22E6213EDE2EEC4F2BF0B913D",
+      "roots": {
+        "Ac228": 42370,
+        "Pb212": 42354,
+        "Tl208": 15276
+      },
+      "photons": [],
+      "timing": {
+        "rootDecays": 100000,
+        "lateTracks": 0,
+        "rejectedDepositSteps": 0,
+        "rejectedEnergyKeV": 0,
+        "maximumScoredTimeSeconds": 1.6836739762321853E-09,
+        "maximumAcceptedDecayTimeSeconds": 0,
+        "descendantDecays": {
+          "Bi212[115.18300]": 2061,
+          "Bi212[238.63200]": 34506,
+          "Bi212[415.27200]": 2141,
+          "Pb208[2614.52200]": 15274,
+          "Pb208[3197.71100]": 13240,
+          "Pb208[3475.07800]": 3432,
+          "Pb208[3708.45100]": 3999,
+          "Pb208[3919.96600]": 87,
+          "Pb208[3946.57800]": 8,
+          "Pb208[3961.16200]": 492,
+          "Pb208[3995.43800]": 1,
+          "Pb208[4125.34700]": 20,
+          "Pb208[4180.41400]": 36,
+          "Pb208[4261.87100]": 1,
+          "Pb208[4296.56000]": 16,
+          "Pb208[4323.94600]": 1,
+          "Pb208[4358.67000]": 9,
+          "Pb208[4383.28500]": 3,
+          "Pb208[4480.74600]": 5,
+          "Th228[1016.38600]": 260,
+          "Th228[1022.54200]": 2886,
+          "Th228[1059.92800]": 174,
+          "Th228[1074.80000]": 249,
+          "Th228[1091.04800]": 504,
+          "Th228[1119.70000]": 4,
+          "Th228[1122.95900]": 2848,
+          "Th228[1143.16000]": 1,
+          "Th228[1153.48700]": 2701,
+          "Th228[1168.38900]": 1624,
+          "Th228[1174.51500]": 42,
+          "Th228[1175.41000]": 158,
+          "Th228[1200.60000]": 274,
+          "Th228[1226.58000]": 578,
+          "Th228[1261.57000]": 1,
+          "Th228[1270.08000]": 22,
+          "Th228[1297.43500]": 51,
+          "Th228[1344.14200]": 276,
+          "Th228[1393.31000]": 10,
+          "Th228[1416.10000]": 206,
+          "Th228[1431.99400]": 3257,
+          "Th228[1448.92000]": 4,
+          "Th228[1450.40200]": 247,
+          "Th228[1531.49000]": 3401,
+          "Th228[1539.21000]": 8,
+          "Th228[1617.80000]": 58,
+          "Th228[1638.28400]": 464,
+          "Th228[1643.13100]": 1362,
+          "Th228[1646.00300]": 2116,
+          "Th228[1678.42000]": 3,
+          "Th228[1682.81000]": 484,
+          "Th228[1683.80000]": 56,
+          "Th228[1688.40800]": 1053,
+          "Th228[1707.29000]": 1,
+          "Th228[1724.29900]": 789,
+          "Th228[1735.49000]": 75,
+          "Th228[1743.90200]": 179,
+          "Th228[1758.26000]": 30,
+          "Th228[1760.20900]": 49,
+          "Th228[1795.92000]": 28,
+          "Th228[1796.44000]": 14,
+          "Th228[1797.67000]": 18,
+          "Th228[186.83800]": 5728,
+          "Th228[1893.00300]": 48,
+          "Th228[1899.95500]": 38,
+          "Th228[1906.65000]": 19,
+          "Th228[1928.49000]": 18,
+          "Th228[1937.18000]": 14,
+          "Th228[1944.90400]": 124,
+          "Th228[1987.47000]": 19,
+          "Th228[2010.15000]": 136,
+          "Th228[2013.60000]": 2,
+          "Th228[2022.82000]": 23,
+          "Th228[2030.40000]": 8,
+          "Th228[2037.01000]": 2,
+          "Th228[2123.10000]": 1,
+          "Th228[328.01900]": 3484,
+          "Th228[378.19500]": 219,
+          "Th228[396.09400]": 8030,
+          "Th228[519.20800]": 448,
+          "Th228[57.77300]": 33355,
+          "Th228[695.45000]": 9,
+          "Th228[831.84200]": 121,
+          "Th228[874.53500]": 427,
+          "Th228[938.61000]": 167,
+          "Th228[944.20500]": 362,
+          "Th228[968.38100]": 33,
+          "Th228[968.45100]": 231,
+          "Th228[968.98400]": 18642,
+          "Th228[979.52200]": 189
+        },
+        "lateDecays": {},
+        "boundaryDecays": {
+          "Bi212": 42354,
+          "Th228": 42370
+        },
+        "independentlyOwnedDecays": {}
+      },
+      "transportProfile": {
+        "generationSeconds": 0.10201460000003559,
+        "weightSeconds": 0.06579260000001777,
+        "ionLookupSeconds": 0.010886499999992683,
+        "categories": {
+          "primary_ion": {
+            "tracks": 100000,
+            "steps": 100000,
+            "seconds": 0.15515140000003985
+          },
+          "alpha": {
+            "tracks": 0,
+            "steps": 0,
+            "seconds": 0
+          },
+          "daughter_ion": {
+            "tracks": 274087,
+            "steps": 374378,
+            "seconds": 1.5726065999989516
+          },
+          "gamma": {
+            "tracks": 187433,
+            "steps": 448877,
+            "seconds": 0.90978589999978032
+          },
+          "electron": {
+            "tracks": 2631455,
+            "steps": 15033073,
+            "seconds": 10.978067099922539
+          },
+          "positron": {
+            "tracks": 297,
+            "steps": 5146,
+            "seconds": 0.0066073
+          },
+          "other": {
+            "tracks": 100000,
+            "steps": 324232,
+            "seconds": 0.12778219999999024
+          }
+        }
+      },
+      "physics": {
+        "requested": {
+          "constructor": "standard_option4",
+          "gammaCutMm": 0.1,
+          "electronCutMm": 0.1,
+          "positronCutMm": 0.1,
+          "fluorescence": "default",
+          "auger": "default",
+          "rayleigh": "default",
+          "bremsstrahlung": "default"
+        },
+        "constructorDefaults": {
+          "fluorescence": true,
+          "auger": true,
+          "deexcitationIgnoreCut": true,
+          "rayleigh": true,
+          "electronBremsstrahlung": true,
+          "positronBremsstrahlung": true
+        },
+        "effective": {
+          "constructorName": "G4EmStandard_opt4",
+          "geant4Version": "$Name: geant4-11-04-patch-03 [MT]$",
+          "gammaCutMm": 0.1,
+          "electronCutMm": 0.1,
+          "positronCutMm": 0.1,
+          "fluorescence": true,
+          "augerParameter": true,
+          "auger": true,
+          "deexcitationIgnoreCut": true,
+          "rayleigh": true,
+          "electronBremsstrahlung": true,
+          "positronBremsstrahlung": true,
+          "gammaGeneralProcess": true
+        }
+      }
+    },
+    {
+      "source": "th232_eq_gamma_roots",
+      "threads": 1,
+      "repeat": 1,
+      "seed": 4322,
+      "events": 100000,
+      "profile": true,
+      "nativeSeconds": 16.283,
+      "wallSeconds": 16.2911229,
+      "counts": 28917,
+      "rawSha256": "F25AAF18738F49CA4CA4CB46928A5460408D303C35B5F4545D3D725282302B3E",
+      "sourceSignature": "0EEDF1FD85B1543C3C6F028DA41905F564012CC22E6213EDE2EEC4F2BF0B913D",
+      "roots": {
+        "Ac228": 42271,
+        "Pb212": 42398,
+        "Tl208": 15331
+      },
+      "photons": [],
+      "timing": {
+        "rootDecays": 100000,
+        "lateTracks": 0,
+        "rejectedDepositSteps": 0,
+        "rejectedEnergyKeV": 0,
+        "maximumScoredTimeSeconds": 1.1713160758208728E-09,
+        "maximumAcceptedDecayTimeSeconds": 0,
+        "descendantDecays": {
+          "Bi212[115.18300]": 2026,
+          "Bi212[238.63200]": 34596,
+          "Bi212[415.27200]": 2098,
+          "Pb208[2614.52200]": 15328,
+          "Pb208[3197.71100]": 13321,
+          "Pb208[3475.07800]": 3498,
+          "Pb208[3708.45100]": 3943,
+          "Pb208[3919.96600]": 134,
+          "Pb208[3946.57800]": 8,
+          "Pb208[3961.16200]": 519,
+          "Pb208[4125.34700]": 32,
+          "Pb208[4180.41400]": 33,
+          "Pb208[4296.56000]": 22,
+          "Pb208[4358.67000]": 3,
+          "Pb208[4383.28500]": 6,
+          "Pb208[4480.74600]": 10,
+          "Th228[1016.38600]": 297,
+          "Th228[1022.54200]": 2796,
+          "Th228[1059.92800]": 163,
+          "Th228[1074.80000]": 252,
+          "Th228[1091.04800]": 453,
+          "Th228[1119.70000]": 4,
+          "Th228[1122.95900]": 2815,
+          "Th228[1153.48700]": 2676,
+          "Th228[1168.38900]": 1605,
+          "Th228[1174.51500]": 35,
+          "Th228[1175.41000]": 152,
+          "Th228[1200.60000]": 338,
+          "Th228[1226.58000]": 579,
+          "Th228[1270.08000]": 16,
+          "Th228[1297.43500]": 63,
+          "Th228[1344.14200]": 264,
+          "Th228[1393.31000]": 4,
+          "Th228[1416.10000]": 187,
+          "Th228[1431.99400]": 3261,
+          "Th228[1448.92000]": 3,
+          "Th228[1450.40200]": 266,
+          "Th228[1531.49000]": 3352,
+          "Th228[1539.21000]": 9,
+          "Th228[1617.80000]": 34,
+          "Th228[1638.28400]": 506,
+          "Th228[1643.13100]": 1321,
+          "Th228[1646.00300]": 2059,
+          "Th228[1678.42000]": 2,
+          "Th228[1682.81000]": 500,
+          "Th228[1683.80000]": 70,
+          "Th228[1688.40800]": 1069,
+          "Th228[1707.29000]": 1,
+          "Th228[1724.29900]": 831,
+          "Th228[1735.49000]": 57,
+          "Th228[1743.90200]": 181,
+          "Th228[1758.26000]": 29,
+          "Th228[1760.20900]": 66,
+          "Th228[1795.92000]": 18,
+          "Th228[1796.44000]": 22,
+          "Th228[1797.67000]": 21,
+          "Th228[186.83800]": 5603,
+          "Th228[1893.00300]": 54,
+          "Th228[1899.95500]": 28,
+          "Th228[1906.65000]": 11,
+          "Th228[1928.49000]": 31,
+          "Th228[1937.18000]": 15,
+          "Th228[1944.90400]": 115,
+          "Th228[1958.35000]": 1,
+          "Th228[1987.47000]": 19,
+          "Th228[2010.15000]": 119,
+          "Th228[2013.60000]": 1,
+          "Th228[2022.82000]": 21,
+          "Th228[2030.40000]": 10,
+          "Th228[2037.01000]": 3,
+          "Th228[2123.10000]": 2,
+          "Th228[328.01900]": 3492,
+          "Th228[378.19500]": 157,
+          "Th228[396.09400]": 8010,
+          "Th228[519.20800]": 480,
+          "Th228[57.77300]": 33098,
+          "Th228[695.45000]": 8,
+          "Th228[831.84200]": 112,
+          "Th228[874.53500]": 473,
+          "Th228[938.61000]": 184,
+          "Th228[944.20500]": 383,
+          "Th228[968.38100]": 18,
+          "Th228[968.45100]": 254,
+          "Th228[968.98400]": 18831,
+          "Th228[979.52200]": 147
+        },
+        "lateDecays": {},
+        "boundaryDecays": {
+          "Bi212": 42398,
+          "Th228": 42271
+        },
+        "independentlyOwnedDecays": {}
+      },
+      "transportProfile": {
+        "generationSeconds": 0.10127870000003761,
+        "weightSeconds": 0.065285500000015123,
+        "ionLookupSeconds": 0.010808699999992327,
+        "categories": {
+          "primary_ion": {
+            "tracks": 100000,
+            "steps": 100000,
+            "seconds": 0.15419420000005066
+          },
+          "alpha": {
+            "tracks": 0,
+            "steps": 0,
+            "seconds": 0
+          },
+          "daughter_ion": {
+            "tracks": 273934,
+            "steps": 374234,
+            "seconds": 1.5620181999988427
+          },
+          "gamma": {
+            "tracks": 187597,
+            "steps": 451284,
+            "seconds": 0.90963859999975327
+          },
+          "electron": {
+            "tracks": 2628369,
+            "steps": 15048616,
+            "seconds": 11.009901899924067
+          },
+          "positron": {
+            "tracks": 303,
+            "steps": 4694,
+            "seconds": 0.0063410999999999971
+          },
+          "other": {
+            "tracks": 100000,
+            "steps": 324409,
+            "seconds": 0.12737049999998709
+          }
+        }
+      },
+      "physics": {
+        "requested": {
+          "constructor": "standard_option4",
+          "gammaCutMm": 0.1,
+          "electronCutMm": 0.1,
+          "positronCutMm": 0.1,
+          "fluorescence": "default",
+          "auger": "default",
+          "rayleigh": "default",
+          "bremsstrahlung": "default"
+        },
+        "constructorDefaults": {
+          "fluorescence": true,
+          "auger": true,
+          "deexcitationIgnoreCut": true,
+          "rayleigh": true,
+          "electronBremsstrahlung": true,
+          "positronBremsstrahlung": true
+        },
+        "effective": {
+          "constructorName": "G4EmStandard_opt4",
+          "geant4Version": "$Name: geant4-11-04-patch-03 [MT]$",
+          "gammaCutMm": 0.1,
+          "electronCutMm": 0.1,
+          "positronCutMm": 0.1,
+          "fluorescence": true,
+          "augerParameter": true,
+          "auger": true,
+          "deexcitationIgnoreCut": true,
+          "rayleigh": true,
+          "electronBremsstrahlung": true,
+          "positronBremsstrahlung": true,
+          "gammaGeneralProcess": true
+        }
+      }
+    },
+    {
+      "source": "th232_eq_gamma_roots",
+      "threads": 1,
+      "repeat": 2,
+      "seed": 4323,
+      "events": 100000,
+      "profile": true,
+      "nativeSeconds": 16.1512,
+      "wallSeconds": 16.1569137,
+      "counts": 28847,
+      "rawSha256": "925F7DFB3D93D8849543B6B05794E313D1C3900D87F9D0F26398173CD3B581CF",
+      "sourceSignature": "0EEDF1FD85B1543C3C6F028DA41905F564012CC22E6213EDE2EEC4F2BF0B913D",
+      "roots": {
+        "Ac228": 42362,
+        "Pb212": 42442,
+        "Tl208": 15196
+      },
+      "photons": [],
+      "timing": {
+        "rootDecays": 100000,
+        "lateTracks": 0,
+        "rejectedDepositSteps": 0,
+        "rejectedEnergyKeV": 0,
+        "maximumScoredTimeSeconds": 1.1346464333068456E-09,
+        "maximumAcceptedDecayTimeSeconds": 0,
+        "descendantDecays": {
+          "Bi212[115.18300]": 2052,
+          "Bi212[238.63200]": 34538,
+          "Bi212[415.27200]": 2138,
+          "Pb208[2614.52200]": 15195,
+          "Pb208[3197.71100]": 13154,
+          "Pb208[3475.07800]": 3442,
+          "Pb208[3708.45100]": 3928,
+          "Pb208[3919.96600]": 95,
+          "Pb208[3946.57800]": 10,
+          "Pb208[3961.16200]": 486,
+          "Pb208[4125.34700]": 32,
+          "Pb208[4180.41400]": 38,
+          "Pb208[4296.56000]": 14,
+          "Pb208[4323.94600]": 1,
+          "Pb208[4358.67000]": 7,
+          "Pb208[4383.28500]": 2,
+          "Pb208[4480.74600]": 7,
+          "Th228[1016.38600]": 312,
+          "Th228[1022.54200]": 2803,
+          "Th228[1059.92800]": 176,
+          "Th228[1074.80000]": 214,
+          "Th228[1091.04800]": 493,
+          "Th228[1119.70000]": 2,
+          "Th228[1122.95900]": 2931,
+          "Th228[1153.48700]": 2670,
+          "Th228[1168.38900]": 1587,
+          "Th228[1174.51500]": 45,
+          "Th228[1175.41000]": 168,
+          "Th228[1200.60000]": 306,
+          "Th228[1226.58000]": 574,
+          "Th228[1270.08000]": 11,
+          "Th228[1297.43500]": 71,
+          "Th228[1344.14200]": 263,
+          "Th228[1393.31000]": 8,
+          "Th228[1416.10000]": 159,
+          "Th228[1431.99400]": 3213,
+          "Th228[1448.92000]": 1,
+          "Th228[1450.40200]": 290,
+          "Th228[1531.49000]": 3361,
+          "Th228[1539.21000]": 15,
+          "Th228[1617.80000]": 42,
+          "Th228[1638.28400]": 475,
+          "Th228[1643.13100]": 1320,
+          "Th228[1646.00300]": 2020,
+          "Th228[1678.42000]": 2,
+          "Th228[1682.81000]": 478,
+          "Th228[1683.80000]": 76,
+          "Th228[1688.40800]": 1058,
+          "Th228[1724.29900]": 785,
+          "Th228[1735.49000]": 55,
+          "Th228[1743.90200]": 151,
+          "Th228[1758.26000]": 32,
+          "Th228[1760.20900]": 51,
+          "Th228[1795.92000]": 26,
+          "Th228[1796.44000]": 19,
+          "Th228[1797.67000]": 15,
+          "Th228[186.83800]": 5655,
+          "Th228[1893.00300]": 58,
+          "Th228[1899.95500]": 33,
+          "Th228[1906.65000]": 15,
+          "Th228[1928.49000]": 20,
+          "Th228[1937.18000]": 22,
+          "Th228[1944.90400]": 129,
+          "Th228[1987.47000]": 16,
+          "Th228[2010.15000]": 131,
+          "Th228[2022.82000]": 25,
+          "Th228[2030.40000]": 5,
+          "Th228[2037.01000]": 3,
+          "Th228[2123.10000]": 3,
+          "Th228[328.01900]": 3436,
+          "Th228[378.19500]": 178,
+          "Th228[396.09400]": 8027,
+          "Th228[519.20800]": 471,
+          "Th228[57.77300]": 33216,
+          "Th228[695.45000]": 9,
+          "Th228[831.84200]": 118,
+          "Th228[874.53500]": 469,
+          "Th228[938.61000]": 145,
+          "Th228[944.20500]": 372,
+          "Th228[968.38100]": 23,
+          "Th228[968.45100]": 221,
+          "Th228[968.98400]": 18831,
+          "Th228[979.52200]": 193
+        },
+        "lateDecays": {},
+        "boundaryDecays": {
+          "Bi212": 42442,
+          "Th228": 42362
+        },
+        "independentlyOwnedDecays": {}
+      },
+      "transportProfile": {
+        "generationSeconds": 0.10142520000003825,
+        "weightSeconds": 0.064847600000016797,
+        "ionLookupSeconds": 0.010664299999993592,
+        "categories": {
+          "primary_ion": {
+            "tracks": 100000,
+            "steps": 100000,
+            "seconds": 0.15402180000004909
+          },
+          "alpha": {
+            "tracks": 0,
+            "steps": 0,
+            "seconds": 0
+          },
+          "daughter_ion": {
+            "tracks": 273529,
+            "steps": 373817,
+            "seconds": 1.550263499998928
+          },
+          "gamma": {
+            "tracks": 186707,
+            "steps": 448556,
+            "seconds": 0.90563719999977133
+          },
+          "electron": {
+            "tracks": 2622308,
+            "steps": 15002695,
+            "seconds": 10.908228599922497
+          },
+          "positron": {
+            "tracks": 293,
+            "steps": 4495,
+            "seconds": 0.0061121000000000031
+          },
+          "other": {
+            "tracks": 100000,
+            "steps": 325570,
+            "seconds": 0.12760659999998802
+          }
+        }
+      },
+      "physics": {
+        "requested": {
+          "constructor": "standard_option4",
+          "gammaCutMm": 0.1,
+          "electronCutMm": 0.1,
+          "positronCutMm": 0.1,
+          "fluorescence": "default",
+          "auger": "default",
+          "rayleigh": "default",
+          "bremsstrahlung": "default"
+        },
+        "constructorDefaults": {
+          "fluorescence": true,
+          "auger": true,
+          "deexcitationIgnoreCut": true,
+          "rayleigh": true,
+          "electronBremsstrahlung": true,
+          "positronBremsstrahlung": true
+        },
+        "effective": {
+          "constructorName": "G4EmStandard_opt4",
+          "geant4Version": "$Name: geant4-11-04-patch-03 [MT]$",
+          "gammaCutMm": 0.1,
+          "electronCutMm": 0.1,
+          "positronCutMm": 0.1,
+          "fluorescence": true,
+          "augerParameter": true,
+          "auger": true,
+          "deexcitationIgnoreCut": true,
+          "rayleigh": true,
+          "electronBremsstrahlung": true,
+          "positronBremsstrahlung": true,
+          "gammaGeneralProcess": true
+        }
+      }
+    },
+    {
+      "source": "ra226_eq_lower_gamma_roots",
+      "threads": 1,
+      "repeat": 0,
+      "seed": 4321,
+      "events": 100000,
+      "profile": true,
+      "nativeSeconds": 37.0866,
+      "wallSeconds": 37.0915361,
+      "counts": 16906,
+      "rawSha256": "4F9E35BA6196723A8FD8E1B0EA60F554EC96774E8BBB3D70F731E7FB6F4AB4AB",
+      "sourceSignature": "B6A4C17DF71BCA09D679E331807E8373419A80771C80BA9D51A937C303D9AA3E",
+      "roots": {
+        "Bi214": 33151,
+        "Pb214": 33435,
+        "Ra226": 33414
+      },
+      "photons": [],
+      "timing": {
+        "rootDecays": 100000,
+        "lateTracks": 13,
+        "rejectedDepositSteps": 0,
+        "rejectedEnergyKeV": 0,
+        "maximumScoredTimeSeconds": 1.5700626224082834E-09,
+        "maximumAcceptedDecayTimeSeconds": 9.996153101219782E-06,
+        "descendantDecays": {
+          "Bi214[258.86900]": 305,
+          "Bi214[295.22360]": 12988,
+          "Bi214[351.93230]": 15044,
+          "Bi214[377.03000]": 72,
+          "Bi214[53.22600]": 4698,
+          "Bi214[533.67200]": 356,
+          "Bi214[62.68000]": 87,
+          "Bi214[838.99400]": 965,
+          "Po214": 1429,
+          "Po214[1015.04000]": 50,
+          "Po214[1274.76400]": 517,
+          "Po214[1377.68000]": 2950,
+          "Po214[1415.49800]": 596,
+          "Po214[1543.36900]": 1139,
+          "Po214[1661.28300]": 444,
+          "Po214[1712.92000]": 40,
+          "Po214[1729.61200]": 6104,
+          "Po214[1742.99000]": 63,
+          "Po214[1764.52000]": 5718,
+          "Po214[1847.44600]": 2742,
+          "Po214[1890.30600]": 531,
+          "Po214[1994.63900]": 420,
+          "Po214[2010.83000]": 495,
+          "Po214[2017.31400]": 798,
+          "Po214[2088.44000]": 48,
+          "Po214[2118.53500]": 1436,
+          "Po214[2147.86000]": 173,
+          "Po214[2192.53600]": 259,
+          "Po214[2204.10200]": 1899,
+          "Po214[2208.69000]": 171,
+          "Po214[2266.40000]": 61,
+          "Po214[2293.36200]": 194,
+          "Po214[2360.97000]": 8,
+          "Po214[2423.24000]": 31,
+          "Po214[2447.70100]": 933,
+          "Po214[2482.45900]": 393,
+          "Po214[2505.34000]": 65,
+          "Po214[2508.12000]": 31,
+          "Po214[2544.92000]": 12,
+          "Po214[2562.40000]": 1,
+          "Po214[2604.68000]": 66,
+          "Po214[2630.84000]": 6,
+          "Po214[2662.33000]": 42,
+          "Po214[2694.62000]": 91,
+          "Po214[2698.60000]": 30,
+          "Po214[2719.26000]": 88,
+          "Po214[2728.61600]": 176,
+          "Po214[2769.91000]": 18,
+          "Po214[2785.97000]": 15,
+          "Po214[2802.54000]": 1,
+          "Po214[2826.82000]": 12,
+          "Po214[2860.93000]": 10,
+          "Po214[2869.63000]": 5,
+          "Po214[2880.36000]": 7,
+          "Po214[2893.63000]": 13,
+          "Po214[2919.50000]": 1,
+          "Po214[2921.89000]": 6,
+          "Po214[2940.67000]": 16,
+          "Po214[2978.93000]": 3,
+          "Po214[2986.22000]": 2,
+          "Po214[3000.00000]": 4,
+          "Po214[3003.40000]": 2,
+          "Po214[3014.10000]": 20,
+          "Po214[3053.88000]": 4,
+          "Po214[3081.84000]": 5,
+          "Po214[3094.00000]": 6,
+          "Po214[3160.40000]": 1,
+          "Po214[609.31700]": 15278,
+          "Rn222[186.21100]": 2008,
+          "Rn222[448.48000]": 1,
+          "Rn222[600.74000]": 1,
+          "Tl210[62.50000]": 8
+        },
+        "lateDecays": {
+          "Po214": 31711
+        },
+        "boundaryDecays": {
+          "Pb210": 1429,
+          "Rn222": 33414,
+          "Tl210": 11
+        },
+        "independentlyOwnedDecays": {
+          "Bi214": 33435
+        }
+      },
+      "transportProfile": {
+        "generationSeconds": 0.084201100000071999,
+        "weightSeconds": 0.040897700000027376,
+        "ionLookupSeconds": 0.013544999999985111,
+        "categories": {
+          "primary_ion": {
+            "tracks": 100000,
+            "steps": 100000,
+            "seconds": 0.18073579999999911
+          },
+          "alpha": {
+            "tracks": 34854,
+            "steps": 7564275,
+            "seconds": 7.6368378999998994
+          },
+          "daughter_ion": {
+            "tracks": 182293,
+            "steps": 284121,
+            "seconds": 0.65834930000018155
+          },
+          "gamma": {
+            "tracks": 96816,
+            "steps": 249362,
+            "seconds": 0.53985030000024792
+          },
+          "electron": {
+            "tracks": 7899370,
+            "steps": 36030471,
+            "seconds": 24.64234439957994
+          },
+          "positron": {
+            "tracks": 82,
+            "steps": 903,
+            "seconds": 0.0014925000000000003
+          },
+          "other": {
+            "tracks": 66575,
+            "steps": 216218,
+            "seconds": 0.093119600000022548
+          }
+        }
+      },
+      "physics": {
+        "requested": {
+          "constructor": "standard_option4",
+          "gammaCutMm": 0.1,
+          "electronCutMm": 0.1,
+          "positronCutMm": 0.1,
+          "fluorescence": "default",
+          "auger": "default",
+          "rayleigh": "default",
+          "bremsstrahlung": "default"
+        },
+        "constructorDefaults": {
+          "fluorescence": true,
+          "auger": true,
+          "deexcitationIgnoreCut": true,
+          "rayleigh": true,
+          "electronBremsstrahlung": true,
+          "positronBremsstrahlung": true
+        },
+        "effective": {
+          "constructorName": "G4EmStandard_opt4",
+          "geant4Version": "$Name: geant4-11-04-patch-03 [MT]$",
+          "gammaCutMm": 0.1,
+          "electronCutMm": 0.1,
+          "positronCutMm": 0.1,
+          "fluorescence": true,
+          "augerParameter": true,
+          "auger": true,
+          "deexcitationIgnoreCut": true,
+          "rayleigh": true,
+          "electronBremsstrahlung": true,
+          "positronBremsstrahlung": true,
+          "gammaGeneralProcess": true
+        }
+      }
+    },
+    {
+      "source": "ra226_eq_lower_gamma_roots",
+      "threads": 1,
+      "repeat": 1,
+      "seed": 4322,
+      "events": 100000,
+      "profile": true,
+      "nativeSeconds": 36.8014,
+      "wallSeconds": 36.8056212,
+      "counts": 16873,
+      "rawSha256": "3E641D3AF406705235369E21DF4FCEA1527F02E642DFD995A2B8887B7DA6391C",
+      "sourceSignature": "B6A4C17DF71BCA09D679E331807E8373419A80771C80BA9D51A937C303D9AA3E",
+      "roots": {
+        "Bi214": 33410,
+        "Pb214": 33447,
+        "Ra226": 33143
+      },
+      "photons": [],
+      "timing": {
+        "rootDecays": 100000,
+        "lateTracks": 0,
+        "rejectedDepositSteps": 0,
+        "rejectedEnergyKeV": 0,
+        "maximumScoredTimeSeconds": 1.3927208972399396E-09,
+        "maximumAcceptedDecayTimeSeconds": 9.995942071389231E-06,
+        "descendantDecays": {
+          "Bi214[258.86900]": 326,
+          "Bi214[295.22360]": 12911,
+          "Bi214[351.93230]": 15172,
+          "Bi214[377.03000]": 87,
+          "Bi214[53.22600]": 4708,
+          "Bi214[533.67200]": 369,
+          "Bi214[62.68000]": 121,
+          "Bi214[838.99400]": 959,
+          "Po214": 1386,
+          "Po214[1015.04000]": 71,
+          "Po214[1274.76400]": 511,
+          "Po214[1377.68000]": 3007,
+          "Po214[1415.49800]": 565,
+          "Po214[1543.36900]": 1217,
+          "Po214[1661.28300]": 434,
+          "Po214[1712.92000]": 52,
+          "Po214[1729.61200]": 6102,
+          "Po214[1742.99000]": 83,
+          "Po214[1764.52000]": 5802,
+          "Po214[1847.44600]": 2679,
+          "Po214[1890.30600]": 559,
+          "Po214[1994.63900]": 452,
+          "Po214[2010.83000]": 510,
+          "Po214[2017.31400]": 780,
+          "Po214[2088.44000]": 51,
+          "Po214[2118.53500]": 1456,
+          "Po214[2147.86000]": 178,
+          "Po214[2192.53600]": 296,
+          "Po214[2204.10200]": 1949,
+          "Po214[2208.69000]": 159,
+          "Po214[2266.40000]": 80,
+          "Po214[2293.36200]": 174,
+          "Po214[2360.97000]": 7,
+          "Po214[2423.24000]": 32,
+          "Po214[2447.70100]": 934,
+          "Po214[2482.45900]": 407,
+          "Po214[2505.34000]": 68,
+          "Po214[2508.12000]": 48,
+          "Po214[2544.92000]": 11,
+          "Po214[2604.68000]": 50,
+          "Po214[2630.84000]": 10,
+          "Po214[2662.33000]": 50,
+          "Po214[2694.62000]": 87,
+          "Po214[2698.60000]": 36,
+          "Po214[2719.26000]": 108,
+          "Po214[2728.61600]": 175,
+          "Po214[2769.91000]": 27,
+          "Po214[2785.97000]": 10,
+          "Po214[2802.54000]": 3,
+          "Po214[2826.82000]": 8,
+          "Po214[2860.93000]": 8,
+          "Po214[2869.63000]": 5,
+          "Po214[2880.36000]": 5,
+          "Po214[2893.63000]": 13,
+          "Po214[2919.50000]": 1,
+          "Po214[2921.89000]": 10,
+          "Po214[2940.67000]": 18,
+          "Po214[2978.93000]": 8,
+          "Po214[2986.22000]": 3,
+          "Po214[3000.00000]": 3,
+          "Po214[3003.40000]": 5,
+          "Po214[3014.10000]": 19,
+          "Po214[3053.88000]": 13,
+          "Po214[3081.84000]": 3,
+          "Po214[3094.00000]": 2,
+          "Po214[609.31700]": 15500,
+          "Rn222[186.21100]": 1958,
+          "Rn222[448.48000]": 3,
+          "Tl210[62.50000]": 4
+        },
+        "lateDecays": {
+          "Po214": 32019
+        },
+        "boundaryDecays": {
+          "Pb210": 1386,
+          "Rn222": 33143,
+          "Tl210": 5
+        },
+        "independentlyOwnedDecays": {
+          "Bi214": 33447
+        }
+      },
+      "transportProfile": {
+        "generationSeconds": 0.080304700000084162,
+        "weightSeconds": 0.039472700000039142,
+        "ionLookupSeconds": 0.012812499999987098,
+        "categories": {
+          "primary_ion": {
+            "tracks": 100000,
+            "steps": 100000,
+            "seconds": 0.17626710000002163
+          },
+          "alpha": {
+            "tracks": 34534,
+            "steps": 7491187,
+            "seconds": 7.5639720999998863
+          },
+          "daughter_ion": {
+            "tracks": 182949,
+            "steps": 284740,
+            "seconds": 0.63359150000029241
+          },
+          "gamma": {
+            "tracks": 97315,
+            "steps": 252192,
+            "seconds": 0.52651150000027314
+          },
+          "electron": {
+            "tracks": 7839951,
+            "steps": 35810091,
+            "seconds": 24.476537699556847
+          },
+          "positron": {
+            "tracks": 92,
+            "steps": 1206,
+            "seconds": 0.0018546999999999993
+          },
+          "other": {
+            "tracks": 66852,
+            "steps": 217405,
+            "seconds": 0.09313730000001566
+          }
+        }
+      },
+      "physics": {
+        "requested": {
+          "constructor": "standard_option4",
+          "gammaCutMm": 0.1,
+          "electronCutMm": 0.1,
+          "positronCutMm": 0.1,
+          "fluorescence": "default",
+          "auger": "default",
+          "rayleigh": "default",
+          "bremsstrahlung": "default"
+        },
+        "constructorDefaults": {
+          "fluorescence": true,
+          "auger": true,
+          "deexcitationIgnoreCut": true,
+          "rayleigh": true,
+          "electronBremsstrahlung": true,
+          "positronBremsstrahlung": true
+        },
+        "effective": {
+          "constructorName": "G4EmStandard_opt4",
+          "geant4Version": "$Name: geant4-11-04-patch-03 [MT]$",
+          "gammaCutMm": 0.1,
+          "electronCutMm": 0.1,
+          "positronCutMm": 0.1,
+          "fluorescence": true,
+          "augerParameter": true,
+          "auger": true,
+          "deexcitationIgnoreCut": true,
+          "rayleigh": true,
+          "electronBremsstrahlung": true,
+          "positronBremsstrahlung": true,
+          "gammaGeneralProcess": true
+        }
+      }
+    },
+    {
+      "source": "ra226_eq_lower_gamma_roots",
+      "threads": 1,
+      "repeat": 2,
+      "seed": 4323,
+      "events": 100000,
+      "profile": true,
+      "nativeSeconds": 36.5699,
+      "wallSeconds": 36.5745612,
+      "counts": 16846,
+      "rawSha256": "113F4DEA02CA5094C8C7E0177D506B4DA282FCEDC110A5C13B2F95B3409E7652",
+      "sourceSignature": "B6A4C17DF71BCA09D679E331807E8373419A80771C80BA9D51A937C303D9AA3E",
+      "roots": {
+        "Bi214": 33356,
+        "Pb214": 33311,
+        "Ra226": 33333
+      },
+      "photons": [],
+      "timing": {
+        "rootDecays": 100000,
+        "lateTracks": 167,
+        "rejectedDepositSteps": 0,
+        "rejectedEnergyKeV": 0,
+        "maximumScoredTimeSeconds": 1.6479648157378093E-09,
+        "maximumAcceptedDecayTimeSeconds": 9.999675289501706E-06,
+        "descendantDecays": {
+          "Bi214[258.86900]": 327,
+          "Bi214[295.22360]": 13022,
+          "Bi214[351.93230]": 14921,
+          "Bi214[377.03000]": 69,
+          "Bi214[53.22600]": 4802,
+          "Bi214[533.67200]": 356,
+          "Bi214[62.68000]": 110,
+          "Bi214[838.99400]": 913,
+          "Pb210[799.70000]": 1,
+          "Po214": 1365,
+          "Po214[1015.04000]": 76,
+          "Po214[1274.76400]": 514,
+          "Po214[1377.68000]": 2920,
+          "Po214[1415.49800]": 557,
+          "Po214[1543.36900]": 1114,
+          "Po214[1661.28300]": 458,
+          "Po214[1712.92000]": 62,
+          "Po214[1729.61200]": 6069,
+          "Po214[1742.99000]": 86,
+          "Po214[1764.52000]": 5766,
+          "Po214[1847.44600]": 2772,
+          "Po214[1890.30600]": 577,
+          "Po214[1994.63900]": 474,
+          "Po214[2010.83000]": 474,
+          "Po214[2017.31400]": 828,
+          "Po214[2088.44000]": 57,
+          "Po214[2118.53500]": 1454,
+          "Po214[2147.86000]": 176,
+          "Po214[2192.53600]": 295,
+          "Po214[2204.10200]": 1939,
+          "Po214[2208.69000]": 180,
+          "Po214[2266.40000]": 51,
+          "Po214[2293.36200]": 186,
+          "Po214[2360.97000]": 12,
+          "Po214[2423.24000]": 30,
+          "Po214[2447.70100]": 951,
+          "Po214[2482.45900]": 433,
+          "Po214[2505.34000]": 58,
+          "Po214[2508.12000]": 40,
+          "Po214[2544.92000]": 13,
+          "Po214[2604.68000]": 56,
+          "Po214[2630.84000]": 21,
+          "Po214[2662.33000]": 42,
+          "Po214[2694.62000]": 102,
+          "Po214[2698.60000]": 30,
+          "Po214[2719.26000]": 94,
+          "Po214[2728.61600]": 166,
+          "Po214[2769.91000]": 18,
+          "Po214[2785.97000]": 11,
+          "Po214[2802.54000]": 4,
+          "Po214[2826.82000]": 17,
+          "Po214[2860.93000]": 10,
+          "Po214[2869.63000]": 5,
+          "Po214[2880.36000]": 6,
+          "Po214[2893.63000]": 14,
+          "Po214[2921.89000]": 9,
+          "Po214[2928.55000]": 1,
+          "Po214[2940.67000]": 12,
+          "Po214[2978.93000]": 5,
+          "Po214[2986.22000]": 5,
+          "Po214[3000.00000]": 2,
+          "Po214[3003.40000]": 3,
+          "Po214[3014.10000]": 8,
+          "Po214[3053.88000]": 15,
+          "Po214[3094.00000]": 2,
+          "Po214[609.31700]": 15454,
+          "Rn222[186.21100]": 2030,
+          "Rn222[448.48000]": 1,
+          "Tl210[62.50000]": 6
+        },
+        "lateDecays": {
+          "Po214": 31982
+        },
+        "boundaryDecays": {
+          "Pb210": 1365,
+          "Rn222": 33333,
+          "Tl210": 9
+        },
+        "independentlyOwnedDecays": {
+          "Bi214": 33311
+        }
+      },
+      "transportProfile": {
+        "generationSeconds": 0.08110390000006186,
+        "weightSeconds": 0.039849700000028777,
+        "ionLookupSeconds": 0.013174099999990637,
+        "categories": {
+          "primary_ion": {
+            "tracks": 100000,
+            "steps": 100000,
+            "seconds": 0.17786169999997706
+          },
+          "alpha": {
+            "tracks": 34707,
+            "steps": 7508555,
+            "seconds": 7.5150356999998342
+          },
+          "daughter_ion": {
+            "tracks": 182749,
+            "steps": 284507,
+            "seconds": 0.637222700000179
+          },
+          "gamma": {
+            "tracks": 97082,
+            "steps": 250902,
+            "seconds": 0.52436240000024059
+          },
+          "electron": {
+            "tracks": 7850103,
+            "steps": 35840103,
+            "seconds": 24.315746299656418
+          },
+          "positron": {
+            "tracks": 93,
+            "steps": 1018,
+            "seconds": 0.0018410999999999996
+          },
+          "other": {
+            "tracks": 66658,
+            "steps": 216626,
+            "seconds": 0.093930800000025141
+          }
+        }
+      },
+      "physics": {
+        "requested": {
+          "constructor": "standard_option4",
+          "gammaCutMm": 0.1,
+          "electronCutMm": 0.1,
+          "positronCutMm": 0.1,
+          "fluorescence": "default",
+          "auger": "default",
+          "rayleigh": "default",
+          "bremsstrahlung": "default"
+        },
+        "constructorDefaults": {
+          "fluorescence": true,
+          "auger": true,
+          "deexcitationIgnoreCut": true,
+          "rayleigh": true,
+          "electronBremsstrahlung": true,
+          "positronBremsstrahlung": true
+        },
+        "effective": {
+          "constructorName": "G4EmStandard_opt4",
+          "geant4Version": "$Name: geant4-11-04-patch-03 [MT]$",
+          "gammaCutMm": 0.1,
+          "electronCutMm": 0.1,
+          "positronCutMm": 0.1,
+          "fluorescence": true,
+          "augerParameter": true,
+          "auger": true,
+          "deexcitationIgnoreCut": true,
+          "rayleigh": true,
+          "electronBremsstrahlung": true,
+          "positronBremsstrahlung": true,
+          "gammaGeneralProcess": true
+        }
+      }
+    }
+  ]
+}

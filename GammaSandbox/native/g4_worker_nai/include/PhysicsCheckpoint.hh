@@ -3,7 +3,7 @@
 #include "PhysicsReport.hh"
 #include <fstream>
 
-inline void ValidatePhysicsCheckpoint(const std::string& path, const PhysicsConfig& physics) {
+inline void ValidatePhysicsCheckpoint(const std::string& path, const PhysicsConfig& physics, const std::string& sourceSignature = "") {
     std::ifstream state(path);
     if (!state.good()) return; // Retain the existing missing-file seed fallback.
     std::ifstream metadata(path + ".physics.json");
@@ -14,10 +14,21 @@ inline void ValidatePhysicsCheckpoint(const std::string& path, const PhysicsConf
     PhysicsConfig stored; stored.Load(root["requested"]);
     if (stored != physics || root["effective"]["geant4Version"].get_string() != G4Version)
         throw std::invalid_argument("Random-engine checkpoint physics or Geant4 version is incompatible; start a new acquisition");
+    std::ifstream sourceFile(path + ".source.json");
+    if (sourceFile.good()) {
+        std::ostringstream sourceContents; sourceContents << sourceFile.rdbuf();
+        if (json::Parser::parse(sourceContents.str()).get_string() != sourceSignature)
+            throw std::invalid_argument("Checkpoint source/timing model differs; start a new acquisition");
+    } else if (!sourceSignature.empty()) {
+        throw std::invalid_argument("Checkpoint has no source provenance; start a new acquisition");
+    }
 }
 
-inline void WritePhysicsCheckpoint(const std::string& path, const PhysicsConfig& physics) {
+inline void WritePhysicsCheckpoint(const std::string& path, const PhysicsConfig& physics, const std::string& sourceSignature = "") {
     std::ofstream out(path + ".physics.json");
     if (!out.good()) throw std::runtime_error("Cannot write checkpoint physics provenance");
     out << "{\"requested\":" << physics.Json() << ",\"effective\":" << EffectivePhysicsJson() << "}";
+    std::ofstream sourceFile(path + ".source.json");
+    if (!sourceFile.good()) throw std::runtime_error("Cannot write checkpoint source provenance");
+    sourceFile << "\"" << sourceSignature << "\"";
 }

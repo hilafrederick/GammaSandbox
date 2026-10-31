@@ -34,7 +34,12 @@ foreach (int index in new[] { 0, 3 })
         widths = new[] { 59.5, 122.0, 661.657, 1332.5, 3000.0 }.Select(e => MainViewModel.Presets[index].CalculateFwhmKeV(e)).ToArray() };
     var path = Path.Combine(baseline, $"protected-{index}.json");
     if (capture) File.WriteAllText(path, JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true }));
-    else Compare(JsonNode.Parse(File.ReadAllText(path))!, JsonSerializer.SerializeToNode(snapshot)!, "protected " + index);
+    else
+    {
+        var expected = JsonNode.Parse(File.ReadAllText(path))!;
+        CorrectHistoricalCo60XrayUnits(expected);
+        Compare(expected, JsonSerializer.SerializeToNode(snapshot)!, "protected " + index);
+    }
     if (args.Contains("--native") || capture)
     {
         var service = new Geant4SimulationService();
@@ -232,6 +237,28 @@ if(args.Contains("--density"))
 }
 
 static void Require(bool value, string message) { if (!value) throw new Exception(message); }
+static void CorrectHistoricalCo60XrayUnits(JsonNode node)
+{
+    // Preserve stored detector baselines. Only these two known source-data unit errors
+    // migrate in memory: 0.01% and 0.001% are 0.0001 and 0.00001 photons/decay.
+    if (node is JsonObject obj)
+    {
+        if (obj["id"]?.GetValue<string>() == "Co60" && obj["discreteLines"] is JsonArray lines)
+            foreach (var line in lines)
+            {
+                double energy = line!["EnergyKeV"]!.GetValue<double>();
+                if (energy == 7.47 || energy == 8.30)
+                {
+                    double oldYield = energy == 7.47 ? .01 : .001;
+                    Require(line["Yield"]!.GetValue<double>() == oldYield, "Historical source-unit fixture unexpectedly changed");
+                    line["Yield"] = oldYield / 100;
+                }
+            }
+        foreach (var child in obj.ToList()) if (child.Value != null) CorrectHistoricalCo60XrayUnits(child.Value);
+    }
+    else if (node is JsonArray array)
+        foreach (var child in array) if (child != null) CorrectHistoricalCo60XrayUnits(child);
+}
 static void Compare(JsonNode expected, JsonNode actual, string path)
 {
     // Added metadata is allowed; every pre-existing field must remain equivalent.

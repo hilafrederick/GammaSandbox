@@ -1,0 +1,140 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using GammaSandbox.Models;
+using GammaSandbox.Services;
+using GammaSandbox.ViewModels;
+
+var vm = new MainViewModel(); vm.ApplyCocktailPresetById("th232_eq_gamma_roots");
+Require(DecayTiming.Resolve(vm.CreateSimulationConfig()) == DecayTiming.LocalPolicy, "New equilibrium preset uses local timing");
+var oldJson = JsonNode.Parse(JsonSerializer.Serialize(vm.CreateConfigurationSnapshot()))!;
+oldJson.AsObject().Remove("DecayTimingMode"); oldJson.AsObject().Remove("CoincidenceWindowMicroseconds");
+var historical = new MainViewModel(); historical.ApplyConfigurationSnapshot(oldJson.Deserialize<ExperimentSetupSnapshot>()!);
+Require(DecayTiming.Resolve(historical.CreateSimulationConfig()) == DecayTiming.LegacyPolicy, "Historical snapshot must retain legacy timing");
+var signature = SourceModel.Signature(vm.CreateSimulationConfig());
+var diagnosticConfig = vm.CreateSimulationConfig(); diagnosticConfig.ProfileTransport = true;
+Require(SourceModel.Signature(diagnosticConfig) == signature && !JsonSerializer.Serialize(diagnosticConfig.DetectorSnapshot()).Contains("ProfileTransport"),
+    "Profiling must not change source identity or persisted detector settings");
+var profileFixture = new TransportProfile { GenerationSeconds = .5, Categories = new() { ["alpha"] = new() { Tracks = 2, Steps = 7, Seconds = .1 } } };
+var mergedProfile = new TransportProfile(); mergedProfile.Merge(profileFixture); mergedProfile.Merge(profileFixture);
+Require(mergedProfile.GenerationSeconds == 1 && mergedProfile.Categories["alpha"].Steps == 14 && profileFixture.Categories["alpha"].Tracks == 2,
+    "Profile accumulation must add worker/batch counters without aliasing its source");
+vm.CoincidenceWindowMicroseconds = 5;
+Require(SourceModel.Signature(vm.CreateSimulationConfig()) != signature, "Window changes invalidate source identity");
+var restored = new MainViewModel(); restored.ApplyConfigurationSnapshot(vm.CreateConfigurationSnapshot());
+Require(restored.CoincidenceWindowMicroseconds == 5 && restored.DecayTimingModeIndex == vm.DecayTimingModeIndex, "Timing snapshot round trip");
+typeof(MainViewModel).GetProperty(nameof(MainViewModel.IsContinuousAcquiring))!.SetValue(restored, true);
+try
+{
+    restored.CoincidenceWindowMicroseconds = 20;
+    restored.DecayTimingModeIndex = (int)DecayTimingMode.LegacyDelayedResponse;
+    Require(restored.CoincidenceWindowMicroseconds == 5 && restored.DecayTimingModeIndex == vm.DecayTimingModeIndex,
+        "Timing and window must remain frozen during acquisition");
+}
+finally { typeof(MainViewModel).GetProperty(nameof(MainViewModel.IsContinuousAcquiring))!.SetValue(restored, false); }
+foreach (var id in DecayTiming.DelayedResponseIds)
+{
+    var config = For(RadionuclideLibrary.GetById(id)!);
+    Require(DecayTiming.Resolve(config) == DecayTiming.LegacyPolicy, "Delayed-response compatibility: " + id);
+    config.DecayTimingMode = DecayTimingMode.LocalDecayBlock;
+    bool rejected = false; try { SourceModel.Validate(config); } catch (ArgumentException) { rejected = true; }
+    Require(rejected, "Unmigrated delayed calibration must reject an incompatible local policy");
+}
+
+if (args.Contains("--native"))
+{
+    using var service = new Geant4SimulationService();
+    var longLived = await service.RunSimulationAsync(For(RadionuclideLibrary.GetById("K40")!, 3000));
+    Require(longLived.Metadata.TimingPolicy == DecayTiming.LocalPolicy && longLived.Metadata.TimingDiagnostics!.RootDecays == 3000,
+        "Long-lived source roots must decay conditioned at the local origin");
+    Require(longLived.Metadata.TimingDiagnostics!.MaximumAcceptedDecayTimeSeconds == 0,
+        "Primordial waiting time must never enter the local response clock");
+
+    var bi214 = Nuclide("Bi214", 83, 214, 1194);
+    var po214 = Nuclide("Po214", 84, 214, .00016346);
+    var bi212 = Nuclide("Bi212", 83, 212, 3633);
+    var timed214 = await service.RunSimulationAsync(For(bi214, 12000));
+    Fraction(timed214, "Po214", .00016346, 10e-6);
+    var shortConfig = For(bi212, 12000); shortConfig.CoincidenceWindowSeconds = 1e-7;
+    var timed212 = await service.RunSimulationAsync(shortConfig);
+    Fraction(timed212, "Po212", 2.943e-7, 1e-7);
+
+    var supported = new ActivitySupport("bi214_po214_ownership_fixture", 2, "Bi214", 1194, "RadioactiveDecay6.1.2");
+    var ownedConfig = For(bi214, 12000);
+    ownedConfig.NuclideMixture = new() { new(bi214, 100, supported), new(po214, 100, supported) };
+    var owned = await service.RunSimulationAsync(ownedConfig);
+    var ownership = owned.Metadata.TimingDiagnostics!;
+    Require(Count(ownership.DescendantDecays, "Po214") == 0 && Count(ownership.LateDecays, "Po214") == 0 &&
+        Count(ownership.IndependentlyOwnedDecays, "Po214") > 4000,
+        "A separately sampled Po-214 population cannot also decay in its Bi-214 ancestor block");
+    var intrinsic = For(RadionuclideLibrary.GetById("Am241")!, 1000);
+    intrinsic.MaxEnergyKeV = 7000; intrinsic.Channels = 8192;
+    intrinsic.RecordTrajectories = true; intrinsic.MaxRecordedTrajectories = 20;
+    double window = intrinsic.WindowThicknessMm >= 0 ? intrinsic.WindowThicknessMm : intrinsic.CasingThicknessMm;
+    intrinsic.SourceZMm = -(intrinsic.DetectorLengthMm / 2 + intrinsic.ReflectorThicknessMm + window + intrinsic.StandoffDistanceMm);
+    intrinsic.Encapsulation.Enabled = false;
+    var fullRecoil = await service.RunSimulationAsync(intrinsic);
+    intrinsic.DecayTimingMode = DecayTimingMode.LegacyDelayedResponse;
+    var oldRecoil = await service.RunSimulationAsync(intrinsic);
+    Require(Mean(fullRecoil) > 5600 && Mean(fullRecoil) < 5650, "Contained response must include the full approximately 5637.82 keV decay energy");
+    // A prompt in-flight IT can hand recoil energy to the next Np track. Account for the whole recoil lineage per event.
+    var recoilDeposits = fullRecoil.Trajectories!.Select(e => e.Tracks.Where(t => t.Particle.StartsWith("Np237"))
+        .Sum(t => t.Steps.Sum(s => s.EdepKeV))).ToList();
+    Require(recoilDeposits.Count >= 15 && recoilDeposits.All(edep => edep > 50),
+        "Recorded Np recoil tracks must actually deposit energy before reaching the nuclear boundary");
+    Require(Count(fullRecoil.Metadata.TimingDiagnostics!.BoundaryDecays, "Np237") > 900,
+        "Np-237 must reach its decay boundary after transport");
+    Console.WriteLine($"PASS internal alpha/recoil transport: local mean {Mean(fullRecoil):F2} vs legacy {Mean(oldRecoil):F2} keV; recorded recoil lineages deposit {recoilDeposits.Min():F2}–{recoilDeposits.Max():F2} keV.");
+
+    var flight = new SimulationConfig { EmissionMode = SourceEmissionMode.DiscreteLines, Threads = 1, TotalEvents = 2000,
+        CoincidenceWindowSeconds = 1e-16, DiscreteLines = new() { new(661.657, 1) } };
+    var gated = await service.RunSimulationAsync(flight);
+    Require(gated.RawCounts.Sum() == 0 && gated.Metadata.PrimaryPhotonHistories!.Sum(p => p.Histories) == 2000,
+        "A tiny photon window must gate detection while preserving emission accounting");
+    Require(gated.Metadata.TimingDiagnostics!.LateTracks + gated.Metadata.TimingDiagnostics.RejectedDepositSteps > 0,
+        "Rejected late transport must be observable");
+    flight.DecayTimingMode = DecayTimingMode.LegacyDelayedResponse;
+    var ungated = await service.RunSimulationAsync(flight);
+    Require(ungated.RawCounts.Sum() > 0, "Explicit legacy photon behavior remains available");
+
+    foreach (var (id, energy) in new[] { ("Cs137", 661.657), ("Mo99", 140.51), ("Sn113", 391.7), ("Ce144", 133.52) })
+    {
+        var calibration = For(RadionuclideLibrary.GetById(id)!, 5000);
+        var spectrum = await service.RunSimulationAsync(calibration);
+        Require(spectrum.Metadata.TimingPolicy == DecayTiming.LegacyPolicy &&
+            spectrum.RawCounts.Where((n, ch) => Math.Abs((ch + .5) * spectrum.KeVPerChannel - energy) < 5).Sum() > 0,
+            "Legacy calibration response was lost: " + id);
+    }
+    int audited = 0;
+    foreach (var n in RadionuclideLibrary.All.Where(n => n.SourceType == NuclideSourceType.RadioactiveIon && !DecayTiming.DelayedResponseIds.Contains(n.Id)))
+    {
+        var spectrum = await service.RunSimulationAsync(For(n, 200));
+        Require(spectrum.Metadata.TimingPolicy == DecayTiming.LocalPolicy && spectrum.Metadata.TimingDiagnostics!.RootDecays == 200,
+            "Catalog root/timing audit: " + n.Id);
+        Require(spectrum.Metadata.TimingDiagnostics!.MaximumScoredTimeSeconds < 10e-6, "Scoring-window audit: " + n.Id);
+        audited++;
+    }
+    Console.WriteLine($"PASS {audited} physical catalog roots under local timing; four delayed-response entries retain scoped legacy behavior.");
+}
+Console.WriteLine("PASS timing selection, historical migration, snapshots and continuation identity.");
+
+static NuclideDefinition Nuclide(string id, int z, int a, double halfLife) => new()
+{ Id = id, Name = id, Z = z, A = a, SourceType = NuclideSourceType.RadioactiveIon, HalfLifeSeconds = halfLife };
+static SimulationConfig For(NuclideDefinition nuclide, long events = 1000) => new()
+{ Nuclide = nuclide, Source = nuclide.Id, TotalEvents = events, Threads = 1, Channels = 4096, MaxEnergyKeV = 4000, Seed = 24680 };
+// Geant4 names excited states Po214[...]; their prompt IT decays are not ground-state Po-214 alpha decays.
+static long Count(Dictionary<string, long> values, string groundState) => values.GetValueOrDefault(groundState);
+static double Mean(McaSpectrum spectrum) => spectrum.RawCounts.Select((n, i) => n * (i + .5) * spectrum.KeVPerChannel).Sum() / spectrum.RawCounts.Sum();
+static void Fraction(McaSpectrum spectrum, string isotope, double halfLife, double window)
+{
+    var diagnostics = spectrum.Metadata.TimingDiagnostics!;
+    long accepted = Count(diagnostics.DescendantDecays, isotope), late = Count(diagnostics.LateDecays, isotope);
+    long total = accepted + late;
+    double probability = 1 - Math.Exp(-Math.Log(2) * window / halfLife);
+    Require(total > 6000 && accepted > 0 && late > 0 &&
+        Math.Abs(accepted - total * probability) < 6 * Math.Sqrt(total * probability * (1 - probability)),
+        $"Sampled {isotope} time distribution: {accepted}/{total}, expected {probability:P3}");
+    Require(diagnostics.MaximumAcceptedDecayTimeSeconds < window && diagnostics.MaximumScoredTimeSeconds < window,
+        "Accepted decay/scoring time exceeds the configured half-open window");
+    Console.WriteLine($"PASS {isotope}: {accepted}/{total} in-window decays ({accepted / (double)total:P3}); exponential expectation {probability:P3}.");
+}
+static void Require(bool value, string message) { if (!value) throw new Exception(message); }

@@ -1,4 +1,5 @@
 #include "PhysicsList.hh"
+#include "WindowedRadioactiveDecay.hh"
 
 #include "G4EmStandardPhysics_option4.hh"
 #include "G4EmStandardPhysics_option1.hh"
@@ -36,7 +37,7 @@ PhysicsList::PhysicsList(const PhysicsConfig& config) : G4VModularPhysicsList(),
     RegisterPhysics(new G4DecayPhysics());
 
     // Radioactive decay physics
-    RegisterPhysics(new G4RadioactiveDecayPhysics());
+    RegisterPhysics(new WindowedRadioactiveDecayPhysics());
 }
 
 void PhysicsList::SetCuts()

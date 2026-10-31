@@ -11,7 +11,8 @@ public sealed record SourceNuclideItemSnapshot(
     double ActivityKBq,
     bool IsEnabled,
     double CoolingTimeMinutes,
-    double LiveTimeSeconds);
+    double LiveTimeSeconds,
+    ActivitySupport? Support = null);
 
 public sealed record DiscreteLineItemSnapshot(
     double EnergyKeV,
@@ -29,13 +30,19 @@ public sealed class ExperimentSetupSnapshot
     public SourceEmissionMode SelectedEmissionMode { get; init; }
     public int SelectedEmissionModeIndex { get; init; }
     public int SelectedCocktailPresetIndex { get; init; }
+    public string? SelectedCocktailPresetId { get; init; }
     public int SelectedAddNuclideIndex { get; init; }
     public int SelectedNuclideIndex { get; init; }
     public double CoolingTimeMinutes { get; init; }
+    // Missing fields identify historical snapshots, whose timing semantics must remain legacy.
+    public DecayTimingMode DecayTimingMode { get; init; } = DecayTimingMode.LegacyDelayedResponse;
+    public double CoincidenceWindowMicroseconds { get; init; } = 10;
     public List<SourceNuclideItemSnapshot> ActiveNuclides { get; init; } = new();
 
     // 2. Discrete Photon Lines
     public int SelectedDiscretePresetIndex { get; init; }
+    public string? SelectedDiscretePresetId { get; init; }
+    public PhotonSourceSettings? PhotonSource { get; init; }
     public double NewLineEnergyKeV { get; init; }
     public double NewLineIntensity { get; init; }
     public string NewLineDescription { get; init; } = string.Empty;
@@ -288,6 +295,8 @@ public sealed class ExperimentSetupSnapshot
         if (HasGeometryChanges(other)) return true;
 
         if (SelectedEmissionMode != other.SelectedEmissionMode) return true;
+        if (DecayTimingMode != other.DecayTimingMode || CoincidenceWindowMicroseconds != other.CoincidenceWindowMicroseconds) return true;
+        if (PhotonSource != other.PhotonSource) return true;
         if (Math.Abs(CoolingTimeMinutes - other.CoolingTimeMinutes) > 1e-4) return true;
         if (Math.Abs(EffectiveEmissionRate - other.EffectiveEmissionRate) > 1e-4) return true;
         if (Channels != other.Channels) return true;
@@ -300,6 +309,7 @@ public sealed class ExperimentSetupSnapshot
             var a = ActiveNuclides[i];
             var b = other.ActiveNuclides[i];
             if (a.NuclideId != b.NuclideId ||
+                a.Support != b.Support ||
                 a.IsEnabled != b.IsEnabled ||
                 Math.Abs(a.ActivityKBq - b.ActivityKBq) > 1e-4)
             {
@@ -348,6 +358,7 @@ public sealed class ExperimentSetupSnapshot
 
     public bool HasExpectedLinesChanges(ExperimentSetupSnapshot other)
     {
+        if (PhotonSource != other.PhotonSource) return true;
         if (SelectedEmissionMode != other.SelectedEmissionMode) return true;
         if (Math.Abs(MaxEnergyKeV - other.MaxEnergyKeV) > 1e-4) return true;
 
@@ -355,6 +366,7 @@ public sealed class ExperimentSetupSnapshot
         for (int i = 0; i < ActiveNuclides.Count; i++)
         {
             if (ActiveNuclides[i].NuclideId != other.ActiveNuclides[i].NuclideId ||
+                ActiveNuclides[i].Support != other.ActiveNuclides[i].Support ||
                 ActiveNuclides[i].IsEnabled != other.ActiveNuclides[i].IsEnabled ||
                 Math.Abs(ActiveNuclides[i].ActivityKBq - other.ActiveNuclides[i].ActivityKBq) > 1e-4)
             {
@@ -409,20 +421,28 @@ public partial class MainViewModel
             SelectedEmissionMode = _selectedEmissionMode,
             SelectedEmissionModeIndex = (int)_selectedEmissionMode,
             SelectedCocktailPresetIndex = _selectedCocktailPresetIndex,
+            SelectedCocktailPresetId = _selectedCocktailPresetIndex >= 0 && _selectedCocktailPresetIndex < CocktailPresets.Count
+                ? CocktailPresets[_selectedCocktailPresetIndex].Id : null,
             SelectedAddNuclideIndex = _selectedAddNuclideIndex,
             SelectedNuclideIndex = _selectedNuclideIndex,
             CoolingTimeMinutes = _coolingTimeMinutes,
+            DecayTimingMode = _decayTimingMode,
+            CoincidenceWindowMicroseconds = _coincidenceWindowMicroseconds,
             ActiveNuclides = ActiveNuclides.Select(n => new SourceNuclideItemSnapshot(
                 n.Nuclide?.Id ?? string.Empty,
                 n.Nuclide?.Name ?? string.Empty,
                 n.ActivityKBq,
                 n.IsEnabled,
                 n.CoolingTimeMinutes,
-                n.LiveTimeSeconds
+                n.LiveTimeSeconds,
+                n.Support
             )).ToList(),
 
             // 2. Discrete Lines
             SelectedDiscretePresetIndex = _selectedDiscretePresetIndex,
+            SelectedDiscretePresetId = _selectedDiscretePresetIndex >= 0 && _selectedDiscretePresetIndex < DiscreteLinePresets.Count
+                ? DiscreteLinePresets[_selectedDiscretePresetIndex].Id : null,
+            PhotonSource = SavedPhotonSource,
             NewLineEnergyKeV = _newLineEnergyKeV,
             NewLineIntensity = _newLineIntensity,
             NewLineDescription = _newLineDescription,
@@ -578,9 +598,16 @@ public partial class MainViewModel
 
         _selectedEmissionMode = snapshot.SelectedEmissionMode;
         _selectedCocktailPresetIndex = snapshot.SelectedCocktailPresetIndex;
+        if (snapshot.SelectedCocktailPresetId != null)
+            _selectedCocktailPresetIndex = CocktailPresets.ToList().FindIndex(p => p.Id == snapshot.SelectedCocktailPresetId);
+        else if ((_selectedCocktailPresetIndex == 2 || _selectedCocktailPresetIndex == 3) &&
+                 snapshot.ActiveNuclides.All(n => n.Support == null))
+            _selectedCocktailPresetIndex = -1; // Historical mixtures retain their original independent activities.
         _selectedAddNuclideIndex = snapshot.SelectedAddNuclideIndex;
         _selectedNuclideIndex = snapshot.SelectedNuclideIndex;
         _coolingTimeMinutes = snapshot.CoolingTimeMinutes;
+        _decayTimingMode = snapshot.DecayTimingMode;
+        _coincidenceWindowMicroseconds = snapshot.CoincidenceWindowMicroseconds;
 
         ActiveNuclides.Clear();
         foreach (var s in snapshot.ActiveNuclides)
@@ -588,13 +615,19 @@ public partial class MainViewModel
             var nuclide = Nuclides.FirstOrDefault(n => n.Id == s.NuclideId)
                           ?? Nuclides.FirstOrDefault(n => n.Name == s.NuclideName)
                           ?? SelectedNuclide;
-            var item = new SourceNuclideItem(nuclide, s.ActivityKBq) { IsEnabled = s.IsEnabled };
+            var item = new SourceNuclideItem(nuclide, s.ActivityKBq, s.Support) { IsEnabled = s.IsEnabled };
             item.UpdateTiming(s.CoolingTimeMinutes, s.LiveTimeSeconds);
             item.PropertyChanged += (o, e) => NotifyCocktailMetrics();
             ActiveNuclides.Add(item);
         }
 
         _selectedDiscretePresetIndex = snapshot.SelectedDiscretePresetIndex;
+        if (snapshot.SelectedDiscretePresetId != null)
+            _selectedDiscretePresetIndex = DiscreteLinePresets.ToList().FindIndex(p => p.Id == snapshot.SelectedDiscretePresetId);
+        _photonPresetId = snapshot.PhotonSource?.PresetId;
+        _photonPresetRevision = snapshot.PhotonSource?.Revision ?? 0;
+        _photonNormalizationIndex = (int)(snapshot.PhotonSource?.Normalization ?? PhotonNormalization.EmittedPhotonRate);
+        _photonParentActivityKBq = snapshot.PhotonSource?.ParentActivityKBq ?? 100;
         _newLineEnergyKeV = snapshot.NewLineEnergyKeV;
         _newLineIntensity = snapshot.NewLineIntensity;
         _newLineDescription = snapshot.NewLineDescription;
@@ -604,9 +637,10 @@ public partial class MainViewModel
         foreach (var d in snapshot.DiscreteLines)
         {
             var item = new DiscreteLineItem(d.EnergyKeV, d.Intensity, d.Description);
-            item.PropertyChanged += (s, e) => { FormatDiscreteLinesAsText(); UpdateRoiSeedingForCurrentMode(); RefreshExpectedEmissionLines(); SpectrumDisplayOptionsChanged?.Invoke(); };
+            item.PropertyChanged += (s, e) => HandleDiscreteLineEdit();
             DiscreteLines.Add(item);
         }
+        snapshot.PhotonSource?.Validate(DiscreteLines.ToList());
 
         _selectedSpectrumPresetIndex = snapshot.SelectedSpectrumPresetIndex;
         _spectrumBinsTextInput = snapshot.SpectrumBinsTextInput;
@@ -839,6 +873,16 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(SourceSummaryBadge));
         OnPropertyChanged(nameof(SelectedCocktailPresetIndex));
         OnPropertyChanged(nameof(SelectedDiscretePresetIndex));
+        OnPropertyChanged(nameof(DecayTimingModeIndex));
+        OnPropertyChanged(nameof(CoincidenceWindowMicroseconds));
+        OnPropertyChanged(nameof(DecayTimingSummary));
+        OnPropertyChanged(nameof(HasEvaluatedPhotonPreset));
+        OnPropertyChanged(nameof(IsParentPhotonNormalization));
+        OnPropertyChanged(nameof(CanEditPhotonRate));
+        OnPropertyChanged(nameof(PhotonNormalizationIndex));
+        OnPropertyChanged(nameof(PhotonParentActivityKBq));
+        OnPropertyChanged(nameof(PhotonSourceSummary));
+        OnPropertyChanged(nameof(DiscreteIntensityLabel));
         OnPropertyChanged(nameof(SelectedSpectrumPresetIndex));
         OnPropertyChanged(nameof(SelectedSourceGeometryIndex));
         OnPropertyChanged(nameof(SelectedContainerPresetIndex));

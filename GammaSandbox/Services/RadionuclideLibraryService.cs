@@ -88,7 +88,13 @@ namespace GammaSandbox.Services
         public NuclideDefinition GetById(string id)
         {
             EnsureLoaded();
-            if (string.IsNullOrWhiteSpace(id)) return _nuclides.Count > 0 ? _nuclides[0] : new NuclideDefinition();
+            return FindById(id) ?? (_nuclides.Count > 0 ? _nuclides[0] : new NuclideDefinition());
+        }
+
+        public NuclideDefinition? FindById(string id)
+        {
+            EnsureLoaded();
+            if (string.IsNullOrWhiteSpace(id)) return null;
 
             string cleanQuery = id.Replace("-", "").Replace("_", "").Trim();
             var found = _nuclides.FirstOrDefault(n =>
@@ -97,7 +103,7 @@ namespace GammaSandbox.Services
                 string.Equals(n.Id.Replace("-", "").Replace("_", ""), cleanQuery, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(n.Name.Replace("-", "").Replace("_", ""), cleanQuery, StringComparison.OrdinalIgnoreCase));
 
-            return found ?? (_nuclides.Count > 0 ? _nuclides[0] : new NuclideDefinition());
+            return found;
         }
     }
 }

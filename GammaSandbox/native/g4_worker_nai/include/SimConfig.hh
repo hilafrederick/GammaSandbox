@@ -13,6 +13,12 @@
 
 inline std::atomic<double> g_TimeWindowSeconds{10.0e-6};
 
+inline void ValidateFloatingState(const std::string& value, double energyKeV) {
+    if (!value.empty() && (value.size() != 1 || std::string("XYZUVWRSTABCDE").find(value[0]) == std::string::npos ||
+        !std::isfinite(energyKeV) || energyKeV <= 0))
+        throw std::invalid_argument("Invalid nuclear floating level identity");
+}
+
 
 struct NuclideSourceConfig {
     std::string name = "cs137";
@@ -20,9 +26,14 @@ struct NuclideSourceConfig {
     int a = 0;
     int isomer_level = 0;
     double isomer_energy_kev = 0.0;
+    std::string float_level_base;
     double activity_kBq = 37.0;
     double weight = 1.0;
     double half_life_s = 0.0;
+    std::string activity_model = "independent_inventory";
+    double activity_half_life_s = 0.0;
+    std::string support_parent_id;
+    std::string support_preset_id;
 };
 
 struct DiscreteLine {
@@ -119,8 +130,12 @@ struct MarinelliConfig {
 };
 
 struct SourceConfig {
+    int source_model_version = 0; // Legacy CLI input is accepted; output identifies current support.
+    std::string source_signature;
+    std::string timing_policy = "legacy_mean_lifetime_window_v1";
     bool evolve_activity = false;
     bool record_pulses = false;
+    bool record_decay_photons = false;
     long long acquisition_history_offset = 0;
     std::string source_mode = "radioactive_decay"; // "radioactive_decay", "discrete_lines", "histogram_spectrum"
     std::string type = "discrete";      // "discrete" or "ion"
@@ -130,6 +145,7 @@ struct SourceConfig {
     int a = 60;
     int isomer_level = 0;
     double isomer_energy_kev = 0.0;
+    std::string float_level_base;
     bool in_well = false;
     double disk_radius_mm = 2.5;
     std::vector<NuclideSourceConfig> nuclides;
@@ -263,6 +279,7 @@ struct SimConfig {
     double maxEnergy_keV = 3000.0;
     std::string outputPath = "spectrum.json";
     bool emitProgress = false;
+    bool profile_transport = false;
     bool streamOutput = false;
     bool preservePrngState = false;
     bool restorePrngAfterRun = false;
@@ -401,6 +418,7 @@ struct SimConfig {
     bool LoadFromJsonString(const std::string& content, std::string* outError = nullptr) {
         try {
             auto root = json::Parser::parse(content);
+            if (root.has("profile_transport")) profile_transport = root["profile_transport"].get_bool(false);
             if (root.has("physics")) physics.Load(root["physics"]);
             if (!root.is_object()) {
                 if (outError) *outError = "Root JSON token is not an object";
@@ -508,6 +526,7 @@ struct SimConfig {
                 auto src = root["source"];
                 if (src.has("evolve_activity")) source.evolve_activity = src["evolve_activity"].get_bool(false);
                 if (src.has("record_pulses")) source.record_pulses = src["record_pulses"].get_bool(false);
+                if (src.has("record_decay_photons")) source.record_decay_photons = src["record_decay_photons"].get_bool(false);
                 if (src.has("acquisition_history_offset")) source.acquisition_history_offset = src["acquisition_history_offset"].get_int64(0);
                 if (src.has("geometry")) source.geometry = src["geometry"].get_string(source.geometry);
                 if (src.has("type")) source.type = src["type"].get_string(source.type);
@@ -517,6 +536,8 @@ struct SimConfig {
                 if (src.has("isomer_level")) source.isomer_level = src["isomer_level"].get_int(source.isomer_level);
                 if (src.has("isomer_energy_kev")) source.isomer_energy_kev = src["isomer_energy_kev"].get_double(source.isomer_energy_kev);
                 if (src.has("isomerEnergyKeV")) source.isomer_energy_kev = src["isomerEnergyKeV"].get_double(source.isomer_energy_kev);
+                if (src.has("float_level_base")) source.float_level_base = src["float_level_base"].get_string();
+                ValidateFloatingState(source.float_level_base, source.isomer_energy_kev);
                 if (src.has("in_well")) source.in_well = src["in_well"].get_bool(source.in_well);
                 if (src.has("disk_radius_mm")) source.disk_radius_mm = src["disk_radius_mm"].get_double(source.disk_radius_mm);
                 if (src.has("standoff_distance_mm")) source.standoff_distance_mm = src["standoff_distance_mm"].get_double(source.standoff_distance_mm);
@@ -587,6 +608,17 @@ struct SimConfig {
                     if (enc.has("backingThicknessMm")) source.encapsulation.backing_thickness_mm = enc["backingThicknessMm"].get_double(source.encapsulation.backing_thickness_mm);
                 }
 
+                source.source_model_version = src.has("source_model_version") ? src["source_model_version"].get_int() : 0;
+                source.source_signature = src.has("source_signature") ? src["source_signature"].get_string() : "";
+                if (source.source_model_version != 0 && source.source_model_version != 2 && source.source_model_version != 3 && source.source_model_version != 4 && source.source_model_version != 5)
+                    throw std::invalid_argument("Unsupported source model version");
+                if (source.source_model_version >= 2 && (source.source_signature.size() != 64 ||
+                    source.source_signature.find_first_not_of("0123456789ABCDEF") != std::string::npos))
+                    throw std::invalid_argument("Source signature must be a SHA-256 identifier");
+                source.timing_policy = src.has("timing_policy") ? src["timing_policy"].get_string() : "legacy_mean_lifetime_window_v1";
+                if ((source.source_model_version >= 4 && !src.has("timing_policy")) ||
+                    (source.timing_policy != "local_decay_block_v1" && source.timing_policy != "legacy_mean_lifetime_window_v1"))
+                    throw std::invalid_argument("An explicit supported decay timing policy is required");
                 if (src.has("source_mode")) source.source_mode = src["source_mode"].get_string(source.source_mode);
                 if (src.has("sourceMode")) source.source_mode = src["sourceMode"].get_string(source.source_mode);
 
@@ -605,10 +637,23 @@ struct SimConfig {
                             if (item.has("isomer_level")) n.isomer_level = item["isomer_level"].get_int();
                             if (item.has("isomer_energy_kev")) n.isomer_energy_kev = item["isomer_energy_kev"].get_double();
                             if (item.has("isomerEnergyKeV")) n.isomer_energy_kev = item["isomerEnergyKeV"].get_double();
+                            if (item.has("float_level_base")) n.float_level_base = item["float_level_base"].get_string();
+                            ValidateFloatingState(n.float_level_base, n.isomer_energy_kev);
                             if (item.has("activity_kBq")) n.activity_kBq = item["activity_kBq"].get_double(37.0);
                             if (item.has("weight")) n.weight = item["weight"].get_double(n.activity_kBq);
                             else n.weight = n.activity_kBq;
                             if (item.has("half_life_s")) n.half_life_s = item["half_life_s"].get_double();
+                            if (item.has("activity_model")) n.activity_model = item["activity_model"].get_string();
+                            if (item.has("activity_half_life_s")) n.activity_half_life_s = item["activity_half_life_s"].get_double();
+                            if (item.has("support_parent_id")) n.support_parent_id = item["support_parent_id"].get_string();
+                            if (item.has("support_preset_id")) n.support_preset_id = item["support_preset_id"].get_string();
+                            if (n.activity_model != "independent_inventory" && n.activity_model != "supported_equilibrium")
+                                throw std::invalid_argument("Unknown inventory activity model");
+                            if (n.activity_model == "supported_equilibrium" &&
+                                (source.source_model_version < 2 || n.support_parent_id.empty() ||
+                                 !std::isfinite(n.activity_half_life_s) || n.activity_half_life_s <= 0 ||
+                                 !std::isfinite(n.activity_kBq) || n.activity_kBq <= 0))
+                                throw std::invalid_argument("Supported equilibrium requires an explicit parent activity law and source version 2 or 3");
 
                             // Auto-resolve Z and A from name if omitted
                             if (n.z <= 0 || n.a <= 0) {
@@ -720,6 +765,7 @@ struct SimConfig {
                     n.a = source.a;
                     n.isomer_level = source.isomer_level;
                     n.isomer_energy_kev = source.isomer_energy_kev;
+                    n.float_level_base = source.float_level_base;
                     n.activity_kBq = 37.0;
                     n.weight = 1.0;
                     if (n.z <= 0 || n.a <= 0) {
@@ -832,9 +878,32 @@ struct SimConfig {
             else if (root.has("time_window_us")) time_window_seconds = root["time_window_us"].get_double(10.0) * 1.0e-6;
             else if (root.has("coincidence_window_us")) time_window_seconds = root["coincidence_window_us"].get_double(10.0) * 1.0e-6;
 
-            g_TimeWindowSeconds.store(time_window_seconds, std::memory_order_release);
+            if (!std::isfinite(time_window_seconds) || time_window_seconds <= 0)
+                throw std::invalid_argument("Coincidence window must be positive and finite");
+            if (source.record_decay_photons && (source.source_mode != "radioactive_decay" || source.timing_policy != "local_decay_block_v1"))
+                throw std::invalid_argument("Decay-photon diagnostics require a local radioactive decay source");
 
+            // Also validate fallback single-isotope input, not just explicit mixture rows.
+            if (source.source_mode == "radioactive_decay") {
+                for (const auto& n : source.nuclides) {
+                    if ((n.support_preset_id == "th232_eq_extended_main_branches" || n.support_preset_id == "u238_eq_extended_main_branches") &&
+                        source.timing_policy != "local_decay_block_v1")
+                        throw std::invalid_argument("Extended actinide inventories require local decay-block timing");
+                    if (source.timing_policy == "local_decay_block_v1" &&
+                        ((n.z == 55 && n.a == 137) || (n.z == 58 && n.a == 144) ||
+                         (n.z == 42 && n.a == 99) || (n.z == 50 && n.a == 113)))
+                        throw std::invalid_argument("This delayed calibration source requires the explicit legacy timing policy");
+                    std::string name;
+                    for (char c : n.name) if (c != '-' && c != '_' && c != ' ')
+                        name += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                    if (name == "th232series" || name == "th232progeny" || name == "u238series" || name == "u238progeny")
+                        throw std::invalid_argument("Series aliases require an explicit equilibrium inventory or photon source");
+                    if (n.activity_model == "supported_equilibrium" && !source.evolve_activity)
+                        throw std::invalid_argument("Supported equilibrium requires activity evolution");
+                }
+            }
             detector.Validate();
+            g_TimeWindowSeconds.store(time_window_seconds, std::memory_order_release);
             return true;
         } catch (const std::exception& ex) {
             std::cerr << "[ERROR] Exception parsing config JSON: " << ex.what() << std::endl;

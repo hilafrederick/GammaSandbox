@@ -14,6 +14,8 @@ public:
     void EndOfEventAction(const G4Event* event) override;
 
     void AddEdep(G4double edep) { fEdep += edep; }
+    void AddTimedEdep(G4double edep, G4double globalTime);
+    bool UsesLocalTiming() const { return fConfig.source.timing_policy == "local_decay_block_v1"; }
 
     void SetEventT0(G4double t) { if (fEventT0 < 0.0) fEventT0 = t; }
     G4double GetEventT0() const { return fEventT0; }

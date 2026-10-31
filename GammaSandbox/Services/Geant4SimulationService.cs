@@ -58,7 +58,7 @@ namespace GammaSandbox.Services
 
         public long Seed { get; set; } = 42;
 
-        private void ValidateCheckpointPhysics(string path, PhysicsConfiguration requested)
+        private void ValidateCheckpointPhysics(string path, PhysicsConfiguration requested, string? sourceSignature = null)
         {
             var metadataPath = path + ".physics.json";
             if (!File.Exists(metadataPath))
@@ -66,6 +66,27 @@ namespace GammaSandbox.Services
             var provenance = JsonSerializer.Deserialize<PhysicsProvenance>(File.ReadAllText(metadataPath));
             if (provenance?.Requested != requested || (_lastPhysicsProvenance != null && provenance.Effective.Geant4Version != _lastPhysicsProvenance.Effective.Geant4Version))
                 throw new InvalidOperationException("The random-engine checkpoint belongs to different physics. Start a new acquisition.");
+            if (sourceSignature != null)
+            {
+                if (!File.Exists(path + ".source.json") ||
+                    JsonSerializer.Deserialize<string>(File.ReadAllText(path + ".source.json")) != sourceSignature)
+                    throw new InvalidOperationException("The random-engine checkpoint belongs to a different or legacy source/timing model. Start a new acquisition.");
+            }
+        }
+
+        private static void VerifySource(SimulationConfig config, SpectrumMetadata metadata)
+        {
+            if (metadata.SourceModelVersion != SourceModel.Version || metadata.SourceSignature != SourceModel.Signature(config) ||
+                metadata.TimingPolicy != DecayTiming.Resolve(config) || metadata.TransportPolicy != SourceModel.TransportPolicy ||
+                metadata.CoincidenceWindowSeconds != config.CoincidenceWindowSeconds ||
+                metadata.DecayOwnershipPolicy != (metadata.TimingPolicy == DecayTiming.LocalPolicy ? DecayTiming.OwnershipPolicy : "legacy_recursive_isomers_v1"))
+                throw new InvalidOperationException("The native worker did not confirm the requested source activity model. Rebuild or update g4_worker_nai.");
+            if (metadata.TimingPolicy == DecayTiming.LocalPolicy && metadata.TimingDiagnostics == null)
+                throw new InvalidOperationException("The native worker omitted local decay timing diagnostics.");
+            if (config.EmissionMode == SourceEmissionMode.DiscreteLines &&
+                (metadata.PrimaryPhotonHistories == null || metadata.PrimaryPhotonHistories.Any(p => p.Histories < 0 || !double.IsFinite(p.EnergyKeV)) ||
+                 metadata.PrimaryPhotonHistories.Sum(p => p.Histories) != config.TotalEvents))
+                throw new InvalidOperationException("The native worker did not account for exactly one primary photon per history.");
         }
 
         private static void VerifyPhysics(PhysicsConfiguration requested, PhysicsProvenance? applied)
@@ -97,12 +118,14 @@ namespace GammaSandbox.Services
         private Channel<string>? _daemonChannel;
         private int _daemonThreads;
         private PhysicsConfiguration? _daemonPhysics;
+        private string? _daemonSourceSignature;
         private PhysicsProvenance? _lastPhysicsProvenance;
         private int _activeAcquisition;
         private string? _lastCommittedPrngB64;
 
         public string? LastCommittedPrngB64 => _lastCommittedPrngB64;
         public PhysicsProvenance? LastCommittedPhysics => _lastPhysicsProvenance;
+        public string? LastCommittedSourceSignature => _daemonSourceSignature;
 
         public void SetCommittedPrngB64(string? prngB64)
         {
@@ -296,6 +319,7 @@ namespace GammaSandbox.Services
             ArgumentNullException.ThrowIfNull(config);
             if (config.Physics == null) throw new ArgumentException("Physics configuration cannot be null. Omit it to use defaults.", nameof(config));
             config.Physics.Validate();
+            SourceModel.Validate(config);
             DetectorValidation.Validate(config);
             if (Interlocked.CompareExchange(ref _activeAcquisition, 1, 0) != 0)
                 throw new InvalidOperationException("An acquisition or trajectory run is already active in this simulation service. Physics is frozen until it finishes.");
@@ -325,7 +349,7 @@ namespace GammaSandbox.Services
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!string.IsNullOrEmpty(config.RestoreEngineStatusPath) && File.Exists(config.RestoreEngineStatusPath))
-                ValidateCheckpointPhysics(config.RestoreEngineStatusPath, config.Physics);
+                ValidateCheckpointPhysics(config.RestoreEngineStatusPath, config.Physics, SourceModel.Signature(config));
             var engine = DiscoverEngine();
             string workerExe = engine.WorkerExePath;
             string outputJson = config.OutputPath ?? Path.Combine(Path.GetTempPath(), $"g4_spec_{Guid.NewGuid():N}.json");
@@ -333,8 +357,11 @@ namespace GammaSandbox.Services
 
             var nuclide = config.Nuclide ?? RadionuclideLibrary.GetById(config.Source ?? "Cs137");
 
-            var clock = config.AcquisitionClock ?? AcquisitionClock.Create(config.EmissionMode, nuclide,
-                config.ActivityKBq, config.CoolingTimeSeconds, config.EffectiveEmissionRate, config.NuclideMixture);
+            var resolvedClock = AcquisitionClock.Create(config.EmissionMode, nuclide,
+                config.ActivityKBq, config.CoolingTimeSeconds, config.EffectiveEmissionRate, config.NuclideMixture, config.PhotonSource);
+            var clock = config.AcquisitionClock ?? resolvedClock;
+            if (!clock.SameSource(resolvedClock))
+                throw new InvalidOperationException("The acquisition clock does not describe the configured source activity model.");
             if (config.AcquisitionHistoryOffset < 0 || config.TotalEvents < 1 ||
                 config.TotalEvents > clock.MaximumHistories - config.AcquisitionHistoryOffset)
                 throw new InvalidOperationException("The requested batch exceeds the remaining source inventory. Reduce +Histories or +Time.");
@@ -357,7 +384,7 @@ namespace GammaSandbox.Services
                     record_pulses = config.RecordPulses,
                     geometry = config.SourceGeometry,
                     type = "discrete",
-                    isotope = "Discrete",
+                    isotope = SourceModel.DisplayName(config),
                     is_cascade = false,
                     in_well = config.SourceInWell,
                     disk_radius_mm = config.SourceDiskRadiusMm,
@@ -483,9 +510,14 @@ namespace GammaSandbox.Services
                         a = n.Nuclide.A,
                         isomer_level = n.Nuclide.IsomerLevel,
                         isomer_energy_kev = n.Nuclide.IsomerEnergyKeV,
+                        float_level_base = n.Nuclide.FloatLevelBase ?? "",
                         activity_kBq = n.CurrentActivityKBq,
                         weight = n.CurrentActivityKBq,
-                        half_life_s = double.IsFinite(n.Nuclide.HalfLifeSeconds) ? n.Nuclide.HalfLifeSeconds : 0
+                        half_life_s = double.IsFinite(n.Nuclide.HalfLifeSeconds) ? n.Nuclide.HalfLifeSeconds : 0,
+                        activity_model = n.ActivityModel,
+                        activity_half_life_s = double.IsFinite(n.ActivityHalfLifeSeconds) ? n.ActivityHalfLifeSeconds : 0,
+                        support_parent_id = n.Support?.ParentNuclideId ?? "",
+                        support_preset_id = n.Support?.PresetId ?? ""
                     }).ToArray();
                 }
                 else
@@ -500,6 +532,7 @@ namespace GammaSandbox.Services
                             a = nuclide.A,
                             isomer_level = nuclide.IsomerLevel,
                             isomer_energy_kev = nuclide.IsomerEnergyKeV,
+                            float_level_base = nuclide.FloatLevelBase ?? "",
                             activity_kBq = clock.InitialRate / 1000,
                             weight = clock.InitialRate / 1000,
                             half_life_s = double.IsFinite(nuclide.HalfLifeSeconds) ? nuclide.HalfLifeSeconds : 0
@@ -515,7 +548,7 @@ namespace GammaSandbox.Services
                     acquisition_history_offset = config.AcquisitionHistoryOffset,
                     geometry = config.SourceGeometry,
                     type = "ion",
-                    isotope = nuclide.Name,
+                    isotope = SourceModel.DisplayName(config),
                     z = nuclide.Z,
                     a = nuclide.A,
                     isomer_level = nuclide.IsomerLevel,
@@ -572,6 +605,15 @@ namespace GammaSandbox.Services
 
             long seedToUse = config.Seed > 0 ? config.Seed : Seed;
 
+            // All emission modes carry an explicit protocol handshake.
+            var sourceNode = JsonSerializer.SerializeToNode(sourceObj)!;
+            sourceNode["source_model_version"] = SourceModel.Version;
+            sourceNode["source_signature"] = SourceModel.Signature(config);
+            sourceNode["timing_policy"] = DecayTiming.Resolve(config);
+            sourceNode["record_decay_photons"] = config.RecordDecayPhotons;
+            if (config.PhotonSource != null) sourceNode["photon_source"] = JsonSerializer.SerializeToNode(config.PhotonSource);
+            sourceObj = sourceNode;
+
             if (warmupDirectory == null)
             {
                 return await RunDaemonSimulationCoreAsync(config, engine, nuclide, clock, seedToUse, sourceObj, cancellationToken)
@@ -581,6 +623,7 @@ namespace GammaSandbox.Services
             // Serialize structured JSON configuration for C++ worker (isolated warm-up path)
             var configObject = new
             {
+                profile_transport = config.ProfileTransport,
                 physics = config.Physics,
                 run = new
                 {
@@ -791,6 +834,7 @@ namespace GammaSandbox.Services
             }
 
             VerifyPhysics(config.Physics, simResult.Metadata.Physics);
+            VerifySource(config, simResult.Metadata);
             if (simResult.Metadata.AcquisitionClockVersion != 1 || (config.RecordPulses && simResult.Pulses == null))
                 throw new InvalidOperationException("The native worker does not support decay-aware acquisition. Rebuild or update g4_worker_nai.");
             cancellationToken.ThrowIfCancellationRequested();
@@ -812,6 +856,8 @@ namespace GammaSandbox.Services
                 config.EffectiveEmissionRate, clock, config.AcquisitionHistoryOffset, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             spectrum.Metadata.DetectorConfiguration = config.DetectorSnapshot();
+            spectrum.Metadata.PhotonSource = config.PhotonSource;
+            spectrum.Metadata.PhotonEvaluation = config.PhotonSource?.Definition;
             return spectrum;
         }
 
@@ -1005,7 +1051,7 @@ namespace GammaSandbox.Services
             try
             {
                 if (_daemonPhysics == null) throw new InvalidOperationException("Initialize the requested physics before restoring a checkpoint.");
-                ValidateCheckpointPhysics(path, _daemonPhysics);
+                ValidateCheckpointPhysics(path, _daemonPhysics, _daemonSourceSignature);
                 var engine = DiscoverEngine();
                 await EnsureDaemonProcessAsync(engine, Math.Max(1, _daemonThreads), cancellationToken).ConfigureAwait(false);
                 var proc = _daemonProcess!;
@@ -1040,6 +1086,10 @@ namespace GammaSandbox.Services
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
+
+                string sourceSignature = SourceModel.Signature(config);
+                if (config.PreservePrngState && _daemonSourceSignature != null && _daemonSourceSignature != sourceSignature)
+                    throw new InvalidOperationException("A changed source or timing model requires a new acquisition.");
 
                 if (_daemonPhysics != null && _daemonPhysics != config.Physics)
                 {
@@ -1080,6 +1130,7 @@ namespace GammaSandbox.Services
 
                 var configObject = new
                 {
+                    profile_transport = config.ProfileTransport,
                     physics = config.Physics,
                     run = new
                     {
@@ -1368,7 +1419,11 @@ namespace GammaSandbox.Services
                     Trajectories = trajectories
                 };
 
-                try { VerifyPhysics(config.Physics, simResult.Metadata.Physics); }
+                try
+                {
+                    VerifyPhysics(config.Physics, simResult.Metadata.Physics);
+                    VerifySource(config, simResult.Metadata);
+                }
                 catch
                 {
                     KillDaemonProcess();
@@ -1379,6 +1434,7 @@ namespace GammaSandbox.Services
                     throw new InvalidOperationException("The native worker does not support decay-aware acquisition. Rebuild or update g4_worker_nai.");
 
                 if (!config.RestorePrngAfterRun && !string.IsNullOrEmpty(prngB64)) _lastCommittedPrngB64 = prngB64;
+                if (!config.RestorePrngAfterRun) _daemonSourceSignature = sourceSignature;
 
                 cancellationToken.ThrowIfCancellationRequested();
                 var spectrum = new McaSpectrum(
@@ -1399,6 +1455,8 @@ namespace GammaSandbox.Services
                     config.EffectiveEmissionRate, clock, config.AcquisitionHistoryOffset, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 spectrum.Metadata.DetectorConfiguration = config.DetectorSnapshot();
+                spectrum.Metadata.PhotonSource = config.PhotonSource;
+                spectrum.Metadata.PhotonEvaluation = config.PhotonSource?.Definition;
                 return spectrum;
             }
             finally

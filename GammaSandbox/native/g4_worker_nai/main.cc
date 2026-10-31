@@ -8,6 +8,7 @@
 #include "ActionInitialization.hh"
 #include "SimConfig.hh"
 #include "TimeWindowMessenger.hh"
+#include <cmath>
 #if defined(G4MULTITHREADED)
 #include "G4MTRunManager.hh"
 #include "G4TaskRunManager.hh"
@@ -49,6 +50,7 @@ void ResetAllRunManagers(G4RunManager* rm) {
 } // namespace
 
 #include <iostream>
+#include <iomanip>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -211,6 +213,11 @@ int main(int argc, char** argv)
         }
     }
 
+    if (!std::isfinite(config.time_window_seconds) || config.time_window_seconds <= 0) {
+        std::cerr << "ERROR:Coincidence window must be finite and positive." << std::endl;
+        return 1;
+    }
+
     if (daemonMode) {
         auto runManager = G4RunManagerFactory::CreateRunManager(G4RunManagerType::Default);
 #if defined(G4MULTITHREADED)
@@ -266,7 +273,7 @@ int main(int argc, char** argv)
                 if (ui) {
                     ui->ApplyCommand("/process/had/rdm/thresholdForVeryLongDecayTime 1.0e+60 year");
                     ui->ApplyCommand("/process/had/rdm/arm true");
-                    std::string twCmd = "/process/had/rdm/timeWindow " + std::to_string(config.time_window_seconds * 1.0e6) + " microsecond";
+                    std::string twCmd = "/process/had/rdm/timeWindow " + ([&]() { std::ostringstream value; value << std::setprecision(17) << config.time_window_seconds * 1.0e6; return value.str(); }()) + " microsecond";
                     ui->ApplyCommand(twCmd);
                     ui->ApplyCommand("/run/verbose 0");
                     ui->ApplyCommand("/event/verbose 0");
@@ -311,7 +318,7 @@ int main(int argc, char** argv)
                     std::cout << "ERROR:Physics change requires a fresh worker process" << std::endl;
                     continue;
                 }
-                try { ValidatePhysicsCheckpoint(nextConfig.restoreEngineStatusPath, nextConfig.physics); }
+                try { ValidatePhysicsCheckpoint(nextConfig.restoreEngineStatusPath, nextConfig.physics, nextConfig.source.source_signature); }
                 catch (const std::exception& ex) {
                     std::cout << "ERROR:" << ex.what() << std::endl;
                     continue;
@@ -354,7 +361,7 @@ int main(int argc, char** argv)
                         g_TimeWindowSeconds.store(config.time_window_seconds, std::memory_order_release);
                         auto ui = G4UImanager::GetUIpointer();
                         if (ui) {
-                            std::string twCmd = "/process/had/rdm/timeWindow " + std::to_string(config.time_window_seconds * 1.0e6) + " microsecond";
+                            std::string twCmd = "/process/had/rdm/timeWindow " + ([&]() { std::ostringstream value; value << std::setprecision(17) << config.time_window_seconds * 1.0e6; return value.str(); }()) + " microsecond";
                             ui->ApplyCommand(twCmd);
                         }
                     }
@@ -418,7 +425,7 @@ int main(int argc, char** argv)
                         continue;
                     }
                     G4Random::saveEngineStatus(path.c_str());
-                    WritePhysicsCheckpoint(path, config.physics);
+                    WritePhysicsCheckpoint(path, config.physics, config.source.source_signature);
                     std::cout << "OK:SAVE_PRNG" << std::endl;
                 } else {
                     std::cout << "ERROR:Missing SAVE_PRNG path" << std::endl;
@@ -438,7 +445,7 @@ int main(int argc, char** argv)
                 std::ifstream testFile(path);
                 if (!path.empty() && testFile.good()) {
                     testFile.close();
-                    try { ValidatePhysicsCheckpoint(path, config.physics); }
+                    try { ValidatePhysicsCheckpoint(path, config.physics, config.source.source_signature); }
                     catch (const std::exception& ex) {
                         std::cout << "ERROR:" << ex.what() << std::endl;
                         continue;
@@ -459,7 +466,7 @@ int main(int argc, char** argv)
         return 0;
     }
 
-    try { ValidatePhysicsCheckpoint(config.restoreEngineStatusPath, config.physics); }
+    try { ValidatePhysicsCheckpoint(config.restoreEngineStatusPath, config.physics, config.source.source_signature); }
     catch (const std::exception& ex) {
         std::cerr << "[ERROR] " << ex.what() << std::endl;
         return 1;
@@ -504,7 +511,7 @@ int main(int argc, char** argv)
     if (ui) {
         ui->ApplyCommand("/process/had/rdm/thresholdForVeryLongDecayTime 1.0e+60 year");
         ui->ApplyCommand("/process/had/rdm/arm true");
-        std::string twCmd = "/process/had/rdm/timeWindow " + std::to_string(config.time_window_seconds * 1.0e6) + " microsecond";
+        std::string twCmd = "/process/had/rdm/timeWindow " + ([&]() { std::ostringstream value; value << std::setprecision(17) << config.time_window_seconds * 1.0e6; return value.str(); }()) + " microsecond";
         ui->ApplyCommand(twCmd);
     }
 

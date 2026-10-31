@@ -1946,5 +1946,298 @@
         "label": "2112.3 keV (15.5%)"
       }
     ]
+  },
+{
+    "id": "Th232",
+    "name": "Th232",
+    "displayName": "Th232 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 4.418064E+17,
+    "z": 90,
+    "a": 232,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": []
+  },
+  {
+    "id": "Ra228",
+    "name": "Ra228",
+    "displayName": "Ra228 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 181456200.0,
+    "z": 88,
+    "a": 228,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": []
+  },
+  {
+    "id": "Th228",
+    "name": "Th228",
+    "displayName": "Th228 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 60325510.0,
+    "z": 90,
+    "a": 228,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": []
+  },
+  {
+    "id": "Ra224",
+    "name": "Ra224",
+    "displayName": "Ra224 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 313770.2,
+    "z": 88,
+    "a": 224,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": []
+  },
+  {
+    "id": "Rn220",
+    "name": "Rn220",
+    "displayName": "Rn220 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 55.6,
+    "z": 86,
+    "a": 220,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": []
+  },
+  {
+    "id": "Po216",
+    "name": "Po216",
+    "displayName": "Po216 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 0.145,
+    "z": 84,
+    "a": 216,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": []
+  },
+  {
+    "id": "Bi212",
+    "name": "Bi212",
+    "displayName": "Bi212 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 3633.0,
+    "z": 83,
+    "a": 212,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": [
+      {
+        "intensity": 6.65,
+        "energyKeV": 727.33,
+        "label": "727.330 keV (Bi-212; LNHB photon yield)",
+        "isSumPeak": false
+      }
+    ]
+  },
+  {
+    "id": "U238",
+    "name": "U238",
+    "displayName": "U238 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 1.409994E+17,
+    "z": 92,
+    "a": 238,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": []
+  },
+  {
+    "id": "Th234",
+    "name": "Th234",
+    "displayName": "Th234 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 2082240.0,
+    "z": 90,
+    "a": 234,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": [
+      {
+        "intensity": 3.75,
+        "energyKeV": 63.3,
+        "label": "63.30 keV (Th-234; LNHB photon yield)",
+        "isSumPeak": false
+      },
+      {
+        "intensity": 2.18,
+        "energyKeV": 92.38,
+        "label": "92.38 keV (Th-234; LNHB photon yield)",
+        "isSumPeak": false
+      },
+      {
+        "intensity": 2.15,
+        "energyKeV": 92.8,
+        "label": "92.80 keV (Th-234; LNHB photon yield)",
+        "isSumPeak": false
+      }
+    ]
+  },
+  {
+    "id": "Pa234m",
+    "name": "Pa234m",
+    "displayName": "Pa234m (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 69.54,
+    "z": 91,
+    "a": 234,
+    "isomerEnergyKeV": 73.92,
+    "isomerLevel": 1,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": [
+      {
+        "intensity": 0.847,
+        "energyKeV": 1001.026,
+        "label": "1001.026 keV (Pa-234m; LNHB photon yield)",
+        "isSumPeak": false
+      }
+    ],
+    "floatLevelBase": "X"
+  },
+  {
+    "id": "Pa234",
+    "name": "Pa234",
+    "displayName": "Pa234 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 24120.0,
+    "z": 91,
+    "a": 234,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": []
+  },
+  {
+    "id": "U234",
+    "name": "U234",
+    "displayName": "U234 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 7747391000000.0,
+    "z": 92,
+    "a": 234,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": []
+  },
+  {
+    "id": "Th230",
+    "name": "Th230",
+    "displayName": "Th230 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 2379443000000.0,
+    "z": 90,
+    "a": 230,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": []
+  },
+  {
+    "id": "Rn222",
+    "name": "Rn222",
+    "displayName": "Rn222 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 330238.1,
+    "z": 86,
+    "a": 222,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": []
+  },
+  {
+    "id": "Po218",
+    "name": "Po218",
+    "displayName": "Po218 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 185.82,
+    "z": 84,
+    "a": 218,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": []
+  },
+  {
+    "id": "Pb210",
+    "name": "Pb210",
+    "displayName": "Pb210 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 700578700.0,
+    "z": 82,
+    "a": 210,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": [
+      {
+        "intensity": 4.252,
+        "energyKeV": 46.539,
+        "label": "46.539 keV (Pb-210; LNHB photon yield)",
+        "isSumPeak": false
+      }
+    ]
+  },
+  {
+    "id": "Bi210",
+    "name": "Bi210",
+    "displayName": "Bi210 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 433036.8,
+    "z": 83,
+    "a": 210,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": []
+  },
+  {
+    "id": "Po210",
+    "name": "Po210",
+    "displayName": "Po210 (Individual Nuclear Decay)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 11955690.0,
+    "z": 84,
+    "a": 210,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 12000.0,
+    "targetLines": []
   }
 ]

@@ -25,6 +25,33 @@ std::chrono::steady_clock::time_point g_SimulationStartTime;
 extern std::atomic<int> g_RecordedTrajectoryCount;
 
 namespace {
+std::string DecayPhotonsJson(const Run* run, bool enabled) {
+    if (!enabled) return "null";
+    std::ostringstream out;
+    out << std::setprecision(17) << "[";
+    bool first = true;
+    if (run) for (const auto& entry : run->GetDecayPhotons()) {
+        if (!first) out << ",";
+        first = false;
+        out << "{\"energyKeV\":" << entry.first << ",\"photons\":" << entry.second << "}";
+    }
+    out << "]";
+    return out.str();
+}
+
+std::string PhotonHistoriesJson(const Run* run) {
+    std::ostringstream out;
+    out << std::setprecision(17) << "[";
+    bool first = true;
+    if (run) for (const auto& entry : run->GetPrimaryPhotonHistories()) {
+        if (!first) out << ",";
+        first = false;
+        out << "{\"energyKeV\":" << entry.first << ",\"histories\":" << entry.second << "}";
+    }
+    out << "]";
+    return out.str();
+}
+
 std::string Base64Encode(const unsigned char* data, size_t len) {
     static constexpr char kTable[] =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -94,7 +121,7 @@ void RunAction::EndOfRunAction(const G4Run* run)
 
         if (!fConfig.restorePrngAfterRun && !fConfig.saveEngineStatusPath.empty()) {
             G4Random::saveEngineStatus(fConfig.saveEngineStatusPath.c_str());
-            WritePhysicsCheckpoint(fConfig.saveEngineStatusPath, fConfig.physics);
+            WritePhysicsCheckpoint(fConfig.saveEngineStatusPath, fConfig.physics, fConfig.source.source_signature);
         }
 
         if (fConfig.streamOutput) {
@@ -122,6 +149,14 @@ void RunAction::WriteStreamOutput(const Run* masterRun, double elapsedSeconds)
     std::ostringstream meta;
     meta << "{" << "\"physics\":{\"requested\":" << fConfig.physics.Json() << ",\"constructorDefaults\":" << dynamic_cast<const PhysicsList*>(G4RunManager::GetRunManager()->GetUserPhysicsList())->ConstructorDefaultsJson() << ",\"effective\":" << EffectivePhysicsJson() << "},"
          << "\"acquisitionClockVersion\":1,"
+         << "\"sourceModelVersion\":5,\"sourceSignature\":\"" << fConfig.source.source_signature << "\","
+         << "\"primaryPhotonHistories\":" << PhotonHistoriesJson(masterRun) << ","
+         << "\"decayPhotons\":" << DecayPhotonsJson(masterRun, fConfig.source.record_decay_photons) << ","
+         << "\"timingPolicy\":\"" << fConfig.source.timing_policy << "\",\"transportPolicy\":\"full_transport\","
+         << "\"coincidenceWindowSeconds\":" << std::setprecision(17) << fConfig.time_window_seconds << ","
+         << "\"decayOwnershipPolicy\":\"" << (fConfig.source.timing_policy == "local_decay_block_v1" ? "root_and_electromagnetic_deexcitation_plus_po212_po214_v1" : "legacy_recursive_isomers_v1") << "\","
+         << "\"timingDiagnostics\":" << (masterRun ? masterRun->Timing().Json() : "{}") << ","
+         << "\"transportProfile\":" << (fConfig.profile_transport && masterRun ? masterRun->Profile().Json() : "null") << ","
          << "\"primaryNuclideHistories\":{";
     bool firstPrimary = true;
     if (masterRun) {
@@ -257,6 +292,14 @@ void RunAction::WriteJsonOutput(const Run* masterRun, double elapsedSeconds)
     out << "  \"metadata\": {\n";
     out << "    \"physics\":{\"requested\":" << fConfig.physics.Json() << ",\"constructorDefaults\":" << dynamic_cast<const PhysicsList*>(G4RunManager::GetRunManager()->GetUserPhysicsList())->ConstructorDefaultsJson() << ",\"effective\":" << EffectivePhysicsJson() << "},\n";
     out << "    \"acquisitionClockVersion\": 1,\n";
+    out << "    \"sourceModelVersion\":5,\"sourceSignature\":\"" << fConfig.source.source_signature << "\",\n";
+    out << "    \"primaryPhotonHistories\":" << PhotonHistoriesJson(masterRun) << ",\n";
+    out << "    \"decayPhotons\":" << DecayPhotonsJson(masterRun, fConfig.source.record_decay_photons) << ",\n";
+    out << "    \"timingPolicy\":\"" << fConfig.source.timing_policy << "\",\"transportPolicy\":\"full_transport\",\n";
+    out << "    \"coincidenceWindowSeconds\":" << std::setprecision(17) << fConfig.time_window_seconds << ",\n";
+    out << "    \"decayOwnershipPolicy\":\"" << (fConfig.source.timing_policy == "local_decay_block_v1" ? "root_and_electromagnetic_deexcitation_plus_po212_po214_v1" : "legacy_recursive_isomers_v1") << "\",\n";
+    out << "    \"timingDiagnostics\":" << (masterRun ? masterRun->Timing().Json() : "{}") << ",\n";
+    out << "    \"transportProfile\":" << (fConfig.profile_transport && masterRun ? masterRun->Profile().Json() : "null") << ",\n";
     out << "    \"primaryNuclideHistories\": {";
     bool firstPrimary = true;
     if (masterRun) for (const auto& item : masterRun->GetPrimaryHistories()) {

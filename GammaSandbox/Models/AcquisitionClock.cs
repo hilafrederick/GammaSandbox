@@ -6,7 +6,9 @@ namespace GammaSandbox.Models;
 
 // Immutable source at acquisition start (after cooling). Time is an integrated
 // mean exposure, not computer wall time or a sampled radioactive waiting time.
-public sealed record DecayComponent(string Id, double ActivityBq, double HalfLifeSeconds)
+public sealed record DecayComponent(string Id, double ActivityBq, double HalfLifeSeconds,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    ActivitySupport? Support = null)
 {
     public double Lambda => double.IsFinite(HalfLifeSeconds) && HalfLifeSeconds > 0
         ? Math.Log(2) / HalfLifeSeconds : 0;
@@ -83,13 +85,16 @@ public sealed class AcquisitionClock
     }
 
     public static AcquisitionClock Create(SourceEmissionMode mode, NuclideDefinition? nuclide,
-        double activityKBq, double coolingSeconds, double emissionRate, IReadOnlyList<SourceNuclideItem>? mixture)
+        double activityKBq, double coolingSeconds, double emissionRate, IReadOnlyList<SourceNuclideItem>? mixture,
+        PhotonSourceSettings? photonSource = null)
     {
+        if (mode == SourceEmissionMode.DiscreteLines && photonSource != null)
+            return photonSource.CreateClock(emissionRate);
         if (mode != SourceEmissionMode.RadioactiveDecay)
             return new(new[] { new DecayComponent("Photons", emissionRate, double.PositiveInfinity) });
         if (mixture != null && mixture.Count > 0)
             return new(mixture.Where(n => n.IsEnabled).Select(n =>
-                new DecayComponent(n.Nuclide.Id, n.CurrentActivityKBq * 1000, n.Nuclide.HalfLifeSeconds)));
+                new DecayComponent(n.Nuclide.Id, n.CurrentActivityKBq * 1000, n.ActivityHalfLifeSeconds, n.Support)));
         double halfLife = nuclide?.HalfLifeSeconds ?? double.PositiveInfinity;
         return new(new[] { new DecayComponent(nuclide?.Id ?? "Source",
             NuclideDefinition.CalculateActivityAtTime(activityKBq * 1000, halfLife, coolingSeconds), halfLife) });

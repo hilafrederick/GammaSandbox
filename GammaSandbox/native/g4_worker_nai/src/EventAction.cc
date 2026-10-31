@@ -1,5 +1,6 @@
 #include "EventAction.hh"
 #include "Run.hh"
+#include "DecayWindow.hh"
 
 #include "G4Event.hh"
 #include "G4PrimaryVertex.hh"
@@ -51,6 +52,7 @@ void EventAction::BeginOfEventAction(const G4Event* anEvent)
 
     fEdep = 0.0;
     fEventT0 = -1.0;
+    if (UsesLocalTiming() && fConfig.source.source_mode != "radioactive_decay") fEventT0 = 0;
     fRecordThisEvent = false;
 
     if (fConfig.record_trajectories.enabled) {
@@ -62,6 +64,20 @@ void EventAction::BeginOfEventAction(const G4Event* anEvent)
             fCurrentTrajectory.total_edep_keV = 0.0;
             fCurrentTrajectory.tracks.clear();
         }
+    }
+}
+
+void EventAction::AddTimedEdep(G4double edep, G4double globalTime)
+{
+    if (!UsesLocalTiming()) { AddEdep(edep); return; }
+    auto run = static_cast<Run*>(G4RunManager::GetRunManager()->GetNonConstCurrentRun());
+    double localTime = (globalTime - fEventT0) / CLHEP::s;
+    if (HasEventT0() && InDecayWindow(localTime, fConfig.time_window_seconds)) {
+        AddEdep(edep);
+        if (run) run->Timing().maximumScoredTimeSeconds = std::max(run->Timing().maximumScoredTimeSeconds, localTime);
+    } else if (run) {
+        run->Timing().rejectedDepositSteps++;
+        run->Timing().rejectedEnergyKeV += edep / CLHEP::keV;
     }
 }
 
@@ -111,6 +127,14 @@ void EventAction::EndOfEventAction(const G4Event* anEvent)
     if (run && fConfig.source.source_mode == "radioactive_decay" && anEvent->GetPrimaryVertex() && anEvent->GetPrimaryVertex()->GetPrimary()) {
         auto particle = anEvent->GetPrimaryVertex()->GetPrimary()->GetG4code();
         if (particle) run->RecordPrimary(particle->GetParticleName());
+    }
+
+    if (run && (fConfig.source.source_mode == "discrete_lines" || fConfig.source.source_mode == "discrete") &&
+        anEvent->GetPrimaryVertex() && anEvent->GetPrimaryVertex()->GetPrimary()) {
+        for (auto vertex = anEvent->GetPrimaryVertex(); vertex; vertex = vertex->GetNext())
+            for (auto primary = vertex->GetPrimary(); primary; primary = primary->GetNext())
+                if (primary->GetG4code() && primary->GetG4code()->GetParticleName() == "gamma")
+                    run->RecordPrimaryPhoton(primary->GetKineticEnergy() / CLHEP::keV);
     }
 
     // Record spectrum edep
