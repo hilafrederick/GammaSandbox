@@ -539,11 +539,11 @@ G4VPhysicalVolume* DetectorConstruction::ConstructGeometry()
         std::abs(fSourceConfig.z_mm + fSourceConfig.standoff_distance_mm) * mm
     });
     G4double worldHalfXYZ = std::max(25.0 * cm, maxOffset + 25.0 * cm);
-    if (fEnvConfig.preset == "counting_room" || fEnvConfig.preset == "lab_bench") {
+    if (fEnvConfig.IsCountingRoom()) {
         G4double dRoom = std::max(1.0 * m, fEnvConfig.room_distance_m * m);
         G4double tWall = std::max(50.0 * mm, fEnvConfig.wall_thickness_mm * mm);
         worldHalfXYZ = std::max(worldHalfXYZ, dRoom + tWall + 50.0 * cm);
-    } else if (fEnvConfig.preset != "bare") {
+    } else if (fEnvConfig.IsShieldEnclosure()) {
         worldHalfXYZ = std::max(worldHalfXYZ, 60.0 * cm);
     }
 
@@ -1254,13 +1254,10 @@ void DetectorConstruction::ConstructMarinelliGeometry(G4LogicalVolume* logicWorl
 
 void DetectorConstruction::ConstructEnvironmentGeometry(G4LogicalVolume* logicWorld)
 {
-    if (fEnvConfig.preset == "bare" || fEnvConfig.preset == "bare_air" || fEnvConfig.preset == "floating_in_air") {
-        return; // Open air, no surrounding enclosure
-    }
-
-    if (fEnvConfig.preset == "counting_room" || fEnvConfig.preset == "lab_bench") {
+    if (fEnvConfig.IsCountingRoom()) {
         ConstructCountingRoomGeometry(logicWorld);
-    } else if (fEnvConfig.IsShieldEnclosure()) {
+    }
+    if (fEnvConfig.IsShieldEnclosure()) {
         ConstructLeadShieldGeometry(logicWorld);
     }
 }
@@ -1382,7 +1379,7 @@ void DetectorConstruction::ConstructLeadShieldGeometry(G4LogicalVolume* logicWor
 
 void DetectorConstruction::ConstructCountingRoomGeometry(G4LogicalVolume* logicWorld)
 {
-    // 1. Table support under detector:
+    // 1. Table support under detector / shield:
     G4double tTable = std::max(5.0 * mm, fEnvConfig.table_thickness_mm * mm);
     G4double wTable = std::max(200.0 * mm, fEnvConfig.table_width_mm * mm);
 
@@ -1392,24 +1389,63 @@ void DetectorConstruction::ConstructCountingRoomGeometry(G4LogicalVolume* logicW
     G4double lTableX = wTable;
     G4double wTableY = wTable;
 
-    if (isLyingDown) {
+    if (fEnvConfig.IsShieldEnclosure()) {
+        // When shield enclosure is active, the shield sits directly on top of the counting bench.
         G4double rDetMax = fCrystalRadius + fReflectorThickness + fAlThickness;
         if (fConfig.topology == "coaxial") {
             G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
             rDetMax = fCrystalRadius + tOdl + 0.8 * mm + 6.2 * mm + fAlThickness;
         }
-        zTableTop = -rDetMax - 2.0 * mm;
+        if (fSourceConfig.geometry == "marinelli") {
+            G4double rMar = std::max(rDetMax + 10.0 * mm, fSourceConfig.marinelli.outer_radius_mm * mm);
+            rDetMax = std::max(rDetMax, rMar);
+        } else if (fSourceConfig.geometry == "cylinder_vial") {
+            rDetMax = std::max(rDetMax, fSourceConfig.vial.outer_radius_mm * mm);
+        }
+        G4double rCav = std::max(rDetMax + 15.0 * mm, fEnvConfig.cavity_radius_mm * mm);
 
-        G4double standoff = std::max(0.0, fSourceConfig.standoff_distance_mm) * mm;
-        xTableCenter = (fCrystalHeight * 0.25 + standoff * 0.5);
-        lTableX = std::max(wTable, fCrystalHeight + standoff + 300.0 * mm);
-    } else {
         G4double zDetBot = -fCrystalHeight / 2.0 - fReflectorThickness - fAlThickness;
         if (fConfig.topology == "coaxial") {
             G4double lCup = (fConfig.coaxial.copper_cup_length_mm > 0.001) ? (fConfig.coaxial.copper_cup_length_mm * mm) : std::max(fCrystalHeight + 35.0 * mm, 105.0 * mm);
             zDetBot = (fCrystalHeight / 2.0) - lCup - 3.0 * mm - 25.0 * mm;
         }
-        zTableTop = zDetBot - 2.0 * mm;
+        if (fSourceConfig.geometry == "marinelli") {
+            G4double zMarBot = (GetFrontWindowZ() + fSourceConfig.standoff_distance_mm * mm) - (fSourceConfig.marinelli.well_depth_mm * mm);
+            zDetBot = std::min(zDetBot, zMarBot - 10.0 * mm);
+        }
+
+        G4double zCavBot = std::min(-150.0 * mm, zDetBot - 25.0 * mm);
+        G4double tCu = std::max(0.0, fEnvConfig.copper_thickness_mm) * mm;
+        G4double tSn = std::max(0.0, fEnvConfig.tin_thickness_mm) * mm;
+        G4double tPb = std::max(0.0, fEnvConfig.lead_thickness_mm) * mm;
+        G4double rShieldOuter = rCav + tCu + tSn + tPb;
+        G4double zShieldBot = zCavBot - (tCu + tSn + tPb);
+
+        // Position counting table 1 mm below shield bottom to strictly avoid geometry overlap
+        zTableTop = zShieldBot - 1.0 * mm;
+        xTableCenter = 0.0;
+        lTableX = std::max(wTable, 2.0 * rShieldOuter + 100.0 * mm);
+        wTableY = std::max(wTable, 2.0 * rShieldOuter + 100.0 * mm);
+    } else {
+        if (isLyingDown) {
+            G4double rDetMax = fCrystalRadius + fReflectorThickness + fAlThickness;
+            if (fConfig.topology == "coaxial") {
+                G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
+                rDetMax = fCrystalRadius + tOdl + 0.8 * mm + 6.2 * mm + fAlThickness;
+            }
+            zTableTop = -rDetMax - 2.0 * mm;
+
+            G4double standoff = std::max(0.0, fSourceConfig.standoff_distance_mm) * mm;
+            xTableCenter = (fCrystalHeight * 0.25 + standoff * 0.5);
+            lTableX = std::max(wTable, fCrystalHeight + standoff + 300.0 * mm);
+        } else {
+            G4double zDetBot = -fCrystalHeight / 2.0 - fReflectorThickness - fAlThickness;
+            if (fConfig.topology == "coaxial") {
+                G4double lCup = (fConfig.coaxial.copper_cup_length_mm > 0.001) ? (fConfig.coaxial.copper_cup_length_mm * mm) : std::max(fCrystalHeight + 35.0 * mm, 105.0 * mm);
+                zDetBot = (fCrystalHeight / 2.0) - lCup - 3.0 * mm - 25.0 * mm;
+            }
+            zTableTop = zDetBot - 2.0 * mm;
+        }
     }
     G4double zTableCenter = zTableTop - tTable / 2.0;
 

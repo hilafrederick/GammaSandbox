@@ -82,6 +82,7 @@ public sealed class ExperimentSetupSnapshot
     public double EncapsulationActiveThicknessMm { get; init; } = 0.10;
     public string EncapsulationBackingMaterial { get; init; } = "Stainless Steel";
     public double EncapsulationBackingThicknessMm { get; init; } = 0.25;
+    public bool EncapsulationEdited { get; init; }
     public double SourceXMm { get; init; }
     public double SourceYMm { get; init; }
     public double SourceZMm { get; init; }
@@ -141,6 +142,8 @@ public sealed class ExperimentSetupSnapshot
 
     // 6. Shielding & Environment
     public string EnvironmentPresetId { get; init; } = "shielded_lead_castle";
+    public string ShieldEnclosureMode { get; init; } = "none";
+    public string SurroundingsMode { get; init; } = "open_atmosphere";
     public int SelectedEnvironmentPresetIndex { get; init; }
     public int SelectedAtmosphereIndex { get; init; }
     public bool EnvironmentEdited { get; init; }
@@ -248,6 +251,7 @@ public sealed class ExperimentSetupSnapshot
             Math.Abs(EncapsulationActiveThicknessMm - other.EncapsulationActiveThicknessMm) > 1e-4 ||
             EncapsulationBackingMaterial != other.EncapsulationBackingMaterial ||
             Math.Abs(EncapsulationBackingThicknessMm - other.EncapsulationBackingThicknessMm) > 1e-4 ||
+            EncapsulationEdited != other.EncapsulationEdited ||
             Math.Abs(SourceXMm - other.SourceXMm) > 1e-4 ||
             Math.Abs(SourceYMm - other.SourceYMm) > 1e-4 ||
             Math.Abs(SourceZMm - other.SourceZMm) > 1e-4 ||
@@ -257,7 +261,9 @@ public sealed class ExperimentSetupSnapshot
             return true;
         }
 
-        if (SelectedEnvironmentPresetIndex != other.SelectedEnvironmentPresetIndex ||
+        if (ShieldEnclosureMode != other.ShieldEnclosureMode ||
+            SurroundingsMode != other.SurroundingsMode ||
+            SelectedEnvironmentPresetIndex != other.SelectedEnvironmentPresetIndex ||
             SelectedAtmosphereIndex != other.SelectedAtmosphereIndex ||
             EnvironmentPresetId != other.EnvironmentPresetId ||
             EnvironmentEdited != other.EnvironmentEdited ||
@@ -469,6 +475,7 @@ public partial class MainViewModel
             EncapsulationActiveThicknessMm = _encapsulationActiveThicknessMm,
             EncapsulationBackingMaterial = _encapsulationBackingMaterial,
             EncapsulationBackingThicknessMm = _encapsulationBackingThicknessMm,
+            EncapsulationEdited = _encapsulationEdited,
             SourceXMm = _sourceXMm,
             SourceYMm = _sourceYMm,
             SourceZMm = _sourceZMm,
@@ -528,6 +535,8 @@ public partial class MainViewModel
 
             // 6. Shielding & Environment
             EnvironmentPresetId = _environmentPresetId,
+            ShieldEnclosureMode = _shieldEnclosureMode,
+            SurroundingsMode = _surroundingsMode,
             SelectedEnvironmentPresetIndex = _selectedEnvironmentPresetIndex,
             SelectedAtmosphereIndex = SelectedAtmosphereIndex,
             EnvironmentEdited = _environmentEdited,
@@ -641,6 +650,7 @@ public partial class MainViewModel
         _encapsulationActiveThicknessMm = snapshot.EncapsulationActiveThicknessMm;
         _encapsulationBackingMaterial = snapshot.EncapsulationBackingMaterial;
         _encapsulationBackingThicknessMm = snapshot.EncapsulationBackingThicknessMm;
+        _encapsulationEdited = snapshot.EncapsulationEdited;
         _sourceXMm = snapshot.SourceXMm;
         _sourceYMm = snapshot.SourceYMm;
         _sourceZMm = snapshot.SourceZMm;
@@ -698,6 +708,8 @@ public partial class MainViewModel
         _coeffC = snapshot.CoeffC;
 
         _environmentPresetId = snapshot.EnvironmentPresetId;
+        _shieldEnclosureMode = snapshot.ShieldEnclosureMode;
+        _surroundingsMode = snapshot.SurroundingsMode;
         _selectedEnvironmentPresetIndex = snapshot.SelectedEnvironmentPresetIndex;
         _environmentAtmosphere = (snapshot.SelectedAtmosphereIndex == 1) ? "vacuum" : "air";
         _environmentEdited = snapshot.EnvironmentEdited;
@@ -837,6 +849,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsCylinderContainer));
         OnPropertyChanged(nameof(IsMarinelliContainer));
         OnPropertyChanged(nameof(CanBeInWell));
+        OnPropertyChanged(nameof(IsVialExceedingWell));
+        OnPropertyChanged(nameof(VialWellWarningNote));
         OnPropertyChanged(nameof(StandoffLabelText));
         OnPropertyChanged(nameof(StandoffDistanceMm));
         OnPropertyChanged(nameof(SourceDiskRadiusMm));
@@ -867,6 +881,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(EncapsulationBackingMaterial));
         OnPropertyChanged(nameof(SelectedEncapsulationBackingMaterialItem));
         OnPropertyChanged(nameof(EncapsulationBackingThicknessMm));
+        OnPropertyChanged(nameof(IsEncapsulationEdited));
+        OnPropertyChanged(nameof(EncapsulationSummaryBadge));
         OnPropertyChanged(nameof(MatrixDensityGcm3));
         OnPropertyChanged(nameof(SourceXMm));
         OnPropertyChanged(nameof(SourceYMm));
@@ -896,6 +912,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsWellType));
         OnPropertyChanged(nameof(IsCoaxial));
         OnPropertyChanged(nameof(IsScintillator));
+        OnPropertyChanged(nameof(ShowScintillatorOpticalControls));
+        OnPropertyChanged(nameof(ShowInactiveDeadLayers));
         OnPropertyChanged(nameof(DetectorMaterial));
         OnPropertyChanged(nameof(DetectorRadiusMm));
         OnPropertyChanged(nameof(DetectorLengthMm));
@@ -932,6 +950,10 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(FwhmKeV662));
         OnPropertyChanged(nameof(ResolutionPct662));
         OnPropertyChanged(nameof(McaSummaryBadge));
+        OnPropertyChanged(nameof(ShieldEnclosureMode));
+        OnPropertyChanged(nameof(SurroundingsMode));
+        OnPropertyChanged(nameof(SelectedShieldEnclosureIndex));
+        OnPropertyChanged(nameof(SelectedSurroundingsIndex));
         OnPropertyChanged(nameof(SelectedEnvironmentPresetIndex));
         OnPropertyChanged(nameof(SelectedAtmosphereIndex));
         OnPropertyChanged(nameof(SelectedEnvironmentPreset));

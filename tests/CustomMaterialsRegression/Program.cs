@@ -242,17 +242,16 @@ internal static class Program
         // ----------------------------------------------------
         Console.WriteLine("Test 9: Source Encapsulation Presets, Orientation & IPC Serialization...");
         var encPresets = EncapsulationPresetLibrary.Presets;
-        Require(encPresets.Count == 7, $"Expected 7 presets in library (bare + 6 standard forms), but found {encPresets.Count}");
+        Require(encPresets.Count == 6, $"Expected 6 presets in library (bare + 5 standard forms), but found {encPresets.Count}");
         Require(encPresets[0].Id == "bare" && !encPresets[0].Enabled, "Preset 0 must be unencapsulated bare source");
         Require(encPresets[1].Id == "acrylic_coin_well" && encPresets[1].BodyDiameterMm == 25.4 && encPresets[1].BodyThicknessMm == 3.18, "Preset 1 must be 1\" Acrylic coin");
         Require(encPresets[2].Id == "plastic_capsule" && encPresets[2].BodyThicknessMm == 6.35, "Preset 2 must be 1\" heavy duty plastic capsule");
         Require(encPresets[3].Id == "thin_window_ring" && encPresets[3].BodyMaterial == "G4_Al", "Preset 3 must be 1\" thin window ring mount");
         Require(encPresets[4].Id == "solid_substrate_mount" && encPresets[4].BackingMaterial == "Stainless Steel", "Preset 4 must be 1\" solid substrate mount");
         Require(encPresets[5].Id == "planchet_smear" && encPresets[5].BodyDiameterMm == 50.8, "Preset 5 must be 2\" planchet filter paper smear");
-        Require(encPresets[6].Id == "custom_layers" && encPresets[6].IsCustom, "Preset 6 must be custom multi-layer stack");
 
         var encVm = new MainViewModel();
-        Require(encVm.EncapsulationPresets.Count == 7, "ViewModel should expose all 7 presets");
+        Require(encVm.EncapsulationPresets.Count == 6, "ViewModel should expose all 6 presets");
         Require(!encVm.EncapsulationEnabled, "Default encapsulation should be disabled (bare)");
 
         // Apply Preset 1: Standard 1" Acrylic Coin
@@ -263,6 +262,16 @@ internal static class Program
         Require(encVm.EncapsulationPlugMaterial == "Epoxy", "Plug material should be Epoxy");
         Require(Math.Abs(encVm.EncapsulationActiveDiameterMm - 5.0) < 1e-4, "Active diameter should be 5.0 mm");
         Require(!encVm.EncapsulationInverted, "Default orientation should be normal (not inverted)");
+
+        // In-place parameter editing updates summary badge to indicate modified specs
+        Require(!encVm.IsEncapsulationEdited, "IsEncapsulationEdited should be false upon preset selection");
+        string originalBadge = encVm.EncapsulationSummaryBadge;
+        encVm.EncapsulationBodyDiameterMm = 30.0;
+        Require(encVm.IsEncapsulationEdited, "Editing encapsulation dimension must mark IsEncapsulationEdited == true");
+        Require(encVm.EncapsulationSummaryBadge.Contains("(Modified)"), $"Badge '{encVm.EncapsulationSummaryBadge}' should indicate (Modified)");
+        encVm.ResetActiveEncapsulationPresetToDefaults();
+        Require(!encVm.IsEncapsulationEdited, "ResetActiveEncapsulationPresetToDefaults must clear modified flag");
+        Require(encVm.EncapsulationSummaryBadge == originalBadge, "Badge should revert to preset badge after reset");
 
         // Container wall material adapter test
         var wallOptions = encVm.AvailableContainerWallMaterialOptions;
@@ -330,6 +339,45 @@ internal static class Program
         long invertedCounts = invertedSpectrum.RawCounts.Sum();
         Require(invertedCounts > 0, "Inverted orientation should detect counts");
         Console.WriteLine($"  ✓ Inverted orientation run completed: counts = {invertedCounts}, histories = {invertedSpectrum.TotalSimulatedHistories}");
+
+        // ----------------------------------------------------
+        // Test 11: Decoupled Environment (Lead Castle + Counting Room Bench)
+        // ----------------------------------------------------
+        Console.WriteLine("\nTest 11: Decoupled Environment Geometry (Lead Castle on Counting Bench & Concrete Room)...");
+        var envVm = new MainViewModel();
+        envVm.ShieldEnclosureMode = "lead_castle";
+        envVm.SurroundingsMode = "counting_room";
+        Require(envVm.IsShieldEnclosure, "envVm must have IsShieldEnclosure == true");
+        Require(envVm.IsCountingRoom, "envVm must have IsCountingRoom == true");
+        Require(envVm.ShieldingSummaryBadge.Contains("Lead Castle") && envVm.ShieldingSummaryBadge.Contains("Room"),
+            $"ShieldingSummaryBadge must reflect both: {envVm.ShieldingSummaryBadge}");
+
+        var envRunConfig = envVm.CreateSimulationConfig(777, 1000);
+        Require(envRunConfig.Environment.ShieldEnclosure == "lead_castle", "Environment.ShieldEnclosure must be lead_castle");
+        Require(envRunConfig.Environment.Surroundings == "counting_room", "Environment.Surroundings must be counting_room");
+
+        Environment.SetEnvironmentVariable("GS_GEOMETRY_AUDIT", "1");
+        string? auditOutput = null;
+        Action<string> auditHandler = line => {
+            if (line.Contains("GEOMETRY_AUDIT")) auditOutput = line;
+        };
+        simService.LogReceived += auditHandler;
+
+        try
+        {
+            using var ctsEnv = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var envSpectrum = simService.RunSimulationAsync(envRunConfig, ctsEnv.Token).GetAwaiter().GetResult();
+            Require(envSpectrum != null, "Environment run spectrum must not be null");
+            Require(envSpectrum!.TotalSimulatedHistories == 1000, "Should have simulated 1000 histories");
+            Require(auditOutput != null, "GEOMETRY_AUDIT output must be emitted");
+            Require(auditOutput!.Contains("\"overlap\":false"), $"Geometry audit must show no overlap when castle and room bench are both placed! Output: {auditOutput}");
+            Console.WriteLine($"  ✓ Decoupled castle + counting room simulation passed with zero geometry overlaps! Counts = {envSpectrum.RawCounts.Sum()}");
+        }
+        finally
+        {
+            simService.LogReceived -= auditHandler;
+            Environment.SetEnvironmentVariable("GS_GEOMETRY_AUDIT", null);
+        }
 
         Console.WriteLine("\n==================================================");
         Console.WriteLine("ALL CUSTOM MATERIALS REGRESSION TESTS PASSED! ✓");

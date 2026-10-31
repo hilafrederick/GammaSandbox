@@ -10,7 +10,7 @@ public sealed record DetectorMaterialInfo(string Id, string Label, string Family
 /// <summary>Explicit transport identities. Colors are display conventions.</summary>
 public static class DetectorLibrary
 {
-    public static readonly string[] Categories = { "HPGe Detectors", "Advanced Halide and Oxide Scintillators", "Standard NaI / CsI Scintillators", "Room-Temperature Semiconductors", "Plastic Scintillators", "Custom Detectors" };
+    public static readonly string[] Categories = { "HPGe Detectors", "Advanced Halide and Oxide Scintillators", "Standard NaI / CsI Scintillators", "Room-Temperature Semiconductors", "Plastic Scintillators" };
     public static readonly IReadOnlyDictionary<string, DetectorMaterialInfo> Materials = new Dictionary<string, DetectorMaterialInfo>
     {
         ["G4_Ge"] = new("G4_Ge", "HPGe", Categories[0], 5.323, "#7C3AED", "#C084FC", false),
@@ -55,33 +55,43 @@ public static class DetectorLibrary
     // Called once on the existing list: original positions and serialized material/topology IDs remain valid.
     public static void Expand(List<DetectorPreset> presets)
     {
-        string[] ids = { "nai-3x3", "nai-2x2", "nai-well-3x3", "hpge-bulletized", "labr3-2x2", "bgo-2x2", "custom-cylinder", "custom-well", "custom-coaxial", "nai-well-2x2", "hpge-well", "cebr3-2x2" };
+        string[] ids = { "nai-3x3", "nai-2x2", "nai-well-3x3", "hpge-bulletized", "labr3-2x2", "bgo-2x2", "nai-well-2x2", "hpge-well", "cebr3-2x2" };
         for (int i = 0; i < ids.Length; i++)
         {
             var p = presets[i];
             p.Id = ids[i];
-            p.Family = p.IsCustom ? Categories[5] : GetMaterial(p.Material).Family;
+            p.Family = GetMaterial(p.Material).Family;
             p.Provenance = "representative";
             p.ResolutionProvenance = "Existing empirical coefficients; calibration source not recorded.";
             p.Assumptions = "Existing geometry retained; energy deposition plus empirical Gaussian response. Passive interfaces only.";
         }
-        presets[0].Provenance = presets[3].Provenance = "legacy authoritative; original benchmark citation not recorded";
-        presets[0].Assumptions = "Protected implementation: Tl 0.005 mass fraction (native definition); legacy name retained for compatibility. MgO reflector, Al can, Pyrex rear window and effective PMT mass.";
-        presets[3].Assumptions = "Protected bulletized active crystal, rounded rear bore, dead layers, copper contact/cup, vacuum and graphite cryostat. Dimensions describe the existing active-cylinder convention.";
+        var nai3x3 = presets.First(p => p.Id == "nai-3x3");
+        var nai2x2 = presets.First(p => p.Id == "nai-2x2");
+        var naiWell3x3 = presets.First(p => p.Id == "nai-well-3x3");
+        var hpgeBullet = presets.First(p => p.Id == "hpge-bulletized");
+        var labr3 = presets.First(p => p.Id == "labr3-2x2");
+        var bgo = presets.First(p => p.Id == "bgo-2x2");
+        var naiWell2x2 = presets.First(p => p.Id == "nai-well-2x2");
+        var hpgeWell = presets.First(p => p.Id == "hpge-well");
+        var cebr3 = presets.First(p => p.Id == "cebr3-2x2");
+
+        nai3x3.Provenance = hpgeBullet.Provenance = "legacy authoritative; original benchmark citation not recorded";
+        nai3x3.Assumptions = "Protected implementation: Tl 0.005 mass fraction (native definition); legacy name retained for compatibility. MgO reflector, Al can, Pyrex rear window and effective PMT mass.";
+        hpgeBullet.Assumptions = "Protected bulletized active crystal, rounded rear bore, dead layers, copper contact/cup, vacuum and graphite cryostat. Dimensions describe the existing active-cylinder convention.";
         // Integrate the existing unprotected LaBr3 entry into the requested 2-inch library.
-        presets[4].Name = "LaBr₃(Ce) — 50.8 × 50.8 mm (representative)";
-        presets[4].Material = "GS_LaBr3_Host";
-        presets[4].LengthMm = 50.8;
-        presets[4].Assumptions="Representative 2-inch cylinder, 0.8 mm Al can/window, 0.5 mm MgO reflector, 3 mm passive Pyrex rear window, 20 mm effective PMT mass at 0.6 g/cm³. LaBr3 undoped host; Ce concentration unspecified, intrinsic backgrounds excluded.";
-        SetSinglePoint(presets[4], 2.8);
-        SetSinglePoint(presets[5], 9.5);
-        foreach(int i in new[]{1,2,9}) presets[i].Assumptions="Existing NaI geometry and empirical curve retained (about 7.5% at 662 keV). Native Tl mass fraction is 0.005, despite legacy display names. MgO 0.5 mm, Al can/window 0.8 mm, rear Pyrex 3 mm, effective PMT mass 20 mm at 0.6 g/cm³. Wells specify clear cavity dimensions before a 0.5 mm Al liner.";
-        presets[11].ResolutionProvenance = "Representative existing a=0.0002, b=0.032, c=0.05; 4.03% at 662 keV.";
-        presets[10].UseIndependentGeometry = true;
-        presets[10].FrontDeadLayerMm = 0.0003;
-        presets[10].SideDeadLayerMm = presets[10].RearDeadLayerMm = 0.7;
-        DisableScintillator(presets[10]);
-        presets[10].Assumptions = "Representative HPGe well: 8 mm clear cavity radius, 40 mm clear depth, 0.5 mm Al liner; 0.7 mm side/rear and 0.0003 mm front inactive Ge. High solid angle for an inserted source; no exact 4π claim.";
+        labr3.Name = "LaBr₃(Ce) — 50.8 × 50.8 mm (representative)";
+        labr3.Material = "GS_LaBr3_Host";
+        labr3.LengthMm = 50.8;
+        labr3.Assumptions = "Representative 2-inch cylinder, 0.8 mm Al can/window, 0.5 mm MgO reflector, 3 mm passive Pyrex rear window, 20 mm effective PMT mass at 0.6 g/cm³. LaBr3 undoped host; Ce concentration unspecified, intrinsic backgrounds excluded.";
+        SetSinglePoint(labr3, 2.8);
+        SetSinglePoint(bgo, 9.5);
+        foreach (var p in new[] { nai2x2, naiWell3x3, naiWell2x2 }) p.Assumptions = "Existing NaI geometry and empirical curve retained (about 7.5% at 662 keV). Native Tl mass fraction is 0.005, despite legacy display names. MgO 0.5 mm, Al can/window 0.8 mm, rear Pyrex 3 mm, effective PMT mass 20 mm at 0.6 g/cm³. Wells specify clear cavity dimensions before a 0.5 mm Al liner.";
+        cebr3.ResolutionProvenance = "Representative existing a=0.0002, b=0.032, c=0.05; 4.03% at 662 keV.";
+        hpgeWell.UseIndependentGeometry = true;
+        hpgeWell.FrontDeadLayerMm = 0.0003;
+        hpgeWell.SideDeadLayerMm = hpgeWell.RearDeadLayerMm = 0.7;
+        DisableScintillator(hpgeWell);
+        hpgeWell.Assumptions = "Representative HPGe well: 8 mm clear cavity radius, 40 mm clear depth, 0.5 mm Al liner; 0.7 mm side/rear and 0.0003 mm front inactive Ge. High solid angle for an inserted source; no exact 4π claim.";
 
         var large = Make("hpge-large-coaxial", "Representative coaxial HPGe — 75 × 75 mm", "G4_Ge", 36.8, 74.3, 0);
         large.Topology = "coaxial";

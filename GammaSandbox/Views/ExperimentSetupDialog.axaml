@@ -405,10 +405,19 @@
                                     <TextBlock Text="{Binding ContainerInfoText}" FontSize="11" TextWrapping="Wrap" Opacity="0.9"/>
                                 </Border>
 
-                                <CheckBox IsVisible="{Binding CanBeInWell}" 
-                                          Content="Place Sample Inside Well Cavity (4π Geometry)" 
-                                          IsChecked="{Binding SourceInWell, Mode=TwoWay}"
-                                          FontSize="11.5" FontWeight="SemiBold"/>
+                                <!-- Well Cavity Placement Configuration (Visible for Well-Type Detectors) -->
+                                <Border Background="{DynamicResource SystemChromeLowColor}" CornerRadius="6" Padding="10,8"
+                                        IsVisible="{Binding CanBeInWell}">
+                                    <StackPanel Spacing="6">
+                                        <CheckBox Content="Place Sample Inside Well Cavity (4π Geometry)" 
+                                                  IsChecked="{Binding SourceInWell, Mode=TwoWay}"
+                                                  FontSize="11.5" FontWeight="SemiBold"/>
+                                        <Border Background="#FEF3C7" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="4" Padding="8,5"
+                                                IsVisible="{Binding IsVialExceedingWell}">
+                                            <TextBlock Text="{Binding VialWellWarningNote}" FontSize="11" Foreground="#92400E" TextWrapping="Wrap"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
 
                                 <!-- Point / Disk Controls -->
                                 <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsPointDisk}">
@@ -847,6 +856,10 @@
                                         </Grid>
                                     </StackPanel>
                                 </Grid>
+                                <Border Background="#FEF3C7" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="4" Padding="8,5"
+                                        IsVisible="{Binding IsVialExceedingWell}">
+                                    <TextBlock Text="{Binding VialWellWarningNote}" FontSize="11" Foreground="#92400E" TextWrapping="Wrap"/>
+                                </Border>
                             </StackPanel>
                         </Border>
 

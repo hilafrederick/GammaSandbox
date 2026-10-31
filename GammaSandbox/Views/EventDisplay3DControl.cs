@@ -869,7 +869,7 @@ namespace GammaSandbox.Views
                         AddCylinderFacets(backFacets, frontFacets, cam, rPbOut, zPbBot, zPbTop, pbColor, null, true, true, 32);
                     }
                 }
-                else if (vm.IsCountingRoom)
+                if (vm.IsCountingRoom)
                 {
                     float zDetBot = (float)(-lCryst / 2.0 - tRef - tCas);
                     if (isCoax) zDetBot = (float)(-lCryst / 2.0 - 5.0);
@@ -1056,7 +1056,7 @@ namespace GammaSandbox.Views
                     var leadPen = new Pen(new SolidColorBrush(Color.FromArgb(90, 100, 116, 139)), 1.2, dashStyle: DashStyle.Dash);
                     DrawCylinderContours(context, cam, rPbOut, zPbBot, zPbTop, leadPen);
                 }
-                else if (vm.IsCountingRoom)
+                if (vm.IsCountingRoom)
                 {
                     float zDetBot = (float)(-lCryst / 2.0 - tRef - tCas);
                     if (isCoax) zDetBot = (float)(-lCryst / 2.0 - 5.0);
@@ -1493,7 +1493,28 @@ namespace GammaSandbox.Views
 
             float xTableMin, xTableMax, yTableMin, yTableMax, zTableTop, zTableBot;
 
-            if (isLyingDown)
+            if (vm.IsShieldEnclosure)
+            {
+                float totalRadius = (float)vm.CrystalBoundingRadiusMm;
+                float rCav = (float)Math.Max(totalRadius + 15.0, vm.EnvironmentCavityRadiusMm);
+                float zCavBot = Math.Min(-150.0f, zDetBot - 25.0f);
+                float tCu = (float)Math.Max(0.0, vm.EnvironmentCopperThicknessMm);
+                float tSn = (float)Math.Max(0.0, vm.EnvironmentTinThicknessMm);
+                float tPb = (float)Math.Max(0.0, vm.EnvironmentLeadThicknessMm);
+                float visCu = tCu > 0 ? Math.Max(tCu, 2.5f) : 0.0f;
+                float visSn = tSn > 0 ? Math.Max(tSn, 3.0f) : 0.0f;
+                float rPbOut = rCav + visCu + visSn + tPb;
+                float zPbBot = zCavBot - visCu - visSn - tPb;
+
+                zTableTop = zPbBot - 1.0f;
+                zTableBot = zTableTop - tTable;
+                float lTable = Math.Max(wTable, rPbOut * 2.0f + 100.0f);
+                xTableMin = -lTable / 2.0f;
+                xTableMax = lTable / 2.0f;
+                yTableMin = -lTable / 2.0f;
+                yTableMax = lTable / 2.0f;
+            }
+            else if (isLyingDown)
             {
                 float rDetMax = (float)(vm.CrystalBoundingRadiusMm + vm.ReflectorThicknessMm + vm.CasingThicknessMm);
                 if (vm.IsCoaxial) rDetMax = (float)(vm.CrystalBoundingRadiusMm + 2.0 + vm.CasingThicknessMm);
@@ -1585,7 +1606,28 @@ namespace GammaSandbox.Views
 
             float xTableMin, xTableMax, yTableMin, yTableMax, zTableTop, zTableBot;
 
-            if (isLyingDown)
+            if (vm.IsShieldEnclosure)
+            {
+                float totalRadius = (float)vm.CrystalBoundingRadiusMm;
+                float rCav = (float)Math.Max(totalRadius + 15.0, vm.EnvironmentCavityRadiusMm);
+                float zCavBot = Math.Min(-150.0f, zDetBot - 25.0f);
+                float tCu = (float)Math.Max(0.0, vm.EnvironmentCopperThicknessMm);
+                float tSn = (float)Math.Max(0.0, vm.EnvironmentTinThicknessMm);
+                float tPb = (float)Math.Max(0.0, vm.EnvironmentLeadThicknessMm);
+                float visCu = tCu > 0 ? Math.Max(tCu, 2.5f) : 0.0f;
+                float visSn = tSn > 0 ? Math.Max(tSn, 3.0f) : 0.0f;
+                float rPbOut = rCav + visCu + visSn + tPb;
+                float zPbBot = zCavBot - visCu - visSn - tPb;
+
+                zTableTop = zPbBot - 1.0f;
+                zTableBot = zTableTop - tTable;
+                float lTable = Math.Max(wTable, rPbOut * 2.0f + 100.0f);
+                xTableMin = -lTable / 2.0f;
+                xTableMax = lTable / 2.0f;
+                yTableMin = -lTable / 2.0f;
+                yTableMax = lTable / 2.0f;
+            }
+            else if (isLyingDown)
             {
                 float rDetMax = (float)(vm.CrystalBoundingRadiusMm + vm.ReflectorThicknessMm + vm.CasingThicknessMm);
                 if (vm.IsCoaxial) rDetMax = (float)(vm.CrystalBoundingRadiusMm + 2.0 + vm.CasingThicknessMm);

@@ -294,10 +294,10 @@ namespace GammaSandbox.Views
                 sceneWidthMm = Math.Max(sceneWidthMm, rShieldOuter * 2.3);
                 sceneHeightMm = Math.Max(sceneHeightMm, (zShieldTop - zShieldBot) + 35.0);
             }
-            else if (isRoom)
+            if (isRoom)
             {
                 double tTable = Math.Max(5.0, vm.EnvironmentTableThicknessMm);
-                sceneWidthMm = Math.Max(sceneWidthMm, totalRadius * 3.4);
+                sceneWidthMm = Math.Max(sceneWidthMm, isShield ? Math.Max(rShieldOuter * 2.3, vm.EnvironmentTableWidthMm * 0.9) : totalRadius * 3.4);
                 sceneHeightMm += tTable + 40.0;
             }
 
@@ -341,18 +341,19 @@ namespace GammaSandbox.Views
             IBrush deadLayerBrush = new SolidColorBrush(Color.Parse("#3B0764")); // Dark purple for inactive Ge
             IPen deadLayerPen = new Pen(new SolidColorBrush(Color.Parse("#6B21A8")), 1.0);
 
-            // 1b. Draw Surrounding Environment Enclosure (Lead castle, Graded liners, or Table)
-            if (isShield)
-            {
-                DrawLeadShield(context, ToScreen, scale, rCav, zCavBot, zCavTop, tPb, tSn, tCu);
-            }
-            else if (isRoom)
+            // 1b. Draw Surrounding Environment Enclosure (Lead castle, Graded liners, and/or Table)
+            if (isRoom)
             {
                 double detThetaRad = vm.DetectorTiltThetaDeg * Math.PI / 180.0;
                 DrawCountingRoomEnvironment(context, ToScreen, scale, totalRadius, lCryst, zDetBot,
                     vm.EnvironmentTableThicknessMm, vm.EnvironmentTableWidthMm,
                     vm.EnvironmentRoomDistanceM, vm.EnvironmentWallThicknessMm,
-                    standoff, detThetaRad);
+                    standoff, detThetaRad, isShield, zShieldBot, rShieldOuter);
+            }
+
+            if (isShield)
+            {
+                DrawLeadShield(context, ToScreen, scale, rCav, zCavBot, zCavTop, tPb, tSn, tCu);
             }
 
             // 2. Draw Master Envelope 2D Transform (X, Z, Theta)
@@ -1736,7 +1737,7 @@ namespace GammaSandbox.Views
                     badges.Add(("Graded Liner (Copper / Cu)", new SolidColorBrush(Color.Parse("#B45309")), Brushes.Orange));
                 }
             }
-            else if (vm.IsCountingRoom)
+            if (vm.IsCountingRoom)
             {
                 badges.Add(("Counting Table (Al-6061)", new SolidColorBrush(Color.Parse("#475569")), Brushes.LightGray));
                 badges.Add(("Counting Room (Concrete)", new SolidColorBrush(Color.Parse("#1E293B")), Brushes.SlateGray));
@@ -1904,7 +1905,10 @@ namespace GammaSandbox.Views
             double roomDistanceM,
             double wallThicknessMm,
             double standoffMm,
-            double detThetaRad = 0.0)
+            double detThetaRad = 0.0,
+            bool hasShield = false,
+            double zShieldBot = 0.0,
+            double rShieldOuter = 0.0)
         {
             double tTable = Math.Max(5.0, tableThicknessMm);
             double wTable = Math.Max(200.0, tableWidthMm);
@@ -1915,7 +1919,14 @@ namespace GammaSandbox.Views
             double zTableTop;
             double xTableMin, xTableMax;
 
-            if (isLyingDown)
+            if (hasShield)
+            {
+                zTableTop = zShieldBot - 1.0;
+                double lTableX = Math.Max(wTable, rShieldOuter * 2.0 + 100.0);
+                xTableMin = -lTableX / 2.0;
+                xTableMax = lTableX / 2.0;
+            }
+            else if (isLyingDown)
             {
                 zTableTop = -totalRadius - 2.0;
                 double xCenter = (lCryst * 0.25 + standoffMm * 0.5);

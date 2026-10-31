@@ -597,6 +597,8 @@ namespace GammaSandbox.Services
                 environment = new
                 {
                     preset = config.Environment.Preset,
+                    shield_enclosure = config.Environment.ShieldEnclosure,
+                    surroundings = config.Environment.Surroundings,
                     atmosphere = config.Environment.Atmosphere,
                     shield_material = config.Environment.ShieldMaterial,
                     tin_liner_material = config.Environment.TinLinerMaterial,
@@ -1096,6 +1098,8 @@ namespace GammaSandbox.Services
                     environment = new
                     {
                         preset = config.Environment.Preset,
+                        shield_enclosure = config.Environment.ShieldEnclosure,
+                        surroundings = config.Environment.Surroundings,
                         atmosphere = config.Environment.Atmosphere,
                         shield_material = config.Environment.ShieldMaterial,
                         tin_liner_material = config.Environment.TinLinerMaterial,

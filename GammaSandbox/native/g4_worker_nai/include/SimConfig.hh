@@ -168,7 +168,9 @@ struct CustomMaterialConfig {
 };
 
 struct EnvironmentConfig {
-    std::string preset = "bare"; // "bare", "lead_shield", "graded_shield", "counting_room", "custom"
+    std::string preset = "bare"; // Legacy fallback: "bare", "lead_shield", "graded_shield", "counting_room", "custom"
+    std::string shield_enclosure = "none"; // "none", "lead_castle", "graded_cave" (or legacy "lead_shield", "graded_shield")
+    std::string surroundings = "open_atmosphere"; // "open_atmosphere", "vacuum_chamber", "counting_room"
     std::string atmosphere = "air"; // "air" (G4_AIR) or "vacuum" / "void" (G4_Galactic)
     std::string shield_material = "G4_Pb";
     std::string tin_liner_material = "G4_Sn";
@@ -186,40 +188,69 @@ struct EnvironmentConfig {
     double wall_thickness_mm = 150.0;
 
     void ApplyPresetDefaults() {
-        if (preset == "bare" || preset == "bare_air" || preset == "floating_in_air") {
-            preset = "bare";
-            lead_thickness_mm = 0.0;
-            tin_thickness_mm = 0.0;
-            copper_thickness_mm = 0.0;
-        } else if (preset == "lead_shield" || preset == "standard_lead" || preset == "lead_castle") {
-            preset = "lead_shield";
+        if (shield_enclosure == "lead_castle" || shield_enclosure == "lead_shield") {
             if (lead_thickness_mm <= 0.0) lead_thickness_mm = 100.0;
-            tin_thickness_mm = 0.0;
-            copper_thickness_mm = 0.0;
-        } else if (preset == "graded_shield" || preset == "graded_cave") {
-            preset = "graded_shield";
+        } else if (shield_enclosure == "graded_cave" || shield_enclosure == "graded_shield") {
             if (lead_thickness_mm <= 0.0) lead_thickness_mm = 100.0;
             if (tin_thickness_mm <= 0.0) tin_thickness_mm = 1.5;
             if (copper_thickness_mm <= 0.0) copper_thickness_mm = 1.0;
-        } else if (preset == "counting_room" || preset == "lab_bench") {
-            preset = "counting_room";
+        } else if (shield_enclosure == "none" || shield_enclosure == "bare") {
             lead_thickness_mm = 0.0;
             tin_thickness_mm = 0.0;
             copper_thickness_mm = 0.0;
+        }
+
+        if (surroundings == "counting_room" || surroundings == "lab_bench") {
             if (table_thickness_mm <= 0.0) table_thickness_mm = 25.0;
             if (room_distance_m <= 0.0) room_distance_m = 1.8;
             if (wall_thickness_mm <= 0.0) wall_thickness_mm = 150.0;
+        } else if (surroundings == "vacuum_chamber") {
+            atmosphere = "vacuum";
+        }
+
+        // Backward compatibility fallback for legacy 'preset' when shield_enclosure / surroundings were unassigned
+        if (shield_enclosure == "none" && surroundings == "open_atmosphere") {
+            if (preset == "bare" || preset == "bare_air" || preset == "floating_in_air") {
+                lead_thickness_mm = 0.0;
+                tin_thickness_mm = 0.0;
+                copper_thickness_mm = 0.0;
+            } else if (preset == "lead_shield" || preset == "standard_lead" || preset == "lead_castle") {
+                shield_enclosure = "lead_castle";
+                if (lead_thickness_mm <= 0.0) lead_thickness_mm = 100.0;
+                tin_thickness_mm = 0.0;
+                copper_thickness_mm = 0.0;
+            } else if (preset == "graded_shield" || preset == "graded_cave") {
+                shield_enclosure = "graded_cave";
+                if (lead_thickness_mm <= 0.0) lead_thickness_mm = 100.0;
+                if (tin_thickness_mm <= 0.0) tin_thickness_mm = 1.5;
+                if (copper_thickness_mm <= 0.0) copper_thickness_mm = 1.0;
+            } else if (preset == "counting_room" || preset == "lab_bench") {
+                surroundings = "counting_room";
+                lead_thickness_mm = 0.0;
+                tin_thickness_mm = 0.0;
+                copper_thickness_mm = 0.0;
+                if (table_thickness_mm <= 0.0) table_thickness_mm = 25.0;
+                if (room_distance_m <= 0.0) room_distance_m = 1.8;
+                if (wall_thickness_mm <= 0.0) wall_thickness_mm = 150.0;
+            }
         }
     }
 
     bool IsShieldEnclosure() const {
-        return preset == "lead_shield" || preset == "graded_shield" || (preset == "custom" && lead_thickness_mm > 0.0);
+        return shield_enclosure == "lead_castle" || shield_enclosure == "graded_cave"
+            || shield_enclosure == "lead_shield" || shield_enclosure == "graded_shield"
+            || (shield_enclosure != "none" && shield_enclosure != "bare" && lead_thickness_mm > 0.0)
+            || preset == "lead_shield" || preset == "graded_shield"
+            || (preset == "custom" && lead_thickness_mm > 0.0);
     }
     bool IsGraded() const {
-        return preset == "graded_shield" || (preset == "custom" && (tin_thickness_mm > 0.0 || copper_thickness_mm > 0.0));
+        return shield_enclosure == "graded_cave" || shield_enclosure == "graded_shield"
+            || (IsShieldEnclosure() && (tin_thickness_mm > 0.0 || copper_thickness_mm > 0.0))
+            || preset == "graded_shield"
+            || (preset == "custom" && (tin_thickness_mm > 0.0 || copper_thickness_mm > 0.0));
     }
     bool IsCountingRoom() const {
-        return preset == "counting_room";
+        return surroundings == "counting_room" || surroundings == "lab_bench" || preset == "counting_room" || preset == "lab_bench";
     }
 };
 
@@ -730,6 +761,8 @@ struct SimConfig {
             if (root.has("environment")) {
                 auto env = root["environment"];
                 if (env.has("preset")) environment.preset = env["preset"].get_string(environment.preset);
+                if (env.has("shield_enclosure")) environment.shield_enclosure = env["shield_enclosure"].get_string(environment.shield_enclosure);
+                if (env.has("surroundings")) environment.surroundings = env["surroundings"].get_string(environment.surroundings);
                 if (env.has("atmosphere")) environment.atmosphere = env["atmosphere"].get_string(environment.atmosphere);
                 environment.ApplyPresetDefaults();
                 if (env.has("lead_thickness_mm")) environment.lead_thickness_mm = env["lead_thickness_mm"].get_double(environment.lead_thickness_mm);

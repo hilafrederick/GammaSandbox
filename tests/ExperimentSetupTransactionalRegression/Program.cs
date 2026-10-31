@@ -275,6 +275,62 @@ internal static class Program
         onResetDetMethod.Invoke(dialog3, new object?[] { null, null });
         Require(Math.Abs(dialog3.WorkingViewModel.DetectorRadiusMm - factoryRadius) < 1e-4, "Detector radius must revert to factory radius via dialog reset button");
 
+        // 11. Test Well-Type Topology & Automatic Well Insertion Behavior
+        Console.WriteLine("Test 10: Well-Type Topology & Automatic Well Insertion Behavior...");
+        var wellVm = new MainViewModel();
+        Require(!wellVm.IsWellType, "Default detector should not be well_type");
+        Require(!wellVm.SourceInWell, "Default SourceInWell should be false");
+        Require(!wellVm.CanBeInWell, "Default CanBeInWell should be false");
+
+        // 10a. Manual dropdown selection of well_type topology
+        wellVm.Topology = "well_type";
+        Require(wellVm.IsWellType, "IsWellType should be true after setting Topology to well_type");
+        Require(wellVm.CanBeInWell, "CanBeInWell should be true for well_type and point_disk geometry");
+        Require(wellVm.SourceInWell, "SourceInWell should automatically default to true when Topology is well_type");
+
+        // 10b. Switching topology back to solid_cylinder clears SourceInWell
+        wellVm.Topology = "solid_cylinder";
+        Require(!wellVm.SourceInWell, "SourceInWell must become false when leaving well_type topology");
+
+        // 10c. Well preset selection automatically sets SourceInWell
+        int wellPresetIndex = MainViewModel.Presets.FindIndex(p => p.Topology == "well_type");
+        Require(wellPresetIndex >= 0, "Well-type preset must exist in presets library");
+        wellVm.SelectedPresetIndex = wellPresetIndex;
+        Require(wellVm.IsWellType, "IsWellType must be true for well preset");
+        Require(wellVm.SourceInWell, "SourceInWell must default to true when well preset is selected");
+
+        // 10d. Switching geometry to Marinelli forces SourceInWell false
+        wellVm.SelectedSourceGeometryIndex = 2; // Marinelli
+        Require(wellVm.IsMarinelli, "IsMarinelli should be true");
+        Require(!wellVm.CanBeInWell, "CanBeInWell should be false when Marinelli");
+        Require(!wellVm.SourceInWell, "SourceInWell must be false when Marinelli");
+
+        // 10e. Switching geometry to Cylinder Vial
+        wellVm.SelectedSourceGeometryIndex = 1; // Cylinder vial
+        Require(wellVm.IsVial, "IsVial should be true");
+        Require(wellVm.CanBeInWell, "CanBeInWell should be true for vial on well detector");
+        wellVm.SourceInWell = true;
+
+        // 10f. Vial exceeding well opening detection & warning note
+        wellVm.WellRadiusMm = 8.5; // opening diameter = 17.0 mm
+        wellVm.VialDiameterMm = 24.0; // outer radius = 12.0 mm (12.0 >= 8.5)
+        Require(wellVm.IsVialExceedingWell, "IsVialExceedingWell must be true when VialOuterRadiusMm >= WellRadiusMm");
+        Require(wellVm.VialWellWarningNote.Contains("24 mm") && wellVm.VialWellWarningNote.Contains("17 mm"),
+            $"Warning note must contain diameters, got: {wellVm.VialWellWarningNote}");
+
+        // Fit vial inside well
+        wellVm.VialDiameterMm = 15.0; // outer radius = 7.5 mm (< 8.5 mm)
+        Require(!wellVm.IsVialExceedingWell, "IsVialExceedingWell must be false when VialOuterRadiusMm < WellRadiusMm");
+
+        // Transactional commit and rollback preserves well properties
+        var wellWorking = wellVm.CreateConfigurationWorkingCopy();
+        wellWorking.VialDiameterMm = 22.0;
+        Require(wellWorking.IsVialExceedingWell, "Working copy must reflect exceeding well");
+        Require(!wellVm.IsVialExceedingWell, "Live VM must remain unchanged before commit");
+
+        wellVm.CommitConfigurationFromWorkingCopy(wellWorking);
+        Require(wellVm.IsVialExceedingWell, "Live VM must reflect exceeding well after commit");
+
         Console.ForegroundColor = ConsoleColor.Green;
         Console.WriteLine("All ExperimentSetupTransactionalRegression tests passed successfully!");
         Console.ResetColor();

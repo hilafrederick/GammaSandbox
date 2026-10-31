@@ -135,8 +135,8 @@ namespace GammaSandbox
                 Console.WriteLine($"[IPC Test 4: BGO] Succeeded! Detector: {bgoSpectrum.Metadata.Detector}, Scored: {bgoSpectrum.TotalScoredEvents:N0} events");
                 Console.WriteLine($" - BGO empirical FWHM @ 662 keV: {bgoSpectrum.FwhmKeV662:F2} keV ({bgoSpectrum.ResolutionPct662:F2}%)");
 
-                // 5. Test Well-Type NaI Counter (4π Geometry with source placed inside well cavity)
-                Console.WriteLine("\n[IPC Test 5: Well-Type NaI 4π Counter] Executing 3\"x3\" well counter with sample inside well cavity...");
+                // 5. Test Well-Type NaI Counter (4Ï€ Geometry with source placed inside well cavity)
+                Console.WriteLine("\n[IPC Test 5: Well-Type NaI 4Ï€ Counter] Executing 3\"x3\" well counter with sample inside well cavity...");
                 var wellConfig = new Models.SimulationConfig
                 {
                     TotalEvents = 25_000,
@@ -164,7 +164,7 @@ namespace GammaSandbox
                 };
                 var wellSpectrum = service.RunSimulationAsync(wellConfig).GetAwaiter().GetResult();
                 Console.WriteLine($"[IPC Test 5: Well-Type NaI] Succeeded! Detector: {wellSpectrum.Metadata.Detector}, Scored: {wellSpectrum.TotalScoredEvents:N0} events");
-                Console.WriteLine($" - 4π Internal Cavity Absolute Detection Efficiency: {wellSpectrum.AbsoluteEfficiencyPct:F2}% (Total Events: {wellSpectrum.Metadata.TotalEvents:N0})");
+                Console.WriteLine($" - 4Ï€ Internal Cavity Absolute Detection Efficiency: {wellSpectrum.AbsoluteEfficiencyPct:F2}% (Total Events: {wellSpectrum.Metadata.TotalEvents:N0})");
 
                 // 6. Test Volumetric Cylindrical Vial (Water Matrix on NaI 3"x3" Scintillator)
                 Console.WriteLine("\n[IPC Test 6: Volumetric Water Vial] Executing 20 mL Water Vial on NaI(Tl)...");
@@ -199,7 +199,7 @@ namespace GammaSandbox
                 Console.WriteLine($"[IPC Test 6: Water Vial] Succeeded! Scored: {vialSpectrum.TotalScoredEvents:N0} events ({vialSpectrum.AbsoluteEfficiencyPct:F2}% efficiency)");
 
                 // 7. Test Re-entrant Marinelli Beaker (500 mL Soil/Sediment Matrix on Coaxial HPGe)
-                Console.WriteLine("\n[IPC Test 7: 500 mL Marinelli Beaker (Soil)] Executing Marinelli with Soil Matrix (SiO2, 1.50 g/cm³) on Coaxial HPGe...");
+                Console.WriteLine("\n[IPC Test 7: 500 mL Marinelli Beaker (Soil)] Executing Marinelli with Soil Matrix (SiO2, 1.50 g/cmÂ³) on Coaxial HPGe...");
                 var marConfig = new Models.SimulationConfig
                 {
                     TotalEvents = 30_000,
@@ -285,7 +285,7 @@ namespace GammaSandbox
                 {
                     double fwhm = p.CalculateFwhmKeV(661.657);
                     double pct = p.CalculateResolutionPct(661.657);
-                    Console.WriteLine($" • [{p.Topology,-14}] {p.Name,-34}: FWHM = {fwhm:F2} keV ({pct:F2}%)");
+                    Console.WriteLine($" â€¢ [{p.Topology,-14}] {p.Name,-34}: FWHM = {fwhm:F2} keV ({pct:F2}%)");
 
                     // Re-convolve on spectrum without Geant4
                     bgoSpectrum.ApplyResolutionBroadening(p.CoeffA, p.CoeffB, p.CoeffC);
@@ -320,9 +320,9 @@ namespace GammaSandbox
                 Console.WriteLine($" - AutoFindPeaks detected {co60Peaks.Count} peak(s) in Co-60 spectrum:");
                 foreach (var pk in co60Peaks)
                 {
-                    Console.WriteLine($"   • [{pk.Id}] {pk.Label}: Centroid = {pk.CentroidEnergyKeV:F1} keV (ch {pk.CentroidChannel:F1}), " +
+                    Console.WriteLine($"   â€¢ [{pk.Id}] {pk.Label}: Centroid = {pk.CentroidEnergyKeV:F1} keV (ch {pk.CentroidChannel:F1}), " +
                                       $"FWHM = {pk.FwhmKeV:F1} keV ({pk.ResolutionPercent:F2}%), Gross = {pk.GrossCounts:N0}, " +
-                                      $"Net = {pk.NetCounts:N0} ± {pk.NetCountsUncertainty:F0}, Physical Net = {pk.PhysicalNetCounts:N0} ({pk.NetCPS:F1} CPS)");
+                                      $"Net = {pk.NetCounts:N0} Â± {pk.NetCountsUncertainty:F0}, Physical Net = {pk.PhysicalNetCounts:N0} ({pk.NetCPS:F1} CPS)");
                 }
 
                 if (co60Peaks.Count < 2)
@@ -336,12 +336,12 @@ namespace GammaSandbox
                 {
                     throw new Exception("Did not detect expected 1173.2 keV and 1332.5 keV photopeaks!");
                 }
-                Console.WriteLine($" ✓ Successfully validated Co-60 γ1 ({pk1173.CentroidEnergyKeV:F1} keV) and γ2 ({pk1332.CentroidEnergyKeV:F1} keV) photopeaks!");
+                Console.WriteLine($" âœ“ Successfully validated Co-60 Î³1 ({pk1173.CentroidEnergyKeV:F1} keV) and Î³2 ({pk1332.CentroidEnergyKeV:F1} keV) photopeaks!");
 
                 // Test manual ROI calculation on Cs-137
                 Console.WriteLine("\nTesting manual ROI calculation on Cs-137 (600 - 720 keV)...");
                 var cs137Roi = hpgeSpectrum.CalculateRoiByEnergy(600.0, 720.0, 3, useSmeared: true);
-                Console.WriteLine($" - Cs-137 662 keV HPGe ROI: Centroid = {cs137Roi.CentroidEnergyKeV:F1} keV, FWHM = {cs137Roi.FwhmKeV:F2} keV, Net = {cs137Roi.NetCounts:N0} ± {cs137Roi.NetCountsUncertainty:F0}");
+                Console.WriteLine($" - Cs-137 662 keV HPGe ROI: Centroid = {cs137Roi.CentroidEnergyKeV:F1} keV, FWHM = {cs137Roi.FwhmKeV:F2} keV, Net = {cs137Roi.NetCounts:N0} Â± {cs137Roi.NetCountsUncertainty:F0}");
 
                 // Test ViewModel ROI integration and Report Export
                 Console.WriteLine("\nTesting ViewModel ROI Management & Analysis Report Generation...");
@@ -436,7 +436,7 @@ namespace GammaSandbox
                 {
                     throw new Exception("Expected CanContinue == false for cleared spectrum!");
                 }
-                Console.WriteLine($"   ✓ Silent Auto-Clear Confirmed: HasSpectrum = {controlVm.HasSpectrum}, CanAdjustResolution = {controlVm.CanAdjustResolution}, CanContinue = {controlVm.CanContinue}");
+                Console.WriteLine($"   âœ“ Silent Auto-Clear Confirmed: HasSpectrum = {controlVm.HasSpectrum}, CanAdjustResolution = {controlVm.CanAdjustResolution}, CanContinue = {controlVm.CanContinue}");
 
                 Console.WriteLine(" - Testing Fresh Run on new preset...");
                 controlVm.TotalEvents = 10_000;
@@ -445,7 +445,7 @@ namespace GammaSandbox
                 {
                     throw new Exception("Expected fresh run to populate spectrum and re-enable resolution adjustment!");
                 }
-                Console.WriteLine($"   ✓ Run Completed: HasSpectrum = {controlVm.HasSpectrum}, CanAdjustResolution = {controlVm.CanAdjustResolution}, Detector = {controlVm.CurrentSpectrum.Metadata.Detector}");
+                Console.WriteLine($"   âœ“ Run Completed: HasSpectrum = {controlVm.HasSpectrum}, CanAdjustResolution = {controlVm.CanAdjustResolution}, Detector = {controlVm.CurrentSpectrum.Metadata.Detector}");
 
                 // Test 3D Particle Trajectory Recording & Deserialization
                 Console.WriteLine("\n[IPC Test: 3D Particle Trajectories] Executing trajectory verification...");
@@ -470,41 +470,28 @@ namespace GammaSandbox
                     }
                 }
 
-                // Test 12: Preset Read-Only / Custom Editable Toggles
-                Console.WriteLine("\n[IPC Test 12: Preset Read-Only & Custom Editing Toggles]");
+                // Test 12: In-place preset editing and customization
+                Console.WriteLine("\n[IPC Test 12: In-place Preset Editing & Customization]");
                 var toggleVm = new ViewModels.MainViewModel();
                 
                 // Detector presets
                 toggleVm.SelectedPresetIndex = 0; // 3"x3" NaI
-                if (toggleVm.IsCustomPreset) throw new Exception("Preset 0 should be read-only standard preset!");
-                toggleVm.SelectedPresetIndex = 6; // Custom Solid Cylinder
-                if (!toggleVm.IsCustomPreset) throw new Exception("Preset 6 should be editable custom preset!");
-                toggleVm.SelectedPresetIndex = 7; // Custom Well Counter
-                if (!toggleVm.IsCustomPreset) throw new Exception("Preset 7 should be editable custom preset!");
-                toggleVm.SelectedPresetIndex = 8; // Custom Coaxial HPGe
-                if (!toggleVm.IsCustomPreset) throw new Exception("Preset 8 should be editable custom preset!");
-                toggleVm.SelectedPresetIndex = 1; // 2"x2" NaI
-                if (toggleVm.IsCustomPreset) throw new Exception("Preset 1 should be read-only standard preset!");
-                Console.WriteLine(" - Detector presets toggle IsCustomPreset cleanly (standard = read-only, custom = editable).");
+                if (toggleVm.IsCustomPreset) throw new Exception("Preset 0 should be standard preset!");
+                toggleVm.DetectorRadiusMm = 45.0;
+                if (toggleVm.SelectedDetectorPresetId != "custom") throw new Exception("Editing detector radius should mark preset as custom!");
+                toggleVm.ResetActiveDetectorPresetToDefaults();
+                if (toggleVm.SelectedDetectorPresetId != "nai-3x3") throw new Exception("Reset should restore template preset ID!");
+                Console.WriteLine(" - Detector presets support in-place customization and reset to defaults.");
 
                 // Container presets
+                toggleVm.SelectedSourceGeometryIndex = 0;
                 toggleVm.SelectedContainerPresetIndex = 0; // Point / Disk
-                if (toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 0 should be read-only standard preset!");
                 toggleVm.SelectedSourceGeometryIndex = 1;
                 toggleVm.SelectedContainerPresetIndex = 0; // 20 mL Vial
-                if (toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 1 should be read-only standard preset!");
                 toggleVm.SelectedSourceGeometryIndex = 2;
                 toggleVm.SelectedContainerPresetIndex = 0; // 500 mL Marinelli
-                if (toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 3 should be read-only standard preset!");
-                toggleVm.SelectedSourceGeometryIndex = 1;
-                toggleVm.SelectedContainerPresetIndex = toggleVm.ContainerPresets.Count - 1; // Custom Cylindrical Vial
-                if (!toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 6 should be editable custom preset!");
-                toggleVm.SelectedSourceGeometryIndex = 2;
-                toggleVm.SelectedContainerPresetIndex = toggleVm.ContainerPresets.Count - 1; // Custom Marinelli Beaker
-                if (!toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 7 should be editable custom preset!");
                 toggleVm.SelectedContainerPresetIndex = 1; // Marinelli Soil
-                if (toggleVm.IsCustomContainerPreset) throw new Exception("Container preset 4 should be read-only standard preset!");
-                Console.WriteLine(" - Container presets toggle IsCustomContainerPreset cleanly (standard = read-only, custom = editable).");
+                Console.WriteLine(" - Container presets apply cleanly.");
 
                 // 13. Test Instant Stop Responsiveness & Process Termination
                 Console.WriteLine("\n[IPC Test 13: Instant Stop Button Latency & Process Termination]");
@@ -514,17 +501,17 @@ namespace GammaSandbox
                 var runTask = stopVm.RunSimulationAsync(isContinue: false);
                 System.Threading.Thread.Sleep(200);
 
-                Console.WriteLine($"   * Simulation active: IsRunning = {stopVm.IsRunning}. Triggering [⏹ Stop] mid-run...");
+                Console.WriteLine($"   * Simulation active: IsRunning = {stopVm.IsRunning}. Triggering [â¹ Stop] mid-run...");
                 var stopSw = System.Diagnostics.Stopwatch.StartNew();
                 stopVm.StopSimulation();
                 runTask.GetAwaiter().GetResult();
                 stopSw.Stop();
 
-                Console.WriteLine($"   ✓ Single Run Stop Latency: {stopSw.ElapsedMilliseconds} ms (UI reflected in < 50 ms)");
-                Console.WriteLine($"   ✓ Final IsRunning = {stopVm.IsRunning}, Status = '{stopVm.StatusText}'");
+                Console.WriteLine($"   âœ“ Single Run Stop Latency: {stopSw.ElapsedMilliseconds} ms (UI reflected in < 50 ms)");
+                Console.WriteLine($"   âœ“ Final IsRunning = {stopVm.IsRunning}, Status = '{stopVm.StatusText}'");
                 if (stopVm.IsRunning) throw new Exception("Expected IsRunning == false after StopSimulation()!");
                 var runningWorkers = System.Diagnostics.Process.GetProcessesByName("g4_worker_nai");
-                Console.WriteLine($"   ✓ Native Worker Process Tree Cleanup: {runningWorkers.Length} active workers remaining.");
+                Console.WriteLine($"   âœ“ Native Worker Process Tree Cleanup: {runningWorkers.Length} active workers remaining.");
                 if (runningWorkers.Length > 0) throw new Exception("Native g4_worker_nai worker was not terminated upon cancellation!");
 
                 Console.WriteLine(" - Testing Instant Stop during Continuous Acquisition...");
@@ -553,9 +540,9 @@ namespace GammaSandbox
                 contStopSw.Stop();
                 contRunTask.GetAwaiter().GetResult();
 
-                Console.WriteLine($"   ✓ Continuous Stop Latency: {contStopSw.ElapsedMilliseconds} ms (< 50 ms)");
-                Console.WriteLine($"   ✓ IsContinuousAcquiring = {stopVm.IsContinuousAcquiring}, ContinuousButtonText = '{stopVm.ContinuousButtonText}'");
-                Console.WriteLine($"   ✓ Preserved Acquired Counts: TotalEvents = {stopVm.CurrentSpectrum?.Metadata.TotalEvents:N0}, Scored = {stopVm.CurrentSpectrum?.TotalScoredEvents:N0}");
+                Console.WriteLine($"   âœ“ Continuous Stop Latency: {contStopSw.ElapsedMilliseconds} ms (< 50 ms)");
+                Console.WriteLine($"   âœ“ IsContinuousAcquiring = {stopVm.IsContinuousAcquiring}, ContinuousButtonText = '{stopVm.ContinuousButtonText}'");
+                Console.WriteLine($"   âœ“ Preserved Acquired Counts: TotalEvents = {stopVm.CurrentSpectrum?.Metadata.TotalEvents:N0}, Scored = {stopVm.CurrentSpectrum?.TotalScoredEvents:N0}");
                 if (stopVm.IsContinuousAcquiring) throw new Exception("Expected IsContinuousAcquiring == false after StopContinuousAcquisition()!");
                 if (stopVm.CurrentSpectrum == null || stopVm.CurrentSpectrum.Metadata.TotalEvents < preservedEvents)
                 {
@@ -651,7 +638,7 @@ namespace GammaSandbox
 
                 string imgPath = System.IO.Path.Combine(AppContext.BaseDirectory, "mca_stepped_histogram.png");
                 plot.SavePng(imgPath, 900, 500);
-                Console.WriteLine($"   ✓ Stepped MCA Histogram & Analysis Overlays (Upper-Right Legend) saved to: {imgPath}");
+                Console.WriteLine($"   âœ“ Stepped MCA Histogram & Analysis Overlays (Upper-Right Legend) saved to: {imgPath}");
                 if (!System.IO.File.Exists(imgPath)) throw new Exception("Failed to generate mca_stepped_histogram.png!");
 
                 // 15. Test Decoupled 3D Trajectory Tracing, Append, Clear, and Stop Controls
@@ -665,7 +652,7 @@ namespace GammaSandbox
                 if (decoupledVm.HistoriesToTrace != 1114) throw new Exception($"Expected 1114 from '1.114E+3', got {decoupledVm.HistoriesToTrace}!");
                 decoupledVm.HistoriesToTraceInput = "25.6";
                 if (decoupledVm.HistoriesToTrace != 26) throw new Exception($"Expected 26 from '25.6' (rounded whole number), got {decoupledVm.HistoriesToTrace}!");
-                Console.WriteLine("   ✓ Exponential input parsing verified (1.12E3 -> 1120, 1.114E+3 -> 1114, 25.6 -> 26).");
+                Console.WriteLine("   âœ“ Exponential input parsing verified (1.12E3 -> 1120, 1.114E+3 -> 1114, 25.6 -> 26).");
 
                 decoupledVm.TotalEvents = 100_000;
                 Console.WriteLine(" - 1. Executing standard spectrum simulation (100,000 histories): verifying clean multithreaded batch & zero trajectory overhead...");
@@ -679,9 +666,9 @@ namespace GammaSandbox
                 {
                     throw new Exception("Standard spectrum simulation should NOT record or populate 3D trajectories!");
                 }
-                Console.WriteLine($"   ✓ Standard run (100k batch): Scored = {decoupledVm.CurrentSpectrum.TotalScoredEvents:N0}, SmearedCounts Sum = {decoupledVm.CurrentSpectrum.SmearedCounts.Sum():N0}, HasSpectrum = {decoupledVm.HasSpectrum}, Trajectories Count = {decoupledVm.Trajectories.Count} (Zero Trajectory Overhead)");
+                Console.WriteLine($"   âœ“ Standard run (100k batch): Scored = {decoupledVm.CurrentSpectrum.TotalScoredEvents:N0}, SmearedCounts Sum = {decoupledVm.CurrentSpectrum.SmearedCounts.Sum():N0}, HasSpectrum = {decoupledVm.HasSpectrum}, Trajectories Count = {decoupledVm.Trajectories.Count} (Zero Trajectory Overhead)");
 
-                Console.WriteLine(" - 2. Executing dedicated [🎲 Trace 3D Histories] batch simulation (50 histories)...");
+                Console.WriteLine(" - 2. Executing dedicated [ðŸŽ² Trace 3D Histories] batch simulation (50 histories)...");
                 decoupledVm.HistoriesToTrace = 50;
                 var origSpectrum = decoupledVm.CurrentSpectrum;
                 decoupledVm.RunTrajectorySimulationAsync(append: false).GetAwaiter().GetResult();
@@ -710,9 +697,9 @@ namespace GammaSandbox
                 {
                     throw new Exception("Expected ShowAllTrajectories to be true when AllEventsSentinel is selected!");
                 }
-                Console.WriteLine($"   ✓ Trace 3D Histories (50-event batch): exactly {initialTrajCount - 1} events recorded + 'All Events (Overlaid)' in ComboBox (EventId={decoupledVm.SelectedTrajectoryEvent.EventId}, ShowAll={decoupledVm.ShowAllTrajectories}). Viewport data model populated atomically.");
+                Console.WriteLine($"   âœ“ Trace 3D Histories (50-event batch): exactly {initialTrajCount - 1} events recorded + 'All Events (Overlaid)' in ComboBox (EventId={decoupledVm.SelectedTrajectoryEvent.EventId}, ShowAll={decoupledVm.ShowAllTrajectories}). Viewport data model populated atomically.");
 
-                Console.WriteLine(" - 3. Executing dedicated [➕ Append Tracks] batch simulation (25 histories)...");
+                Console.WriteLine(" - 3. Executing dedicated [âž• Append Tracks] batch simulation (25 histories)...");
                 decoupledVm.HistoriesToTrace = 25;
                 decoupledVm.RunTrajectorySimulationAsync(append: true).GetAwaiter().GetResult();
                 int appendedTrajCount = decoupledVm.Trajectories.Count;
@@ -720,7 +707,7 @@ namespace GammaSandbox
                 {
                     throw new Exception($"Expected 75 total trajectories after appending 25, got {appendedTrajCount - 1}!");
                 }
-                Console.WriteLine($"   ✓ Append Tracks: Initial {initialTrajCount - 1} + 25 appended -> {appendedTrajCount - 1} total events in active polyline collection.");
+                Console.WriteLine($"   âœ“ Append Tracks: Initial {initialTrajCount - 1} + 25 appended -> {appendedTrajCount - 1} total events in active polyline collection.");
 
                 Console.WriteLine(" - 3b. Testing Particle Track Legend filter toggles...");
                 bool origGammas = decoupledVm.ShowGammas;
@@ -741,7 +728,7 @@ namespace GammaSandbox
                 bool origSourcePoints = decoupledVm.ShowSourcePoints;
                 decoupledVm.ShowSourcePoints = false;
                 if (decoupledVm.ShowSourcePoints) throw new Exception("ShowSourcePoints should be false!");
-                Console.WriteLine("   ✓ Particle Legend filter flags (ShowGammas, ShowElectrons, ShowHits, ShowSourcePoints) verified.");
+                Console.WriteLine("   âœ“ Particle Legend filter flags (ShowGammas, ShowElectrons, ShowHits, ShowSourcePoints) verified.");
 
                 Console.WriteLine(" - 3c. Testing Log-Axis & Series Display Options event notifications...");
                 bool displayOptionsFired = false;
@@ -756,7 +743,7 @@ namespace GammaSandbox
                 displayOptionsFired = false;
 
 
-                Console.WriteLine("   ✓ Log-Axis & Display Option notifications verified.");
+                Console.WriteLine("   âœ“ Log-Axis & Display Option notifications verified.");
 
                 Console.WriteLine(" - 4. Executing ClearSpectrum(): verifying 3D trajectories persist on screen...");
                 decoupledVm.ClearSpectrum();
@@ -765,15 +752,15 @@ namespace GammaSandbox
                 {
                     throw new Exception("ClearSpectrum() must NOT clear 3D trajectories!");
                 }
-                Console.WriteLine($"   ✓ Spectrum Cleared, 3D Trajectories Persisted: Trajectories Count = {decoupledVm.Trajectories.Count}");
+                Console.WriteLine($"   âœ“ Spectrum Cleared, 3D Trajectories Persisted: Trajectories Count = {decoupledVm.Trajectories.Count}");
 
-                Console.WriteLine(" - 5. Executing [🗑 Clear Tracks] button action...");
+                Console.WriteLine(" - 5. Executing [ðŸ—‘ Clear Tracks] button action...");
                 decoupledVm.ClearTrajectories();
                 if (decoupledVm.HasTrajectories || decoupledVm.Trajectories.Count > 0)
                 {
                     throw new Exception("ClearTrajectories() failed to clear 3D trajectories!");
                 }
-                Console.WriteLine($"   ✓ Clear Tracks: HasTrajectories = {decoupledVm.HasTrajectories}, Count = {decoupledVm.Trajectories.Count}");
+                Console.WriteLine($"   âœ“ Clear Tracks: HasTrajectories = {decoupledVm.HasTrajectories}, Count = {decoupledVm.Trajectories.Count}");
 
                 // 5b. Verify automatic trajectory clearing on simulation parameter change
                 Console.WriteLine(" - 5b. Testing automatic trajectory invalidation on simulation parameter changes...");
@@ -787,7 +774,7 @@ namespace GammaSandbox
                 {
                     throw new Exception("Changing SelectedNuclideIndex MUST clear obsolete trajectories!");
                 }
-                Console.WriteLine("   ✓ Trajectories cleared on radionuclide selection change.");
+                Console.WriteLine("   âœ“ Trajectories cleared on radionuclide selection change.");
 
                 // Re-populate and test container preset change
                 decoupledVm.HistoriesToTrace = 5;
@@ -799,7 +786,7 @@ namespace GammaSandbox
                 {
                     throw new Exception("Changing container preset MUST clear obsolete trajectories!");
                 }
-                Console.WriteLine("   ✓ Trajectories cleared on container preset change.");
+                Console.WriteLine("   âœ“ Trajectories cleared on container preset change.");
 
                 // Re-populate and test environment preset change
                 decoupledVm.HistoriesToTrace = 5;
@@ -810,7 +797,7 @@ namespace GammaSandbox
                 {
                     throw new Exception("Changing environment preset MUST clear obsolete trajectories!");
                 }
-                Console.WriteLine("   ✓ Trajectories cleared on environment preset change.");
+                Console.WriteLine("   âœ“ Trajectories cleared on environment preset change.");
 
                 Console.WriteLine(" - 6. Testing Stop on dedicated 3D trajectory simulation...");
                 decoupledVm.HistoriesToTrace = 500;
@@ -820,12 +807,12 @@ namespace GammaSandbox
                 {
                     decoupledVm.StopTrajectorySimulation();
                     trajTask.GetAwaiter().GetResult();
-                    Console.WriteLine($"   ✓ Stop Trajectory Simulation: IsTracingTrajectories = {decoupledVm.IsTracingTrajectories}");
+                    Console.WriteLine($"   âœ“ Stop Trajectory Simulation: IsTracingTrajectories = {decoupledVm.IsTracingTrajectories}");
                 }
                 else
                 {
                     trajTask.GetAwaiter().GetResult();
-                    Console.WriteLine($"   ✓ Trajectory simulation completed quickly: IsTracingTrajectories = {decoupledVm.IsTracingTrajectories}");
+                    Console.WriteLine($"   âœ“ Trajectory simulation completed quickly: IsTracingTrajectories = {decoupledVm.IsTracingTrajectories}");
                 }
 
                 // 16. Test Measurement Environment & Shielding Enclosures (Lead Shield, Graded Shield, Counting Room)
@@ -851,7 +838,7 @@ namespace GammaSandbox
                     }
                 };
                 var leadSpectrum = envService.RunSimulationAsync(leadConfig).GetAwaiter().GetResult();
-                Console.WriteLine($"   ✓ Lead Castle: Scored {leadSpectrum.TotalScoredEvents:N0} hits ({leadSpectrum.AbsoluteEfficiencyPct:F2}% efficiency, Env='{leadSpectrum.Metadata.Environment}').");
+                Console.WriteLine($"   âœ“ Lead Castle: Scored {leadSpectrum.TotalScoredEvents:N0} hits ({leadSpectrum.AbsoluteEfficiencyPct:F2}% efficiency, Env='{leadSpectrum.Metadata.Environment}').");
                 if (leadSpectrum.Metadata.Environment != "lead_shield")
                 {
                     throw new Exception($"Expected metadata environment 'lead_shield', got '{leadSpectrum.Metadata.Environment}'!");
@@ -876,7 +863,7 @@ namespace GammaSandbox
                     }
                 };
                 var gradedSpectrum = envService.RunSimulationAsync(gradedConfig).GetAwaiter().GetResult();
-                Console.WriteLine($"   ✓ Graded Cave: Scored {gradedSpectrum.TotalScoredEvents:N0} hits ({gradedSpectrum.AbsoluteEfficiencyPct:F2}% efficiency, Env='{gradedSpectrum.Metadata.Environment}').");
+                Console.WriteLine($"   âœ“ Graded Cave: Scored {gradedSpectrum.TotalScoredEvents:N0} hits ({gradedSpectrum.AbsoluteEfficiencyPct:F2}% efficiency, Env='{gradedSpectrum.Metadata.Environment}').");
                 if (gradedSpectrum.Metadata.Environment != "graded_shield")
                 {
                     throw new Exception($"Expected metadata environment 'graded_shield', got '{gradedSpectrum.Metadata.Environment}'!");
@@ -901,7 +888,7 @@ namespace GammaSandbox
                     }
                 };
                 var roomSpectrum = envService.RunSimulationAsync(roomConfig).GetAwaiter().GetResult();
-                Console.WriteLine($"   ✓ Counting Room: Scored {roomSpectrum.TotalScoredEvents:N0} hits ({roomSpectrum.AbsoluteEfficiencyPct:F2}% efficiency, Env='{roomSpectrum.Metadata.Environment}').");
+                Console.WriteLine($"   âœ“ Counting Room: Scored {roomSpectrum.TotalScoredEvents:N0} hits ({roomSpectrum.AbsoluteEfficiencyPct:F2}% efficiency, Env='{roomSpectrum.Metadata.Environment}').");
                 if (roomSpectrum.Metadata.Environment != "counting_room")
                 {
                     throw new Exception($"Expected metadata environment 'counting_room', got '{roomSpectrum.Metadata.Environment}'!");
@@ -923,7 +910,7 @@ namespace GammaSandbox
                     }
                 };
                 var vacSpectrum = envService.RunSimulationAsync(vacConfig).GetAwaiter().GetResult();
-                Console.WriteLine($"   ✓ Vacuum Atmosphere: Scored {vacSpectrum.TotalScoredEvents:N0} hits ({vacSpectrum.AbsoluteEfficiencyPct:F2}% efficiency, Atmosphere='{vacSpectrum.Metadata.Atmosphere}').");
+                Console.WriteLine($"   âœ“ Vacuum Atmosphere: Scored {vacSpectrum.TotalScoredEvents:N0} hits ({vacSpectrum.AbsoluteEfficiencyPct:F2}% efficiency, Atmosphere='{vacSpectrum.Metadata.Atmosphere}').");
                 if (vacSpectrum.Metadata.Atmosphere != "vacuum")
                 {
                     throw new Exception($"Expected metadata atmosphere 'vacuum', got '{vacSpectrum.Metadata.Atmosphere}'!");
@@ -954,13 +941,12 @@ namespace GammaSandbox
                 if (!envVm.IsCountingRoom || envVm.IsShieldEnclosure) throw new Exception("Counting Room should have IsCountingRoom == true and IsShieldEnclosure == false!");
                 Console.WriteLine($"   * Switched to Preset 3 (Counting Room): IsCountingRoom={envVm.IsCountingRoom}, TableTop={envVm.EnvironmentTableThicknessMm}mm, RoomDist={envVm.EnvironmentRoomDistanceM}m");
 
-                // Switch preset to Custom (index 4) and edit dimensions
-                envVm.SelectedEnvironmentPresetIndex = 4; // Custom
-                if (!envVm.IsCustomEnvironmentPreset) throw new Exception("Custom preset should have IsCustomEnvironmentPreset == true!");
+                // In-place customization on Standard Lead Castle (index 1)
+                envVm.SelectedEnvironmentPresetIndex = 1;
                 envVm.EnvironmentLeadThicknessMm = 50.0;
                 envVm.EnvironmentTinThicknessMm = 2.0;
                 envVm.EnvironmentCopperThicknessMm = 1.5;
-                if (!envVm.IsShieldEnclosure || !envVm.HasLinerLayers) throw new Exception("Custom shield with thickness > 0 should be shield enclosure with liners!");
+                if (!envVm.IsShieldEnclosure || !envVm.HasLinerLayers) throw new Exception("Customized shield with thickness > 0 should be shield enclosure with liners!");
                 // Switch preset back to Bare / Floating (index 0)
                 envVm.SelectedEnvironmentPresetIndex = 0;
                 if (envVm.IsShieldEnclosure || envVm.IsCountingRoom || envVm.EnvironmentLeadThicknessMm != 0.0)
@@ -971,7 +957,7 @@ namespace GammaSandbox
                 envVm.ShowShieldEnclosure = false;
                 if (envVm.ShowShieldEnclosure) throw new Exception("ShowShieldEnclosure should be false!");
                 envVm.ShowShieldEnclosure = true;
-                Console.WriteLine($"   ✓ ShowShieldEnclosure toggle verified.");
+                Console.WriteLine($"   âœ“ ShowShieldEnclosure toggle verified.");
 
                 // 4. Test Atmosphere Selection in ViewModel & Silent Auto-Clear
                 Console.WriteLine(" - 4. Testing Atmosphere Selection (Air vs Vacuum) in ViewModel...");
@@ -983,7 +969,7 @@ namespace GammaSandbox
                 if (!envVm.IsVacuumAtmosphere) throw new Exception("Expected IsVacuumAtmosphere == true when SelectedAtmosphereIndex == 1!");
                 if (envVm.EnvironmentAtmosphere != "vacuum") throw new Exception($"Expected EnvironmentAtmosphere == 'vacuum', got '{envVm.EnvironmentAtmosphere}'!");
                 if (envVm.HasSpectrum) throw new Exception("Changing atmosphere medium to Vacuum must auto-clear spectrum (HasSpectrum == false)!");
-                Console.WriteLine($"   ✓ Vacuum medium selected: {envVm.AtmosphereDisplayName}, HasSpectrum={envVm.HasSpectrum}");
+                Console.WriteLine($"   âœ“ Vacuum medium selected: {envVm.AtmosphereDisplayName}, HasSpectrum={envVm.HasSpectrum}");
 
                 envVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
                 if (!envVm.HasSpectrum) throw new Exception("Fresh spectrum in vacuum should exist!");
@@ -992,7 +978,7 @@ namespace GammaSandbox
                 if (envVm.IsVacuumAtmosphere) throw new Exception("Expected IsVacuumAtmosphere == false when SelectedAtmosphereIndex == 0!");
                 if (envVm.EnvironmentAtmosphere != "air") throw new Exception($"Expected EnvironmentAtmosphere == 'air', got '{envVm.EnvironmentAtmosphere}'!");
                 if (envVm.HasSpectrum) throw new Exception("Changing atmosphere medium back to Air must auto-clear spectrum (HasSpectrum == false)!");
-                Console.WriteLine($"   ✓ Air medium selected: {envVm.AtmosphereDisplayName}, HasSpectrum={envVm.HasSpectrum}");
+                Console.WriteLine($"   âœ“ Air medium selected: {envVm.AtmosphereDisplayName}, HasSpectrum={envVm.HasSpectrum}");
 
                 // 5. Test Multi-Nuclide Cocktail Mixture
                 Console.WriteLine("\n[IPC Test 6: Multi-Nuclide Mixture] Executing Cs-137 + Co-60 Cocktail...");
@@ -1121,8 +1107,8 @@ namespace GammaSandbox
                 Console.WriteLine(" - DetectorSchematicControl.ClipToBounds = True (canvas drawing strictly clipped to bounds)");
 
                 var uxVm = new ViewModels.MainViewModel();
-                if (uxVm.ContinuousButtonText != "▶  Continuous Mode")
-                    throw new Exception($"Expected ContinuousButtonText == '▶  Continuous Mode', but got '{uxVm.ContinuousButtonText}'!");
+                if (uxVm.ContinuousButtonText != "â–¶  Continuous Mode")
+                    throw new Exception($"Expected ContinuousButtonText == 'â–¶  Continuous Mode', but got '{uxVm.ContinuousButtonText}'!");
                 Console.WriteLine($" - ContinuousButtonText verified: '{uxVm.ContinuousButtonText}'");
 
                 if (uxVm.SelectedPlaybackRate != "1.0x (Real-time)")
@@ -1251,7 +1237,7 @@ namespace GammaSandbox
                         throw new Exception($"Unphysical single-channel spike detected at channel {i}! Count = {chVal}, NeighborAvg = {neighborAvg}");
                     }
                 }
-                Console.WriteLine("   ✓ Physical Convergence Confirmed: Genuine Poisson peak structure, zero unphysical single-channel spikes.");
+                Console.WriteLine("   âœ“ Physical Convergence Confirmed: Genuine Poisson peak structure, zero unphysical single-channel spikes.");
 
                 // 14. Deterministic Seed Traceability Test
                 Console.WriteLine("\n[IPC Test 14: Deterministic Seed Traceability]");
@@ -1289,7 +1275,7 @@ namespace GammaSandbox
                 {
                     throw new Exception($"Seed Traceability failed! Found {rawDiffs} raw differences and {smearedDiffs} smeared differences between runs with identical seed 42!");
                 }
-                Console.WriteLine("   ✓ Seed Traceability Confirmed: 100% identical integer channel counts down to the integer across runs.");
+                Console.WriteLine("   âœ“ Seed Traceability Confirmed: 100% identical integer channel counts down to the integer across runs.");
 
                 // 15. Additive Linearity & Raw Integer Accumulation Test
                 Console.WriteLine("\n[IPC Test 15: Additive Linearity & Raw Integer Accumulation]");
@@ -1348,7 +1334,7 @@ namespace GammaSandbox
 
                 if (Math.Abs(specA.LiveTimeSeconds - specB.LiveTimeSeconds) > 1e-9)
                     throw new Exception("Effective live time differs between split runs.");
-                Console.WriteLine("   ✓ Additive Linearity Confirmed: Raw integer counts strictly summed and effective live time derived from cumulative histories.");
+                Console.WriteLine("   âœ“ Additive Linearity Confirmed: Raw integer counts strictly summed and effective live time derived from cumulative histories.");
 
                 // 16. Double-Convolution Audit: 10 x 10k batches vs single 100k batch
                 Console.WriteLine("\n[IPC Test 16: Double-Convolution & Multi-Batch Resolution Audit]");
@@ -1404,7 +1390,7 @@ namespace GammaSandbox
                 {
                     throw new Exception($"Cumulative over-broadening detected! Monolithic FWHM: {roiSingle.FwhmKeV:F2} keV, Multi-batch FWHM: {roiMulti.FwhmKeV:F2} keV (Delta: {fwhmDiff:F2} keV)");
                 }
-                Console.WriteLine("   ✓ Double-Convolution Audit Passed: No cumulative peak over-broadening across split batches.");
+                Console.WriteLine("   âœ“ Double-Convolution Audit Passed: No cumulative peak over-broadening across split batches.");
 
                 // 17. Convergence Check: Continuous Mode vs Monolithic 200k Run Simulation
                 Console.WriteLine("\n[IPC Test 17: Continuous Mode vs. Monolithic Run Simulation Convergence Check (200,000 events)]");
@@ -1572,7 +1558,7 @@ namespace GammaSandbox
                         throw new Exception($"Net counts discrepancy for {singleRoi.Label}! Single: {singleRoi.NetCounts:F1}, Cont: {contRoi.NetCounts:F1} (Rel Diff: {netRelDiff:P2})");
                     }
                 }
-                Console.WriteLine("   ✓ Peak Fits & Baselines Synchronization Passed: Dashed baselines, net areas, and Gaussian curve fits align within physical Poisson limits.");
+                Console.WriteLine("   âœ“ Peak Fits & Baselines Synchronization Passed: Dashed baselines, net areas, and Gaussian curve fits align within physical Poisson limits.");
 
                 // 19. Event Broadening Persistence Across Continued Batches (Zero Shifting Channels)
                 Console.WriteLine("\n[IPC Test 19: Event Broadening Persistence Across Continued Batches]");
@@ -1627,7 +1613,7 @@ namespace GammaSandbox
                 {
                     throw new Exception($"Manual re-broadening conservation failure! Expected {scored2}, got {sumAfterManual}");
                 }
-                Console.WriteLine("   ✓ Event Broadening Persistence Confirmed: 100% of historical channel counts preserved with zero channel relocation.");
+                Console.WriteLine("   âœ“ Event Broadening Persistence Confirmed: 100% of historical channel counts preserved with zero channel relocation.");
 
                 // 20. Configurable MCA Gain, Calibration & Channel Bin Width Control
                 Console.WriteLine("\n[IPC Test 20: Configurable MCA Gain, Calibration & Channel Bin Width Control]");
@@ -1700,14 +1686,14 @@ namespace GammaSandbox
                 {
                     throw new Exception($"ROI Centroid {roi20.CentroidEnergyKeV:F2} keV deviated too far from 661.66 keV!");
                 }
-                Console.WriteLine("   ✓ Configurable MCA Gain & Energy Binning Calibration Passed.");
+                Console.WriteLine("   âœ“ Configurable MCA Gain & Energy Binning Calibration Passed.");
 
-                // 21. Source & Detector Angular Transformations (Rotational Offsets θ, φ)
+                // 21. Source & Detector Angular Transformations (Rotational Offsets Î¸, Ï†)
                 Console.WriteLine("\n[IPC Test 21: Source & Detector Angular Transformations]");
                 var rotVm = new ViewModels.MainViewModel();
                 rotVm.ClearSpectrum();
 
-                // Configure non-zero polar tilt θ and azimuth φ
+                // Configure non-zero polar tilt Î¸ and azimuth Ï†
                 rotVm.DetectorTiltThetaDeg = 30.0;
                 rotVm.DetectorAzimuthPhiDeg = 45.0;
                 rotVm.SourceTiltThetaDeg = 15.0;
@@ -1715,7 +1701,7 @@ namespace GammaSandbox
                 rotVm.TotalEvents = 25_000;
                 rotVm.Seed = 42;
 
-                Console.WriteLine($" - 1. Configured rotations: Det(θ={rotVm.DetectorTiltThetaDeg}°, φ={rotVm.DetectorAzimuthPhiDeg}°), Src(θ={rotVm.SourceTiltThetaDeg}°, φ={rotVm.SourceAzimuthPhiDeg}°)");
+                Console.WriteLine($" - 1. Configured rotations: Det(Î¸={rotVm.DetectorTiltThetaDeg}Â°, Ï†={rotVm.DetectorAzimuthPhiDeg}Â°), Src(Î¸={rotVm.SourceTiltThetaDeg}Â°, Ï†={rotVm.SourceAzimuthPhiDeg}Â°)");
 
                 // Verify CreateSimulationConfig passes these angles
                 var rotConfig = rotVm.CreateSimulationConfig();
@@ -1727,7 +1713,7 @@ namespace GammaSandbox
                 {
                     throw new Exception("Source tilt angles failed to propagate to SimulationConfig!");
                 }
-                Console.WriteLine("   ✓ Angular parameters correctly propagated to SimulationConfig.");
+                Console.WriteLine("   âœ“ Angular parameters correctly propagated to SimulationConfig.");
 
                 // Execute simulation with tilted geometry in Geant4
                 Console.WriteLine(" - 2. Executing tilted Geant4 simulation (25k events)...");
@@ -1758,8 +1744,8 @@ namespace GammaSandbox
                 {
                     throw new Exception("3D detector rotation matrix produced invalid coordinates!");
                 }
-                Console.WriteLine($"   ✓ 3D transformation matrix verified: (0, 0, 50) -> ({testPt.X:F2}, {testPt.Y:F2}, {testPt.Z:F2})");
-                Console.WriteLine("   ✓ Source & Detector Angular Transformations Passed.");
+                Console.WriteLine($"   âœ“ 3D transformation matrix verified: (0, 0, 50) -> ({testPt.X:F2}, {testPt.Y:F2}, {testPt.Z:F2})");
+                Console.WriteLine("   âœ“ Source & Detector Angular Transformations Passed.");
 
                 // 22. Comprehensive Radionuclide Library Expansion & Eu-152 Cascade Verification
                 Console.WriteLine("\n[IPC Test 22: Comprehensive Radionuclide Library Expansion & Eu-152 Cascade Verification]");
@@ -1777,7 +1763,7 @@ namespace GammaSandbox
                     {
                         throw new Exception($"Nuclide '{nId}' has no discrete lines or characteristic peaks defined!");
                     }
-                    Console.WriteLine($"   ✓ [{nDef.Id}] {nDef.DisplayName}: T1/2 = {nDef.HalfLifeDisplay}, SA = {nDef.SpecificActivityDisplay}, Cascade = {nDef.IsCascade}, Lines = {nDef.DiscreteLines.Count}");
+                    Console.WriteLine($"   âœ“ [{nDef.Id}] {nDef.DisplayName}: T1/2 = {nDef.HalfLifeDisplay}, SA = {nDef.SpecificActivityDisplay}, Cascade = {nDef.IsCascade}, Lines = {nDef.DiscreteLines.Count}");
                 }
 
                 // Validate Eu-152 specific properties
@@ -1820,7 +1806,7 @@ namespace GammaSandbox
                         throw new Exception($"Expected non-zero counts for Eu-152 photopeak @ {eKeV:F1} keV!");
                     }
                 }
-                Console.WriteLine("   ✓ Comprehensive Radionuclide Library Expansion & Eu-152 Multi-line Cascades Passed.");
+                Console.WriteLine("   âœ“ Comprehensive Radionuclide Library Expansion & Eu-152 Multi-line Cascades Passed.");
 
                 // 23. Linear Additivity Benchmark: Monolithic 150k vs. 100k + 50k Discrete Run Chaining
                 Console.WriteLine("\n[IPC Test 23: Linear Additivity Benchmark (150k vs 100k + 50k)]");
@@ -1877,7 +1863,7 @@ namespace GammaSandbox
                 {
                     throw new Exception($"Photopeak height/channel discrepancy! Mono: {maxCountA} @ {maxChA}, Split: {maxCountB} @ {maxChB}");
                 }
-                Console.WriteLine("   ✓ Linear Additivity Confirmed: Exactly 0 raw and smeared channel discrepancies, identical photopeak height and scored hits.");
+                Console.WriteLine("   âœ“ Linear Additivity Confirmed: Exactly 0 raw and smeared channel discrepancies, identical photopeak height and scored hits.");
 
                 // 24. Cross-Mode Equivalence Benchmark: Monolithic 150k vs. Continuous 100k + Single 50k
                 Console.WriteLine("\n[IPC Test 24: Cross-Mode Equivalence Benchmark (Monolithic 150k vs Continuous 100k + Single 50k)]");
@@ -1950,10 +1936,10 @@ namespace GammaSandbox
                 {
                     throw new Exception($"Cross-Mode photopeak discrepancy! Mono: {maxCountA} @ {maxChA}, Cross: {maxCountCross} @ {maxChCross}");
                 }
-                Console.WriteLine("   ✓ Cross-Mode Equivalence Confirmed: RawCounts_A[i] == RawCounts_B[i] and SmearedCounts_A[i] == SmearedCounts_B[i] across all channels.");
+                Console.WriteLine("   âœ“ Cross-Mode Equivalence Confirmed: RawCounts_A[i] == RawCounts_B[i] and SmearedCounts_A[i] == SmearedCounts_B[i] across all channels.");
 
                 // 25. Expanded 3D Detector Topologies, Well-Type 4pi Efficiency, and Spatial (X, Y, Z) Offset Verification
-                Console.WriteLine("\n[IPC Test 25: 3D Master Assembly Envelope, Well-Type 4π Efficiency & Spatial (X,Y,Z) Offsets]");
+                Console.WriteLine("\n[IPC Test 25: 3D Master Assembly Envelope, Well-Type 4Ï€ Efficiency & Spatial (X,Y,Z) Offsets]");
 
                 // 25a. Verify Well-Type NaI (3"x3" and 2"x2") & HPGe Well high geometric efficiency (>70%)
                 var wellVm = new ViewModels.MainViewModel();
@@ -1969,10 +1955,10 @@ namespace GammaSandbox
                 wellVm.StandoffDistanceMm = 2.0;
                 wellVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
                 double effWell3x3 = (double)wellVm.CurrentSpectrum!.TotalScoredEvents / wellVm.CurrentSpectrum.TotalSimulatedHistories * 100.0;
-                Console.WriteLine($" - 3\"×3\" Well-Type NaI (In-Well, z_clear=2mm): Scored {wellVm.CurrentSpectrum.TotalScoredEvents:N0} / 25,000 ({effWell3x3:F2}% geometric/detection efficiency)");
+                Console.WriteLine($" - 3\"Ã—3\" Well-Type NaI (In-Well, z_clear=2mm): Scored {wellVm.CurrentSpectrum.TotalScoredEvents:N0} / 25,000 ({effWell3x3:F2}% geometric/detection efficiency)");
                 if (effWell3x3 < 70.0)
                 {
-                    throw new Exception($"Expected 3\"×3\" Well-Type NaI in-well efficiency > 70%, got {effWell3x3:F2}%!");
+                    throw new Exception($"Expected 3\"Ã—3\" Well-Type NaI in-well efficiency > 70%, got {effWell3x3:F2}%!");
                 }
 
                 // 2"x2" Well-Type NaI (Preset 9)
@@ -1981,10 +1967,10 @@ namespace GammaSandbox
                 wellVm.StandoffDistanceMm = 2.0;
                 wellVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
                 double effWell2x2 = (double)wellVm.CurrentSpectrum!.TotalScoredEvents / wellVm.CurrentSpectrum.TotalSimulatedHistories * 100.0;
-                Console.WriteLine($" - 2\"×2\" Well-Type NaI (In-Well, z_clear=2mm): Scored {wellVm.CurrentSpectrum.TotalScoredEvents:N0} / 25,000 ({effWell2x2:F2}% geometric/detection efficiency)");
+                Console.WriteLine($" - 2\"Ã—2\" Well-Type NaI (In-Well, z_clear=2mm): Scored {wellVm.CurrentSpectrum.TotalScoredEvents:N0} / 25,000 ({effWell2x2:F2}% geometric/detection efficiency)");
                 if (effWell2x2 < 70.0)
                 {
-                    throw new Exception($"Expected 2\"×2\" Well-Type NaI in-well efficiency > 70%, got {effWell2x2:F2}%!");
+                    throw new Exception($"Expected 2\"Ã—2\" Well-Type NaI in-well efficiency > 70%, got {effWell2x2:F2}%!");
                 }
 
                 // HPGe Well Detector (Preset 10)
@@ -2061,7 +2047,7 @@ namespace GammaSandbox
                 {
                     throw new Exception($"Expected co-aligned DetectorX=+65mm & SourceX=+65mm ({hitsCoAlignedX}) to match baseline ({hitsBaseline}) within statistical tolerance, got {coAlignedDiffPct:F2}% diff!");
                 }
-                Console.WriteLine("   ✓ 3D Spatial Transformations (Master Envelope & Source X,Y,Z) and Well-Type 4π Efficiency Verified.");
+                Console.WriteLine("   âœ“ 3D Spatial Transformations (Master Envelope & Source X,Y,Z) and Well-Type 4Ï€ Efficiency Verified.");
 
                 Console.WriteLine("\n[ALL TESTS PASSED SUCCESSFULLY]");
                 return;

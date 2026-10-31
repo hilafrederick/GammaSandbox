@@ -34,7 +34,7 @@ public partial class MainViewModel
     public IReadOnlyList<DetectorPreset> CategoryDetectorPresets => Presets.Where(p => p.Family == DetectorCategory).ToArray();
     public DetectorPreset? BrowserDetectorPreset { get => Presets.ElementAtOrDefault(SelectedPresetIndex); set { if(value != null) { int i=Presets.IndexOf(value); if(i==SelectedPresetIndex) ApplyPreset(i); else SelectedPresetIndex=i; } } }
     public string SelectedDetectorPresetId { get => _detectorEdited ? "custom" : Presets.ElementAtOrDefault(SelectedPresetIndex)?.Id ?? "custom"; set { int i=Presets.FindIndex(p=>p.Id==value); if(i>=0) { if(i==SelectedPresetIndex) ApplyPreset(i); else SelectedPresetIndex=i; } else throw new ArgumentException("Unknown detector preset ID: " + value); } }
-    public string CrystalShape { get => _crystalShape; set { if(SetField(ref _crystalShape,value)) { OnPropertyChanged(nameof(IsRectangular)); DetectorGeometryEdited(); } } }
+    public string CrystalShape { get => _crystalShape; set { if(SetField(ref _crystalShape,value)) { OnPropertyChanged(nameof(IsRectangular)); OnPropertyChanged(nameof(ShowScintillatorOpticalControls)); OnPropertyChanged(nameof(ShowInactiveDeadLayers)); DetectorGeometryEdited(); } } }
     public bool IsRectangular => CrystalShape == "rectangular";
     public double CrystalAxialLengthMm => IsRectangular ? ThicknessMm : DetectorLengthMm;
     public double CrystalBoundingRadiusMm => IsRectangular ? Math.Sqrt(WidthMm*WidthMm+HeightMm*HeightMm)/2 : DetectorRadiusMm;
@@ -82,12 +82,45 @@ public partial class MainViewModel
     private void MarkDetectorEdited(string? name)
     {
         if (_isApplyingPreset || _isApplyingTransaction) return;
+        if (name is "Topology" or "DetectorMaterial" or "CrystalShape")
+        {
+            OnPropertyChanged(nameof(ShowScintillatorOpticalControls));
+            OnPropertyChanged(nameof(ShowInactiveDeadLayers));
+            SanitizeContextSensitiveDetectorFields();
+        }
         if (name is "DetectorMaterial" or "DetectorDensityGcm3" or "DetectorRadiusMm" or "DetectorLengthMm" or "Topology" or "CrystalShape" or "WidthMm" or "HeightMm" or "ThicknessMm" or "CoeffA" or "CoeffB" or "CoeffC" or "ResolutionMinKeV" or "ResolutionMaxKeV" or "ReflectorThicknessMm" or "CasingThicknessMm" or "WindowThicknessMm" or "WindowMaterial" or "LightGuideThicknessMm" or "FrontDeadLayerMm" or "SideDeadLayerMm" or "RearDeadLayerMm" || name?.StartsWith("Coaxial") == true || name?.StartsWith("Well") == true || name is "EnablePmtBackscatter" or "OpticalWindowThicknessMm" or "OpticalWindowMaterial" or "PmtLengthMm" or "PmtDensityGcm3")
         {
             _detectorEdited=true;
             OnPropertyChanged(nameof(DetectorTechnicalSummary)); OnPropertyChanged(nameof(SelectedDetectorPresetId)); OnPropertyChanged(nameof(DetectorSummaryBadge));
         }
     }
+
+    private void SanitizeContextSensitiveDetectorFields()
+    {
+        if (!ShowInactiveDeadLayers)
+        {
+            _frontDeadLayerMm = 0;
+            _sideDeadLayerMm = 0;
+            _rearDeadLayerMm = 0;
+            _independentGeometry = false;
+            OnPropertyChanged(nameof(FrontDeadLayerMm));
+            OnPropertyChanged(nameof(SideDeadLayerMm));
+            OnPropertyChanged(nameof(RearDeadLayerMm));
+            OnPropertyChanged(nameof(UsesIndependentGeometry));
+        }
+        if (!ShowScintillatorOpticalControls)
+        {
+            _reflectorThicknessMm = 0;
+            _opticalWindowThicknessMm = 0;
+            _lightGuideThicknessMm = 0;
+            _enablePmtBackscatter = false;
+            OnPropertyChanged(nameof(ReflectorThicknessMm));
+            OnPropertyChanged(nameof(OpticalWindowThicknessMm));
+            OnPropertyChanged(nameof(LightGuideThicknessMm));
+            OnPropertyChanged(nameof(EnablePmtBackscatter));
+        }
+    }
+
     private void ApplyLibraryFields(DetectorPreset p)
     {
         _resolutionMinKeV=p.ResolutionMinKeV; _resolutionMaxKeV=p.ResolutionMaxKeV;
@@ -112,7 +145,7 @@ public partial class MainViewModel
         var c=DetectorConfigurationPersistence.Load(json);
         int index=Presets.FindIndex(p=>p.Id==c.DetectorPresetId);
         // Old full configurations had no preset ID. Keep the full values; never reinterpret by name.
-        if(index<0) index=Presets.FindIndex(p=>p.Id=="custom-cylinder");
+        if(index<0) index=0;
         ApplyPreset(index);
         var builtin=CreateSimulationConfig();
         _isApplyingPreset=true;

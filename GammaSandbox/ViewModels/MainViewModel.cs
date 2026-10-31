@@ -302,6 +302,8 @@ namespace GammaSandbox.ViewModels
         // Measurement Environment & Shielding Configurations
         private int _selectedEnvironmentPresetIndex = 0; // Default: Bare / Floating
         private string _environmentPresetId = "bare";
+        private string _shieldEnclosureMode = "none"; // "none", "lead_castle", "graded_cave"
+        private string _surroundingsMode = "open_atmosphere"; // "open_atmosphere", "vacuum_chamber", "counting_room"
         private string _environmentAtmosphere = "air";
         private double _environmentLeadThicknessMm = 0.0;
         private double _environmentTinThicknessMm = 0.0;
@@ -552,97 +554,6 @@ namespace GammaSandbox.ViewModels
                 CoeffA = 3.29456e-7,
                 CoeffB = 0.00245,
                 CoeffC = 699.73183
-            },
-            new DetectorPreset
-            {
-                Name = "Custom Solid Cylinder...",
-                Topology = "solid_cylinder",
-                Material = "G4_SODIUM_IODIDE",
-                DensityGcm3 = 3.67,
-                RadiusMm = 38.1,
-                LengthMm = 76.2,
-                ReflectorThicknessMm = 0.5,
-                CasingThicknessMm = 0.8,
-                WindowThicknessMm = 0.8,
-                WindowMaterial = "G4_Al",
-                LightGuideThicknessMm = 3.0,
-                Scintillator = new ScintillatorConfig
-                {
-                    OpticalWindowThicknessMm = 3.0,
-                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
-                    EnablePmtBackscatter = true,
-                    PmtLengthMm = 20.0,
-                    PmtDensityGcm3 = 0.6
-                },
-                CoeffA = 0.0,
-                CoeffB = 0.05599,
-                CoeffC = 0.289452,
-                IsCustom = true
-            },
-            new DetectorPreset
-            {
-                Name = "Custom Well Counter...",
-                Topology = "well_type",
-                Material = "G4_SODIUM_IODIDE",
-                DensityGcm3 = 3.67,
-                RadiusMm = 38.1,
-                LengthMm = 76.2,
-                ReflectorThicknessMm = 0.5,
-                CasingThicknessMm = 0.8,
-                WindowThicknessMm = 0.8,
-                WindowMaterial = "G4_Al",
-                LightGuideThicknessMm = 3.0,
-                Well = new WellConfig
-                {
-                    RadiusMm = 8.5,
-                    DepthMm = 39.0,
-                    LinerThicknessMm = 0.5,
-                    LinerMaterial = "G4_Al"
-                },
-                Scintillator = new ScintillatorConfig
-                {
-                    OpticalWindowThicknessMm = 3.0,
-                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
-                    EnablePmtBackscatter = true,
-                    PmtLengthMm = 20.0,
-                    PmtDensityGcm3 = 0.6
-                },
-                CoeffA = 0.0,
-                CoeffB = 0.05599,
-                CoeffC = 0.289452,
-                IsCustom = true
-            },
-            new DetectorPreset
-            {
-                Name = "Custom Coaxial HPGe...",
-                Topology = "coaxial",
-                Material = "G4_Ge",
-                DensityGcm3 = 5.323,
-                RadiusMm = 29.5,
-                LengthMm = 46.6,
-                ReflectorThicknessMm = 0.0,
-                CasingThicknessMm = 1.6,
-                WindowThicknessMm = 0.9,
-                WindowMaterial = "G4_GRAPHITE",
-                LightGuideThicknessMm = 0.0,
-                Coaxial = new CoaxialConfig
-                {
-                    CoreRadiusMm = 4.35,
-                    CoreDepthMm = 32.6,
-                    OuterDeadLayerMm = 1.3,
-                    InnerDeadLayerMm = 0.3,
-                    BulletRadiusMm = 8.0,
-                    BoreTipRadiusMm = 5.0,
-                    ContactPinRadiusMm = 1.2,
-                    ContactPinLengthMm = 32.6,
-                    CopperCupThicknessMm = 0.8,
-                    CopperCupLengthMm = 105.0,
-                    CopperCupBottomMm = 3.0
-                },
-                CoeffA = 0.000579606,
-                CoeffB = 0.00077485,
-                CoeffC = 0.814114194,
-                IsCustom = true
             },
             new DetectorPreset
             {
@@ -1010,32 +921,21 @@ namespace GammaSandbox.ViewModels
         {
             get
             {
-                if (_selectedEnvironmentPresetIndex >= 0 && _selectedEnvironmentPresetIndex < EnvironmentPresets.Count)
+                string shieldPart;
+                if (IsShieldEnclosure)
                 {
-                    var p = EnvironmentPresets[_selectedEnvironmentPresetIndex];
-                    if (p.Id == "bare")
-                    {
-                        return _environmentAtmosphere == "vacuum" ? "Bare (Vacuum)" : "Bare Air";
-                    }
-                    if (p.Id == "lead_shield")
-                    {
-                        return $"Lead Castle ({_environmentLeadThicknessMm:F0}mm)";
-                    }
-                    if (p.Id == "graded_shield")
-                    {
-                        return "Graded Cave (Pb/Sn/Cu)";
-                    }
-                    if (p.Id == "counting_room")
-                    {
-                        return "Counting Room";
-                    }
-                    if (p.Id == "custom" || p.IsCustom)
-                    {
-                        return $"Custom ({_environmentLeadThicknessMm:F0}mm Pb)";
-                    }
-                    return p.Name.Split('(')[0].Trim();
+                    shieldPart = HasLinerLayers ? "Pb/Sn/Cu Cave" : $"Lead Castle ({_environmentLeadThicknessMm:F0}mm)";
                 }
-                return "Standard Env";
+                else
+                {
+                    shieldPart = IsVacuumAtmosphere ? "Bare (Vac)" : "Bare";
+                }
+
+                if (IsCountingRoom)
+                {
+                    return IsShieldEnclosure ? $"{shieldPart} + Room" : "Counting Room";
+                }
+                return shieldPart;
             }
         }
 
@@ -1073,11 +973,25 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _topology, value))
                 {
+                    if (value == "well_type")
+                    {
+                        if (!IsMarinelli)
+                            SourceInWell = true;
+                    }
+                    else
+                    {
+                        SourceInWell = false;
+                    }
+
                     OnPropertyChanged(nameof(IsSolidCylinder));
                     OnPropertyChanged(nameof(IsWellType));
                     OnPropertyChanged(nameof(IsCoaxial));
                     OnPropertyChanged(nameof(IsScintillator));
+                    OnPropertyChanged(nameof(ShowScintillatorOpticalControls));
+                    OnPropertyChanged(nameof(ShowInactiveDeadLayers));
                     OnPropertyChanged(nameof(CanBeInWell));
+                    OnPropertyChanged(nameof(IsVialExceedingWell));
+                    OnPropertyChanged(nameof(VialWellWarningNote));
                     OnPropertyChanged(nameof(StandoffLabelText));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
@@ -1089,7 +1003,15 @@ namespace GammaSandbox.ViewModels
         public bool IsWellType => _topology == "well_type";
         public bool IsCoaxial => _topology == "coaxial";
         public bool IsScintillator => DetectorLibrary.TryGetMaterial(_detectorMaterial, out var material) && material.Scintillator;
+        public bool ShowScintillatorOpticalControls => IsScintillator && !IsCoaxial && !IsRectangular;
+        public bool ShowInactiveDeadLayers => !IsCoaxial && !IsScintillator;
         public bool CanBeInWell => IsWellType && !IsMarinelli;
+        public bool IsVialExceedingWell => IsWellType && IsVial && (VialOuterRadiusMm >= WellRadiusMm);
+        public string VialWellWarningNote => string.Format(
+            System.Globalization.CultureInfo.InvariantCulture,
+            "Note: Vial diameter (⌀ {0:0.##} mm) exceeds well opening (⌀ {1:0.##} mm); well insertion auto-scales or places sample at well entrance.",
+            VialDiameterMm,
+            WellRadiusMm * 2.0);
         public string StandoffLabelText => (SourceInWell && IsWellType) ? "Well Floor Clearance (mm)" : "Axial Standoff Z (mm)";
 
         public double WellRadiusMm
@@ -1099,6 +1021,8 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _wellRadiusMm, value))
                 {
+                    OnPropertyChanged(nameof(IsVialExceedingWell));
+                    OnPropertyChanged(nameof(VialWellWarningNote));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
@@ -1257,6 +1181,8 @@ namespace GammaSandbox.ViewModels
                 if (SetField(ref _sourceInWell, value))
                 {
                     OnPropertyChanged(nameof(StandoffLabelText));
+                    OnPropertyChanged(nameof(IsVialExceedingWell));
+                    OnPropertyChanged(nameof(VialWellWarningNote));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
@@ -1271,6 +1197,8 @@ namespace GammaSandbox.ViewModels
                 if (SetField(ref _detectorMaterial, value))
                 {
                     OnPropertyChanged(nameof(IsScintillator));
+                    OnPropertyChanged(nameof(ShowScintillatorOpticalControls));
+                    OnPropertyChanged(nameof(ShowInactiveDeadLayers));
                     OnPropertyChanged(nameof(DetectorSummaryBadge));
                     OnPropertyChanged(nameof(SelectedDetectorMaterialItem));
                     InvalidateDetectorSpectrum();
@@ -1671,7 +1599,7 @@ namespace GammaSandbox.ViewModels
                     WellDepthMm = p.Well.DepthMm;
                     WellLinerThicknessMm = p.Well.LinerThicknessMm;
                     WellLinerMaterial = p.Well.LinerMaterial;
-                    SourceInWell = true;
+                    SourceInWell = !IsMarinelli;
                     if (_standoffDistanceMm > p.Well.DepthMm - 5.0)
                     {
                         StandoffDistanceMm = 2.0;
@@ -1703,6 +1631,8 @@ namespace GammaSandbox.ViewModels
                 OnResolutionCoefficientsChanged();
                 GeometryChanged?.Invoke();
                 OnPropertyChanged(nameof(DetectorSummaryBadge));
+                OnPropertyChanged(nameof(ShowScintillatorOpticalControls));
+                OnPropertyChanged(nameof(ShowInactiveDeadLayers));
                 if (p.IsCustom)
                 {
                     IsDetectorExpanded = true;
@@ -1782,6 +1712,10 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _sourceGeometry, value))
                 {
+                    if (IsMarinelli)
+                    {
+                        SourceInWell = false;
+                    }
                     _selectedContainerPresetIndex = -1;
                     OnPropertyChanged(nameof(ContainerPresets));
                     SelectedContainerPresetIndex = 0;
@@ -1792,6 +1726,8 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(IsCylinderContainer));
                     OnPropertyChanged(nameof(IsMarinelliContainer));
                     OnPropertyChanged(nameof(CanBeInWell));
+                    OnPropertyChanged(nameof(IsVialExceedingWell));
+                    OnPropertyChanged(nameof(VialWellWarningNote));
                     OnPropertyChanged(nameof(SampleVolumeMl));
                     OnPropertyChanged(nameof(SampleMassGrams));
                     OnPropertyChanged(nameof(ContainerInfoText));
@@ -1940,6 +1876,8 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _vialOuterRadiusMm, value))
                 {
+                    OnPropertyChanged(nameof(IsVialExceedingWell));
+                    OnPropertyChanged(nameof(VialWellWarningNote));
                     OnPropertyChanged(nameof(SampleVolumeMl));
                     OnPropertyChanged(nameof(SampleMassGrams));
                     OnPropertyChanged(nameof(ContainerInfoText));
@@ -2142,6 +2080,8 @@ namespace GammaSandbox.ViewModels
             OnPropertyChanged(nameof(IsCylinderContainer));
             OnPropertyChanged(nameof(IsMarinelliContainer));
             OnPropertyChanged(nameof(CanBeInWell));
+            OnPropertyChanged(nameof(IsVialExceedingWell));
+            OnPropertyChanged(nameof(VialWellWarningNote));
             OnPropertyChanged(nameof(IsCustomContainerPreset));
             OnPropertyChanged(nameof(IsCustomContainer));
             OnPropertyChanged(nameof(MatrixMaterial));
@@ -2208,12 +2148,38 @@ namespace GammaSandbox.ViewModels
                 ? EncapsulationPresets[_selectedEncapsulationPresetIndex]
                 : null;
 
-        public bool IsCustomEncapsulation => _encapsulationPreset == "custom_layers" ||
+        private bool _encapsulationEdited = false;
+        private bool _isApplyingEncapsulationPreset = false;
+
+        public bool IsEncapsulationEdited => _encapsulationEdited;
+
+        private void MarkEncapsulationEdited()
+        {
+            if (_isApplyingEncapsulationPreset || _isApplyingTransaction) return;
+            _encapsulationEdited = true;
+            OnPropertyChanged(nameof(IsEncapsulationEdited));
+            OnPropertyChanged(nameof(IsCustomEncapsulation));
+            OnPropertyChanged(nameof(EncapsulationSummaryBadge));
+        }
+
+        public void ResetActiveEncapsulationPresetToDefaults()
+        {
+            ApplyEncapsulationPreset(_selectedEncapsulationPresetIndex);
+        }
+
+        public bool IsCustomEncapsulation => _encapsulationEdited ||
                                             (SelectedEncapsulationPreset?.IsCustom ?? false);
 
-        public string EncapsulationSummaryBadge => EncapsulationEnabled 
-            ? (EncapsulationInverted ? $"{SelectedEncapsulationPreset?.BadgeText ?? "Mount"} (Inv)" : (SelectedEncapsulationPreset?.BadgeText ?? "Mount"))
-            : "Bare";
+        public string EncapsulationSummaryBadge
+        {
+            get
+            {
+                if (!EncapsulationEnabled) return "Bare";
+                var baseName = SelectedEncapsulationPreset?.BadgeText ?? "Mount";
+                if (_encapsulationEdited) baseName += " (Modified)";
+                return EncapsulationInverted ? $"{baseName} (Inv)" : baseName;
+            }
+        }
 
         public bool EncapsulationEnabled
         {
@@ -2268,6 +2234,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _encapsulationBodyMaterial, value))
                 {
+                    MarkEncapsulationEdited();
                     OnPropertyChanged(nameof(SelectedEncapsulationBodyMaterialItem));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
@@ -2282,6 +2249,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _encapsulationBodyDiameterMm, value))
                 {
+                    MarkEncapsulationEdited();
                     OnPropertyChanged(nameof(ContainerInfoText));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
@@ -2296,6 +2264,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _encapsulationBodyThicknessMm, value))
                 {
+                    MarkEncapsulationEdited();
                     OnPropertyChanged(nameof(ContainerInfoText));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
@@ -2310,6 +2279,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _encapsulationWellDiameterMm, value))
                 {
+                    MarkEncapsulationEdited();
                     OnPropertyChanged(nameof(ContainerInfoText));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
@@ -2324,6 +2294,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _encapsulationWindowThicknessMm, value))
                 {
+                    MarkEncapsulationEdited();
                     OnPropertyChanged(nameof(ContainerInfoText));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
@@ -2338,6 +2309,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _encapsulationWindowMaterial, value))
                 {
+                    MarkEncapsulationEdited();
                     OnPropertyChanged(nameof(SelectedEncapsulationWindowMaterialItem));
                     OnPropertyChanged(nameof(ContainerInfoText));
                     InvalidateDetectorSpectrum();
@@ -2353,6 +2325,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _encapsulationPlugMaterial, value))
                 {
+                    MarkEncapsulationEdited();
                     OnPropertyChanged(nameof(SelectedEncapsulationPlugMaterialItem));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
@@ -2367,6 +2340,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _encapsulationActiveDiameterMm, value))
                 {
+                    MarkEncapsulationEdited();
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
@@ -2380,6 +2354,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _encapsulationActiveThicknessMm, value))
                 {
+                    MarkEncapsulationEdited();
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
@@ -2393,6 +2368,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _encapsulationBackingMaterial, value))
                 {
+                    MarkEncapsulationEdited();
                     OnPropertyChanged(nameof(SelectedEncapsulationBackingMaterialItem));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
@@ -2407,6 +2383,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _encapsulationBackingThicknessMm, value))
                 {
+                    MarkEncapsulationEdited();
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
@@ -2417,47 +2394,125 @@ namespace GammaSandbox.ViewModels
         {
             if (index < 0 || index >= EncapsulationPresets.Count) return;
             var preset = EncapsulationPresets[index];
-            _encapsulationEnabled = preset.Enabled;
-            _encapsulationPreset = preset.Id;
-            _encapsulationBodyMaterial = preset.BodyMaterial;
-            _encapsulationBodyDiameterMm = preset.BodyDiameterMm;
-            _encapsulationBodyThicknessMm = preset.BodyThicknessMm;
-            _encapsulationWellDiameterMm = preset.WellDiameterMm;
-            _encapsulationWindowThicknessMm = preset.WindowThicknessMm;
-            _encapsulationWindowMaterial = preset.WindowMaterial;
-            _encapsulationPlugMaterial = preset.PlugMaterial;
-            _encapsulationActiveDiameterMm = preset.ActiveDiameterMm;
-            _encapsulationActiveThicknessMm = preset.ActiveThicknessMm;
-            _encapsulationBackingMaterial = preset.BackingMaterial;
-            _encapsulationBackingThicknessMm = preset.BackingThicknessMm;
+            _isApplyingEncapsulationPreset = true;
+            try
+            {
+                _encapsulationEdited = false;
+                _encapsulationEnabled = preset.Enabled;
+                _encapsulationPreset = preset.Id;
+                _encapsulationBodyMaterial = preset.BodyMaterial;
+                _encapsulationBodyDiameterMm = preset.BodyDiameterMm;
+                _encapsulationBodyThicknessMm = preset.BodyThicknessMm;
+                _encapsulationWellDiameterMm = preset.WellDiameterMm;
+                _encapsulationWindowThicknessMm = preset.WindowThicknessMm;
+                _encapsulationWindowMaterial = preset.WindowMaterial;
+                _encapsulationPlugMaterial = preset.PlugMaterial;
+                _encapsulationActiveDiameterMm = preset.ActiveDiameterMm;
+                _encapsulationActiveThicknessMm = preset.ActiveThicknessMm;
+                _encapsulationBackingMaterial = preset.BackingMaterial;
+                _encapsulationBackingThicknessMm = preset.BackingThicknessMm;
 
-            OnPropertyChanged(nameof(EncapsulationEnabled));
-            OnPropertyChanged(nameof(EncapsulationPreset));
-            OnPropertyChanged(nameof(EncapsulationBodyMaterial));
-            OnPropertyChanged(nameof(SelectedEncapsulationBodyMaterialItem));
-            OnPropertyChanged(nameof(EncapsulationBodyDiameterMm));
-            OnPropertyChanged(nameof(EncapsulationBodyThicknessMm));
-            OnPropertyChanged(nameof(EncapsulationWellDiameterMm));
-            OnPropertyChanged(nameof(EncapsulationWindowThicknessMm));
-            OnPropertyChanged(nameof(EncapsulationWindowMaterial));
-            OnPropertyChanged(nameof(SelectedEncapsulationWindowMaterialItem));
-            OnPropertyChanged(nameof(EncapsulationPlugMaterial));
-            OnPropertyChanged(nameof(SelectedEncapsulationPlugMaterialItem));
-            OnPropertyChanged(nameof(EncapsulationActiveDiameterMm));
-            OnPropertyChanged(nameof(EncapsulationActiveThicknessMm));
-            OnPropertyChanged(nameof(EncapsulationBackingMaterial));
-            OnPropertyChanged(nameof(SelectedEncapsulationBackingMaterialItem));
-            OnPropertyChanged(nameof(EncapsulationBackingThicknessMm));
-            OnPropertyChanged(nameof(IsCustomEncapsulation));
-            OnPropertyChanged(nameof(EncapsulationSummaryBadge));
-            OnPropertyChanged(nameof(ContainerInfoText));
+                OnPropertyChanged(nameof(EncapsulationEnabled));
+                OnPropertyChanged(nameof(EncapsulationPreset));
+                OnPropertyChanged(nameof(EncapsulationBodyMaterial));
+                OnPropertyChanged(nameof(SelectedEncapsulationBodyMaterialItem));
+                OnPropertyChanged(nameof(EncapsulationBodyDiameterMm));
+                OnPropertyChanged(nameof(EncapsulationBodyThicknessMm));
+                OnPropertyChanged(nameof(EncapsulationWellDiameterMm));
+                OnPropertyChanged(nameof(EncapsulationWindowThicknessMm));
+                OnPropertyChanged(nameof(EncapsulationWindowMaterial));
+                OnPropertyChanged(nameof(SelectedEncapsulationWindowMaterialItem));
+                OnPropertyChanged(nameof(EncapsulationPlugMaterial));
+                OnPropertyChanged(nameof(SelectedEncapsulationPlugMaterialItem));
+                OnPropertyChanged(nameof(EncapsulationActiveDiameterMm));
+                OnPropertyChanged(nameof(EncapsulationActiveThicknessMm));
+                OnPropertyChanged(nameof(EncapsulationBackingMaterial));
+                OnPropertyChanged(nameof(SelectedEncapsulationBackingMaterialItem));
+                OnPropertyChanged(nameof(EncapsulationBackingThicknessMm));
+                OnPropertyChanged(nameof(IsEncapsulationEdited));
+                OnPropertyChanged(nameof(IsCustomEncapsulation));
+                OnPropertyChanged(nameof(EncapsulationSummaryBadge));
+                OnPropertyChanged(nameof(ContainerInfoText));
 
-            InvalidateDetectorSpectrum();
-            GeometryChanged?.Invoke();
+                InvalidateDetectorSpectrum();
+                GeometryChanged?.Invoke();
+            }
+            finally
+            {
+                _isApplyingEncapsulationPreset = false;
+            }
         }
 
         // Measurement Environment & Shielding Properties
         public IReadOnlyList<EnvironmentPreset> EnvironmentPresets => EnvironmentPresetLibrary.Presets;
+        public IReadOnlyList<ShieldEnclosureOption> AvailableShieldEnclosures => EnvironmentOptionsLibrary.ShieldEnclosures;
+        public IReadOnlyList<SurroundingsOption> AvailableSurroundings => EnvironmentOptionsLibrary.Surroundings;
+
+        public string ShieldEnclosureMode
+        {
+            get => _shieldEnclosureMode;
+            set
+            {
+                if (!CanEditParameters) return;
+                if (SetField(ref _shieldEnclosureMode, value))
+                {
+                    ApplyShieldEnclosureMode(value);
+                }
+            }
+        }
+
+        public string SurroundingsMode
+        {
+            get => _surroundingsMode;
+            set
+            {
+                if (!CanEditParameters) return;
+                if (SetField(ref _surroundingsMode, value))
+                {
+                    ApplySurroundingsMode(value);
+                }
+            }
+        }
+
+        public int SelectedShieldEnclosureIndex
+        {
+            get
+            {
+                for (int i = 0; i < AvailableShieldEnclosures.Count; i++)
+                {
+                    if (AvailableShieldEnclosures[i].Id == _shieldEnclosureMode) return i;
+                }
+                return 0;
+            }
+            set
+            {
+                if (value >= 0 && value < AvailableShieldEnclosures.Count)
+                {
+                    ShieldEnclosureMode = AvailableShieldEnclosures[value].Id;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public int SelectedSurroundingsIndex
+        {
+            get
+            {
+                for (int i = 0; i < AvailableSurroundings.Count; i++)
+                {
+                    if (AvailableSurroundings[i].Id == _surroundingsMode) return i;
+                }
+                return 0;
+            }
+            set
+            {
+                if (value >= 0 && value < AvailableSurroundings.Count)
+                {
+                    SurroundingsMode = AvailableSurroundings[value].Id;
+                    OnPropertyChanged();
+                }
+            }
+        }
 
         public int SelectedEnvironmentPresetIndex
         {
@@ -2500,9 +2555,12 @@ namespace GammaSandbox.ViewModels
             set => SetField(ref _environmentEdited, value);
         }
         public string EnvironmentProvenance => _environmentEdited ? "custom (edited preset)" : (SelectedEnvironmentPreset.IsCustom ? "custom" : "preset");
-        public bool IsShieldEnclosure => _environmentPresetId == "lead_shield" || _environmentPresetId == "graded_shield" || (_environmentPresetId == "custom" && _environmentLeadThicknessMm > 0.0);
-        public bool IsCountingRoom => _environmentPresetId == "counting_room";
-        public bool HasLinerLayers => _environmentTinThicknessMm > 0.0 || _environmentCopperThicknessMm > 0.0;
+        public bool IsShieldEnclosure => _shieldEnclosureMode is "lead_castle" or "graded_cave" or "lead_shield" or "graded_shield"
+            || (_shieldEnclosureMode != "none" && _shieldEnclosureMode != "bare" && _environmentLeadThicknessMm > 0.0)
+            || _environmentPresetId == "lead_shield" || _environmentPresetId == "graded_shield"
+            || (_environmentPresetId == "custom" && _environmentLeadThicknessMm > 0.0);
+        public bool IsCountingRoom => _surroundingsMode == "counting_room" || _surroundingsMode == "lab_bench" || _environmentPresetId == "counting_room";
+        public bool HasLinerLayers => _environmentTinThicknessMm > 0.0 || _environmentCopperThicknessMm > 0.0 || _shieldEnclosureMode == "graded_cave";
 
         public double EnvironmentLeadThicknessMm
         {
@@ -2703,6 +2761,149 @@ namespace GammaSandbox.ViewModels
             }
         }
 
+        public void ApplyShieldEnclosureMode(string mode)
+        {
+            if (!CanEditParameters) return;
+            _isApplyingEnvironmentPreset = true;
+            try
+            {
+                _shieldEnclosureMode = mode;
+                if (mode == "none")
+                {
+                    _environmentLeadThicknessMm = 0.0;
+                    _environmentTinThicknessMm = 0.0;
+                    _environmentCopperThicknessMm = 0.0;
+                }
+                else if (mode == "lead_castle")
+                {
+                    if (_environmentLeadThicknessMm <= 0.0) _environmentLeadThicknessMm = 100.0;
+                    _environmentTinThicknessMm = 0.0;
+                    _environmentCopperThicknessMm = 0.0;
+                    if (_environmentCavityRadiusMm <= 0.0) _environmentCavityRadiusMm = 100.0;
+                    if (_environmentCavityHeightMm <= 0.0) _environmentCavityHeightMm = 350.0;
+                }
+                else if (mode == "graded_cave")
+                {
+                    if (_environmentLeadThicknessMm <= 0.0) _environmentLeadThicknessMm = 100.0;
+                    if (_environmentTinThicknessMm <= 0.0) _environmentTinThicknessMm = 1.5;
+                    if (_environmentCopperThicknessMm <= 0.0) _environmentCopperThicknessMm = 1.0;
+                    if (_environmentCavityRadiusMm <= 0.0) _environmentCavityRadiusMm = 100.0;
+                    if (_environmentCavityHeightMm <= 0.0) _environmentCavityHeightMm = 350.0;
+                }
+
+                SyncLegacyPresetFromModes();
+
+                OnPropertyChanged(nameof(ShieldEnclosureMode));
+                OnPropertyChanged(nameof(SelectedShieldEnclosureIndex));
+                OnPropertyChanged(nameof(IsShieldEnclosure));
+                OnPropertyChanged(nameof(HasLinerLayers));
+                OnPropertyChanged(nameof(EnvironmentLeadThicknessMm));
+                OnPropertyChanged(nameof(EnvironmentTinThicknessMm));
+                OnPropertyChanged(nameof(EnvironmentCopperThicknessMm));
+                OnPropertyChanged(nameof(EnvironmentCavityRadiusMm));
+                OnPropertyChanged(nameof(EnvironmentCavityHeightMm));
+                OnPropertyChanged(nameof(ShieldingSummaryBadge));
+                OnPropertyChanged(nameof(EnvironmentBadgeText));
+                OnPropertyChanged(nameof(EnvironmentInfoText));
+            }
+            finally
+            {
+                _isApplyingEnvironmentPreset = false;
+            }
+
+            InvalidateDetectorSpectrum();
+            GeometryChanged?.Invoke();
+        }
+
+        public void ApplySurroundingsMode(string mode)
+        {
+            if (!CanEditParameters) return;
+            _isApplyingEnvironmentPreset = true;
+            try
+            {
+                _surroundingsMode = mode;
+                if (mode == "open_atmosphere")
+                {
+                    _environmentAtmosphere = "air";
+                }
+                else if (mode == "vacuum_chamber")
+                {
+                    _environmentAtmosphere = "vacuum";
+                }
+                else if (mode == "counting_room")
+                {
+                    _environmentAtmosphere = "air";
+                    if (_environmentTableThicknessMm <= 0.0) _environmentTableThicknessMm = 25.0;
+                    if (_environmentTableWidthMm <= 0.0) _environmentTableWidthMm = 800.0;
+                    if (_environmentRoomDistanceM <= 0.0) _environmentRoomDistanceM = 1.8;
+                    if (_environmentWallThicknessMm <= 0.0) _environmentWallThicknessMm = 150.0;
+                }
+
+                SyncLegacyPresetFromModes();
+
+                OnPropertyChanged(nameof(SurroundingsMode));
+                OnPropertyChanged(nameof(SelectedSurroundingsIndex));
+                OnPropertyChanged(nameof(IsCountingRoom));
+                OnPropertyChanged(nameof(EnvironmentAtmosphere));
+                OnPropertyChanged(nameof(IsVacuumAtmosphere));
+                OnPropertyChanged(nameof(SelectedAtmosphereIndex));
+                OnPropertyChanged(nameof(AtmosphereDisplayName));
+                OnPropertyChanged(nameof(EnvironmentTableThicknessMm));
+                OnPropertyChanged(nameof(EnvironmentTableWidthMm));
+                OnPropertyChanged(nameof(EnvironmentRoomDistanceM));
+                OnPropertyChanged(nameof(EnvironmentWallThicknessMm));
+                OnPropertyChanged(nameof(ShieldingSummaryBadge));
+                OnPropertyChanged(nameof(EnvironmentBadgeText));
+                OnPropertyChanged(nameof(EnvironmentInfoText));
+            }
+            finally
+            {
+                _isApplyingEnvironmentPreset = false;
+            }
+
+            InvalidateDetectorSpectrum();
+            GeometryChanged?.Invoke();
+        }
+
+        private void SyncLegacyPresetFromModes()
+        {
+            if (_surroundingsMode == "counting_room" && _shieldEnclosureMode == "none")
+            {
+                _environmentPresetId = "counting_room";
+                _selectedEnvironmentPresetIndex = 3;
+            }
+            else if (_shieldEnclosureMode == "graded_cave")
+            {
+                _environmentPresetId = "graded_shield";
+                _selectedEnvironmentPresetIndex = 2;
+            }
+            else if (_shieldEnclosureMode == "lead_castle")
+            {
+                _environmentPresetId = "lead_shield";
+                _selectedEnvironmentPresetIndex = 1;
+            }
+            else
+            {
+                _environmentPresetId = "bare";
+                _selectedEnvironmentPresetIndex = 0;
+            }
+            OnPropertyChanged(nameof(EnvironmentPresetId));
+            OnPropertyChanged(nameof(SelectedEnvironmentPresetIndex));
+            OnPropertyChanged(nameof(SelectedEnvironmentPreset));
+        }
+
+        public void ResetShieldEnclosureToDefaults()
+        {
+            if (!CanEditParameters) return;
+            ApplyShieldEnclosureMode(_shieldEnclosureMode);
+        }
+
+        public void ResetSurroundingsToDefaults()
+        {
+            if (!CanEditParameters) return;
+            ApplySurroundingsMode(_surroundingsMode);
+        }
+
         private void ApplyEnvironmentPreset(EnvironmentPreset preset)
         {
             if (!CanEditParameters) return;
@@ -2710,6 +2911,27 @@ namespace GammaSandbox.ViewModels
             try
             {
                 EnvironmentPresetId = preset.Id;
+                if (preset.Id == "lead_shield")
+                {
+                    _shieldEnclosureMode = "lead_castle";
+                    _surroundingsMode = "open_atmosphere";
+                }
+                else if (preset.Id == "graded_shield")
+                {
+                    _shieldEnclosureMode = "graded_cave";
+                    _surroundingsMode = "open_atmosphere";
+                }
+                else if (preset.Id == "counting_room")
+                {
+                    _shieldEnclosureMode = "none";
+                    _surroundingsMode = "counting_room";
+                }
+                else
+                {
+                    _shieldEnclosureMode = "none";
+                    _surroundingsMode = "open_atmosphere";
+                }
+
                 if (!preset.IsCustom)
                 {
                     EnvironmentLeadThicknessMm = preset.LeadThicknessMm;
@@ -2724,6 +2946,10 @@ namespace GammaSandbox.ViewModels
                     DetectorTiltThetaDeg = preset.DefaultDetectorTiltDeg;
                 }
                 _environmentEdited = preset.IsCustom;
+                OnPropertyChanged(nameof(ShieldEnclosureMode));
+                OnPropertyChanged(nameof(SurroundingsMode));
+                OnPropertyChanged(nameof(SelectedShieldEnclosureIndex));
+                OnPropertyChanged(nameof(SelectedSurroundingsIndex));
                 OnPropertyChanged(nameof(SelectedEnvironmentPreset));
                 OnPropertyChanged(nameof(IsCustomEnvironmentPreset));
                 OnPropertyChanged(nameof(IsCustomEnvironment));
@@ -2754,6 +2980,27 @@ namespace GammaSandbox.ViewModels
             try
             {
                 EnvironmentPresetId = preset.Id;
+                if (preset.Id == "lead_shield")
+                {
+                    _shieldEnclosureMode = "lead_castle";
+                    _surroundingsMode = "open_atmosphere";
+                }
+                else if (preset.Id == "graded_shield")
+                {
+                    _shieldEnclosureMode = "graded_cave";
+                    _surroundingsMode = "open_atmosphere";
+                }
+                else if (preset.Id == "counting_room")
+                {
+                    _shieldEnclosureMode = "none";
+                    _surroundingsMode = "counting_room";
+                }
+                else
+                {
+                    _shieldEnclosureMode = "none";
+                    _surroundingsMode = "open_atmosphere";
+                }
+
                 EnvironmentLeadThicknessMm = preset.LeadThicknessMm;
                 EnvironmentTinThicknessMm = preset.TinThicknessMm;
                 EnvironmentCopperThicknessMm = preset.CopperThicknessMm;
@@ -2766,6 +3013,10 @@ namespace GammaSandbox.ViewModels
                 DetectorTiltThetaDeg = preset.DefaultDetectorTiltDeg;
                 _environmentEdited = preset.IsCustom;
 
+                OnPropertyChanged(nameof(ShieldEnclosureMode));
+                OnPropertyChanged(nameof(SurroundingsMode));
+                OnPropertyChanged(nameof(SelectedShieldEnclosureIndex));
+                OnPropertyChanged(nameof(SelectedSurroundingsIndex));
                 OnPropertyChanged(nameof(SelectedEnvironmentPreset));
                 OnPropertyChanged(nameof(IsCustomEnvironmentPreset));
                 OnPropertyChanged(nameof(IsCustomEnvironment));
@@ -2807,6 +3058,8 @@ namespace GammaSandbox.ViewModels
         public EnvironmentConfig CreateEnvironmentConfig() => new EnvironmentConfig
         {
             Preset = EnvironmentPresetId,
+            ShieldEnclosure = _shieldEnclosureMode,
+            Surroundings = _surroundingsMode,
             Atmosphere = EnvironmentAtmosphere,
             LeadThicknessMm = EnvironmentLeadThicknessMm,
             TinThicknessMm = EnvironmentTinThicknessMm,

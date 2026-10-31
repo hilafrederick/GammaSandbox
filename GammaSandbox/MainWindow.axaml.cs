@@ -1897,8 +1897,13 @@ namespace GammaSandbox
         private void OnSelectDetectorPresetMenuItemClicked(object? sender, RoutedEventArgs e)
         {
             if (!_viewModel.CanEditParameters) return;
-            if (sender is MenuItem item && item.Tag is string tagStr && int.TryParse(tagStr, out int idx))
+            if (sender is MenuItem item && item.Tag is string tagStr)
             {
+                int idx = _viewModel.DetectorPresets.ToList().FindIndex(p => p.Id == tagStr);
+                if (idx < 0 && int.TryParse(tagStr, out int parsedIdx))
+                {
+                    idx = parsedIdx;
+                }
                 if (idx >= 0 && idx < _viewModel.DetectorPresets.Count)
                 {
                     _viewModel.SelectedPresetIndex = idx;

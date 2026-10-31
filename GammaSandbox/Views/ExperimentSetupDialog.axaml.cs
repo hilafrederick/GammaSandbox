@@ -170,6 +170,10 @@ namespace GammaSandbox.Views
 
         private void OnResetEnvironmentPresetClicked(object? sender, RoutedEventArgs e) => ViewModel?.ResetActiveEnvironmentPresetToDefaults();
 
+        private void OnResetShieldEnclosureClicked(object? sender, RoutedEventArgs e) => ViewModel?.ResetShieldEnclosureToDefaults();
+
+        private void OnResetSurroundingsClicked(object? sender, RoutedEventArgs e) => ViewModel?.ResetSurroundingsToDefaults();
+
         private void OnResetPhysicsClicked(object? sender, RoutedEventArgs e) => ViewModel?.ResetPhysicsDefaults();
 
         private void OnNavigateToMaterialsClicked(object? sender, RoutedEventArgs e)

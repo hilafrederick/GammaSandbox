@@ -182,6 +182,11 @@
         <Style Selector="Border#McaBottomPane ListBoxItem:selected:not(:focus) /template/ ContentPresenter">
             <Setter Property="Background" Value="#E2E8F0"/>
         </Style>
+
+        <!-- Compact ComboBox Styling: Prevents template clipping at Height="28" -->
+        <Style Selector="ComboBox">
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
     </Window.Styles>
 
     <!-- Clean DockPanel Root Layout: Menu on Top, 100% Client Width Central Workspace -->
@@ -238,20 +243,16 @@
                 <!-- Detector Menu -->
                 <MenuItem Header="_Detector" IsEnabled="{Binding CanEditParameters}">
                     <MenuItem Header="_Presets">
-                        <MenuItem Header="3&quot;×3&quot; NaI(Tl 0.2 wt%) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="0"/>
-                        <MenuItem Header="2&quot;×2&quot; NaI(Tl 0.2 wt%) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="1"/>
-                        <MenuItem Header="3&quot;×3&quot; Well-Type NaI(Tl) Counter" Click="OnSelectDetectorPresetMenuItemClicked" Tag="2"/>
-                        <MenuItem Header="Closed-End Coaxial HPGe" Click="OnSelectDetectorPresetMenuItemClicked" Tag="3"/>
-                        <MenuItem Header="LaBr3(Ce 5.0 wt%) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="4"/>
-                        <MenuItem Header="BGO (Bi4Ge3O12) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="5"/>
-                        <MenuItem Header="CeBr3 (Cerium Bromide) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="11"/>
+                        <MenuItem Header="3&quot;×3&quot; NaI(Tl 0.2 wt%) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="nai-3x3"/>
+                        <MenuItem Header="2&quot;×2&quot; NaI(Tl 0.2 wt%) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="nai-2x2"/>
+                        <MenuItem Header="3&quot;×3&quot; Well-Type NaI(Tl) Counter" Click="OnSelectDetectorPresetMenuItemClicked" Tag="nai-well-3x3"/>
+                        <MenuItem Header="Closed-End Coaxial HPGe" Click="OnSelectDetectorPresetMenuItemClicked" Tag="hpge-bulletized"/>
+                        <MenuItem Header="LaBr3(Ce 5.0 wt%) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="labr3-2x2"/>
+                        <MenuItem Header="BGO (Bi4Ge3O12) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="bgo-2x2"/>
+                        <MenuItem Header="CeBr3 (Cerium Bromide) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="cebr3-2x2"/>
                         <Separator/>
-                        <MenuItem Header="2&quot;×2&quot; Well-Type NaI(Tl) Counter" Click="OnSelectDetectorPresetMenuItemClicked" Tag="9"/>
-                        <MenuItem Header="HPGe Well Detector (65×70 mm)" Click="OnSelectDetectorPresetMenuItemClicked" Tag="10"/>
-                        <Separator/>
-                        <MenuItem Header="Custom Solid Cylinder..." Click="OnSelectDetectorPresetMenuItemClicked" Tag="6"/>
-                        <MenuItem Header="Custom Well Counter..." Click="OnSelectDetectorPresetMenuItemClicked" Tag="7"/>
-                        <MenuItem Header="Custom Coaxial HPGe..." Click="OnSelectDetectorPresetMenuItemClicked" Tag="8"/>
+                        <MenuItem Header="2&quot;×2&quot; Well-Type NaI(Tl) Counter" Click="OnSelectDetectorPresetMenuItemClicked" Tag="nai-well-2x2"/>
+                        <MenuItem Header="HPGe Well Detector (65×70 mm)" Click="OnSelectDetectorPresetMenuItemClicked" Tag="hpge-well"/>
                     </MenuItem>
                     <MenuItem Header="_Resolution Calibration (FWHM coefficients)..." Click="OnResolutionCalibrationClicked"/>
                     <MenuItem Header="Detector Offsets &amp; Angles..." Click="OnDetectorOffsetsClicked"/>
@@ -266,8 +267,6 @@
                         <MenuItem Header="Standard Lead Castle (100 mm Pb)" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="lead_shield"/>
                         <MenuItem Header="Graded Shielding (Pb / Sn / Cu)" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="graded_shield"/>
                         <MenuItem Header="Counting Room on Table (Concrete + Al Bench)" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="counting_room"/>
-                        <Separator/>
-                        <MenuItem Header="Custom Shield Dimensions..." Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="custom"/>
                     </MenuItem>
                     <MenuItem Header="_Atmosphere Medium">
                         <MenuItem Header="Air (Sea Level, 1.205 mg/cm³)" Click="OnSelectAtmosphereMenuItemClicked" Tag="0"/>
@@ -319,9 +318,14 @@
                 <Style Selector="TabControl#MainTabControl > TabItem">
                     <Setter Property="FontSize" Value="13"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
-                    <Setter Property="MinHeight" Value="38"/>
-                    <Setter Property="Padding" Value="14,8,14,6"/>
+                    <Setter Property="MinHeight" Value="44"/>
+                    <Setter Property="Padding" Value="16,10,16,8"/>
                     <Setter Property="VerticalContentAlignment" Value="Center"/>
+                    <Setter Property="ClipToBounds" Value="False"/>
+                </Style>
+                <Style Selector="TabControl#MainTabControl > TabItem AccessText, TabControl#MainTabControl > TabItem TextBlock">
+                    <Setter Property="ClipToBounds" Value="False"/>
+                    <Setter Property="LineHeight" Value="24"/>
                 </Style>
             </TabControl.Styles>
 
@@ -347,7 +351,9 @@
                             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,0,12,0">
                                 <ComboBox x:Name="BatchIncrementModeSelector" ItemsSource="{Binding BatchIncrementModes}"
                                           SelectedIndex="{Binding BatchIncrementModeIndex, Mode=TwoWay}"
-                                          Width="145" Height="28" MinHeight="28" FontSize="11" IsEnabled="{Binding CanEditParameters}"/>
+                                          Width="145" Height="28" MinHeight="28" FontSize="11"
+                                          Padding="8,2,0,2" VerticalContentAlignment="Center"
+                                          IsEnabled="{Binding CanEditParameters}"/>
                                 <NumericUpDown x:Name="BatchIncrementInput" Value="{Binding BatchIncrementValue, Mode=TwoWay}"
                                                Minimum="0" Maximum="1000000000000000" Increment="{Binding BatchIncrementStep}"
                                                FormatString="{Binding BatchIncrementFormat}" Width="180" MinWidth="180" Height="28" MinHeight="28" FontSize="11"
@@ -402,6 +408,7 @@
                                               ItemsSource="{Binding PlaybackRates}"
                                               SelectedItem="{Binding SelectedPlaybackRate, Mode=TwoWay}"
                                               Width="142" Height="28" MinHeight="28" FontSize="11"
+                                              Padding="8,2,0,2" VerticalContentAlignment="Center"
                                               HorizontalContentAlignment="Left"
                                               ToolTip.Tip="Live MCA Streaming Playback Speed (adjusts spectrum accumulation pacing in real time)"/>
                                 </StackPanel>
@@ -424,6 +431,7 @@
                                           ItemsSource="{Binding AvailableThreads}"
                                           SelectedItem="{Binding SelectedThreadOption, Mode=TwoWay}"
                                           Width="105" Height="28" MinHeight="28" FontSize="11"
+                                          Padding="8,2,0,2" VerticalContentAlignment="Center"
                                           HorizontalContentAlignment="Left"
                                           IsEnabled="{Binding CanEditParameters}"
                                           ToolTip.Tip="{Binding SelectedThreadOption.ToolTipText}">
@@ -622,51 +630,60 @@
                                             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                                 <TextBlock Text="ROI (keV):" FontSize="11" VerticalAlignment="Center" Opacity="0.8"/>
                                                 <TextBox Text="{Binding RoiStartEnergyKeV, Mode=TwoWay}" 
-                                                         Width="56" FontSize="11" Padding="4,2"
+                                                         Width="56" Height="28" MinHeight="28" FontSize="11" Padding="4,2"
                                                          VerticalContentAlignment="Center" 
                                                          HorizontalContentAlignment="Center"
                                                          KeyDown="OnToolbarRoiTextBoxKeyDown"/>
                                                 <TextBlock Text="–" FontSize="11" VerticalAlignment="Center"/>
                                                 <TextBox Text="{Binding RoiEndEnergyKeV, Mode=TwoWay}" 
-                                                         Width="56" FontSize="11" Padding="4,2"
+                                                         Width="56" Height="28" MinHeight="28" FontSize="11" Padding="4,2"
                                                          VerticalContentAlignment="Center" 
                                                          HorizontalContentAlignment="Center"
                                                          KeyDown="OnToolbarRoiTextBoxKeyDown"/>
-                                                <Button Content="✓ Apply to ROI" Padding="8,4" FontSize="11" FontWeight="SemiBold" 
+                                                <Button Content="✓ Apply to ROI" Height="28" MinHeight="28" Padding="10,0" FontSize="11" FontWeight="SemiBold" 
+                                                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                                         Click="OnApplyRoiBoundsClicked" 
                                                         IsEnabled="{Binding SelectedRoi, Converter={x:Static ObjectConverters.IsNotNull}}"
                                                         ToolTip.Tip="Apply the toolbar energy bounds to the currently selected ROI"/>
-                                                <Button Content="+ Add ROI" Padding="8,4" FontSize="11" FontWeight="SemiBold" Click="OnAddRoiClicked" IsEnabled="{Binding HasSpectrum}"/>
+                                                <Button Content="+ Add ROI" Height="28" MinHeight="28" Padding="10,0" FontSize="11" FontWeight="SemiBold" 
+                                                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                                        Click="OnAddRoiClicked" IsEnabled="{Binding HasSpectrum}"/>
                                             </StackPanel>
 
-                                            <Button Content="🎯 Seed from Library" Padding="8,4" FontSize="11" FontWeight="SemiBold" 
+                                            <Button Content="🎯 Seed from Library" Height="28" MinHeight="28" Padding="10,0" FontSize="11" FontWeight="SemiBold" 
+                                                    VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                                     Click="OnSeedRoisFromExpectedLinesClicked" 
                                                     IsEnabled="{Binding HasExpectedLines}"
                                                     ToolTip.Tip="Place quantitative ROIs on theoretical nuclear photopeaks and discrete lines (span: 2.5 × FWHM)"/>
-                                            <Button Content="🔍 Search Spectrum" Padding="8,4" FontSize="11" FontWeight="SemiBold" 
+                                            <Button Content="🔍 Search Spectrum" Height="28" MinHeight="28" Padding="10,0" FontSize="11" FontWeight="SemiBold" 
+                                                    VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                                     Click="OnAutoFindPeaksClicked" 
                                                     IsEnabled="{Binding HasSpectrum}"
                                                     ToolTip.Tip="Search measured spectrum counts for empirical statistical peaks (&gt; 2σ, including escape peaks, lead X-rays, etc.)"/>
-                                            <Button Content="Clear ROIs" Padding="8,4" FontSize="11" Click="OnClearRoisClicked" IsEnabled="{Binding HasRois}"/>
-                                            <Button Content="💾 Export Report CSV" Padding="8,4" FontSize="11" FontWeight="SemiBold" Click="OnExportRoiReportClicked" IsEnabled="{Binding HasRois}"/>
+                                            <Button Content="Clear ROIs" Height="28" MinHeight="28" Padding="10,0" FontSize="11" 
+                                                    VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                                    Click="OnClearRoisClicked" IsEnabled="{Binding HasRois}"/>
+                                            <Button Content="💾 Export Report CSV" Height="28" MinHeight="28" Padding="10,0" FontSize="11" FontWeight="SemiBold" 
+                                                    VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                                    Click="OnExportRoiReportClicked" IsEnabled="{Binding HasRois}"/>
                                         </StackPanel>
                                     </Grid>
 
                                     <!-- Table Column Headers -->
-                                    <Border Grid.Row="1" Background="{DynamicResource SystemChromeLowColor}" Padding="8,5" CornerRadius="4,4,0,0">
+                                    <Border Grid.Row="1" Background="{DynamicResource SystemChromeLowColor}" MinHeight="28" Padding="8,0" CornerRadius="4,4,0,0">
                                         <Grid ColumnDefinitions="32,140,113,78,68,62,78,115,120,105,130,32">
-                                            <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center"/>
-                                            <TextBlock Grid.Column="1" Text="Nuclide / Peak" FontWeight="SemiBold" FontSize="10.5"/>
-                                            <TextBlock Grid.Column="2" Text="Range (keV)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center"/>
-                                            <TextBlock Grid.Column="3" Text="Centroid" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                            <TextBlock Grid.Column="4" Text="FWHM" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                            <TextBlock Grid.Column="5" Text="Res (%)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                            <TextBlock Grid.Column="6" Text="Gross (cts)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                            <TextBlock Grid.Column="7" Text="Net Area ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                            <TextBlock Grid.Column="8" Text="Net CPS ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                            <TextBlock Grid.Column="9" Text="Photons Emitted" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" ToolTip.Tip="Total photons emitted for this isolated gamma line: N_emitted = N_decays × Yield (displays '—' for multi-line, sum, or non-isolated ROIs)"/>
-                                            <TextBlock Grid.Column="10" Text="FEPE ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                            <TextBlock Grid.Column="11" Text="" FontSize="10.5"/>
+                                            <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="Nuclide / Peak" FontWeight="SemiBold" FontSize="10.5" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="2" Text="Range (keV)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="3" Text="Centroid" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="4" Text="FWHM" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="5" Text="Res (%)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="6" Text="Gross (cts)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="7" Text="Net Area ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="8" Text="Net CPS ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="9" Text="Photons Emitted" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="Total photons emitted for this isolated gamma line: N_emitted = N_decays × Yield (displays '—' for multi-line, sum, or non-isolated ROIs)"/>
+                                            <TextBlock Grid.Column="10" Text="FEPE ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="11" Text="" FontSize="10.5" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Border>
 
@@ -783,7 +800,8 @@
                                         </StackPanel>
 
                                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
-                                            <Button Content="💾 Export Lines CSV" Padding="8,4" FontSize="11" FontWeight="SemiBold"
+                                            <Button Content="💾 Export Lines CSV" Height="28" MinHeight="28" Padding="10,0" FontSize="11" FontWeight="SemiBold"
+                                                    VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                                     Click="OnExportExpectedLinesReportClicked"
                                                     IsEnabled="{Binding HasExpectedLines}"
                                                     ToolTip.Tip="Export expected emission lines and detection efficiency table to CSV"/>
@@ -792,18 +810,18 @@
                                     </Grid>
 
                                     <!-- Table Column Headers -->
-                                    <Border Grid.Row="1" Background="{DynamicResource SystemChromeLowColor}" Padding="8,5" CornerRadius="4,4,0,0">
+                                    <Border Grid.Row="1" Background="{DynamicResource SystemChromeLowColor}" MinHeight="28" Padding="8,0" CornerRadius="4,4,0,0">
                                         <Grid ColumnDefinitions="32,75,90,170,100,75,100,145,115,115">
-                                            <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center"/>
-                                            <TextBlock Grid.Column="1" Text="Nuclide" FontWeight="SemiBold" FontSize="10.5"/>
-                                            <TextBlock Grid.Column="2" Text="Energy (keV)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                            <TextBlock Grid.Column="3" Text="Transition / Label" FontWeight="SemiBold" FontSize="10.5" Margin="8,0,0,0"/>
-                                            <TextBlock Grid.Column="4" Text="Type" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center"/>
-                                            <TextBlock Grid.Column="5" Text="Yield (%)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                            <TextBlock Grid.Column="6" Text="Photons Emitted" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" ToolTip.Tip="Total photons emitted by source for this line: N_emitted = N_decays × Yield"/>
-                                            <TextBlock Grid.Column="7" Text="Matching ROI" FontWeight="SemiBold" FontSize="10.5" Margin="8,0,0,0"/>
-                                            <TextBlock Grid.Column="8" Text="Net Counts ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
-                                            <TextBlock Grid.Column="9" Text="FEPE ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="Nuclide" FontWeight="SemiBold" FontSize="10.5" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="2" Text="Energy (keV)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="3" Text="Transition / Label" FontWeight="SemiBold" FontSize="10.5" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="4" Text="Type" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="5" Text="Yield (%)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="6" Text="Photons Emitted" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="Total photons emitted by source for this line: N_emitted = N_decays × Yield"/>
+                                            <TextBlock Grid.Column="7" Text="Matching ROI" FontWeight="SemiBold" FontSize="10.5" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="8" Text="Net Counts ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="9" Text="FEPE ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Border>
 
@@ -1014,7 +1032,10 @@
                                 <Button Content="◀ Prev" Padding="6,3" FontSize="11" Click="OnPrevEventClicked" ToolTip.Tip="Previous event"/>
                                 <ComboBox ItemsSource="{Binding Trajectories}" 
                                           SelectedItem="{Binding SelectedTrajectoryEvent, Mode=TwoWay}"
-                                          Width="240" Height="28" MinHeight="28" FontSize="11">
+                                          Width="240" Height="28" MinHeight="28" FontSize="11"
+                                          VerticalAlignment="Center"
+                                          Padding="8,2,0,2" VerticalContentAlignment="Center"
+                                          PlaceholderText="No events recorded">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate x:DataType="models:EventTrajectory">
                                             <TextBlock Text="{Binding DisplayName}" FontSize="11"/>

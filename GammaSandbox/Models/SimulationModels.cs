@@ -167,34 +167,6 @@ namespace GammaSandbox.Models
                 ContainerWallMm = 0.5,
                 VialOuterRadiusMm = 25.0,
                 VialHeightMm = 8.0
-            },
-            new ContainerPreset
-            {
-                Id = "custom_vial",
-                Name = "Custom Cylindrical Vial / Beaker...",
-                Geometry = "cylinder_vial",
-                MatrixMaterial = "G4_WATER",
-                MatrixDensityGcm3 = 1.00,
-                MatrixFillHeightMm = 40.0,
-                ContainerWallMm = 1.0,
-                VialOuterRadiusMm = 12.0,
-                VialHeightMm = 50.0,
-                IsCustom = true
-            },
-            new ContainerPreset
-            {
-                Id = "custom_marinelli",
-                Name = "Custom Marinelli Beaker...",
-                Geometry = "marinelli",
-                MatrixMaterial = "G4_WATER",
-                MatrixDensityGcm3 = 1.00,
-                MatrixFillHeightMm = 90.0,
-                ContainerWallMm = 2.0,
-                MarinelliOuterRadiusMm = 65.0,
-                MarinelliTotalHeightMm = 100.0,
-                MarinelliWellDepthMm = 65.0,
-                MarinelliAnnularGapMm = 2.0,
-                IsCustom = true
             }
         };
     }
@@ -289,7 +261,6 @@ namespace GammaSandbox.Models
             "thin_window_ring" => "Thin Window",
             "solid_substrate_mount" => "SS Mount",
             "planchet_smear" => "2\" Planchet",
-            "custom_layers" => "Custom",
             _ => "Check Source"
         };
     }
@@ -411,25 +382,6 @@ namespace GammaSandbox.Models
                 BackingMaterial = "FilterPaper",
                 BackingThicknessMm = 0.50,
                 IsCustom = false
-            },
-            new EncapsulationPreset
-            {
-                Id = "custom_layers",
-                Name = "Custom Multi-Layer Stack...",
-                Subtitle = "User-editable dimensions, materials, and layers for physical check source mounts.",
-                Enabled = true,
-                BodyMaterial = "G4_PLEXIGLASS",
-                BodyDiameterMm = 25.4,
-                BodyThicknessMm = 3.18,
-                WellDiameterMm = 6.35,
-                WindowThicknessMm = 0.38,
-                WindowMaterial = "G4_PLEXIGLASS",
-                PlugMaterial = "Epoxy",
-                ActiveDiameterMm = 5.0,
-                ActiveThicknessMm = 0.10,
-                BackingMaterial = "Stainless Steel",
-                BackingThicknessMm = 0.25,
-                IsCustom = true
             }
         };
     }
@@ -437,6 +389,10 @@ namespace GammaSandbox.Models
     public class EnvironmentConfig
     {
         public string Preset { get; set; } = "bare";
+        [JsonPropertyName("shield_enclosure")]
+        public string ShieldEnclosure { get; set; } = "none";
+        [JsonPropertyName("surroundings")]
+        public string Surroundings { get; set; } = "open_atmosphere";
         public string Atmosphere { get; set; } = "air"; // "air" or "vacuum" / "void"
         [JsonPropertyName("shield_material")]
         public string ShieldMaterial { get; set; } = "G4_Pb";
@@ -459,9 +415,115 @@ namespace GammaSandbox.Models
         public double WallThicknessMm { get; set; } = 150.0;
         public string Provenance { get; set; } = "preset";
 
-        public bool IsShieldEnclosure => Preset == "lead_shield" || Preset == "graded_shield" || (Preset == "custom" && LeadThicknessMm > 0.0);
-        public bool IsGraded => Preset == "graded_shield" || (Preset == "custom" && (TinThicknessMm > 0.0 || CopperThicknessMm > 0.0));
-        public bool IsCountingRoom => Preset == "counting_room";
+        public bool IsShieldEnclosure => ShieldEnclosure is "lead_castle" or "graded_cave" or "lead_shield" or "graded_shield"
+            || (ShieldEnclosure != "none" && ShieldEnclosure != "bare" && LeadThicknessMm > 0.0)
+            || Preset == "lead_shield" || Preset == "graded_shield"
+            || (Preset == "custom" && LeadThicknessMm > 0.0);
+
+        public bool IsGraded => ShieldEnclosure is "graded_cave" or "graded_shield"
+            || (IsShieldEnclosure && (TinThicknessMm > 0.0 || CopperThicknessMm > 0.0))
+            || Preset == "graded_shield"
+            || (Preset == "custom" && (TinThicknessMm > 0.0 || CopperThicknessMm > 0.0));
+
+        public bool IsCountingRoom => Surroundings == "counting_room" || Preset == "counting_room";
+    }
+
+    public class ShieldEnclosureOption
+    {
+        public string Id { get; set; } = "none";
+        public string Name { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public double LeadThicknessMm { get; set; } = 100.0;
+        public double TinThicknessMm { get; set; } = 0.0;
+        public double CopperThicknessMm { get; set; } = 0.0;
+        public double CavityRadiusMm { get; set; } = 100.0;
+        public double CavityHeightMm { get; set; } = 350.0;
+        public string ShieldMaterial { get; set; } = "G4_Pb";
+        public string TinLinerMaterial { get; set; } = "G4_Sn";
+        public string CopperLinerMaterial { get; set; } = "G4_Cu";
+    }
+
+    public class SurroundingsOption
+    {
+        public string Id { get; set; } = "open_atmosphere";
+        public string Name { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string Atmosphere { get; set; } = "air"; // "air" or "vacuum"
+        public double TableThicknessMm { get; set; } = 25.0;
+        public double TableWidthMm { get; set; } = 800.0;
+        public double RoomDistanceM { get; set; } = 1.8;
+        public double WallThicknessMm { get; set; } = 150.0;
+        public string TableMaterial { get; set; } = "G4_Al";
+        public string WallMaterial { get; set; } = "G4_CONCRETE";
+    }
+
+    public static class EnvironmentOptionsLibrary
+    {
+        public static readonly IReadOnlyList<ShieldEnclosureOption> ShieldEnclosures = new List<ShieldEnclosureOption>
+        {
+            new ShieldEnclosureOption
+            {
+                Id = "none",
+                Name = "None (Bare / Floating)",
+                Description = "Open cavity without heavy shield walls or graded liners.",
+                LeadThicknessMm = 0.0,
+                TinThicknessMm = 0.0,
+                CopperThicknessMm = 0.0,
+                CavityRadiusMm = 100.0,
+                CavityHeightMm = 350.0
+            },
+            new ShieldEnclosureOption
+            {
+                Id = "lead_castle",
+                Name = "Standard Lead Castle (100 mm Pb)",
+                Description = "Heavy cylindrical virgin lead enclosure suppressing external ambient gamma background.",
+                LeadThicknessMm = 100.0,
+                TinThicknessMm = 0.0,
+                CopperThicknessMm = 0.0,
+                CavityRadiusMm = 100.0,
+                CavityHeightMm = 350.0
+            },
+            new ShieldEnclosureOption
+            {
+                Id = "graded_cave",
+                Name = "Graded Shield Cave (Pb + Sn + Cu)",
+                Description = "Ultra-low background cave with 100 mm Pb outer shell + 1.5 mm Sn + 1.0 mm Cu liners to suppress lead fluorescence X-rays.",
+                LeadThicknessMm = 100.0,
+                TinThicknessMm = 1.5,
+                CopperThicknessMm = 1.0,
+                CavityRadiusMm = 100.0,
+                CavityHeightMm = 350.0
+            }
+        };
+
+        public static readonly IReadOnlyList<SurroundingsOption> Surroundings = new List<SurroundingsOption>
+        {
+            new SurroundingsOption
+            {
+                Id = "open_atmosphere",
+                Name = "Open Atmosphere (Air)",
+                Description = "Standard room-temperature air (1.205 mg/cm³) with no concrete walls or floor.",
+                Atmosphere = "air"
+            },
+            new SurroundingsOption
+            {
+                Id = "vacuum_chamber",
+                Name = "Vacuum Chamber (Galactic Vacuum)",
+                Description = "Galactic vacuum medium for in-vacuo low-energy alpha/beta/gamma spectrometry.",
+                Atmosphere = "vacuum"
+            },
+            new SurroundingsOption
+            {
+                Id = "counting_room",
+                Name = "Counting Room & Bench",
+                Description = "Aluminum counting table plate supporting setup inside a 3.6 m concrete room.",
+                Atmosphere = "air",
+                TableThicknessMm = 25.0,
+                TableWidthMm = 800.0,
+                RoomDistanceM = 1.8,
+                WallThicknessMm = 150.0
+            }
+        };
     }
 
     public class EnvironmentPreset
@@ -544,19 +606,6 @@ namespace GammaSandbox.Models
                 TableThicknessMm = 25.0,
                 RoomDistanceM = 1.8,
                 DefaultDetectorTiltDeg = 90.0
-            },
-            new EnvironmentPreset
-            {
-                Id = "custom",
-                Name = "Custom Shield Dimensions...",
-                Description = "User-defined multi-layer enclosure geometry with custom lead, tin, and copper thicknesses.",
-                PhysicsNote = "Custom multi-layer shielding geometry with user-defined layer thicknesses.",
-                LeadThicknessMm = 100.0,
-                TinThicknessMm = 1.5,
-                CopperThicknessMm = 1.0,
-                CavityRadiusMm = 100.0,
-                CavityHeightMm = 350.0,
-                IsCustom = true
             }
         };
     }
