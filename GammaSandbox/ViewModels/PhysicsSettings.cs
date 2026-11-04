@@ -7,6 +7,7 @@ public partial class MainViewModel
 {
     private PhysicsConfiguration _physics = PhysicsConfiguration.Default;
     private bool _spectrumPhysicsInvalidated;
+    private string? _configurationSpectrumPhysicsSummary;
     public PhysicsConfiguration Physics
     {
         get => _physics;
@@ -47,7 +48,7 @@ public partial class MainViewModel
         _ => "Penelope uses Penelope low-energy models with standard models at higher energies."
     };
     public string PhysicsValidationMessage { get; private set; } = "";
-    public string SpectrumPhysicsSummary => CurrentSpectrum?.Metadata.Physics?.Summary ?? "No native physics provenance recorded for the displayed spectrum.";
+    public string SpectrumPhysicsSummary => CurrentSpectrum?.Metadata.Physics?.Summary ?? _configurationSpectrumPhysicsSummary ?? "No native physics provenance recorded for the displayed spectrum.";
     public void ResetPhysicsDefaults() => EditPhysics(PhysicsConfiguration.Default);
     private void EditPhysics(PhysicsConfiguration value)
     {

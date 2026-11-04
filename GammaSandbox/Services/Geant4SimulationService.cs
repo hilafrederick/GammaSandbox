@@ -1103,7 +1103,6 @@ namespace GammaSandbox.Services
                     ShutdownDaemon();
                 }
 
-                bool wasRespawned = (_daemonProcess == null || _daemonProcess.HasExited);
                 await EnsureDaemonProcessAsync(engine, config.Threads, cancellationToken).ConfigureAwait(false);
                 _daemonPhysics = config.Physics;
 
@@ -1112,7 +1111,7 @@ namespace GammaSandbox.Services
 
                 while (chan.Reader.TryRead(out _)) { }
 
-                if (wasRespawned && config.PreservePrngState &&
+                if (config.PreservePrngState &&
                     string.IsNullOrEmpty(config.RestoreEngineStatusPath) &&
                     !string.IsNullOrEmpty(_lastCommittedPrngB64))
                 {
@@ -1433,7 +1432,6 @@ namespace GammaSandbox.Services
                 if (simResult.Metadata.AcquisitionClockVersion != 1 || (config.RecordPulses && simResult.Pulses == null))
                     throw new InvalidOperationException("The native worker does not support decay-aware acquisition. Rebuild or update g4_worker_nai.");
 
-                if (!config.RestorePrngAfterRun && !string.IsNullOrEmpty(prngB64)) _lastCommittedPrngB64 = prngB64;
                 if (!config.RestorePrngAfterRun) _daemonSourceSignature = sourceSignature;
 
                 cancellationToken.ThrowIfCancellationRequested();
@@ -1457,6 +1455,7 @@ namespace GammaSandbox.Services
                 spectrum.Metadata.DetectorConfiguration = config.DetectorSnapshot();
                 spectrum.Metadata.PhotonSource = config.PhotonSource;
                 spectrum.Metadata.PhotonEvaluation = config.PhotonSource?.Definition;
+                if (!config.RestorePrngAfterRun && !string.IsNullOrEmpty(prngB64)) _lastCommittedPrngB64 = prngB64;
                 return spectrum;
             }
             finally

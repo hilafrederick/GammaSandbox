@@ -14,18 +14,30 @@ namespace GammaSandbox.ViewModels
         private readonly ObservableCollection<CustomMaterialDefinition> _customMaterials = new();
         public ObservableCollection<CustomMaterialDefinition> CustomMaterials => _customMaterials;
 
+        private DetectorMaterialInfo? CurrentDetectorMaterialInfo
+        {
+            get
+            {
+                var custom = CustomMaterials.FirstOrDefault(m => m.Id == DetectorMaterial || m.Name == DetectorMaterial);
+                if (custom != null) return new(custom.Id, custom.Name, custom.Category, custom.DensityGcm3, "#6366F1", "#A5B4FC", custom.Category.Contains("Scintillator", StringComparison.OrdinalIgnoreCase));
+                return DetectorLibrary.TryGetMaterial(DetectorMaterial, out var builtin) ? builtin : null;
+            }
+        }
+
         private CustomMaterialDefinition? _selectedCustomMaterial;
         public CustomMaterialDefinition? SelectedCustomMaterial
         {
             get => _selectedCustomMaterial;
             set
             {
+                if (ReferenceEquals(_selectedCustomMaterial, value)) return;
                 if (_selectedCustomMaterial != null)
                 {
                     _selectedCustomMaterial.PropertyChanged -= OnSelectedCustomMaterialPropertyChanged;
                 }
                 if (SetField(ref _selectedCustomMaterial, value))
                 {
+                    if (value != null) _selectedBuiltinMaterial = null;
                     if (_selectedCustomMaterial != null)
                     {
                         _selectedCustomMaterial.PropertyChanged += OnSelectedCustomMaterialPropertyChanged;
@@ -34,6 +46,7 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(IsSelectedCustomMaterialNormalized));
                     OnPropertyChanged(nameof(SelectedCustomMaterialBadgeBackground));
                     OnPropertyChanged(nameof(SelectedCustomMaterialBadgeForeground));
+                    NotifyMaterialLibrarySelection();
                 }
             }
         }
@@ -136,7 +149,7 @@ namespace GammaSandbox.ViewModels
 
             foreach (var mat in _customMaterials)
             {
-                DetectorLibrary.RegisterCustomMaterial(mat);
+                if (!_isWorkingCopy) DetectorLibrary.RegisterCustomMaterial(mat);
             }
 
             _customMaterials.CollectionChanged += OnCustomMaterialsCollectionChanged;
@@ -153,14 +166,17 @@ namespace GammaSandbox.ViewModels
             {
                 foreach (CustomMaterialDefinition mat in e.NewItems)
                 {
-                    DetectorLibrary.RegisterCustomMaterial(mat);
+                    if (!_isWorkingCopy) DetectorLibrary.RegisterCustomMaterial(mat);
                 }
             }
             RefreshAllMaterialDropdowns();
+            RefreshMaterialLibrary();
         }
 
         private void OnSelectedCustomMaterialPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
+            OnPropertyChanged(nameof(MaterialCompositionStatus));
+            if (e.PropertyName is nameof(CustomMaterialDefinition.Name) or nameof(CustomMaterialDefinition.Id) or nameof(CustomMaterialDefinition.ElementalFormulaText)) RefreshMaterialLibrary();
             if (e.PropertyName == nameof(CustomMaterialDefinition.IsNormalized) ||
                 e.PropertyName == nameof(CustomMaterialDefinition.TotalFractionDisplay) ||
                 e.PropertyName == nameof(CustomMaterialDefinition.TotalFractionPercent))
@@ -172,7 +188,7 @@ namespace GammaSandbox.ViewModels
             }
             if (sender is CustomMaterialDefinition custom)
             {
-                DetectorLibrary.RegisterCustomMaterial(custom);
+                if (!_isWorkingCopy) DetectorLibrary.RegisterCustomMaterial(custom);
                 RefreshAllMaterialDropdowns();
             }
         }
@@ -197,8 +213,9 @@ namespace GammaSandbox.ViewModels
             );
 
             _customMaterials.Add(newMat);
-            DetectorLibrary.RegisterCustomMaterial(newMat);
+            if (!_isWorkingCopy) DetectorLibrary.RegisterCustomMaterial(newMat);
             SelectedCustomMaterial = newMat;
+            MaterialSearchText = "";
             RefreshAllMaterialDropdowns();
         }
 
@@ -207,10 +224,14 @@ namespace GammaSandbox.ViewModels
             if (SelectedCustomMaterial == null) return;
             var clone = SelectedCustomMaterial.Clone();
             clone.Id = $"{SelectedCustomMaterial.Id}_copy";
+            int suffix = 2;
+            while (_customMaterials.Any(m => string.Equals(m.Id, clone.Id, StringComparison.OrdinalIgnoreCase)))
+                clone.Id = $"{SelectedCustomMaterial.Id}_copy_{suffix++}";
             clone.Name = $"{SelectedCustomMaterial.Name} (Copy)";
             _customMaterials.Add(clone);
-            DetectorLibrary.RegisterCustomMaterial(clone);
+            if (!_isWorkingCopy) DetectorLibrary.RegisterCustomMaterial(clone);
             SelectedCustomMaterial = clone;
+            MaterialSearchText = "";
             RefreshAllMaterialDropdowns();
         }
 

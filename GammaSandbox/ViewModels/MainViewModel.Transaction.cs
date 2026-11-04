@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using GammaSandbox.Models;
 
 namespace GammaSandbox.ViewModels;
@@ -188,82 +189,87 @@ public sealed class ExperimentSetupSnapshot
 
     public bool HasGeometryChanges(ExperimentSetupSnapshot other)
     {
+        if (JsonSerializer.Serialize(CustomMaterials) != JsonSerializer.Serialize(other.CustomMaterials)) return true;
+        if (EnvironmentShieldMaterial != other.EnvironmentShieldMaterial || EnvironmentTinLinerMaterial != other.EnvironmentTinLinerMaterial ||
+            EnvironmentCopperLinerMaterial != other.EnvironmentCopperLinerMaterial || EnvironmentTableMaterial != other.EnvironmentTableMaterial ||
+            EnvironmentWallMaterial != other.EnvironmentWallMaterial) return true;
+
         if (CrystalShape != other.CrystalShape ||
-            Math.Abs(WidthMm - other.WidthMm) > 1e-4 ||
-            Math.Abs(HeightMm - other.HeightMm) > 1e-4 ||
-            Math.Abs(ThicknessMm - other.ThicknessMm) > 1e-4 ||
-            Math.Abs(FrontDeadLayerMm - other.FrontDeadLayerMm) > 1e-4 ||
-            Math.Abs(SideDeadLayerMm - other.SideDeadLayerMm) > 1e-4 ||
-            Math.Abs(RearDeadLayerMm - other.RearDeadLayerMm) > 1e-4 ||
+            WidthMm != other.WidthMm ||
+            HeightMm != other.HeightMm ||
+            ThicknessMm != other.ThicknessMm ||
+            FrontDeadLayerMm != other.FrontDeadLayerMm ||
+            SideDeadLayerMm != other.SideDeadLayerMm ||
+            RearDeadLayerMm != other.RearDeadLayerMm ||
             Topology != other.Topology ||
             DetectorMaterial != other.DetectorMaterial ||
-            Math.Abs(DetectorRadiusMm - other.DetectorRadiusMm) > 1e-4 ||
-            Math.Abs(DetectorLengthMm - other.DetectorLengthMm) > 1e-4 ||
-            Math.Abs(DetectorDensityGcm3 - other.DetectorDensityGcm3) > 1e-4 ||
-            Math.Abs(CasingThicknessMm - other.CasingThicknessMm) > 1e-4 ||
-            Math.Abs(WindowThicknessMm - other.WindowThicknessMm) > 1e-4 ||
+            DetectorRadiusMm != other.DetectorRadiusMm ||
+            DetectorLengthMm != other.DetectorLengthMm ||
+            DetectorDensityGcm3 != other.DetectorDensityGcm3 ||
+            CasingThicknessMm != other.CasingThicknessMm ||
+            WindowThicknessMm != other.WindowThicknessMm ||
             WindowMaterial != other.WindowMaterial ||
-            Math.Abs(ReflectorThicknessMm - other.ReflectorThicknessMm) > 1e-4 ||
-            Math.Abs(OpticalWindowThicknessMm - other.OpticalWindowThicknessMm) > 1e-4 ||
+            ReflectorThicknessMm != other.ReflectorThicknessMm ||
+            OpticalWindowThicknessMm != other.OpticalWindowThicknessMm ||
             EnablePmtBackscatter != other.EnablePmtBackscatter ||
-            Math.Abs(PmtLengthMm - other.PmtLengthMm) > 1e-4 ||
-            Math.Abs(WellRadiusMm - other.WellRadiusMm) > 1e-4 ||
-            Math.Abs(WellDepthMm - other.WellDepthMm) > 1e-4 ||
-            Math.Abs(WellLinerThicknessMm - other.WellLinerThicknessMm) > 1e-4 ||
+            PmtLengthMm != other.PmtLengthMm ||
+            WellRadiusMm != other.WellRadiusMm ||
+            WellDepthMm != other.WellDepthMm ||
+            WellLinerThicknessMm != other.WellLinerThicknessMm ||
             WellLinerMaterial != other.WellLinerMaterial ||
-            Math.Abs(CoaxialCoreRadiusMm - other.CoaxialCoreRadiusMm) > 1e-4 ||
-            Math.Abs(CoaxialCoreDepthMm - other.CoaxialCoreDepthMm) > 1e-4 ||
-            Math.Abs(CoaxialBoreTipRadiusMm - other.CoaxialBoreTipRadiusMm) > 1e-4 ||
-            Math.Abs(CoaxialBulletRadiusMm - other.CoaxialBulletRadiusMm) > 1e-4 ||
-            Math.Abs(CoaxialOuterDeadLayerMm - other.CoaxialOuterDeadLayerMm) > 1e-4 ||
-            Math.Abs(CoaxialInnerDeadLayerMm - other.CoaxialInnerDeadLayerMm) > 1e-4 ||
-            Math.Abs(CoaxialContactPinRadiusMm - other.CoaxialContactPinRadiusMm) > 1e-4 ||
-            Math.Abs(CoaxialContactPinLengthMm - other.CoaxialContactPinLengthMm) > 1e-4 ||
-            Math.Abs(DetectorXMm - other.DetectorXMm) > 1e-4 ||
-            Math.Abs(DetectorYMm - other.DetectorYMm) > 1e-4 ||
-            Math.Abs(DetectorZMm - other.DetectorZMm) > 1e-4 ||
-            Math.Abs(DetectorTiltThetaDeg - other.DetectorTiltThetaDeg) > 1e-4 ||
-            Math.Abs(DetectorAzimuthPhiDeg - other.DetectorAzimuthPhiDeg) > 1e-4)
+            CoaxialCoreRadiusMm != other.CoaxialCoreRadiusMm ||
+            CoaxialCoreDepthMm != other.CoaxialCoreDepthMm ||
+            CoaxialBoreTipRadiusMm != other.CoaxialBoreTipRadiusMm ||
+            CoaxialBulletRadiusMm != other.CoaxialBulletRadiusMm ||
+            CoaxialOuterDeadLayerMm != other.CoaxialOuterDeadLayerMm ||
+            CoaxialInnerDeadLayerMm != other.CoaxialInnerDeadLayerMm ||
+            CoaxialContactPinRadiusMm != other.CoaxialContactPinRadiusMm ||
+            CoaxialContactPinLengthMm != other.CoaxialContactPinLengthMm ||
+            DetectorXMm != other.DetectorXMm ||
+            DetectorYMm != other.DetectorYMm ||
+            DetectorZMm != other.DetectorZMm ||
+            DetectorTiltThetaDeg != other.DetectorTiltThetaDeg ||
+            DetectorAzimuthPhiDeg != other.DetectorAzimuthPhiDeg)
         {
             return true;
         }
 
         if (SourceGeometry != other.SourceGeometry ||
             SourceInWell != other.SourceInWell ||
-            Math.Abs(StandoffDistanceMm - other.StandoffDistanceMm) > 1e-4 ||
-            Math.Abs(SourceDiskRadiusMm - other.SourceDiskRadiusMm) > 1e-4 ||
-            Math.Abs(VialOuterRadiusMm - other.VialOuterRadiusMm) > 1e-4 ||
-            Math.Abs(VialHeightMm - other.VialHeightMm) > 1e-4 ||
-            Math.Abs(MatrixFillHeightMm - other.MatrixFillHeightMm) > 1e-4 ||
-            Math.Abs(MarinelliOuterRadiusMm - other.MarinelliOuterRadiusMm) > 1e-4 ||
-            Math.Abs(MarinelliTotalHeightMm - other.MarinelliTotalHeightMm) > 1e-4 ||
-            Math.Abs(MarinelliWellDepthMm - other.MarinelliWellDepthMm) > 1e-4 ||
-            Math.Abs(MarinelliAnnularGapMm - other.MarinelliAnnularGapMm) > 1e-4 ||
+            StandoffDistanceMm != other.StandoffDistanceMm ||
+            SourceDiskRadiusMm != other.SourceDiskRadiusMm ||
+            VialOuterRadiusMm != other.VialOuterRadiusMm ||
+            VialHeightMm != other.VialHeightMm ||
+            MatrixFillHeightMm != other.MatrixFillHeightMm ||
+            MarinelliOuterRadiusMm != other.MarinelliOuterRadiusMm ||
+            MarinelliTotalHeightMm != other.MarinelliTotalHeightMm ||
+            MarinelliWellDepthMm != other.MarinelliWellDepthMm ||
+            MarinelliAnnularGapMm != other.MarinelliAnnularGapMm ||
             MatrixMaterial != other.MatrixMaterial ||
-            Math.Abs(MatrixDensityGcm3 - other.MatrixDensityGcm3) > 1e-4 ||
-            Math.Abs(ContainerWallMm - other.ContainerWallMm) > 1e-4 ||
+            MatrixDensityGcm3 != other.MatrixDensityGcm3 ||
+            ContainerWallMm != other.ContainerWallMm ||
             ContainerWallMaterial != other.ContainerWallMaterial ||
             SelectedEncapsulationPresetIndex != other.SelectedEncapsulationPresetIndex ||
             EncapsulationEnabled != other.EncapsulationEnabled ||
             EncapsulationPreset != other.EncapsulationPreset ||
             EncapsulationInverted != other.EncapsulationInverted ||
             EncapsulationBodyMaterial != other.EncapsulationBodyMaterial ||
-            Math.Abs(EncapsulationBodyDiameterMm - other.EncapsulationBodyDiameterMm) > 1e-4 ||
-            Math.Abs(EncapsulationBodyThicknessMm - other.EncapsulationBodyThicknessMm) > 1e-4 ||
-            Math.Abs(EncapsulationWellDiameterMm - other.EncapsulationWellDiameterMm) > 1e-4 ||
-            Math.Abs(EncapsulationWindowThicknessMm - other.EncapsulationWindowThicknessMm) > 1e-4 ||
+            EncapsulationBodyDiameterMm != other.EncapsulationBodyDiameterMm ||
+            EncapsulationBodyThicknessMm != other.EncapsulationBodyThicknessMm ||
+            EncapsulationWellDiameterMm != other.EncapsulationWellDiameterMm ||
+            EncapsulationWindowThicknessMm != other.EncapsulationWindowThicknessMm ||
             EncapsulationWindowMaterial != other.EncapsulationWindowMaterial ||
             EncapsulationPlugMaterial != other.EncapsulationPlugMaterial ||
-            Math.Abs(EncapsulationActiveDiameterMm - other.EncapsulationActiveDiameterMm) > 1e-4 ||
-            Math.Abs(EncapsulationActiveThicknessMm - other.EncapsulationActiveThicknessMm) > 1e-4 ||
+            EncapsulationActiveDiameterMm != other.EncapsulationActiveDiameterMm ||
+            EncapsulationActiveThicknessMm != other.EncapsulationActiveThicknessMm ||
             EncapsulationBackingMaterial != other.EncapsulationBackingMaterial ||
-            Math.Abs(EncapsulationBackingThicknessMm - other.EncapsulationBackingThicknessMm) > 1e-4 ||
+            EncapsulationBackingThicknessMm != other.EncapsulationBackingThicknessMm ||
             EncapsulationEdited != other.EncapsulationEdited ||
-            Math.Abs(SourceXMm - other.SourceXMm) > 1e-4 ||
-            Math.Abs(SourceYMm - other.SourceYMm) > 1e-4 ||
-            Math.Abs(SourceZMm - other.SourceZMm) > 1e-4 ||
-            Math.Abs(SourceTiltThetaDeg - other.SourceTiltThetaDeg) > 1e-4 ||
-            Math.Abs(SourceAzimuthPhiDeg - other.SourceAzimuthPhiDeg) > 1e-4)
+            SourceXMm != other.SourceXMm ||
+            SourceYMm != other.SourceYMm ||
+            SourceZMm != other.SourceZMm ||
+            SourceTiltThetaDeg != other.SourceTiltThetaDeg ||
+            SourceAzimuthPhiDeg != other.SourceAzimuthPhiDeg)
         {
             return true;
         }
@@ -274,15 +280,15 @@ public sealed class ExperimentSetupSnapshot
             SelectedAtmosphereIndex != other.SelectedAtmosphereIndex ||
             EnvironmentPresetId != other.EnvironmentPresetId ||
             EnvironmentEdited != other.EnvironmentEdited ||
-            Math.Abs(EnvironmentLeadThicknessMm - other.EnvironmentLeadThicknessMm) > 1e-4 ||
-            Math.Abs(EnvironmentCavityRadiusMm - other.EnvironmentCavityRadiusMm) > 1e-4 ||
-            Math.Abs(EnvironmentCavityHeightMm - other.EnvironmentCavityHeightMm) > 1e-4 ||
-            Math.Abs(EnvironmentTinThicknessMm - other.EnvironmentTinThicknessMm) > 1e-4 ||
-            Math.Abs(EnvironmentCopperThicknessMm - other.EnvironmentCopperThicknessMm) > 1e-4 ||
-            Math.Abs(EnvironmentTableThicknessMm - other.EnvironmentTableThicknessMm) > 1e-4 ||
-            Math.Abs(EnvironmentRoomDistanceM - other.EnvironmentRoomDistanceM) > 1e-4 ||
-            Math.Abs(EnvironmentTableWidthMm - other.EnvironmentTableWidthMm) > 1e-4 ||
-            Math.Abs(EnvironmentWallThicknessMm - other.EnvironmentWallThicknessMm) > 1e-4)
+            EnvironmentLeadThicknessMm != other.EnvironmentLeadThicknessMm ||
+            EnvironmentCavityRadiusMm != other.EnvironmentCavityRadiusMm ||
+            EnvironmentCavityHeightMm != other.EnvironmentCavityHeightMm ||
+            EnvironmentTinThicknessMm != other.EnvironmentTinThicknessMm ||
+            EnvironmentCopperThicknessMm != other.EnvironmentCopperThicknessMm ||
+            EnvironmentTableThicknessMm != other.EnvironmentTableThicknessMm ||
+            EnvironmentRoomDistanceM != other.EnvironmentRoomDistanceM ||
+            EnvironmentTableWidthMm != other.EnvironmentTableWidthMm ||
+            EnvironmentWallThicknessMm != other.EnvironmentWallThicknessMm)
         {
             return true;
         }
@@ -297,10 +303,10 @@ public sealed class ExperimentSetupSnapshot
         if (SelectedEmissionMode != other.SelectedEmissionMode) return true;
         if (DecayTimingMode != other.DecayTimingMode || CoincidenceWindowMicroseconds != other.CoincidenceWindowMicroseconds) return true;
         if (PhotonSource != other.PhotonSource) return true;
-        if (Math.Abs(CoolingTimeMinutes - other.CoolingTimeMinutes) > 1e-4) return true;
-        if (Math.Abs(EffectiveEmissionRate - other.EffectiveEmissionRate) > 1e-4) return true;
+        if (CoolingTimeMinutes != other.CoolingTimeMinutes) return true;
+        if (EffectiveEmissionRate != other.EffectiveEmissionRate) return true;
         if (Channels != other.Channels) return true;
-        if (Math.Abs(MaxEnergyKeV - other.MaxEnergyKeV) > 1e-4) return true;
+        if (MaxEnergyKeV != other.MaxEnergyKeV) return true;
         if (Seed != other.Seed) return true;
 
         if (ActiveNuclides.Count != other.ActiveNuclides.Count) return true;
@@ -311,7 +317,7 @@ public sealed class ExperimentSetupSnapshot
             if (a.NuclideId != b.NuclideId ||
                 a.Support != b.Support ||
                 a.IsEnabled != b.IsEnabled ||
-                Math.Abs(a.ActivityKBq - b.ActivityKBq) > 1e-4)
+                a.ActivityKBq != b.ActivityKBq)
             {
                 return true;
             }
@@ -322,8 +328,8 @@ public sealed class ExperimentSetupSnapshot
         {
             var a = DiscreteLines[i];
             var b = other.DiscreteLines[i];
-            if (Math.Abs(a.EnergyKeV - b.EnergyKeV) > 1e-4 ||
-                Math.Abs(a.Intensity - b.Intensity) > 1e-4)
+            if (a.EnergyKeV != b.EnergyKeV ||
+                a.Intensity != b.Intensity)
             {
                 return true;
             }
@@ -334,9 +340,9 @@ public sealed class ExperimentSetupSnapshot
         {
             var a = SpectrumBins[i];
             var b = other.SpectrumBins[i];
-            if (Math.Abs(a.MinEnergyKeV - b.MinEnergyKeV) > 1e-4 ||
-                Math.Abs(a.MaxEnergyKeV - b.MaxEnergyKeV) > 1e-4 ||
-                Math.Abs(a.Weight - b.Weight) > 1e-4)
+            if (a.MinEnergyKeV != b.MinEnergyKeV ||
+                a.MaxEnergyKeV != b.MaxEnergyKeV ||
+                a.Weight != b.Weight)
             {
                 return true;
             }
@@ -349,18 +355,18 @@ public sealed class ExperimentSetupSnapshot
 
     public bool HasResolutionCoefficientChanges(ExperimentSetupSnapshot other)
     {
-        return Math.Abs(CoeffA - other.CoeffA) > 1e-6 ||
-               Math.Abs(CoeffB - other.CoeffB) > 1e-6 ||
-               Math.Abs(CoeffC - other.CoeffC) > 1e-6 ||
-               Math.Abs(ResolutionMinKeV - other.ResolutionMinKeV) > 1e-4 ||
-               Math.Abs(ResolutionMaxKeV - other.ResolutionMaxKeV) > 1e-4;
+        return CoeffA != other.CoeffA ||
+               CoeffB != other.CoeffB ||
+               CoeffC != other.CoeffC ||
+               ResolutionMinKeV != other.ResolutionMinKeV ||
+               ResolutionMaxKeV != other.ResolutionMaxKeV;
     }
 
     public bool HasExpectedLinesChanges(ExperimentSetupSnapshot other)
     {
         if (PhotonSource != other.PhotonSource) return true;
         if (SelectedEmissionMode != other.SelectedEmissionMode) return true;
-        if (Math.Abs(MaxEnergyKeV - other.MaxEnergyKeV) > 1e-4) return true;
+        if (MaxEnergyKeV != other.MaxEnergyKeV) return true;
 
         if (ActiveNuclides.Count != other.ActiveNuclides.Count) return true;
         for (int i = 0; i < ActiveNuclides.Count; i++)
@@ -393,7 +399,7 @@ public sealed class ExperimentSetupSnapshot
         if (HasResolutionCoefficientChanges(other)) return true;
         if (Threads != other.Threads) return true;
         if (BatchIncrementUsesTime != other.BatchIncrementUsesTime) return true;
-        if (Math.Abs(RequestedBatchTime - other.RequestedBatchTime) > 1e-4) return true;
+        if (RequestedBatchTime != other.RequestedBatchTime) return true;
         if (TotalEvents != other.TotalEvents) return true;
         if (SelectedCocktailPresetIndex != other.SelectedCocktailPresetIndex) return true;
         if (SelectedDiscretePresetIndex != other.SelectedDiscretePresetIndex) return true;
@@ -762,12 +768,14 @@ public partial class MainViewModel
         _environmentTableMaterial = snapshot.EnvironmentTableMaterial;
         _environmentWallMaterial = snapshot.EnvironmentWallMaterial;
 
+        string? selectedMaterialId = SelectedCustomMaterial?.Id;
         CustomMaterials.Clear();
         foreach (var cm in snapshot.CustomMaterials)
         {
             CustomMaterials.Add(cm.Clone());
-            DetectorLibrary.RegisterCustomMaterial(cm);
+            if (!_isWorkingCopy) DetectorLibrary.RegisterCustomMaterial(cm);
         }
+        SelectedCustomMaterial = CustomMaterials.FirstOrDefault(m => m.Id == selectedMaterialId) ?? CustomMaterials.FirstOrDefault();
 
         _batchIncrementUsesTime = snapshot.BatchIncrementUsesTime;
         _requestedBatchTime = snapshot.RequestedBatchTime;
@@ -789,13 +797,20 @@ public partial class MainViewModel
         var copy = new MainViewModel(isWorkingCopy: true);
         var snapshot = CreateConfigurationSnapshot();
         copy.ApplyConfigurationSnapshot(snapshot);
+        copy._configurationSpectrumPhysicsSummary = SpectrumPhysicsSummary;
         return copy;
     }
 
     public void CommitConfigurationFromWorkingCopy(MainViewModel workingCopy)
     {
         ArgumentNullException.ThrowIfNull(workingCopy);
-        var snapshot = workingCopy.CreateConfigurationSnapshot();
+        var normalized = workingCopy.CreateConfigurationWorkingCopy();
+        foreach (var material in normalized.CustomMaterials)
+            if (material.CanNormalize && !material.IsNormalized) material.AutoNormalize();
+        var errors = normalized.ValidateConfiguration();
+        if (errors.Count != 0)
+            throw new ArgumentException("Configuration was not saved: " + string.Join("; ", errors.Select(e => e.Message)), nameof(workingCopy));
+        var snapshot = normalized.CreateConfigurationSnapshot();
         CommitConfigurationSnapshot(snapshot);
     }
 
@@ -862,6 +877,7 @@ public partial class MainViewModel
 
     private void NotifyCalculatedConfigurationProperties()
     {
+        NotifyDetectorBrowser();
         NotifyPhysicsSettings();
         NotifyCocktailMetrics();
         NotifyBatchIncrement();
@@ -875,7 +891,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(SelectedDiscretePresetIndex));
         OnPropertyChanged(nameof(DecayTimingModeIndex));
         OnPropertyChanged(nameof(CoincidenceWindowMicroseconds));
-        OnPropertyChanged(nameof(DecayTimingSummary));
+        NotifyDecayTimingPresentationChanged();
         OnPropertyChanged(nameof(HasEvaluatedPhotonPreset));
         OnPropertyChanged(nameof(IsParentPhotonNormalization));
         OnPropertyChanged(nameof(CanEditPhotonRate));

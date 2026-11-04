@@ -27,7 +27,7 @@ internal static class Program
         vm.Threads = 2;
         vm.SelectedPlaybackRate = "Uncapped";
         var settingsMenus=window.GetLogicalDescendants().OfType<MenuItem>()
-            .Where(item=>new[]{"_Source","_Detector","_Environment","_Physics","_Settings"}.Contains(item.Header as string)).ToArray();
+            .Where(item=>new[]{"_Source","_Detector","_Environment","_Physics","_Acquisition"}.Contains(item.Header as string)).ToArray();
         Require(settingsMenus.Length==5,"Configuration menu inventory changed");
         vm.DiscreteLines.Add(new DiscreteLineItem(511,1));
         vm.SpectrumBins.Add(new SpectrumBinItem(10,20,1));
@@ -52,7 +52,7 @@ internal static class Program
                 Invoke(window,handler,new MenuItem{Tag=tag},new RoutedEventArgs());
             Invoke(window,"OnGain3000Click",window,new RoutedEventArgs());
             Invoke(window,"OnHistories10kClicked",window,new RoutedEventArgs());
-            var open=(Task)Invoke(window,"OpenExperimentSetupDialogAsync",0)!;
+            var open=(Task)Invoke(window,"OpenExperimentSetupDialogAsync",SetupSection.Source)!;
             Require(open.IsCompletedSuccessfully && typeof(MainWindow).GetField("_setupDialog",PrivateInstance)!.GetValue(window)==null,"Settings shortcut opened a dialog while busy");
             vm.DetectorRadiusMm+=1; vm.SourceXMm+=1; vm.StandoffDistanceMm+=1;
             vm.EnvironmentLeadThicknessMm+=1; vm.EnvironmentPresetId="graded_shield";
@@ -154,6 +154,31 @@ internal static class Program
                 Require(!vm.StatusText.Contains("Error", StringComparison.OrdinalIgnoreCase), vm.StatusText);
             }
             Console.WriteLine("Passed native rapid start/stop/restart before and after the first acquired batch.");
+            vm.ClearSpectrum();
+            vm.SelectedEmissionModeIndex = 1;
+            vm.DiscreteLines.Clear();
+            vm.DiscreteLines.Add(new DiscreteLineItem(661.657, 1));
+            vm.Channels = 1024;
+            vm.Seed = 4321;
+            var continuous = vm.ToggleContinuousAcquisitionAsync();
+            PumpUntil(() => vm.CurrentSpectrum?.TotalSimulatedHistories >= 100_000, vm, TimeSpan.FromSeconds(90));
+            vm.StopSimulation();
+            PumpUntil(() => continuous.IsCompleted, vm, TimeSpan.FromSeconds(30));
+            continuous.GetAwaiter().GetResult();
+            var streamed = vm.CurrentSpectrum!;
+            long histories = streamed.TotalSimulatedHistories;
+            vm.ClearSpectrum();
+            vm.TotalEvents = histories;
+            var bounded = vm.RunSimulationAsync();
+            PumpUntil(() => bounded.IsCompleted, vm, TimeSpan.FromSeconds(90));
+            bounded.GetAwaiter().GetResult();
+            Require(vm.CurrentSpectrum != null && vm.CurrentSpectrum.TotalSimulatedHistories == histories &&
+                streamed.RawCounts.SequenceEqual(vm.CurrentSpectrum.RawCounts) &&
+                streamed.SmearedCounts.SequenceEqual(vm.CurrentSpectrum.SmearedCounts) &&
+                streamed.ConvolvedCounts.SequenceEqual(vm.CurrentSpectrum.ConvolvedCounts),
+                "Continuous Stop finalization and fresh F5 disagree at the same total histories: " + vm.StatusText);
+            Require(threadViolations.IsEmpty, "Chunk commits changed a UI collection on a worker thread");
+            Console.WriteLine($"Passed native continuous vs fresh F5 exact spectrum equality at {histories:N0} histories.");
         }
         Console.WriteLine("Passed 20 continuous consumer/render cycles, UI collection affinity, exact totals, repeated Stop, and overlay toggles.");
         window.Close();

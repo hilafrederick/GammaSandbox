@@ -35,6 +35,10 @@
     </Window.Resources>
 
     <Window.Styles>
+        <Style Selector="ListBox.material-library ListBoxItem" x:DataType="vm:MaterialLibraryEntry"><Setter Property="IsEnabled" Value="{Binding !IsHeader}"/></Style>
+        <Style Selector="TextBox.material-amount /template/ DataValidationErrors">
+            <Setter Property="ErrorTemplate"><DataTemplate><TextBlock Text="Enter a finite number ≥ 0." FontSize="10" TextWrapping="Wrap"/></DataTemplate></Setter>
+        </Style>
         <Style Selector="ComboBox.material-picker ComboBoxItem" x:DataType="models:MaterialDropdownItem">
             <Setter Property="IsEnabled" Value="{Binding !IsHeader}"/>
         </Style>
@@ -80,7 +84,7 @@
         </Style>
     </Window.Styles>
 
-    <DockPanel Margin="0">
+    <DockPanel Margin="0" Background="{DynamicResource SystemChromeLowColor}">
         <!-- Top Dialog Header -->
         <Border DockPanel.Dock="Top" Background="{DynamicResource SystemChromeLowColor}" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="20,12">
             <StackPanel Spacing="3">
@@ -93,9 +97,10 @@
         <!-- Bottom Dialog Action Footer -->
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource SystemChromeLowColor}" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="20,12">
             <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Grid.Column="0" Text="💡 Changes are buffered. Click Save to commit modifications to the active simulation, geometry, and MCA spectrum, or Cancel to discard." 
-                           VerticalAlignment="Center" FontSize="11" Opacity="0.7"/>
+                <TextBlock x:Name="ValidationStatus" Grid.Column="0" Text="Changes are buffered. Save commits; Cancel discards."
+                           VerticalAlignment="Center" FontSize="11" TextWrapping="Wrap" Margin="0,0,12,0"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Button x:Name="ShowErrorsButton" Content="Show errors" Click="OnShowErrorsClicked" IsVisible="False"/>
                     <Button x:Name="CancelButton" Content="Cancel" Click="OnCancelClicked" IsCancel="True" Padding="20,7" FontWeight="SemiBold"/>
                     <Button x:Name="SaveButton" Content="Save" Click="OnSaveClicked" IsDefault="True" Padding="24,7" FontWeight="SemiBold" Background="#2563EB" Foreground="White"/>
                 </StackPanel>
@@ -105,11 +110,11 @@
         <!-- Central Configuration Subsystems -->
         <TabControl x:Name="SetupTabControl" Margin="16,10,16,8">
             <!-- Tab 1: Source & Nuclides -->
-            <TabItem Header="☢️ Radiation Source &amp; Geometry">
+            <TabItem x:Name="SourceTab" Header="☢️ Source">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,10,0">
                     <StackPanel Spacing="14" Margin="4,8,4,8" IsEnabled="{Binding CanEditParameters}">
                         <!-- Emission Mode Tabs -->
-                        <Border Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border x:Name="SourceEmissionSection" Classes="settings-section collapsible-source" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Mode Selection &amp; Emission Source" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
                                 <TabControl SelectedIndex="{Binding SelectedEmissionModeIndex}" Padding="0,6,0,0">
@@ -120,7 +125,7 @@
                                             <StackPanel Spacing="4">
                                                 <TextBlock Text="Select &amp; Add Radioactive Nuclide:" FontSize="11" FontWeight="SemiBold" Opacity="0.85"/>
                                                 <Grid ColumnDefinitions="*,Auto">
-                                                    <ComboBox Grid.Column="0" ItemsSource="{Binding Nuclides}"
+                                                    <ComboBox Tag="SelectedAddNuclideIndex" Grid.Column="0" ItemsSource="{Binding Nuclides}"
                                                               SelectedIndex="{Binding SelectedAddNuclideIndex}"
                                                               HorizontalAlignment="Stretch" Margin="0,0,8,0"
                                                               Height="32" VerticalContentAlignment="Center">
@@ -173,7 +178,7 @@
                                             </Grid>
 
                                             <!-- Active Nuclides Cards / Table -->
-                                            <Border Background="{DynamicResource SystemChromeLowColor}" Padding="10,8" CornerRadius="6" BorderBrush="#CBD5E1" BorderThickness="1">
+                                            <Border Classes="settings-section" Background="{DynamicResource SystemChromeLowColor}" Padding="10,8" CornerRadius="6" BorderBrush="#CBD5E1" BorderThickness="1">
                                                 <StackPanel Spacing="6">
                                                     <Grid ColumnDefinitions="*,Auto" Margin="2,0,2,2">
                                                         <TextBlock Grid.Column="0" Text="Active Nuclides in Source:" FontWeight="SemiBold" FontSize="11" Opacity="0.85"/>
@@ -186,7 +191,7 @@
                                                                         CornerRadius="6" Padding="10,6" Margin="0,2,0,3">
                                                                     <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                                                                         <!-- Toggle Checkbox -->
-                                                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                                                        <CheckBox Tag="IsEnabled" Grid.Column="0" IsChecked="{Binding IsEnabled, Mode=TwoWay}"
                                                                                   VerticalAlignment="Center" Margin="0,0,10,0"
                                                                                   ToolTip.Tip="Include or exclude this isotope from Monte Carlo decay sampling"/>
 
@@ -207,7 +212,7 @@
                                                                         <!-- Activity Input with Clear Label -->
                                                                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="12,0,12,0">
                                                                             <TextBlock Text="Activity:" FontSize="11" VerticalAlignment="Center" Opacity="0.8"/>
-                                                                            <TextBox Text="{Binding ActivityKBq, Mode=TwoWay}" Width="85" Padding="6,3" FontSize="11.5"
+                                                                            <TextBox Tag="ActivityKBq" Text="{Binding ActivityKBq, Mode=TwoWay}" Width="85" Padding="6,3" FontSize="11.5"
                                                                                      VerticalContentAlignment="Center" HorizontalContentAlignment="Right"
                                                                                      VerticalAlignment="Center"/>
                                                                             <TextBlock Text="kBq" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Opacity="0.8"/>
@@ -228,7 +233,7 @@
                                             <Grid ColumnDefinitions="*,*">
                                                 <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                                     <TextBlock Text="Cooling Time (min):" FontSize="11" Opacity="0.8"/>
-                                                    <TextBox Text="{Binding CoolingTimeMinutes, Mode=TwoWay}"/>
+                                                    <TextBox Tag="CoolingTimeMinutes" Text="{Binding CoolingTimeMinutes, Mode=TwoWay}"/>
                                                 </StackPanel>
 
                                             </Grid>
@@ -256,7 +261,7 @@
                                                        FontSize="10.5" Opacity="0.75" TextWrapping="Wrap"/>
                                             <StackPanel Spacing="3">
                                                 <TextBlock Text="Line Presets:" FontSize="11" Opacity="0.8"/>
-                                                <ComboBox ItemsSource="{Binding DiscreteLinePresets}"
+                                                <ComboBox Tag="SelectedDiscretePresetIndex" ItemsSource="{Binding DiscreteLinePresets}"
                                                           SelectedIndex="{Binding SelectedDiscretePresetIndex}"
                                                           HorizontalAlignment="Stretch">
                                                     <ComboBox.ItemTemplate>
@@ -268,22 +273,22 @@
                                             </StackPanel>
 
                                             <StackPanel Spacing="5" IsVisible="{Binding HasEvaluatedPhotonPreset}">
-                                                <ComboBox ItemsSource="{Binding PhotonNormalizationOptions}" SelectedIndex="{Binding PhotonNormalizationIndex}" HorizontalAlignment="Stretch"/>
+                                                <ComboBox Tag="PhotonNormalizationIndex" ItemsSource="{Binding PhotonNormalizationOptions}" SelectedIndex="{Binding PhotonNormalizationIndex}" HorizontalAlignment="Stretch"/>
                                                 <StackPanel Spacing="3" IsVisible="{Binding IsParentPhotonNormalization}">
                                                     <TextBlock Text="Parent-equivalent activity before cooling (kBq):" FontSize="11"/>
-                                                    <NumericUpDown Value="{Binding PhotonParentActivityKBq}" Minimum="0.000001" Maximum="1000000000" Increment="10"/>
+                                                    <NumericUpDown Tag="PhotonParentActivityKBq" Value="{Binding PhotonParentActivityKBq}" Minimum="0.000001" Maximum="1000000000" Increment="10"/>
                                                     <TextBlock Text="Cooling time (minutes):" FontSize="11"/>
-                                                    <NumericUpDown Value="{Binding CoolingTimeMinutes}" Minimum="0" Maximum="1000000000" Increment="1"/>
+                                                    <NumericUpDown Tag="CoolingTimeMinutes" Value="{Binding CoolingTimeMinutes}" Minimum="0" Maximum="1000000000" Increment="1"/>
                                                 </StackPanel>
                                             </StackPanel>
                                             <TextBlock Text="{Binding PhotonSourceSummary}" FontSize="10.5" TextWrapping="Wrap"/>
 
                                             <!-- Add Line Input Bar -->
                                             <Grid ColumnDefinitions="85,90,*,Auto" Margin="0,2">
-                                                <TextBox Grid.Column="0" Text="{Binding NewLineEnergyKeV, Mode=TwoWay}" Watermark="Energy (keV)" FontSize="11" Margin="0,0,6,0"/>
-                                                <TextBox Grid.Column="1" Text="{Binding NewLineIntensity, Mode=TwoWay}" Watermark="Intensity" FontSize="11" Margin="0,0,6,0"
+                                                <TextBox Tag="NewLineEnergyKeV" Grid.Column="0" Text="{Binding NewLineEnergyKeV, Mode=TwoWay}" Watermark="Energy (keV)" FontSize="11" Margin="0,0,6,0"/>
+                                                <TextBox Tag="NewLineIntensity" Grid.Column="1" Text="{Binding NewLineIntensity, Mode=TwoWay}" Watermark="Intensity" FontSize="11" Margin="0,0,6,0"
                                                          ToolTip.Tip="Relative photon sampling weight; positive values are normalized across all lines"/>
-                                                <TextBox Grid.Column="2" Text="{Binding NewLineDescription, Mode=TwoWay}" Watermark="Line Label" FontSize="11" Margin="0,0,6,0"/>
+                                                <TextBox Tag="NewLineDescription" Grid.Column="2" Text="{Binding NewLineDescription, Mode=TwoWay}" Watermark="Line Label" FontSize="11" Margin="0,0,6,0"/>
                                                 <Button Grid.Column="3" Content="+ Add Line" Padding="10,5" FontSize="11"
                                                         Click="OnAddDiscreteLineClicked" ToolTip.Tip="Add discrete gamma line"/>
                                             </Grid>
@@ -319,7 +324,7 @@
                                             <Expander Header="Batch Text Import / Paste" Padding="6" IsExpanded="False">
                                                 <StackPanel Spacing="6">
                                                     <TextBlock Text="Paste 'Energy(keV), Intensity, [Label]' per line (e.g. 2000, 1.0, 2 MeV):" FontSize="10.5" Opacity="0.75"/>
-                                                    <TextBox Text="{Binding DiscreteLinesTextInput, Mode=TwoWay}"
+                                                    <TextBox Tag="DiscreteLinesTextInput" Text="{Binding DiscreteLinesTextInput, Mode=TwoWay}"
                                                              AcceptsReturn="True" TextWrapping="Wrap" Height="75" FontSize="10.5"/>
                                                     <Button Content="Apply Text Lines" Padding="10,5" FontSize="11" HorizontalAlignment="Right"
                                                             Click="OnApplyDiscreteLinesFromTextClicked"/>
@@ -335,7 +340,7 @@
                                                        FontSize="10.5" Opacity="0.75" TextWrapping="Wrap"/>
                                             <StackPanel Spacing="3">
                                                 <TextBlock Text="Continuous Spectrum Preset:" FontSize="11" Opacity="0.8"/>
-                                                <ComboBox ItemsSource="{Binding SpectrumBinPresets}"
+                                                <ComboBox Tag="SelectedSpectrumPresetIndex" ItemsSource="{Binding SpectrumBinPresets}"
                                                           SelectedIndex="{Binding SelectedSpectrumPresetIndex}"
                                                           HorizontalAlignment="Stretch">
                                                     <ComboBox.ItemTemplate>
@@ -353,7 +358,7 @@
                                             </Border>
                                             <StackPanel Spacing="3">
                                                 <TextBlock Text="Energy Bins (E_min, E_max, Weight):" FontSize="11" Opacity="0.8"/>
-                                                <TextBox Text="{Binding SpectrumBinsTextInput, Mode=TwoWay}"
+                                                <TextBox Tag="SpectrumBinsTextInput" Text="{Binding SpectrumBinsTextInput, Mode=TwoWay}"
                                                          AcceptsReturn="True" TextWrapping="Wrap" Height="90" FontSize="10.5"/>
                                                 <Button Content="Apply Spectrum Bins" Padding="10,5" FontSize="11" HorizontalAlignment="Right"
                                                         Click="OnApplySpectrumBinsFromTextClicked"/>
@@ -365,20 +370,20 @@
                         </Border>
 
                         <!-- Sample Container & Geometry Setup -->
-                        <Border Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border x:Name="SourceSampleSection" Classes="settings-section collapsible-source" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="📦 Sample Container &amp; Volumetric Geometry" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
 
                                 <Grid ColumnDefinitions="*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                         <TextBlock Text="Source Geometry Type:" FontSize="11.5" Opacity="0.8"/>
-                                        <ComboBox ItemsSource="{Binding SourceGeometries}"
+                                        <ComboBox Tag="SelectedSourceGeometryIndex" ItemsSource="{Binding SourceGeometries}"
                                                   SelectedIndex="{Binding SelectedSourceGeometryIndex, Mode=TwoWay}"
                                                   HorizontalAlignment="Stretch"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3" IsVisible="{Binding !IsPointDisk}">
                                         <TextBlock Text="Sample Container Preset:" FontSize="11.5" Opacity="0.8"/>
-                                        <ComboBox ItemsSource="{Binding ContainerPresets}"
+                                        <ComboBox Tag="SelectedContainerPresetIndex" ItemsSource="{Binding ContainerPresets}"
                                                   SelectedIndex="{Binding SelectedContainerPresetIndex}"
                                                   HorizontalAlignment="Stretch">
                                             <ComboBox.ItemTemplate>
@@ -395,7 +400,7 @@
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3" IsVisible="{Binding IsPointDisk}">
                                         <TextBlock Text="Sample Container Preset:" FontSize="11.5" Opacity="0.8"/>
-                                        <ComboBox ItemsSource="{Binding EncapsulationPresets}"
+                                        <ComboBox Tag="SelectedEncapsulationPresetIndex" ItemsSource="{Binding EncapsulationPresets}"
                                                   SelectedIndex="{Binding SelectedEncapsulationPresetIndex, Mode=TwoWay}"
                                                   HorizontalAlignment="Stretch">
                                             <ComboBox.ItemTemplate>
@@ -420,7 +425,7 @@
                                 <Border Background="{DynamicResource SystemChromeLowColor}" CornerRadius="6" Padding="10,8"
                                         IsVisible="{Binding CanBeInWell}">
                                     <StackPanel Spacing="6">
-                                        <CheckBox Content="Place Sample Inside Well Cavity (4π Geometry)" 
+                                        <CheckBox Tag="SourceInWell" Content="Place Sample Inside Well Cavity (4π Geometry)"
                                                   IsChecked="{Binding SourceInWell, Mode=TwoWay}"
                                                   FontSize="11.5" FontWeight="SemiBold"/>
                                         <Border Background="#FEF3C7" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="4" Padding="8,5"
@@ -434,20 +439,20 @@
                                 <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsPointDisk}">
                                     <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                         <TextBlock Text="{Binding StandoffLabelText}" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding StandoffDistanceMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="StandoffDistanceMm" Text="{Binding StandoffDistanceMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
                                         <TextBlock Text="Disk Radius (mm):" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding SourceDiskRadiusMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="SourceDiskRadiusMm" Text="{Binding SourceDiskRadiusMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
 
                                 <!-- Encapsulation & Calibration Check Source Mount Group -->
-                                <Border Background="{DynamicResource SystemChromeLowColor}" CornerRadius="6" Padding="10,8" Margin="0,2,0,0" IsVisible="{Binding IsPointDisk}">
+                                <Border Classes="settings-section" Background="{DynamicResource SystemChromeLowColor}" CornerRadius="6" Padding="10,8" Margin="0,2,0,0" IsVisible="{Binding IsPointDisk}">
                                     <StackPanel Spacing="8">
                                         <Grid ColumnDefinitions="*,Auto">
                                             <TextBlock Grid.Column="0" Text="🛡️ Physical Encapsulation &amp; Check Source Mount" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center"/>
-                                            <CheckBox Grid.Column="1" Content="Invert (Backing/Epoxy faces detector)" IsChecked="{Binding EncapsulationInverted, Mode=TwoWay}" FontSize="11" Margin="8,0,0,0" ToolTip.Tip="Flips source 180° around Y-axis so backing/epoxy faces detector entrance window"/>
+                                            <CheckBox Tag="EncapsulationInverted" Grid.Column="1" Content="Invert (Backing/Epoxy faces detector)" IsChecked="{Binding EncapsulationInverted, Mode=TwoWay}" FontSize="11" Margin="8,0,0,0" ToolTip.Tip="Flips source 180° around Y-axis so backing/epoxy faces detector entrance window"/>
                                         </Grid>
 
                                         <!-- Specs Summary of Selected Form Factor (Visible when !IsCustomEncapsulation) -->
@@ -500,13 +505,13 @@
                                             <TextBlock Text="Custom Multi-Layer Stack Dimensions &amp; Materials" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource SystemAccentColor}"/>
 
                                             <!-- Layer 1: Mount Body / Outer Capsule Ring -->
-                                            <Border Background="{DynamicResource CardBackground}" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                                            <Border Classes="settings-section" Background="{DynamicResource CardBackground}" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
                                                 <StackPanel Spacing="5">
                                                     <TextBlock Text="1. Mount Body / Outer Capsule" FontWeight="SemiBold" FontSize="10.5" Opacity="0.85"/>
                                                     <Grid ColumnDefinitions="2*,*,*">
                                                         <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="2">
                                                             <TextBlock Text="Body/Ring Material:" FontSize="10" Opacity="0.8"/>
-                                                            <ComboBox Classes="material-picker"
+                                                            <ComboBox Tag="SelectedEncapsulationBodyMaterialItem" Classes="material-picker"
                                                                       ItemsSource="{Binding AvailableEncapsulationBodyMaterialOptions}"
                                                                       SelectedItem="{Binding SelectedEncapsulationBodyMaterialItem, Mode=TwoWay}"
                                                                       ItemTemplate="{StaticResource MaterialDropdownItemTemplate}"
@@ -514,24 +519,24 @@
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="1" Margin="4,0,4,0" Spacing="2">
                                                             <TextBlock Text="Outer Dia (mm):" FontSize="10" Opacity="0.8"/>
-                                                            <TextBox Text="{Binding EncapsulationBodyDiameterMm, Mode=TwoWay}"/>
+                                                            <TextBox Tag="EncapsulationBodyDiameterMm" Text="{Binding EncapsulationBodyDiameterMm, Mode=TwoWay}"/>
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="2" Margin="4,0,0,0" Spacing="2">
                                                             <TextBlock Text="Thickness (mm):" FontSize="10" Opacity="0.8"/>
-                                                            <TextBox Text="{Binding EncapsulationBodyThicknessMm, Mode=TwoWay}"/>
+                                                            <TextBox Tag="EncapsulationBodyThicknessMm" Text="{Binding EncapsulationBodyThicknessMm, Mode=TwoWay}"/>
                                                         </StackPanel>
                                                     </Grid>
                                                 </StackPanel>
                                             </Border>
 
                                             <!-- Layer 2: Central Recessed Well & Plug Seal -->
-                                            <Border Background="{DynamicResource CardBackground}" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                                            <Border Classes="settings-section" Background="{DynamicResource CardBackground}" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
                                                 <StackPanel Spacing="5">
                                                     <TextBlock Text="2. Central Recessed Well &amp; Seal Plug" FontWeight="SemiBold" FontSize="10.5" Opacity="0.85"/>
                                                     <Grid ColumnDefinitions="2*,*,*">
                                                         <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="2">
                                                             <TextBlock Text="Well Plug Fill Material:" FontSize="10" Opacity="0.8"/>
-                                                            <ComboBox Classes="material-picker"
+                                                            <ComboBox Tag="SelectedEncapsulationPlugMaterialItem" Classes="material-picker"
                                                                       ItemsSource="{Binding AvailableEncapsulationPlugMaterialOptions}"
                                                                       SelectedItem="{Binding SelectedEncapsulationPlugMaterialItem, Mode=TwoWay}"
                                                                       ItemTemplate="{StaticResource MaterialDropdownItemTemplate}"
@@ -539,7 +544,7 @@
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="1" Margin="4,0,4,0" Spacing="2">
                                                             <TextBlock Text="Well Dia (mm):" FontSize="10" Opacity="0.8"/>
-                                                            <TextBox Text="{Binding EncapsulationWellDiameterMm, Mode=TwoWay}"/>
+                                                            <TextBox Tag="EncapsulationWellDiameterMm" Text="{Binding EncapsulationWellDiameterMm, Mode=TwoWay}"/>
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="2" Margin="4,0,0,0" VerticalAlignment="Center">
                                                             <TextBlock Text="(Epoxy/plug flush fill)" FontSize="9.5" Opacity="0.6" Margin="4,16,0,0"/>
@@ -549,30 +554,30 @@
                                             </Border>
 
                                             <!-- Layer 3: Active Radioactive Core Deposit -->
-                                            <Border Background="{DynamicResource CardBackground}" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                                            <Border Classes="settings-section" Background="{DynamicResource CardBackground}" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
                                                 <StackPanel Spacing="5">
                                                     <TextBlock Text="3. Active Radioactive Core / Deposit Spot" FontWeight="SemiBold" FontSize="10.5" Opacity="0.85"/>
                                                     <Grid ColumnDefinitions="*,*">
                                                         <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="2">
                                                             <TextBlock Text="Active Core Diameter (mm):" FontSize="10" Opacity="0.8"/>
-                                                            <TextBox Text="{Binding EncapsulationActiveDiameterMm, Mode=TwoWay}"/>
+                                                            <TextBox Tag="EncapsulationActiveDiameterMm" Text="{Binding EncapsulationActiveDiameterMm, Mode=TwoWay}"/>
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="2">
                                                             <TextBlock Text="Active Layer Thickness (mm):" FontSize="10" Opacity="0.8"/>
-                                                            <TextBox Text="{Binding EncapsulationActiveThicknessMm, Mode=TwoWay}"/>
+                                                            <TextBox Tag="EncapsulationActiveThicknessMm" Text="{Binding EncapsulationActiveThicknessMm, Mode=TwoWay}"/>
                                                         </StackPanel>
                                                     </Grid>
                                                 </StackPanel>
                                             </Border>
 
                                             <!-- Layer 4: Front Window & Rear Backing Layers -->
-                                            <Border Background="{DynamicResource CardBackground}" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                                            <Border Classes="settings-section" Background="{DynamicResource CardBackground}" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
                                                 <StackPanel Spacing="5">
                                                     <TextBlock Text="4. Front Entrance Window &amp; Rear Backing Substrate" FontWeight="SemiBold" FontSize="10.5" Opacity="0.85"/>
                                                     <Grid ColumnDefinitions="*,*,*,*">
                                                         <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="2">
                                                             <TextBlock Text="Window Material:" FontSize="10" Opacity="0.8"/>
-                                                            <ComboBox Classes="material-picker"
+                                                            <ComboBox Tag="SelectedEncapsulationWindowMaterialItem" Classes="material-picker"
                                                                       ItemsSource="{Binding AvailableEncapsulationWindowMaterialOptions}"
                                                                       SelectedItem="{Binding SelectedEncapsulationWindowMaterialItem, Mode=TwoWay}"
                                                                       ItemTemplate="{StaticResource MaterialDropdownItemTemplate}"
@@ -580,11 +585,11 @@
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="1" Margin="4,0,4,0" Spacing="2">
                                                             <TextBlock Text="Window Thick (mm):" FontSize="10" Opacity="0.8"/>
-                                                            <TextBox Text="{Binding EncapsulationWindowThicknessMm, Mode=TwoWay}"/>
+                                                            <TextBox Tag="EncapsulationWindowThicknessMm" Text="{Binding EncapsulationWindowThicknessMm, Mode=TwoWay}"/>
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="2" Margin="4,0,4,0" Spacing="2">
                                                             <TextBlock Text="Backing Material:" FontSize="10" Opacity="0.8"/>
-                                                            <ComboBox Classes="material-picker"
+                                                            <ComboBox Tag="SelectedEncapsulationBackingMaterialItem" Classes="material-picker"
                                                                       ItemsSource="{Binding AvailableEncapsulationBackingMaterialOptions}"
                                                                       SelectedItem="{Binding SelectedEncapsulationBackingMaterialItem, Mode=TwoWay}"
                                                                       ItemTemplate="{StaticResource MaterialDropdownItemTemplate}"
@@ -592,7 +597,7 @@
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="3" Margin="4,0,0,0" Spacing="2">
                                                             <TextBlock Text="Backing Thick (mm):" FontSize="10" Opacity="0.8"/>
-                                                            <TextBox Text="{Binding EncapsulationBackingThicknessMm, Mode=TwoWay}"/>
+                                                            <TextBox Tag="EncapsulationBackingThicknessMm" Text="{Binding EncapsulationBackingThicknessMm, Mode=TwoWay}"/>
                                                         </StackPanel>
                                                     </Grid>
                                                 </StackPanel>
@@ -605,19 +610,19 @@
                                 <Grid ColumnDefinitions="*,*,*,*" IsVisible="{Binding IsVial}">
                                     <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="3">
                                         <TextBlock Text="Vial Dia (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding VialDiameterMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="VialDiameterMm" Text="{Binding VialDiameterMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="4,0,4,0" Spacing="3">
                                         <TextBlock Text="Height (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding VialHeightMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="VialHeightMm" Text="{Binding VialHeightMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Margin="4,0,4,0" Spacing="3">
                                         <TextBlock Text="Volume (mL):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding VialFillVolumeMl, Mode=TwoWay}"/>
+                                        <TextBox Tag="VialFillVolumeMl" Text="{Binding VialFillVolumeMl, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="3" Margin="4,0,0,0" Spacing="3">
                                         <TextBlock Text="{Binding StandoffLabelText}" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding StandoffDistanceMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="StandoffDistanceMm" Text="{Binding StandoffDistanceMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
 
@@ -625,11 +630,11 @@
                                 <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsMarinelli}">
                                     <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                         <TextBlock Text="Marinelli Volume (mL):" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding MarinelliVolumeMl, Mode=TwoWay}"/>
+                                        <TextBox Tag="MarinelliVolumeMl" Text="{Binding MarinelliVolumeMl, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
                                         <TextBlock Text="{Binding StandoffLabelText}" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding StandoffDistanceMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="StandoffDistanceMm" Text="{Binding StandoffDistanceMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
 
@@ -638,7 +643,7 @@
                                     <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                         <TextBlock Text="Sample Matrix Material:" FontSize="10.5" Opacity="0.8"/>
                                         <Grid ColumnDefinitions="*,Auto">
-                                            <ComboBox Grid.Column="0"
+                                            <ComboBox Tag="SelectedMatrixMaterialItem" Grid.Column="0"
                                                       Classes="material-picker"
                                                       ItemsSource="{Binding AvailableMatrixMaterialOptions}"
                                                       SelectedItem="{Binding SelectedMatrixMaterialItem, Mode=TwoWay}"
@@ -649,7 +654,7 @@
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
                                         <TextBlock Text="Matrix Density ρ (g/cm³):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding MatrixDensityGcm3, Mode=TwoWay}"/>
+                                        <TextBox Tag="MatrixDensityGcm3" Text="{Binding MatrixDensityGcm3, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
 
@@ -658,7 +663,7 @@
                                     <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                         <TextBlock Text="Container Wall Material:" FontSize="10.5" Opacity="0.8"/>
                                         <Grid ColumnDefinitions="*,Auto">
-                                            <ComboBox Grid.Column="0"
+                                            <ComboBox Tag="SelectedContainerWallMaterialItem" Grid.Column="0"
                                                       Classes="material-picker"
                                                       ItemsSource="{Binding AvailableContainerWallMaterialOptions}"
                                                       SelectedItem="{Binding SelectedContainerWallMaterialItem, Mode=TwoWay}"
@@ -669,7 +674,7 @@
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
                                         <TextBlock Text="Wall Thickness (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding ContainerWallMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="ContainerWallMm" Text="{Binding ContainerWallMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
 
@@ -678,23 +683,23 @@
                                 <Grid ColumnDefinitions="*,*,*,*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="2">
                                         <TextBlock Text="Source X (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding SourceXMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="SourceXMm" Text="{Binding SourceXMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="4,0,4,0" Spacing="2">
                                         <TextBlock Text="Source Y (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding SourceYMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="SourceYMm" Text="{Binding SourceYMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Margin="4,0,4,0" Spacing="2">
                                         <TextBlock Text="Source ΔZ (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding SourceZMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="SourceZMm" Text="{Binding SourceZMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="3" Margin="4,0,4,0" Spacing="2">
                                         <TextBlock Text="Tilt θ (deg):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding SourceTiltThetaDeg, Mode=TwoWay}"/>
+                                        <TextBox Tag="SourceTiltThetaDeg" Text="{Binding SourceTiltThetaDeg, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="4" Margin="4,0,0,0" Spacing="2">
                                         <TextBlock Text="Azimuth φ (deg):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding SourceAzimuthPhiDeg, Mode=TwoWay}"/>
+                                        <TextBox Tag="SourceAzimuthPhiDeg" Text="{Binding SourceAzimuthPhiDeg, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
@@ -704,26 +709,27 @@
             </TabItem>
 
             <!-- Tab 2: Detector Assembly -->
-            <TabItem Header="🔍 Detector Assembly">
+            <TabItem x:Name="DetectorTab" Header="🔍 Detector">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,10,0">
                     <StackPanel Spacing="14" Margin="4,8,4,8" IsEnabled="{Binding CanEditParameters}">
                         <!-- Detector Presets & Core Crystal Geometry -->
-                        <Border Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border x:Name="DetectorPresetSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Detector Model Preset &amp; Topology" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button Content="Save detector…" Click="OnSaveDetectorClicked"/>
+                                    <Button x:Name="SaveDetectorButton" Content="Save detector…" Click="OnSaveDetectorClicked"/>
                                     <Button Content="Load detector…" Click="OnLoadDetectorClicked"/>
                                     <Button Content="Reset to Default" Click="OnResetDetectorPresetClicked"/>
                                 </StackPanel>
                                 <StackPanel Spacing="3">
-                                    <TextBlock Text="Detector Model Preset:" FontSize="11.5" Opacity="0.8"/>
-                                    <ComboBox ItemsSource="{Binding DetectorCategories}" SelectedItem="{Binding DetectorCategory}" HorizontalAlignment="Stretch"/>
-                                    <ComboBox ItemsSource="{Binding CategoryDetectorPresets}"
-                                              SelectedItem="{Binding BrowserDetectorPreset}"
+                                    <TextBlock Text="Detector family:" FontSize="11.5" Opacity="0.8"/>
+                                    <ComboBox x:Name="DetectorFamilyComboBox" Tag="DetectorCategory" ItemsSource="{Binding DetectorCategories}" SelectedItem="{Binding DetectorCategory}" HorizontalAlignment="Stretch"/>
+                                    <TextBlock Text="Detector preset:" FontSize="11.5" Opacity="0.8"/>
+                                    <ComboBox x:Name="DetectorPresetComboBox" Tag="SelectedDetectorPresetChoice" ItemsSource="{Binding DetectorPresetChoices}"
+                                              SelectedItem="{Binding SelectedDetectorPresetChoice, Mode=OneWay}" SelectionChanged="OnDetectorPresetSelectionChanged"
                                               HorizontalAlignment="Stretch">
                                         <ComboBox.ItemTemplate>
-                                            <DataTemplate x:DataType="models:DetectorPreset">
+                                            <DataTemplate x:DataType="vm:DetectorPresetChoice">
                                                 <Grid ColumnDefinitions="*, Auto">
                                                     <TextBlock Grid.Column="0" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                                     <Border Grid.Column="1" Classes="status-badge" Margin="8,0,0,0" IsVisible="{Binding BadgeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
@@ -733,37 +739,29 @@
                                             </DataTemplate>
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
+                                    <TextBlock Text="{Binding DetectorPresetAvailabilityMessage}" TextWrapping="Wrap" Foreground="#B91C1C"/>
                                 </StackPanel>
 
                                 <TextBlock Text="{Binding DetectorTechnicalSummary}" TextWrapping="Wrap" FontSize="11"/>
-                                <TextBlock Text="{Binding ResolutionValidationMessage}" TextWrapping="Wrap" FontSize="11"/>
-                                <Grid ColumnDefinitions="*,*">
-                                    <StackPanel Grid.Column="0"><TextBlock Text="Response range min (keV)"/><TextBox Text="{Binding ResolutionMinKeV}"/></StackPanel>
-                                    <StackPanel Grid.Column="1"><TextBlock Text="Response range max (keV)"/><TextBox Text="{Binding ResolutionMaxKeV}"/></StackPanel>
-                                </Grid>
                                 <TextBlock Text="Transport energy deposition + empirical Gaussian response; no complete readout simulation." TextWrapping="Wrap" FontSize="11"/>
-                                <ComboBox ItemsSource="{Binding AvailableCrystalShapes}" SelectedItem="{Binding CrystalShape}" HorizontalAlignment="Stretch"/>
+                                <ComboBox Tag="CrystalShape" ItemsSource="{Binding AvailableCrystalShapes}" SelectedItem="{Binding CrystalShape}" HorizontalAlignment="Stretch"/>
                                 <Grid ColumnDefinitions="*,*,*" IsVisible="{Binding IsRectangular}">
-                                    <StackPanel Grid.Column="0"><TextBlock Text="Width x (mm)"/><TextBox Text="{Binding WidthMm}"/></StackPanel>
-                                    <StackPanel Grid.Column="1"><TextBlock Text="Height y (mm)"/><TextBox Text="{Binding HeightMm}"/></StackPanel>
-                                    <StackPanel Grid.Column="2"><TextBlock Text="Thickness z (mm)"/><TextBox Text="{Binding ThicknessMm}"/></StackPanel>
+                                    <StackPanel Grid.Column="0"><TextBlock Text="Width x (mm)"/><TextBox Tag="WidthMm" Text="{Binding WidthMm}"/></StackPanel>
+                                    <StackPanel Grid.Column="1"><TextBlock Text="Height y (mm)"/><TextBox Tag="HeightMm" Text="{Binding HeightMm}"/></StackPanel>
+                                    <StackPanel Grid.Column="2"><TextBlock Text="Thickness z (mm)"/><TextBox Tag="ThicknessMm" Text="{Binding ThicknessMm}"/></StackPanel>
                                 </Grid>
-                                <Grid ColumnDefinitions="*,*,*">
-                                    <StackPanel Grid.Column="0"><TextBlock Text="Front inactive (mm)"/><TextBox Text="{Binding FrontDeadLayerMm}"/></StackPanel>
-                                    <StackPanel Grid.Column="1"><TextBlock Text="Side inactive (mm)"/><TextBox Text="{Binding SideDeadLayerMm}"/></StackPanel>
-                                    <StackPanel Grid.Column="2"><TextBlock Text="Rear inactive (mm)"/><TextBox Text="{Binding RearDeadLayerMm}"/></StackPanel>
-                                </Grid>
+
                                 <Grid ColumnDefinitions="*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                         <TextBlock Text="Topology:" FontSize="11" Opacity="0.8"/>
-                                        <ComboBox ItemsSource="{Binding AvailableTopologies}"
+                                        <ComboBox Tag="Topology" ItemsSource="{Binding AvailableTopologies}"
                                                   SelectedItem="{Binding Topology, Mode=TwoWay}"
                                                   HorizontalAlignment="Stretch"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
                                         <TextBlock Text="Crystal Material:" FontSize="11" Opacity="0.8"/>
                                         <Grid ColumnDefinitions="*,Auto">
-                                            <ComboBox Grid.Column="0"
+                                            <ComboBox Tag="SelectedDetectorMaterialItem" Grid.Column="0"
                                                       Classes="material-picker"
                                                       ItemsSource="{Binding AvailableDetectorMaterialOptions}"
                                                       SelectedItem="{Binding SelectedDetectorMaterialItem, Mode=TwoWay}"
@@ -777,37 +775,37 @@
                                 <Grid ColumnDefinitions="*,*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="3">
                                         <TextBlock Text="Radius (mm):" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding DetectorRadiusMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="DetectorRadiusMm" Text="{Binding DetectorRadiusMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="4,0,4,0" Spacing="3">
                                         <TextBlock Text="Length (mm):" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding DetectorLengthMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="DetectorLengthMm" Text="{Binding DetectorLengthMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Margin="4,0,0,0" Spacing="3">
                                         <TextBlock Text="Density ρ (g/cm³):" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding DetectorDensityGcm3, Mode=TwoWay}"/>
+                                        <TextBox Tag="DetectorDensityGcm3" Text="{Binding DetectorDensityGcm3, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
                         </Border>
 
                         <!-- Housing, Entrance Window & Optical Layers -->
-                        <Border Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border x:Name="DetectorHousingSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Housing, Window &amp; Optical Layers" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
                                 <Grid ColumnDefinitions="*,*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="3">
                                         <TextBlock Text="Casing Thickness (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding CasingThicknessMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="CasingThicknessMm" Text="{Binding CasingThicknessMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="4,0,4,0" Spacing="3">
                                         <TextBlock Text="Window Thickness (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding WindowThicknessMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="WindowThicknessMm" Text="{Binding WindowThicknessMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Margin="4,0,0,0" Spacing="3">
                                         <TextBlock Text="Window Material:" FontSize="10.5" Opacity="0.8"/>
                                         <Grid ColumnDefinitions="*,Auto">
-                                            <ComboBox Grid.Column="0"
+                                            <ComboBox Tag="SelectedWindowMaterialItem" Grid.Column="0"
                                                       Classes="material-picker"
                                                       ItemsSource="{Binding AvailableWindowMaterialOptions}"
                                                       SelectedItem="{Binding SelectedWindowMaterialItem, Mode=TwoWay}"
@@ -821,43 +819,65 @@
                                 <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" IsVisible="{Binding IsScintillator}">
                                     <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,6,4" Spacing="3">
                                         <TextBlock Text="Reflector (mm, Front/Sides):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding ReflectorThicknessMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="ReflectorThicknessMm" Text="{Binding ReflectorThicknessMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Row="0" Grid.Column="1" Margin="6,0,0,4" Spacing="3">
                                         <TextBlock Text="Rear Optical Window (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding OpticalWindowThicknessMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="OpticalWindowThicknessMm" Text="{Binding OpticalWindowThicknessMm, Mode=TwoWay}"/>
                                     </StackPanel>
-                                    <CheckBox Grid.Row="1" Grid.Column="0" Margin="0,4,6,0" Content="PMT Base Backscatter"
+                                    <CheckBox Tag="EnablePmtBackscatter" Grid.Row="1" Grid.Column="0" Margin="0,4,6,0" Content="PMT Base Backscatter"
                                               IsChecked="{Binding EnablePmtBackscatter, Mode=TwoWay}" VerticalAlignment="Center" FontSize="11"/>
                                     <StackPanel Grid.Row="1" Grid.Column="1" Margin="6,4,0,0" Spacing="3" IsEnabled="{Binding EnablePmtBackscatter}">
                                         <TextBlock Text="PMT Length (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding PmtLengthMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="PmtLengthMm" Text="{Binding PmtLengthMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
                         </Border>
 
+                        <Border x:Name="DetectorDeadLayersSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10" IsVisible="{Binding ShowDetectorDeadLayers}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Active Volume &amp; Dead Layers" FontWeight="Bold" FontSize="13"/>
+                                <TextBlock Text="Inactive material remains in the detector, but energy deposited there is excluded from active scoring." TextWrapping="Wrap" FontSize="11"/>
+                                <StackPanel x:Name="GenericDeadLayerControls" IsVisible="{Binding ShowInactiveDeadLayers}" Spacing="6">
+                                    <TextBlock Text="Front, side and rear layers apply to supported non-coaxial semiconductor geometries, including solid, rectangular and well detectors." TextWrapping="Wrap" FontSize="11"/>
+                                    <Grid ColumnDefinitions="*,*,*">
+                                        <StackPanel Grid.Column="0"><TextBlock Text="Front dead layer (mm)"/><TextBox Tag="FrontDeadLayerMm" Text="{Binding FrontDeadLayerMm, Mode=TwoWay}"/></StackPanel>
+                                        <StackPanel Grid.Column="1"><TextBlock Text="Side dead layer (mm)"/><TextBox Tag="SideDeadLayerMm" Text="{Binding SideDeadLayerMm, Mode=TwoWay}"/></StackPanel>
+                                        <StackPanel Grid.Column="2"><TextBlock Text="Rear dead layer (mm)"/><TextBox Tag="RearDeadLayerMm" Text="{Binding RearDeadLayerMm, Mode=TwoWay}"/></StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel x:Name="CoaxialDeadLayerControls" IsVisible="{Binding IsCoaxial}" Spacing="6">
+                                    <TextBlock Text="Coaxial geometry uses its outer and bore-side inner dead layers. These are separate from the front/side/rear model." TextWrapping="Wrap" FontSize="11"/>
+                                    <Grid ColumnDefinitions="*,*">
+                                        <StackPanel Grid.Column="0"><TextBlock Text="Outer dead layer (mm)"/><TextBox Tag="CoaxialOuterDeadLayerMm" Text="{Binding CoaxialOuterDeadLayerMm, Mode=TwoWay}"/></StackPanel>
+                                        <StackPanel Grid.Column="1"><TextBlock Text="Inner dead layer (mm)"/><TextBox Tag="CoaxialInnerDeadLayerMm" Text="{Binding CoaxialInnerDeadLayerMm, Mode=TwoWay}"/></StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
                         <!-- Well-Type Specific Parameters -->
-                        <Border Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10" IsVisible="{Binding IsWellType}">
+                        <Border x:Name="DetectorWellSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10" IsVisible="{Binding IsWellType}">
                             <StackPanel Spacing="8">
                                 <TextBlock Text="Well Cavity &amp; Protective Liner" FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource SystemAccentColor}"/>
                                 <Grid ColumnDefinitions="*,*,*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="2">
                                         <TextBlock Text="Well Radius (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding WellRadiusMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="WellRadiusMm" Text="{Binding WellRadiusMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="4,0,4,0" Spacing="2">
                                         <TextBlock Text="Well Depth (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding WellDepthMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="WellDepthMm" Text="{Binding WellDepthMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Margin="4,0,4,0" Spacing="2">
                                         <TextBlock Text="Liner Thick (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding WellLinerThicknessMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="WellLinerThicknessMm" Text="{Binding WellLinerThicknessMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="3" Margin="4,0,0,0" Spacing="2">
                                         <TextBlock Text="Liner Material:" FontSize="10.5" Opacity="0.8"/>
                                         <Grid ColumnDefinitions="*,Auto">
-                                            <ComboBox Grid.Column="0"
+                                            <ComboBox Tag="SelectedWellLinerMaterialItem" Grid.Column="0"
                                                       Classes="material-picker"
                                                       ItemsSource="{Binding AvailableWellLinerMaterialOptions}"
                                                       SelectedItem="{Binding SelectedWellLinerMaterialItem, Mode=TwoWay}"
@@ -875,77 +895,69 @@
                         </Border>
 
                         <!-- Coaxial HPGe Specific Parameters -->
-                        <Border Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10" IsVisible="{Binding IsCoaxial}">
+                        <Border x:Name="DetectorCoaxialSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10" IsVisible="{Binding IsCoaxial}">
                             <StackPanel Spacing="8">
-                                <TextBlock Text="Coaxial Core Bore, Dead Layers, Bulletization &amp; Pin" FontWeight="Bold" FontSize="12.5" Foreground="#7C3AED"/>
+                                <TextBlock Text="Coaxial Bore, Bulletization &amp; Contact" FontWeight="Bold" FontSize="12.5" Foreground="#7C3AED"/>
                                 <Grid ColumnDefinitions="*,*,*,*" RowDefinitions="Auto,Auto">
                                     <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,4,4" Spacing="2">
                                         <TextBlock Text="Core Radius (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding CoaxialCoreRadiusMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="CoaxialCoreRadiusMm" Text="{Binding CoaxialCoreRadiusMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Row="0" Grid.Column="1" Margin="4,0,4,4" Spacing="2">
                                         <TextBlock Text="Core Depth (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding CoaxialCoreDepthMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="CoaxialCoreDepthMm" Text="{Binding CoaxialCoreDepthMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Row="0" Grid.Column="2" Margin="4,0,4,4" Spacing="2">
                                         <TextBlock Text="Bore Tip R (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding CoaxialBoreTipRadiusMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="CoaxialBoreTipRadiusMm" Text="{Binding CoaxialBoreTipRadiusMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Row="0" Grid.Column="3" Margin="4,0,0,4" Spacing="2">
                                         <TextBlock Text="Bullet R (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding CoaxialBulletRadiusMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="CoaxialBulletRadiusMm" Text="{Binding CoaxialBulletRadiusMm, Mode=TwoWay}"/>
                                     </StackPanel>
-                                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,4,4,0" Spacing="2">
-                                        <TextBlock Text="Outer Dead (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding CoaxialOuterDeadLayerMm, Mode=TwoWay}"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="4,4,4,0" Spacing="2">
-                                        <TextBlock Text="Inner Dead (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding CoaxialInnerDeadLayerMm, Mode=TwoWay}"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Row="1" Grid.Column="2" Margin="4,4,4,0" Spacing="2">
+                                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="4,4,4,0" Spacing="2">
                                         <TextBlock Text="Pin Radius (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding CoaxialContactPinRadiusMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="CoaxialContactPinRadiusMm" Text="{Binding CoaxialContactPinRadiusMm, Mode=TwoWay}"/>
                                     </StackPanel>
-                                    <StackPanel Grid.Row="1" Grid.Column="3" Margin="4,4,0,0" Spacing="2">
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="4,4,0,0" Spacing="2">
                                         <TextBlock Text="Pin Length (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding CoaxialContactPinLengthMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="CoaxialContactPinLengthMm" Text="{Binding CoaxialContactPinLengthMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
                         </Border>
 
                         <!-- Master Placement Offsets -->
-                        <Border Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border x:Name="DetectorPlacementSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="8">
                                 <TextBlock Text="📐 Master Assembly Spatial Placement &amp; Orientation" FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource SystemAccentColor}"/>
                                 <Grid ColumnDefinitions="*,*,*,*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="2">
                                         <TextBlock Text="Det X (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding DetectorXMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="DetectorXMm" Text="{Binding DetectorXMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="4,0,4,0" Spacing="2">
                                         <TextBlock Text="Det Y (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding DetectorYMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="DetectorYMm" Text="{Binding DetectorYMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Margin="4,0,4,0" Spacing="2">
                                         <TextBlock Text="Det Z (mm):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding DetectorZMm, Mode=TwoWay}"/>
+                                        <TextBox Tag="DetectorZMm" Text="{Binding DetectorZMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="3" Margin="4,0,4,0" Spacing="2">
                                         <TextBlock Text="Tilt θ (deg):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding DetectorTiltThetaDeg, Mode=TwoWay}"/>
+                                        <TextBox Tag="DetectorTiltThetaDeg" Text="{Binding DetectorTiltThetaDeg, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="4" Margin="4,0,0,0" Spacing="2">
                                         <TextBlock Text="Azimuth φ (deg):" FontSize="10.5" Opacity="0.8"/>
-                                        <TextBox Text="{Binding DetectorAzimuthPhiDeg, Mode=TwoWay}"/>
+                                        <TextBox Tag="DetectorAzimuthPhiDeg" Text="{Binding DetectorAzimuthPhiDeg, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
                         </Border>
 
                         <!-- Energy Resolution Broadening Model -->
-                        <Border Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border x:Name="DetectorResolutionSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="8">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBlock Grid.Column="0" Text="⚡ Energy Resolution Broadening Model" FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource SystemAccentColor}"/>
@@ -964,17 +976,20 @@
                                 <Grid ColumnDefinitions="*,*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,4,0" Spacing="2">
                                         <TextBlock Text="Coeff a:" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding CoeffA, Mode=TwoWay}"/>
+                                        <TextBox Tag="CoeffA" Text="{Binding CoeffA, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="4,0,4,0" Spacing="2">
                                         <TextBlock Text="Coeff b:" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding CoeffB, Mode=TwoWay}"/>
+                                        <TextBox Tag="CoeffB" Text="{Binding CoeffB, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Margin="4,0,0,0" Spacing="2">
                                         <TextBlock Text="Coeff c:" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding CoeffC, Mode=TwoWay}"/>
+                                        <TextBox Tag="CoeffC" Text="{Binding CoeffC, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
+                                <TextBlock x:Name="ResolutionReferenceRange" Tag="ResolutionReferenceRangeText" Text="{Binding ResolutionReferenceRangeText}" TextWrapping="Wrap" FontSize="11"/>
+                                <TextBlock Text="This is the resolution model's reference range for validation and extrapolation warnings. It does not limit recorded energies. Set the MCA spectrum energy-axis limit in Acquisition &amp; MCA." TextWrapping="Wrap" FontSize="11"/>
+                                <TextBlock Text="{Binding ResolutionValidationMessage}" TextWrapping="Wrap" FontSize="11"/>
                                 <TextBlock Text="💡 Formula uses E in MeV. Coefficients update spectrum broadening upon save." FontSize="10.5" Opacity="0.65"/>
                             </StackPanel>
                         </Border>
@@ -983,10 +998,10 @@
             </TabItem>
 
             <!-- Tab 3: Shielding & Environment -->
-            <TabItem Header="🛡️ Shielding &amp; Environment">
+            <TabItem x:Name="EnvironmentTab" Header="🛡️ Environment">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,10,0">
                     <StackPanel Spacing="14" Margin="4,8,4,8" IsEnabled="{Binding CanEditParameters}">
-                        <Border Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Shielding Castle &amp; Surrounding Medium" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
 
@@ -997,7 +1012,7 @@
                                 <Grid ColumnDefinitions="*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                         <TextBlock Text="Environment Preset:" FontSize="11.5" Opacity="0.8"/>
-                                        <ComboBox ItemsSource="{Binding EnvironmentPresets}"
+                                        <ComboBox Tag="SelectedEnvironmentPresetIndex" ItemsSource="{Binding EnvironmentPresets}"
                                                   SelectedIndex="{Binding SelectedEnvironmentPresetIndex}"
                                                   HorizontalAlignment="Stretch">
                                             <ComboBox.ItemTemplate>
@@ -1015,7 +1030,7 @@
 
                                     <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
                                         <TextBlock Text="Atmosphere Medium:" FontSize="11.5" Opacity="0.8"/>
-                                        <ComboBox SelectedIndex="{Binding SelectedAtmosphereIndex, Mode=TwoWay}"
+                                        <ComboBox Tag="SelectedAtmosphereIndex" SelectedIndex="{Binding SelectedAtmosphereIndex, Mode=TwoWay}"
                                                   HorizontalAlignment="Stretch">
                                             <ComboBoxItem Content="Air (Sea Level, 1.205 mg/cm³)"/>
                                             <ComboBoxItem Content="Vacuum / Void (Space / Chamber)"/>
@@ -1032,15 +1047,15 @@
                                     <Grid ColumnDefinitions="*,*,*">
                                         <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                             <TextBlock Text="Lead Shield (mm Pb):" FontSize="11" Opacity="0.8"/>
-                                            <TextBox Text="{Binding EnvironmentLeadThicknessMm, Mode=TwoWay}"/>
+                                            <TextBox Tag="EnvironmentLeadThicknessMm" Text="{Binding EnvironmentLeadThicknessMm, Mode=TwoWay}"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Margin="3,0,3,0" Spacing="3">
                                             <TextBlock Text="Cavity Radius (mm):" FontSize="11" Opacity="0.8"/>
-                                            <TextBox Text="{Binding EnvironmentCavityRadiusMm, Mode=TwoWay}"/>
+                                            <TextBox Tag="EnvironmentCavityRadiusMm" Text="{Binding EnvironmentCavityRadiusMm, Mode=TwoWay}"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" Margin="6,0,0,0" Spacing="3">
                                             <TextBlock Text="Cavity Height (mm):" FontSize="11" Opacity="0.8"/>
-                                            <TextBox Text="{Binding EnvironmentCavityHeightMm, Mode=TwoWay}"/>
+                                            <TextBox Tag="EnvironmentCavityHeightMm" Text="{Binding EnvironmentCavityHeightMm, Mode=TwoWay}"/>
                                         </StackPanel>
                                     </Grid>
 
@@ -1049,7 +1064,7 @@
                                         <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                             <TextBlock Text="Shield Enclosure Material:" FontSize="11" Opacity="0.8"/>
                                             <Grid ColumnDefinitions="*,Auto">
-                                                <ComboBox Grid.Column="0"
+                                                <ComboBox Tag="SelectedShieldMaterialItem" Grid.Column="0"
                                                           Classes="material-picker"
                                                           ItemsSource="{Binding AvailableShieldMaterialOptions}"
                                                           SelectedItem="{Binding SelectedShieldMaterialItem, Mode=TwoWay}"
@@ -1064,9 +1079,9 @@
                                     <Grid ColumnDefinitions="*,*">
                                         <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                             <TextBlock Text="Intermediate Liner (mm Sn):" FontSize="11" Opacity="0.8"/>
-                                            <TextBox Text="{Binding EnvironmentTinThicknessMm, Mode=TwoWay}"/>
+                                            <TextBox Tag="EnvironmentTinThicknessMm" Text="{Binding EnvironmentTinThicknessMm, Mode=TwoWay}"/>
                                             <TextBlock Text="Liner 1 Material:" FontSize="10.5" Opacity="0.8" Margin="0,2,0,0"/>
-                                            <ComboBox Classes="material-picker"
+                                            <ComboBox Tag="SelectedTinLinerMaterialItem" Classes="material-picker"
                                                       ItemsSource="{Binding AvailableTinLinerMaterialOptions}"
                                                       SelectedItem="{Binding SelectedTinLinerMaterialItem, Mode=TwoWay}"
                                                       ItemTemplate="{StaticResource MaterialDropdownItemTemplate}"
@@ -1074,9 +1089,9 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
                                             <TextBlock Text="Inner Liner (mm Cu):" FontSize="11" Opacity="0.8"/>
-                                            <TextBox Text="{Binding EnvironmentCopperThicknessMm, Mode=TwoWay}"/>
+                                            <TextBox Tag="EnvironmentCopperThicknessMm" Text="{Binding EnvironmentCopperThicknessMm, Mode=TwoWay}"/>
                                             <TextBlock Text="Liner 2 Material:" FontSize="10.5" Opacity="0.8" Margin="0,2,0,0"/>
-                                            <ComboBox Classes="material-picker"
+                                            <ComboBox Tag="SelectedCopperLinerMaterialItem" Classes="material-picker"
                                                       ItemsSource="{Binding AvailableCopperLinerMaterialOptions}"
                                                       SelectedItem="{Binding SelectedCopperLinerMaterialItem, Mode=TwoWay}"
                                                       ItemTemplate="{StaticResource MaterialDropdownItemTemplate}"
@@ -1090,9 +1105,9 @@
                                     <Grid ColumnDefinitions="*,*">
                                         <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                             <TextBlock Text="Bench Top (mm):" FontSize="11" Opacity="0.8"/>
-                                            <TextBox Text="{Binding EnvironmentTableThicknessMm, Mode=TwoWay}"/>
+                                            <TextBox Tag="EnvironmentTableThicknessMm" Text="{Binding EnvironmentTableThicknessMm, Mode=TwoWay}"/>
                                             <TextBlock Text="Bench Material:" FontSize="10.5" Opacity="0.8" Margin="0,2,0,0"/>
-                                            <ComboBox Classes="material-picker"
+                                            <ComboBox Tag="SelectedTableMaterialItem" Classes="material-picker"
                                                       ItemsSource="{Binding AvailableTableMaterialOptions}"
                                                       SelectedItem="{Binding SelectedTableMaterialItem, Mode=TwoWay}"
                                                       ItemTemplate="{StaticResource MaterialDropdownItemTemplate}"
@@ -1100,15 +1115,15 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
                                             <TextBlock Text="Table Width (mm):" FontSize="11" Opacity="0.8"/>
-                                            <TextBox Text="{Binding EnvironmentTableWidthMm, Mode=TwoWay}"/>
+                                            <TextBox Tag="EnvironmentTableWidthMm" Text="{Binding EnvironmentTableWidthMm, Mode=TwoWay}"/>
                                         </StackPanel>
                                     </Grid>
                                     <Grid ColumnDefinitions="*,*">
                                         <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                             <TextBlock Text="Room Walls (m):" FontSize="11" Opacity="0.8"/>
-                                            <TextBox Text="{Binding EnvironmentRoomDistanceM, Mode=TwoWay}"/>
+                                            <TextBox Tag="EnvironmentRoomDistanceM" Text="{Binding EnvironmentRoomDistanceM, Mode=TwoWay}"/>
                                             <TextBlock Text="Wall Material:" FontSize="10.5" Opacity="0.8" Margin="0,2,0,0"/>
-                                            <ComboBox Classes="material-picker"
+                                            <ComboBox Tag="SelectedWallMaterialItem" Classes="material-picker"
                                                       ItemsSource="{Binding AvailableWallMaterialOptions}"
                                                       SelectedItem="{Binding SelectedWallMaterialItem, Mode=TwoWay}"
                                                       ItemTemplate="{StaticResource MaterialDropdownItemTemplate}"
@@ -1116,7 +1131,7 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
                                             <TextBlock Text="Wall Thickness (mm):" FontSize="11" Opacity="0.8"/>
-                                            <TextBox Text="{Binding EnvironmentWallThicknessMm, Mode=TwoWay}"/>
+                                            <TextBox Tag="EnvironmentWallThicknessMm" Text="{Binding EnvironmentWallThicknessMm, Mode=TwoWay}"/>
                                         </StackPanel>
                                     </Grid>
                                 </StackPanel>
@@ -1127,208 +1142,131 @@
             </TabItem>
 
             <!-- Tab 4: Materials & Media Manager -->
-            <TabItem Header="🧪 Materials &amp; Media">
-                <Grid Margin="4,8,4,8" ColumnDefinitions="350,*">
-                    <!-- Left Column: Master List of Custom Materials & NIST Reference -->
-                    <Border Grid.Column="0" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10" Margin="0,0,6,0">
-                        <Grid RowDefinitions="Auto,*,Auto,Auto">
-                            <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,8">
-                                <TextBlock Text="Custom Materials &amp; Media" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
-                                <TextBlock Text="User-defined materials with arbitrary elemental composition and density." FontSize="10.5" Opacity="0.75" TextWrapping="Wrap"/>
+            <TabItem x:Name="MaterialsTab" Header="🧪 Materials &amp; Media">
+                <Grid Margin="4,8" ColumnDefinitions="360,*">
+                    <Border x:Name="MaterialLibrarySection" Grid.Column="0" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10" Margin="0,0,8,0">
+                        <Grid RowDefinitions="Auto,Auto,Auto,*">
+                            <TextBlock Grid.Row="0" Text="Material Library" FontWeight="Bold" FontSize="13" Margin="0,0,0,8"/>
+                            <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,8">
+                                <TextBox x:Name="MaterialSearchBox" Text="{Binding MaterialSearchText, Mode=TwoWay}" Watermark="Search name, ID, formula or element"/>
                             </StackPanel>
-
-                            <!-- Custom Materials List -->
-                            <ListBox Grid.Row="1" ItemsSource="{Binding CustomMaterials}"
-                                     SelectedItem="{Binding SelectedCustomMaterial, Mode=TwoWay}"
-                                     MinHeight="220">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate x:DataType="models:CustomMaterialDefinition">
-                                        <Grid ColumnDefinitions="*,Auto" Margin="0,2">
-                                            <StackPanel Grid.Column="0" Spacing="1">
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12"/>
-                                                <TextBlock Text="{Binding SummaryText}" FontSize="10" Opacity="0.65"/>
+                            <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8">
+                                <Button Content="Add" Click="OnAddCustomMaterialClicked" Padding="10,5"/>
+                                <Button Content="Duplicate" Click="OnDuplicateCustomMaterialClicked" IsEnabled="{Binding IsCustomMaterialSelected}" Padding="10,5"/>
+                                <Button Content="Delete" Click="OnDeleteCustomMaterialClicked" IsEnabled="{Binding IsCustomMaterialSelected}" Padding="10,5"/>
+                            </StackPanel>
+                            <Grid Grid.Row="3">
+                                <ListBox x:Name="MaterialLibraryList" Classes="material-library" ItemsSource="{Binding FilteredMaterialLibrary}"
+                                         SelectedItem="{Binding SelectedMaterialLibraryEntry, Mode=OneWay}" SelectionChanged="OnMaterialLibrarySelectionChanged"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:MaterialLibraryEntry">
+                                            <StackPanel Spacing="3" Margin="0,3">
+                                                <TextBlock IsVisible="{Binding IsHeader}" Text="{Binding Name}" FontWeight="Bold" FontSize="11" Opacity="0.7" Margin="0,6,0,2"/>
+                                                <StackPanel IsVisible="{Binding !IsHeader}" Spacing="3">
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Subtitle}" FontSize="10.5" Opacity="0.7" TextWrapping="Wrap"/>
+                                                </StackPanel>
                                             </StackPanel>
-                                            <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="3" Padding="4,1" Margin="4,0,0,0"
-                                                    Background="{DynamicResource SystemChromeLowColor}">
-                                                <TextBlock Text="{Binding Elements.Count, StringFormat='{}{0} el'}" FontSize="9.5" Opacity="0.8"/>
-                                            </Border>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-
-                            <!-- Custom Material Actions: + Add, Duplicate, Delete -->
-                            <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Margin="0,8,0,8">
-                                <Button Content="➕ Add" Click="OnAddCustomMaterialClicked" Padding="10,5" FontSize="11" FontWeight="SemiBold"/>
-                                <Button Content="📋 Duplicate" Click="OnDuplicateCustomMaterialClicked" Padding="10,5" FontSize="11" IsEnabled="{Binding SelectedCustomMaterial, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-                                <Button Content="🗑️ Delete" Click="OnDeleteCustomMaterialClicked" Padding="10,5" FontSize="11" Foreground="#EF4444" IsEnabled="{Binding SelectedCustomMaterial, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-                            </StackPanel>
-
-                            <!-- Builtin NIST Reference Table / Collapsible Expander -->
-                            <Expander Grid.Row="3" Header="📚 Standard NIST Reference Library" FontSize="11" IsExpanded="False" Margin="0,4,0,0">
-                                <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto">
-                                    <ItemsControl ItemsSource="{Binding BuiltinMaterials}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="models:BuiltinMaterialReference">
-                                                <Border BorderBrush="{DynamicResource SystemChromeLowColor}" BorderThickness="0,0,0,1" Padding="4,3">
-                                                    <Grid ColumnDefinitions="Auto,*,Auto">
-                                                        <TextBlock Grid.Column="0" Text="{Binding Name}" FontWeight="Medium" FontSize="10.5" Width="85"/>
-                                                        <TextBlock Grid.Column="1" Text="{Binding Formula}" FontSize="10" Opacity="0.75" TextTrimming="CharacterEllipsis"/>
-                                                        <TextBlock Grid.Column="2" Text="{Binding DensityGcm3, StringFormat='{}{0:F2} g/cm³'}" FontSize="10" Opacity="0.6"/>
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
-                            </Expander>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <TextBlock IsVisible="{Binding HasNoMaterialMatches}" Text="No matching materials" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Opacity="0.7" IsHitTestVisible="False"/>
+                            </Grid>
                         </Grid>
                     </Border>
-
-                    <!-- Right Column: Detail Composition Editor -->
-                    <Border Grid.Column="1" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="14,10" Margin="6,0,0,0">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <StackPanel Spacing="10" IsVisible="{Binding SelectedCustomMaterial, Converter={x:Static ObjectConverters.IsNotNull}}">
-                                <TextBlock Text="Material Properties &amp; Elemental Stoichiometry" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
-
-                                <!-- General Material Metadata Fields -->
-                                <Grid ColumnDefinitions="*,*,*">
-                                    <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
-                                        <TextBlock Text="Material Name:" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding SelectedCustomMaterial.Name, Mode=TwoWay}"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="3,0,3,0" Spacing="3">
-                                        <TextBlock Text="Density ρ (g/cm³):" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding SelectedCustomMaterial.DensityGcm3, Mode=TwoWay}"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2" Margin="6,0,0,0" Spacing="3">
-                                        <TextBlock Text="Category:" FontSize="11" Opacity="0.8"/>
-                                        <ComboBox ItemsSource="{Binding MaterialCategories}"
-                                                  SelectedItem="{Binding SelectedCustomMaterial.Category, Mode=TwoWay}"
-                                                  HorizontalAlignment="Stretch"/>
-                                    </StackPanel>
-                                </Grid>
-
-                                <Grid ColumnDefinitions="*,*">
-                                    <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
-                                        <TextBlock Text="Material ID:" FontSize="10.5" Opacity="0.7"/>
-                                        <TextBox Text="{Binding SelectedCustomMaterial.Id, Mode=TwoWay}" FontSize="11"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3" VerticalAlignment="Center">
-                                        <TextBlock Text="💡 Used for Geant4 G4Material registry and volume assignment." FontSize="10" Opacity="0.6" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                </Grid>
-
-                                <Separator Height="1" Background="{DynamicResource SystemChromeLowColor}" Margin="0,4"/>
-
-                                <!-- Elemental Composition Table -->
-                                <StackPanel Spacing="6">
-                                    <Grid ColumnDefinitions="*,130,40">
-                                        <TextBlock Grid.Column="0" Text="Element (Z=1 to Z=92)" FontWeight="SemiBold" FontSize="11" Opacity="0.85"/>
-                                        <TextBlock Grid.Column="1" Text="Mass Fraction (%)" FontWeight="SemiBold" FontSize="11" Opacity="0.85" TextAlignment="Center"/>
-                                        <TextBlock Grid.Column="2" Text="" FontSize="11"/>
+                    <Border Grid.Column="1" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="14,10">
+                        <Grid>
+                            <Grid x:Name="CustomMaterialEditor" IsVisible="{Binding IsCustomMaterialSelected}" RowDefinitions="Auto,Auto,Auto,*">
+                                <StackPanel Grid.Row="0" Spacing="8" Margin="0,0,0,12">
+                                    <TextBlock Text="Custom Material" FontWeight="Bold" FontSize="13"/>
+                                    <Grid ColumnDefinitions="*,140,160">
+                                        <StackPanel Grid.Column="0" Margin="0,0,8,0" Spacing="3"><TextBlock Text="Name" FontSize="11"/><TextBox Tag="SelectedCustomMaterial.Name" Text="{Binding SelectedCustomMaterial.Name, Mode=TwoWay}"/></StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="0,0,8,0" Spacing="3"><TextBlock Text="Density (g/cm³)" FontSize="11"/><TextBox Tag="SelectedCustomMaterial.DensityGcm3" Text="{Binding SelectedCustomMaterial.DensityGcm3, Mode=TwoWay}"/></StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="3"><TextBlock Text="Category" FontSize="11"/><ComboBox Tag="SelectedCustomMaterial.Category" ItemsSource="{Binding MaterialCategories}" SelectedItem="{Binding SelectedCustomMaterial.Category, Mode=TwoWay}" HorizontalAlignment="Stretch"/></StackPanel>
                                     </Grid>
-
-                                    <ItemsControl ItemsSource="{Binding SelectedCustomMaterial.Elements}">
+                                    <TextBlock Text="{Binding SelectedCustomMaterial.Id, StringFormat='ID: {0}'}" FontSize="10.5" Opacity="0.65" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                                <Border Grid.Row="1" Background="#EFF6FF" CornerRadius="5" Padding="10,8" Margin="0,0,0,10">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="4" Margin="0,0,10,0">
+                                            <TextBlock Text="Composition · relative mass amounts" FontWeight="SemiBold" FontSize="12"/>
+                                            <TextBlock x:Name="MaterialCompositionStatus" Tag="MaterialCompositionStatus" Text="{Binding MaterialCompositionStatus}" TextWrapping="Wrap" FontSize="11"/>
+                                            <TextBlock Text="Effective percentages preview the saved composition. Your entries stay unchanged while editing." TextWrapping="Wrap" FontSize="10.5" Opacity="0.75"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="Add element" Click="OnAddElementClicked" VerticalAlignment="Top" Padding="10,5"/>
+                                    </Grid>
+                                </Border>
+                                <Grid Grid.Row="2" ColumnDefinitions="*,120,105,28" Margin="0,0,0,6">
+                                    <TextBlock Text="Element" FontSize="11" FontWeight="SemiBold"/>
+                                    <TextBlock Grid.Column="1" Text="Entered amount" FontSize="11" FontWeight="SemiBold" TextAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="Effective mass %" FontSize="11" FontWeight="SemiBold" TextAlignment="Center"/>
+                                </Grid>
+                                <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl x:Name="MaterialCompositionRows" ItemsSource="{Binding SelectedCustomMaterial.Elements}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="models:MaterialElementFraction">
-                                                <Grid ColumnDefinitions="*,130,40" Margin="0,3">
-                                                    <ComboBox Grid.Column="0"
-                                                              ItemsSource="{Binding $parent[Window].((vm:MainViewModel)DataContext).PeriodicElements}"
-                                                              SelectedValue="{Binding ElementSymbol, Mode=TwoWay}"
-                                                              SelectedValueBinding="{Binding Symbol}"
-                                                              Margin="0,0,6,0" HorizontalAlignment="Stretch">
-                                                        <ComboBox.ItemTemplate>
-                                                            <DataTemplate x:DataType="models:ElementItem">
-                                                                <TextBlock Text="{Binding DisplayText}" FontSize="11"/>
-                                                            </DataTemplate>
-                                                        </ComboBox.ItemTemplate>
+                                                <Grid ColumnDefinitions="*,120,105,28" Margin="0,3">
+                                                    <ComboBox Tag="ElementSymbol" ItemsSource="{x:Static models:PeriodicTable.Elements}" SelectedItem="{Binding SelectedElement, Mode=OneWay}" SelectionChanged="OnMaterialElementSelectionChanged" Margin="0,0,6,0" HorizontalAlignment="Stretch">
+                                                        <ComboBox.ItemTemplate><DataTemplate x:DataType="models:ElementItem"><TextBlock Text="{Binding DisplayText}" FontSize="11"/></DataTemplate></ComboBox.ItemTemplate>
                                                     </ComboBox>
-                                                    <TextBox Grid.Column="1" Text="{Binding MassFractionPercent, Mode=TwoWay}"
-                                                             Margin="3,0,3,0" TextAlignment="Right"/>
-                                                    <Button Grid.Column="2" Content="✕" Click="OnRemoveElementClicked"
-                                                            Tag="{Binding}" Margin="4,0,0,0" Padding="0"
-                                                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                                            Foreground="#EF4444" Background="Transparent" BorderBrush="Transparent"
-                                                            ToolTip.Tip="Remove Element"/>
+                                                    <TextBox Classes="material-amount" Tag="MassFractionPercent" Grid.Column="1" Text="{Binding MassFractionPercent, Mode=TwoWay}" Margin="3,0" TextAlignment="Right"/>
+                                                    <TextBlock Grid.Column="2" Text="{Binding EffectiveMassFractionText}" TextAlignment="Right" VerticalAlignment="Center" FontSize="12" Margin="4,0,8,0"/>
+                                                    <Button Grid.Column="3" Content="✕" Click="OnRemoveElementClicked" Tag="{Binding}" Padding="3,0" Foreground="#DC2626" Background="Transparent" ToolTip.Tip="Remove element"/>
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-
-                                    <!-- Action Bar: Add Element, Normalize, Real-time sum badge -->
-                                    <Grid ColumnDefinitions="Auto,Auto,*" Margin="0,8,0,0">
-                                        <Button Grid.Column="0" Content="➕ Add Element" Click="OnAddElementClicked"
-                                                Padding="10,5" FontSize="11" Margin="0,0,8,0"/>
-                                        <Button Grid.Column="1" Content="⚖️ Normalize to 100%" Click="OnNormalizeMaterialClicked"
-                                                Padding="10,5" FontSize="11" Margin="0,0,12,0"/>
-                                        <Border Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                CornerRadius="4" Padding="10,5"
-                                                Background="{Binding SelectedCustomMaterialBadgeBackground}">
-                                            <TextBlock Text="{Binding SelectedCustomMaterialTotalDisplay}"
-                                                       Foreground="{Binding SelectedCustomMaterialBadgeForeground}"
-                                                       FontWeight="Bold" FontSize="11.5"/>
-                                        </Border>
-                                    </Grid>
-                                </StackPanel>
+                                </ScrollViewer>
+                            </Grid>
+                            <StackPanel x:Name="BuiltinMaterialDetails" IsVisible="{Binding IsBuiltinMaterialSelected}" Spacing="10">
+                                <TextBlock Text="Built-in Material · Read-only" FontSize="13" FontWeight="Bold"/>
+                                <TextBlock Text="{Binding SelectedBuiltinMaterial.Name}" FontSize="18" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding SelectedBuiltinMaterial.Formula, StringFormat='Formula: {0}'}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding SelectedBuiltinMaterial.DensityGcm3, StringFormat='Density: {0:G6} g/cm³'}"/>
+                                <TextBlock Text="{Binding SelectedBuiltinMaterial.Id, StringFormat='ID: {0}'}" FontSize="11" Opacity="0.7"/>
+                                <TextBlock Text="{Binding SelectedBuiltinMaterial.Description}" TextWrapping="Wrap"/>
+                                <TextBlock Text="Built-in definitions cannot be edited here. Elemental mass fractions are not supplied by this reference catalog. Select a material in Source, Detector or Environment to assign it." TextWrapping="Wrap" FontSize="11" Opacity="0.75"/>
                             </StackPanel>
-                        </ScrollViewer>
+                        </Grid>
                     </Border>
                 </Grid>
             </TabItem>
 
             <!-- Tab 5: Acquisition & MCA Parameters -->
-            <TabItem Header="⚙️ Acquisition Setup &amp; MCA">
+            <TabItem x:Name="AcquisitionTab" Header="⚙️ Acquisition &amp; MCA">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,10,0">
                     <StackPanel Spacing="14" Margin="4,8,4,8" IsEnabled="{Binding CanEditParameters}">
-                        <Border Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Monte Carlo Execution &amp; MCA Calibration" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
                                 <TextBlock Text="Batch increment:" FontSize="11"/>
                                 <TextBlock Text="{Binding BatchIncrementText}" FontSize="11" TextWrapping="Wrap"/>
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <ComboBox ItemsSource="{Binding BatchIncrementModes}" SelectedIndex="{Binding BatchIncrementModeIndex, Mode=TwoWay}" Width="155"/>
-                                    <NumericUpDown Value="{Binding BatchIncrementValue, Mode=TwoWay}" Minimum="0" Maximum="1000000000000000"
+                                    <ComboBox Tag="BatchIncrementModeIndex" ItemsSource="{Binding BatchIncrementModes}" SelectedIndex="{Binding BatchIncrementModeIndex, Mode=TwoWay}" Width="155"/>
+                                    <NumericUpDown Tag="BatchIncrementValue" Value="{Binding BatchIncrementValue, Mode=TwoWay}" Minimum="0" Maximum="1000000000000000"
                                                    Increment="{Binding BatchIncrementStep}" FormatString="{Binding BatchIncrementFormat}" Width="210"/>
                                     <TextBlock Text="{Binding BatchIncrementEquivalent}" VerticalAlignment="Center" FontSize="11"/>
                                 </StackPanel>
                                 <TextBlock Text="Continuous acquisition runs until Stop or Esc." FontSize="11"/>
-                                <TextBlock Text="Decay timing policy:" FontSize="11"/>
-                                <ComboBox ItemsSource="{Binding DecayTimingOptions}" SelectedIndex="{Binding DecayTimingModeIndex}" HorizontalAlignment="Stretch"/>
-                                <TextBlock Text="Local coincidence window (microseconds):" FontSize="11"/>
-                                <NumericUpDown Value="{Binding CoincidenceWindowMicroseconds}" Minimum="0.000001" Maximum="1000000000" Increment="1"/>
-                                <TextBlock Text="{Binding DecayTimingSummary}" TextWrapping="Wrap" FontSize="11"/>
                                 <TextBlock Text="Effective emission rate (photons/second; discrete lines and continuous bins):" FontSize="11"/>
-                                <NumericUpDown IsEnabled="{Binding CanEditPhotonRate}" Value="{Binding EffectiveEmissionRate, Mode=TwoWay}" Minimum="0.000001" Maximum="1000000000000" Increment="1000"/>
+                                <NumericUpDown Tag="EffectiveEmissionRate" IsEnabled="{Binding CanEditPhotonRate}" Value="{Binding EffectiveEmissionRate, Mode=TwoWay}" Minimum="0.000001" Maximum="1000000000000" Increment="1000"/>
                                 <TextBlock Text="{Binding CumulativeAcquisitionText}" TextWrapping="Wrap" FontSize="11"/>
                                 <TextBlock Text="{Binding AcquisitionMixtureText}" TextWrapping="Wrap" FontSize="11"/>
 
-                                <Grid ColumnDefinitions="*,*">
-                                    <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
-                                        <TextBlock Text="{Binding BatchIncrementText}" TextWrapping="Wrap" FontSize="11" Opacity="0.8"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
-                                        <TextBlock Text="{Binding ThreadLoadText}" FontSize="11" Opacity="0.8"/>
-                                        <Slider Minimum="1" 
-                                                Maximum="{Binding MaxProcessors}" 
-                                                Value="{Binding Threads, Mode=TwoWay}" 
-                                                TickFrequency="1" 
-                                                IsSnapToTickEnabled="True"
-                                                VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Grid>
+                                <TextBlock Text="CPU threads are set in the MCA Spectrum toolbar." FontSize="11" Opacity="0.7"/>
 
                                 <Grid ColumnDefinitions="*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                         <TextBlock Text="MCA Channels:" FontSize="11" Opacity="0.8"/>
-                                        <NumericUpDown Value="{Binding Channels, Mode=TwoWay}" Minimum="64" Maximum="32768" Increment="1" FormatString="N0"/>
-                                        <ComboBox ItemsSource="{Binding AvailableChannels}"
+                                        <NumericUpDown Tag="Channels" Value="{Binding Channels, Mode=TwoWay}" Minimum="64" Maximum="32768" Increment="1" FormatString="N0"/>
+                                        <ComboBox Tag="Channels" ItemsSource="{Binding AvailableChannels}"
                                                   SelectedItem="{Binding Channels, Mode=TwoWay}"
                                                   HorizontalAlignment="Stretch"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
-                                        <TextBlock Text="Max Energy E_max (keV):" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding MaxEnergyKeV, Mode=TwoWay}"/>
+                                        <TextBlock Text="MCA energy-axis maximum (keV):" FontSize="11" Opacity="0.8"/>
+                                        <TextBox Tag="MaxEnergyKeV" Text="{Binding MaxEnergyKeV, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
 
@@ -1355,8 +1293,8 @@
 
                                 <Grid ColumnDefinitions="*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
-                                        <TextBlock Text="Random Seed:" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Text="{Binding Seed, Mode=TwoWay}"/>
+                                        <TextBlock Text="Random Seed (1–2147483647):" FontSize="11" Opacity="0.8"/>
+                                        <TextBox Tag="Seed" Text="{Binding Seed, Mode=TwoWay}"/>
                                     </StackPanel>
 
                                 </Grid>
@@ -1365,42 +1303,58 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem Header="⚛️ Physics Settings">
+            <TabItem x:Name="PhysicsTab" Header="⚛️ Physics">
                 <ScrollViewer>
-                    <StackPanel Spacing="14" Margin="4,8">
+                    <StackPanel Spacing="14" Margin="4,8" IsEnabled="{Binding CanEditParameters}">
+                        <Border Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12">
                         <StackPanel Spacing="12" IsEnabled="{Binding CanEditParameters}">
                             <TextBlock Text="Electromagnetic physics" FontSize="17" FontWeight="SemiBold"/>
                             <TextBlock Text="Select a model family for controlled experiments. Suitability depends on energy, material, geometry and the observable being measured." TextWrapping="Wrap"/>
-                            <ComboBox ItemsSource="{Binding EmConstructorNames}" SelectedIndex="{Binding EmConstructorIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
+                            <ComboBox Tag="EmConstructorIndex" ItemsSource="{Binding EmConstructorNames}" SelectedIndex="{Binding EmConstructorIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
                             <TextBlock Text="Production range cuts (mm)" FontWeight="SemiBold"/>
                             <Grid ColumnDefinitions="*,*,*">
-                                <StackPanel Margin="0,0,8,0"><TextBlock Text="Gamma (mm)"/><NumericUpDown Value="{Binding GammaProductionCutMm, Mode=TwoWay}" Minimum="0.000001" Maximum="1000" Increment="0.01" FormatString="0.######"/></StackPanel>
-                                <StackPanel Grid.Column="1" Margin="0,0,8,0"><TextBlock Text="Electron (mm)"/><NumericUpDown Value="{Binding ElectronProductionCutMm, Mode=TwoWay}" Minimum="0.000001" Maximum="1000" Increment="0.01" FormatString="0.######"/></StackPanel>
-                                <StackPanel Grid.Column="2"><TextBlock Text="Positron (mm)"/><NumericUpDown Value="{Binding PositronProductionCutMm, Mode=TwoWay}" Minimum="0.000001" Maximum="1000" Increment="0.01" FormatString="0.######"/></StackPanel>
+                                <StackPanel Margin="0,0,8,0"><TextBlock Text="Gamma (mm)"/><NumericUpDown Tag="GammaProductionCutMm" Value="{Binding GammaProductionCutMm, Mode=TwoWay}" Minimum="0.000001" Maximum="1000" Increment="0.01" FormatString="0.######"/></StackPanel>
+                                <StackPanel Grid.Column="1" Margin="0,0,8,0"><TextBlock Text="Electron (mm)"/><NumericUpDown Tag="ElectronProductionCutMm" Value="{Binding ElectronProductionCutMm, Mode=TwoWay}" Minimum="0.000001" Maximum="1000" Increment="0.01" FormatString="0.######"/></StackPanel>
+                                <StackPanel Grid.Column="2"><TextBlock Text="Positron (mm)"/><NumericUpDown Tag="PositronProductionCutMm" Value="{Binding PositronProductionCutMm, Mode=TwoWay}" Minimum="0.000001" Maximum="1000" Increment="0.01" FormatString="0.######"/></StackPanel>
                             </Grid>
                             <TextBlock Text="Atomic relaxation" FontWeight="SemiBold"/>
                             <Grid ColumnDefinitions="*,*">
-                                <StackPanel Margin="0,0,8,0"><TextBlock Text="Fluorescence / atomic relaxation"/><ComboBox ItemsSource="{Binding ProcessOverrideNames}" SelectedIndex="{Binding FluorescenceOverrideIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/></StackPanel>
-                                <StackPanel Grid.Column="1"><TextBlock Text="Auger emission"/><ComboBox ItemsSource="{Binding ProcessOverrideNames}" SelectedIndex="{Binding AugerOverrideIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/></StackPanel>
+                                <StackPanel Margin="0,0,8,0"><TextBlock Text="Fluorescence / atomic relaxation"/><ComboBox Tag="FluorescenceOverrideIndex" ItemsSource="{Binding ProcessOverrideNames}" SelectedIndex="{Binding FluorescenceOverrideIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/></StackPanel>
+                                <StackPanel Grid.Column="1"><TextBlock Text="Auger emission"/><ComboBox Tag="AugerOverrideIndex" ItemsSource="{Binding ProcessOverrideNames}" SelectedIndex="{Binding AugerOverrideIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/></StackPanel>
                             </Grid>
                             <TextBlock Text="Constructor default includes the retained radioactive-decay constructor. In Geant4 11.4.3 it enables fluorescence, Auger and de-excitation ignoring production cuts in all six combined lists. Explicit fluorescence Disabled also prevents Auger emission, without changing the ignore-cuts policy." TextWrapping="Wrap" FontSize="12"/>
                             <TextBlock Text="Advanced process controls" FontWeight="SemiBold"/>
                             <Grid ColumnDefinitions="*,*">
-                                <StackPanel Margin="0,0,8,0"><TextBlock Text="Rayleigh / coherent scattering"/><ComboBox ItemsSource="{Binding ProcessOverrideNames}" SelectedIndex="{Binding RayleighOverrideIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/></StackPanel>
-                                <StackPanel Grid.Column="1"><TextBlock Text="Electron + positron bremsstrahlung"/><ComboBox ItemsSource="{Binding ProcessOverrideNames}" SelectedIndex="{Binding BremsstrahlungOverrideIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/></StackPanel>
+                                <StackPanel Margin="0,0,8,0"><TextBlock Text="Rayleigh / coherent scattering"/><ComboBox Tag="RayleighOverrideIndex" ItemsSource="{Binding ProcessOverrideNames}" SelectedIndex="{Binding RayleighOverrideIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/></StackPanel>
+                                <StackPanel Grid.Column="1"><TextBlock Text="Electron + positron bremsstrahlung"/><ComboBox Tag="BremsstrahlungOverrideIndex" ItemsSource="{Binding ProcessOverrideNames}" SelectedIndex="{Binding BremsstrahlungOverrideIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/></StackPanel>
                             </Grid>
                             <TextBlock Text="Rayleigh Enabled is unsupported for Options 1 and 2. Disabling Rayleigh on the other constructors separates the gamma processes to deactivate only coherent scattering. Bremsstrahlung controls both electrons and positrons, including secondaries; all other transport continues." TextWrapping="Wrap" FontSize="12"/>
                             <TextBlock Text="{Binding PhysicsDescription}" TextWrapping="Wrap"/>
                             <TextBlock Text="{Binding PhysicsValidationMessage}" TextWrapping="Wrap" Foreground="#B91C1C"/>
                             <Button Content="Reset to Defaults" Click="OnResetPhysicsClicked" HorizontalAlignment="Left"/>
-                        </StackPanel>
                         <Border Padding="12" Background="#EFF6FF" CornerRadius="8">
                             <StackPanel Spacing="6">
                                 <TextBlock Text="Displayed spectrum — applied native physics" FontWeight="SemiBold"/>
-                                <TextBlock Text="{Binding SpectrumPhysicsSummary}" TextWrapping="Wrap" FontSize="12"/>
+                                <TextBlock x:Name="DisplayedSpectrumPhysicsInfo" Text="{Binding SpectrumPhysicsSummary}" TextWrapping="Wrap" FontSize="12"/>
                                 <TextBlock Text="Requested settings above are applied on the next worker run. Changing physics starts a new spectrum; the displayed spectrum keeps its original provenance. Settings are frozen during acquisition and trajectory generation." TextWrapping="Wrap" FontSize="12"/>
                             </StackPanel>
                         </Border>
+                        </StackPanel>
+                        </Border>
+
+                        <Border x:Name="AdvancedDecaySection" Classes="settings-section collapsible-settings" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Advanced decay handling" FontWeight="SemiBold" FontSize="13"/>
+                                <TextBlock Text="Decay timing policy:" FontSize="11"/>
+                                <ComboBox Tag="DecayTimingModeIndex" ItemsSource="{Binding DecayTimingOptions}" SelectedIndex="{Binding DecayTimingModeIndex}" HorizontalAlignment="Stretch"/>
+                                <TextBlock x:Name="DecayTimingCutoffLabel" Text="{Binding DecayTimingCutoffLabel}" FontSize="11" TextWrapping="Wrap"/>
+                                <NumericUpDown Tag="CoincidenceWindowMicroseconds" Value="{Binding CoincidenceWindowMicroseconds}" Minimum="0.000001" Maximum="1000000000" Increment="1"/>
+                                <TextBlock x:Name="EventTimingSummary" Text="{Binding DecayTimingSummary}" TextWrapping="Wrap" FontSize="11"/>
+                                <TextBlock Text="This controls simulated decay handling. It does not model shaping time, peaking time, charge collection, or random pile-up between separate events." TextWrapping="Wrap" FontSize="11" FontWeight="SemiBold"/>
+                                <TextBlock Text="Simulation defaults: Automatic source policy and a 10 µs cutoff. This is not a detector electronics specification. Independent photon-line histories do not create radioactive cascades." TextWrapping="Wrap" FontSize="11" Opacity="0.8"/>
+                            </StackPanel>
+                        </Border>
+
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

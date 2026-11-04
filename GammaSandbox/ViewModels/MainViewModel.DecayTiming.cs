@@ -27,17 +27,33 @@ public partial class MainViewModel
             if (SetField(ref _coincidenceWindowMicroseconds, value)) NotifyTimingSettingsChanged();
         }
     }
+    private string ResolveDecayTimingPolicy() => DecayTiming.Resolve(new SimulationConfig
+    {
+        EmissionMode = SelectedEmissionMode, Nuclide = SelectedNuclide,
+        NuclideMixture = ActiveNuclides.ToList(), DecayTimingMode = _decayTimingMode
+    });
+    public string DecayTimingCutoffLabel
+    {
+        get
+        {
+            try
+            {
+                return ResolveDecayTimingPolicy() == DecayTiming.LocalPolicy
+                    ? "Decay-event energy-deposition cutoff (µs):"
+                    : "Daughter mean-lifetime cutoff (µs):";
+            }
+            catch (ArgumentException) { return "Decay-event cutoff (µs):"; }
+        }
+    }
     public string DecayTimingSummary
     {
         get
         {
             try
             {
-                var config = new SimulationConfig { EmissionMode = SelectedEmissionMode, Nuclide = SelectedNuclide,
-                    NuclideMixture = ActiveNuclides.ToList(), DecayTimingMode = _decayTimingMode };
-                return DecayTiming.Resolve(config) == DecayTiming.LocalPolicy
-                    ? $"Local response window: [0, {CoincidenceWindowMicroseconds:G8}) µs from the initiating decay/emission. Nuclear continuation stops at defined inventory boundaries; no random pileup."
-                    : "Legacy response: mean-lifetime ground-state cutoff; delayed isomer emissions may be combined outside the nominal window. Preserves historical calibration responses.";
+                return ResolveDecayTimingPolicy() == DecayTiming.LocalPolicy
+                    ? $"Effective policy: Local decay block. Energy deposited in [0, {CoincidenceWindowMicroseconds:G8}) µs after the initiating decay or photon emission is summed into one simulated event. Later deposits are discarded, not recorded as separate pulses. Most prompt cascades already fit within the default cutoff. Descendant continuation stops at defined inventory boundaries."
+                    : "Effective policy: Legacy delayed response. Suppresses continuation through radioactive ground-state daughters whose mean lifetime exceeds the cutoff. This is not a strict energy-deposition time gate; delayed isomer emissions may be combined outside its nominal bounds. Automatic preserves this compatibility behavior for the applicable delayed-response sources.";
             }
             catch (ArgumentException ex) { return ex.Message; }
         }
@@ -47,7 +63,12 @@ public partial class MainViewModel
         InvalidateDetectorSpectrum();
         OnPropertyChanged(nameof(DecayTimingModeIndex));
         OnPropertyChanged(nameof(CoincidenceWindowMicroseconds));
-        OnPropertyChanged(nameof(DecayTimingSummary));
+        NotifyDecayTimingPresentationChanged();
         NotifyBatchIncrement();
+    }
+    private void NotifyDecayTimingPresentationChanged()
+    {
+        OnPropertyChanged(nameof(DecayTimingCutoffLabel));
+        OnPropertyChanged(nameof(DecayTimingSummary));
     }
 }

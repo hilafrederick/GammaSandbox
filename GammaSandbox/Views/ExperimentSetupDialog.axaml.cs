@@ -22,7 +22,9 @@ namespace GammaSandbox.Views
         {
             InitializeComponent();
             _workingViewModel = new MainViewModel(isWorkingCopy: true);
+            InitializeDetectorBrowserSynchronization();
             DataContext = _workingViewModel;
+            InitializeSettingsPresentation();
         }
 
         public ExperimentSetupDialog(MainViewModel viewModel, int initialTabIndex = 0)
@@ -30,11 +32,24 @@ namespace GammaSandbox.Views
             InitializeComponent();
             _liveViewModel = viewModel;
             _workingViewModel = viewModel.CreateConfigurationWorkingCopy();
+            InitializeDetectorBrowserSynchronization();
             DataContext = _workingViewModel;
             if (SetupTabControl != null)
             {
                 SetupTabControl.SelectedIndex = initialTabIndex;
             }
+            InitializeSettingsPresentation();
+        }
+
+        public ExperimentSetupDialog(MainViewModel viewModel, SetupSection section) : this(viewModel)
+        {
+            SelectedSection = section;
+        }
+
+        public SetupSection SelectedSection
+        {
+            get => SetupTabControl.SelectedItem is TabItem tab && Enum.TryParse<SetupSection>(tab.Name?.Replace("Tab", ""), out var section) ? section : SetupSection.Source;
+            set => SetupTabControl.SelectedItem = this.FindControl<TabItem>(value + "Tab");
         }
 
         public int SelectedTabIndex
@@ -53,10 +68,12 @@ namespace GammaSandbox.Views
 
         private void OnSaveClicked(object? sender, RoutedEventArgs e)
         {
+            RefreshValidation();
+            if (_settingsIssues.Count != 0) { ShowSettingsIssue(_settingsIssues[0]); return; }
             if (_liveViewModel != null && _workingViewModel != null)
             {
-                _isCommitted = true;
                 _liveViewModel.CommitConfigurationFromWorkingCopy(_workingViewModel);
+                _isCommitted = true;
             }
             Close();
         }
@@ -81,6 +98,9 @@ namespace GammaSandbox.Views
         private async void OnSaveDetectorClicked(object? sender, RoutedEventArgs e)
         {
             if(ViewModel == null) return;
+            RefreshValidation();
+            var problem = _settingsIssues.Find(i => i.Issue.Section is SetupSection.Detector or SetupSection.Materials);
+            if (problem.Issue != null) { ShowSettingsIssue(problem); return; }
             try
             {
                 string json=ViewModel.SaveDetectorConfiguration();
@@ -180,7 +200,7 @@ namespace GammaSandbox.Views
         {
             if (SetupTabControl != null)
             {
-                SetupTabControl.SelectedIndex = 3;
+                SelectedSection = SetupSection.Materials;
             }
         }
 

@@ -217,8 +217,6 @@
                         <MenuItem Header="Eu-152 (Multi-line Calibration)" Click="OnSelectNuclideMenuItemClicked" Tag="eu152"/>
                         <MenuItem Header="Ra-226 Equilibrium (Selected Lower-Chain Emitters)" Click="OnSelectCocktailPresetMenuItemClicked" Tag="ra226_eq_lower_gamma_roots"/>
                         <MenuItem Header="Th-232 Equilibrium (Selected Gamma Emitters)" Click="OnSelectCocktailPresetMenuItemClicked" Tag="th232_eq_gamma_roots"/>
-                        <Separator/>
-                        <MenuItem Header="Full Nuclide Library &amp; Cocktails..." Click="OnOpenSourceSetupClicked"/>
                     </MenuItem>
                     <MenuItem Header="_Cocktail Presets">
                         <MenuItem Header="Cs-137 + Co-60 Standard Benchmark" Click="OnSelectCocktailPresetMenuItemClicked" Tag="cs137_co60"/>
@@ -242,7 +240,7 @@
                         <Separator/>
                         <MenuItem Header="Toggle Well Cavity Placement (4π)" Click="OnSelectSourceGeometryMenuItemClicked" Tag="well"/>
                     </MenuItem>
-                    <MenuItem Header="Source Translation Offsets (X, Y, Z)..." Click="OnSourceOffsetsClicked"/>
+
                     <Separator/>
                     <MenuItem Header="Full Source Configuration..." Click="OnOpenSourceSetupClicked" InputGesture="Ctrl+1"/>
                 </MenuItem>
@@ -261,8 +259,8 @@
                         <MenuItem Header="2&quot;×2&quot; Well-Type NaI(Tl) Counter" Click="OnSelectDetectorPresetMenuItemClicked" Tag="nai-well-2x2"/>
                         <MenuItem Header="HPGe Well Detector (65×70 mm)" Click="OnSelectDetectorPresetMenuItemClicked" Tag="hpge-well"/>
                     </MenuItem>
-                    <MenuItem Header="_Resolution Calibration (FWHM coefficients)..." Click="OnResolutionCalibrationClicked"/>
-                    <MenuItem Header="Detector Offsets &amp; Angles..." Click="OnDetectorOffsetsClicked"/>
+
+
                     <Separator/>
                     <MenuItem Header="Full Detector Configuration..." Click="OnOpenDetectorSetupClicked" InputGesture="Ctrl+2"/>
                 </MenuItem>
@@ -280,20 +278,20 @@
                         <MenuItem Header="Vacuum / Void (Chamber)" Click="OnSelectAtmosphereMenuItemClicked" Tag="1"/>
                     </MenuItem>
                     <Separator/>
+                    <MenuItem Header="Materials &amp; Media..." Click="OnOpenMaterialsSetupClicked"/>
                     <MenuItem Header="Full Environment Configuration..." Click="OnOpenEnvironmentSetupClicked" InputGesture="Ctrl+3"/>
                 </MenuItem>
 
                 <!-- Physics Menu -->
-                <MenuItem Header="_Physics" IsEnabled="{Binding CanEditParameters}">
-                    <MenuItem Header="_Physics Models &amp; Transport Settings..." Click="OnPhysicsSettingsClicked"/>
-                </MenuItem>
+
 
                 <!-- Settings / Setup Menu -->
-                <MenuItem Header="_Settings" IsEnabled="{Binding CanEditParameters}">
-                    <MenuItem Header="Source &amp; Radioactivity Setup..." Click="OnOpenSourceSetupClicked" InputGesture="Ctrl+," FontWeight="SemiBold"/>
-                    <MenuItem Header="Detector Assembly Setup..." Click="OnOpenDetectorSetupClicked" InputGesture="Ctrl+2"/>
-                    <MenuItem Header="Shielding &amp; Environment Setup..." Click="OnOpenEnvironmentSetupClicked" InputGesture="Ctrl+3"/>
+                <MenuItem Header="_Acquisition" IsEnabled="{Binding CanEditParameters}">
                     <MenuItem Header="Acquisition &amp; MCA Parameters..." Click="OnOpenAcquisitionSetupClicked" InputGesture="Ctrl+4"/>
+                </MenuItem>
+
+                <MenuItem Header="_Physics" IsEnabled="{Binding CanEditParameters}">
+                    <MenuItem Header="_Physics Models &amp; Transport Settings..." Click="OnPhysicsSettingsClicked"/>
                 </MenuItem>
 
                 <!-- Help Menu -->
@@ -375,7 +373,7 @@
                             <!-- 2. Simulation Execution Buttons: Run, Continuous, Stop, Clear -->
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,0,12,0">
                                 <Button x:Name="RunButton"
-                                        Content="▶ Run (F5)" 
+                                        Content="{Binding RunButtonText}"
                                         Background="#059669" Foreground="White" FontWeight="Bold" 
                                         Height="28" Padding="10,0" FontSize="11"
                                         VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
@@ -383,7 +381,7 @@
                                         IsEnabled="{Binding CanRun}" 
                                         IsVisible="{Binding !IsSimulationBusy}"
                                         Click="OnRunButtonClicked" 
-                                        ToolTip.Tip="Execute batch Monte Carlo simulation (F5)"/>
+                                        ToolTip.Tip="Run an additional increment, or resume an interrupted request (F5). Clear starts again from the seed."/>
 
                                 <Button x:Name="ContinuousButton"
                                         Content="{Binding ContinuousButtonText}" 

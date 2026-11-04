@@ -1223,31 +1223,31 @@ namespace GammaSandbox
             {
                 if (e.Key == Key.OemComma)
                 {
-                    _ = OpenExperimentSetupDialogAsync(0);
+                    _ = OpenExperimentSetupDialogAsync(_lastSetupSection);
                     e.Handled = true;
                     return;
                 }
                 if (e.Key == Key.D1 || e.Key == Key.NumPad1)
                 {
-                    _ = OpenExperimentSetupDialogAsync(0);
+                    _ = OpenExperimentSetupDialogAsync(SetupSection.Source);
                     e.Handled = true;
                     return;
                 }
                 if (e.Key == Key.D2 || e.Key == Key.NumPad2)
                 {
-                    _ = OpenExperimentSetupDialogAsync(1);
+                    _ = OpenExperimentSetupDialogAsync(SetupSection.Detector);
                     e.Handled = true;
                     return;
                 }
                 if (e.Key == Key.D3 || e.Key == Key.NumPad3)
                 {
-                    _ = OpenExperimentSetupDialogAsync(2);
+                    _ = OpenExperimentSetupDialogAsync(SetupSection.Environment);
                     e.Handled = true;
                     return;
                 }
                 if (e.Key == Key.D4 || e.Key == Key.NumPad4)
                 {
-                    _ = OpenExperimentSetupDialogAsync(3);
+                    _ = OpenExperimentSetupDialogAsync(SetupSection.Acquisition);
                     e.Handled = true;
                     return;
                 }
@@ -1849,7 +1849,7 @@ namespace GammaSandbox
                         _viewModel.StatusText = $"Applied Environment Preset: {_viewModel.EnvironmentPresets[i].Name}";
                         if (_viewModel.EnvironmentPresets[i].IsCustom)
                         {
-                            _ = OpenExperimentSetupDialogAsync(2);
+                            _ = OpenExperimentSetupDialogAsync(SetupSection.Environment);
                         }
                         return;
                     }
@@ -1862,7 +1862,7 @@ namespace GammaSandbox
                     _viewModel.StatusText = $"Applied Environment Preset: {_viewModel.EnvironmentPresets[idx].Name}";
                     if (_viewModel.EnvironmentPresets[idx].IsCustom)
                     {
-                        _ = OpenExperimentSetupDialogAsync(2);
+                        _ = OpenExperimentSetupDialogAsync(SetupSection.Environment);
                     }
                 }
             }
@@ -1880,26 +1880,27 @@ namespace GammaSandbox
 
         private Views.ExperimentSetupDialog? _setupDialog;
 
-        private async Task OpenExperimentSetupDialogAsync(int tabIndex = 0)
+        private SetupSection _lastSetupSection = SetupSection.Source;
+
+        private async Task OpenExperimentSetupDialogAsync(SetupSection section = SetupSection.Source)
         {
             if (!_viewModel.CanEditParameters) return;
             if (_setupDialog != null)
             {
-                _setupDialog.SelectedTabIndex = tabIndex;
+                _setupDialog.SelectedSection = section;
                 _setupDialog.Activate();
                 return;
             }
-            _setupDialog = new Views.ExperimentSetupDialog(_viewModel, tabIndex);
-            _setupDialog.Closed += (_, _) => _setupDialog = null;
+            _setupDialog = new Views.ExperimentSetupDialog(_viewModel, section);
+            _setupDialog.Closed += (_, _) => { _lastSetupSection = _setupDialog.SelectedSection; _setupDialog = null; };
             await _setupDialog.ShowDialog(this);
         }
 
-        private void OnOpenSourceSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(0);
-        private void OnOpenDetectorSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(1);
-        private void OnOpenEnvironmentSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(2);
-        private void OnOpenAcquisitionSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(3);
-        private void OnSourceOffsetsClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(0);
-        private void OnDetectorOffsetsClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(1);
+        private void OnOpenMaterialsSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(SetupSection.Materials);
+        private void OnOpenSourceSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(SetupSection.Source);
+        private void OnOpenDetectorSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(SetupSection.Detector);
+        private void OnOpenEnvironmentSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(SetupSection.Environment);
+        private void OnOpenAcquisitionSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(SetupSection.Acquisition);
 
         private void OnSelectDetectorPresetMenuItemClicked(object? sender, RoutedEventArgs e)
         {
@@ -1920,26 +1921,7 @@ namespace GammaSandbox
             }
         }
 
-        private async void OnResolutionCalibrationClicked(object? sender, RoutedEventArgs e)
-        {
-            if (!_viewModel.CanEditParameters) return;
-            _viewModel.IsDetectorExpanded = true;
-            await ShowInfoDialogAsync(
-                "Energy Resolution Calibration",
-                "⚡ Energy Resolution Calibration Model",
-                $"Empirical FWHM Resolution Model:\n" +
-                $"FWHM(E) = a + b√(E + cE²)   [E in MeV]\n\n" +
-                $"Current Active Calibration Parameters:\n" +
-                $"• Coeff a: {_viewModel.CoeffA:G6}\n" +
-                $"• Coeff b: {_viewModel.CoeffB:G6}\n" +
-                $"• Coeff c: {_viewModel.CoeffC:G6}\n\n" +
-                $"Evaluated Photopeak Broadening:\n" +
-                $"• Cs-137 (661.7 keV): {_viewModel.FwhmKeV662:F1} keV ({_viewModel.ResolutionPct662:F2}%)\n" +
-                $"• Co-60 (1332.5 keV): {McaSpectrum.CalculateFwhmKeV(1332.5, _viewModel.CoeffA, _viewModel.CoeffB, _viewModel.CoeffC):F1} keV\n\n" +
-                $"Coefficients can be directly calibrated in Experiment Setup (Ctrl+, → Detector Assembly).");
-        }
-
-        private void OnPhysicsSettingsClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(4);
+        private void OnPhysicsSettingsClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(SetupSection.Physics);
 
         private async void OnAboutClicked(object? sender, RoutedEventArgs e)
         {
@@ -1975,7 +1957,7 @@ namespace GammaSandbox
                 "3. Shielding & Environment:\n" +
                 "   Configure bare air, lead castle (100mm Pb), graded cave (Pb/Sn/Cu), or counting room.\n\n" +
                 "4. Acquisition Setup:\n" +
-                "   Configure target events and CPU threads. Press 'Run Simulation' (F5) or 'Continuous Mode' (F6).\n\n" +
+                "   Open Acquisition to set the increment and CPU threads. F5 runs; Stop retains completed histories; F5 resumes an interrupted request. Clear restarts from the seed. F6 starts continuous acquisition.\n\n" +
                 "5. Analysis & Quantitative ROI:\n" +
                 "   Autoscale plot, set ROIs, run 'Auto-Find Peaks', view gross/net counts and photopeak resolution, and export reports.");
         }

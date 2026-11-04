@@ -1,0 +1,59 @@
+# Settings and reproducible MCA acquisition
+
+## Navigation and editing
+
+The configuration menus are Source, Detector, Environment, Acquisition, and Physics. Each has one full configuration command; Environment also opens Materials & Media. Redundant offset shortcuts and the read-only resolution-calibration popup have been removed. Resolution coefficients remain editable under Detector. Ctrl+1/2/3/4 open Source/Detector/Environment/Acquisition, and Ctrl+, reopens the last visited settings section. Menu routes use `SetupSection` identities rather than tab positions.
+
+Source and Detector have collapsible main cards. The combined Material Library is always visible and has no collapse control. On first opening, every disclosure starts collapsed. Expansion choices are remembered for the current application view model across dialog reopenings (including Cancel). Errors reveal their containing cards without overwriting saved preferences. Simple Environment, Acquisition & MCA, the main electromagnetic Physics card, and the material detail editor stay visible. Physics has a separate, initially collapsed **Advanced decay handling** section. The source tab is labeled **Source**; its sample/container geometry remains inside it. Headers summarize actual configured values. All six tabs fit the default window width.
+
+Materials & Media uses one searchable, grouped Custom/Built-in library. Search matches name, identifier, available formula, and custom element symbols/names. The list fills the available space beneath fixed search/actions. Selecting a library entry only changes the details view; it never assigns that material to a source, detector, or environment. Element selectors use the shared periodic-table items and a one-way selected-item binding; row removal/rebinding cannot clear the material symbols. Actual element choices still update their own composition row. A shown-window regression switches through all custom/built-in entries in both directions, checks every symbol/fraction and visible selector, and verifies Save remains enabled for valid materials. Built-ins expose read-only catalog data, without invented elemental fractions. Search can hide the selected row while retaining its details; Add/Duplicate clear the filter so the new entry remains discoverable.
+
+The selectors are explicitly labeled **Detector family** and **Detector preset**. A family change retains a compatible current detector or applies the family's first preset to the working copy. Edited definitions have an explicit Custom entry. Empty/unknown families cannot save, and preset-list coercion cannot apply stale choices or erase custom edits. Save applies the displayed configuration; Cancel leaves the live model intact.
+
+Resolution reference min/max remain stored and validated, but are no longer editable controls in the preset section. Energy Resolution shows a read-only **Resolution model reference range**, explains validation/extrapolation, and distinguishes it from Acquisition's **MCA energy-axis maximum**. The physical meaning of both values is unchanged.
+
+**Active Volume & Dead Layers** is the sole location for layer editing: front/side/rear for supported non-coaxial semiconductor models, outer/inner for coaxial models. Unsupported controls are hidden, no coaxial parameters are duplicated, and saved layer values retain their existing meanings. Well cavity and coaxial bore/contact geometry remain in their own topology cards. No transport definitions or native worker code change in this refinement.
+
+The displayed spectrum's applied physics is an inline read-only block within Physics. Working copies retain a text snapshot of the live spectrum's provenance independently of requested edits; they never share the live spectrum object.
+
+Save is disabled while the proposed configuration has a blocking error. Field annotations, the footer, and Show errors provide navigation to the problem, expanding the relevant cards and selecting the affected custom material. Numeric text that cannot be parsed, including an empty editor retaining an old bound value, prevents saving. Inactive source modes and disabled controls do not introduce editor errors. Model validation covers source, detector, response, physics, acquisition, enabled geometry, material references, and every custom material that would be persisted. The commit operation also validates before modifying the live configuration. Detector export separately checks detector/material errors and invalid editors. Cancel discards the working copy; material edits in that copy do not modify the global registry.
+
+Custom composition editors accept **relative mass amounts** and show live **effective mass percentages**. Draft numbers are never rewritten while typing. Any finite nonnegative composition with a positive finite total may be saved; an unnormalized total is informational, not a blocking field error. Its message and Add element action stay above the scrolling rows. Missing/nonnumeric amounts, negative/nonfinite amounts, all-zero totals, invalid elements/density and duplicate definitions remain blocking errors.
+
+Save clones the proposed transaction, normalizes every applicable material in that clone, validates it strictly, then commits. Cancel and detector-export picker cancellation cannot rewrite draft/live material values. Stored/reopened values are percentages totaling 100% within **0.000001 percentage points**. Already-normalized definitions are left bit-for-bit unchanged, and no-op saves preserve the effective configuration. The legacy manual-normalization API remains available to callers, but no Normalize button is required in the editor. Composition-wide errors are shown once above the table; individual numeric errors are concise.
+
+Custom-material and physical settings changes are included in acquisition compatibility checks. Physical changes are compared exactly rather than ignored below a display-precision threshold. Changing the seed clears the current acquisition. Resolution-only edits keep the existing supported rebroadening behavior.
+
+CPU threads have one editor in the MCA Spectrum toolbar. Removing the settings slider does not remove the stored thread setting or change acquisition/trajectory behavior. Timing controls live under **Physics → Advanced decay handling**, with policy-specific cutoff labels, effective Local/Legacy explanations, and an explicit distinction from electronics shaping/peaking time, charge collection and random pile-up. Automatic policy, the 10 µs default, native behavior and timing provenance are preserved. See [timing behavior and requirements for a separate pile-up model](event-timing-and-pileup.md).
+
+## F5, Stop, Resume, and Clear
+
+F5 normally requests an additional history/time increment. It executes that request in sequential **10,000-history commit chunks**, with a smaller final chunk when necessary. Each completed chunk updates the spectrum, history totals, analyses, and continuation state. Stop retains completed chunks and discards the unfinished chunk. Consequently, stopping before the first chunk completes may retain no new histories.
+
+After interruption, the button reads **Resume (F5)**. It resumes toward the original cumulative target. For example, interrupting a 100,000-history request at 30,000 retains 30,000 and Resume requests the remaining 70,000. Changing the next increment while paused does not change that pending target. Once completed, another Run adds a new increment. Entering continuous acquisition ends the pending bounded request and continues from the committed spectrum. Clear discards the spectrum, pending target, and random-state checkpoint; the next run starts from the configured seed.
+
+Partial spectra can be exported through the existing CSV/JSON/plot commands. The continuation checkpoint is an **in-memory application-session state**, not a restartable acquisition file. Exported spectrum files are analysis results; they do not promise resume after application shutdown or a crash. No application-restart recovery format is introduced here.
+
+The spectrum and checkpoint advance together at a successful chunk boundary. A preserved run restores the committed full random-engine state even when the worker remains alive. The service publishes the new checkpoint only after spectrum construction and cancellation checks succeed. Continuous acquisition carries each queued batch's own checkpoint, so producer look-ahead and Stop finalization cannot associate retained counts with a different random position. Existing standalone engine-status file support remains available to service callers.
+
+## Reproducibility contract and evidence
+
+At the same total history count and unchanged simulation configuration and seed, partitioning a run, stopping/resuming, clearing/repeating, or inserting a 3D trajectory run must preserve exact raw, sampled-resolution, and integer-convolved spectrum arrays. Histories are cumulative; 100,000 plus another 100,000 is compared with a fresh 200,000, not a fresh 100,000. Wall-clock execution times and trajectory display order are not equality targets. Physical effective live time continues to be derived from the acquisition clock.
+
+Native checks compare 100,000-history repeats, 40,000 + 60,000 against 100,000, intervening 3D work, one versus two workers, actual F5 Stop/3D/Resume, Clear/fresh F5, cancellation during active native transport followed by Resume, a finite Co-60 inventory resumed near depletion, and continuous acquisition versus fresh F5 at the same retained history count. Raw, sampled, fractional-convolved and integer-convolved arrays and physical live-time totals are compared in the bounded-run checks. Managed/UI checks also exercise family and preset combo bindings, custom selections, empty-family rejection, Save/Cancel, disclosure persistence/defaults, error reveal, topology-specific controls, layer-file round trips, and applied/requested physics separation. Managed/UI checks cover every detector preset, invalid and unselected materials, normalization preview, automatic save, invalid-composition rejection, searchable material browsing, transaction rejection, material-only saves, named destinations, actual numeric bindings, field errors, and collapsed/inactive sections. All 17 regression projects passed on 2026-11-05, including native timing, detector and continuous-acquisition checks; Release compilation also passed without warnings or errors.
+
+Timing presentation checks verify Physics placement, the initially collapsed advanced section, policy-specific labels updating with source/emission-mode changes, unchanged default/native configuration, incompatible-policy and hidden-editor error reveal, microsecond conversion, and Cancel isolation. Rendered settings were visually reviewed, including the expanded advanced decay section.
+
+These checks establish exact equality on the tested Windows build. Cross-PC reproduction requires matching the application/worker build, Geant4 and CLHEP versions, physics datasets, configuration and material definitions, seed, runtime, and compatible platform/floating-point behavior. Equality across arbitrary CPUs, operating systems, compilers, or engine/data versions is **not established** by same-machine tests. The native RNG algorithm and scientific transport model were retained.
+
+Run:
+
+```powershell
+dotnet build GammaSandbox/GammaSandbox.csproj
+dotnet run --project tests/SettingsAcquisitionRegression
+dotnet run --project tests/SettingsAcquisitionRegression -- --native
+dotnet run --project tests/SettingsAcquisitionRegression -- --render
+dotnet run --project tests/ContinuousRenderingRegression -- --native
+```
+
+`--render` writes the six settings views and expanded advanced decay section to the regression project's ignored `bin` directory, using a desktop window positioned off screen.

@@ -57,6 +57,22 @@ if (args.Contains("--native"))
     var shortConfig = For(bi212, 12000); shortConfig.CoincidenceWindowSeconds = 1e-7;
     var timed212 = await service.RunSimulationAsync(shortConfig);
     Fraction(timed212, "Po212", 2.943e-7, 1e-7);
+    var widerConfig = For(bi212, 12000); widerConfig.CoincidenceWindowSeconds = 1e-6;
+    var wider212 = await service.RunSimulationAsync(widerConfig);
+    Fraction(wider212, "Po212", 2.943e-7, 1e-6);
+    long shortAccepted = Count(timed212.Metadata.TimingDiagnostics!.DescendantDecays, "Po212");
+    long widerAccepted = Count(wider212.Metadata.TimingDiagnostics!.DescendantDecays, "Po212");
+    Require(widerAccepted > shortAccepted + 4000, "Widening the same delayed-decay fixture did not measurably change acceptance");
+    Console.WriteLine($"PASS same-source timing effect: Po-212 accepted decays at 0.1/1 µs = {shortAccepted}/{widerAccepted}.");
+
+    var promptConfig = For(RadionuclideLibrary.GetById("Co60")!, 12000);
+    var prompt = await service.RunSimulationAsync(promptConfig);
+    promptConfig.CoincidenceWindowSeconds = .001;
+    var promptWide = await service.RunSimulationAsync(promptConfig);
+    Require(prompt.RawCounts.SequenceEqual(promptWide.RawCounts), "The prompt Co-60 fixture is not saturated at the default 10 µs window");
+    long sumPeak = prompt.RawCounts.Select((count, index) => (count, energy: (index + .5) * prompt.KeVPerChannel)).Where(p => p.energy > 2490 && p.energy < 2520).Sum(p => p.count);
+    Require(sumPeak > 0, "Co-60 sum-region fixture did not produce any counts");
+    Console.WriteLine($"PASS prompt Co-60: 10/1000 µs raw spectra identical; {sumPeak} counts in 2490–2520 keV sum region (not a background-subtracted peak area).");
 
     var supported = new ActivitySupport("bi214_po214_ownership_fixture", 2, "Bi214", 1194, "RadioactiveDecay6.1.2");
     var ownedConfig = For(bi214, 12000);

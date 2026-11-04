@@ -16,6 +16,8 @@ public partial class MainViewModel
     private bool _useMaterialDensityOverride;
     private bool _expandedCoaxial;
     private double _resolutionMinKeV=1, _resolutionMaxKeV=3000;
+    private IReadOnlyList<DetectorPresetChoice>? _detectorPresetChoices;
+    private bool _updatingDetectorBrowser;
     public double ResolutionMinKeV { get => _resolutionMinKeV; set { if(SetField(ref _resolutionMinKeV,value)) OnResolutionCoefficientsChanged(); } }
     public double ResolutionMaxKeV { get => _resolutionMaxKeV; set { if(SetField(ref _resolutionMaxKeV,value)) OnResolutionCoefficientsChanged(); } }
     public string ResolutionValidationMessage
@@ -30,8 +32,55 @@ public partial class MainViewModel
     }
     public IReadOnlyList<string> DetectorCategories => DetectorLibrary.Categories;
     public IReadOnlyList<string> AvailableCrystalShapes => new[] { "cylindrical", "rectangular" };
-    public string DetectorCategory { get => _detectorCategory; set { if (SetField(ref _detectorCategory,value)) OnPropertyChanged(nameof(CategoryDetectorPresets)); } }
+    public string DetectorCategory
+    {
+        get => _detectorCategory;
+        set
+        {
+            if (!CanEditParameters || !SetField(ref _detectorCategory, value)) return;
+            if (!_isApplyingPreset && Presets.ElementAtOrDefault(SelectedPresetIndex)?.Family != value)
+            {
+                int first = Presets.FindIndex(p => p.Family == value);
+                if (first >= 0) ApplyPreset(first);
+            }
+            NotifyDetectorBrowser();
+        }
+    }
     public IReadOnlyList<DetectorPreset> CategoryDetectorPresets => Presets.Where(p => p.Family == DetectorCategory).ToArray();
+    public IReadOnlyList<DetectorPresetChoice> DetectorPresetChoices => _detectorPresetChoices ??= BuildDetectorPresetChoices();
+    public DetectorPresetChoice? SelectedDetectorPresetChoice
+    {
+        get => DetectorPresetChoices.FirstOrDefault(c => _detectorEdited ? c.IsCurrentCustom : c.Preset == BrowserDetectorPreset);
+        set
+        {
+            if (_updatingDetectorBrowser || !CanEditParameters || value?.Preset == null || value.IsCurrentCustom) return;
+            BrowserDetectorPreset = value.Preset;
+        }
+    }
+    public string DetectorPresetAvailabilityMessage => DetectorPresetChoices.Count == 0 ? "No presets are available for this detector family. Choose another family." : "";
+    public string ResolutionReferenceRangeText => $"Resolution model reference range: {ResolutionMinKeV:G6}–{ResolutionMaxKeV:G6} keV";
+    public bool ShowDetectorDeadLayers => ShowInactiveDeadLayers || IsCoaxial;
+
+    private IReadOnlyList<DetectorPresetChoice> BuildDetectorPresetChoices()
+    {
+        var choices = CategoryDetectorPresets.Select(p => new DetectorPresetChoice(p.Name, p.BadgeText, p)).ToList();
+        if (_detectorEdited && DetectorCategories.Contains(DetectorCategory))
+            choices.Insert(0, new("Custom detector", "Custom", null, true));
+        return choices;
+    }
+
+    private void NotifyDetectorBrowser()
+    {
+        if (_updatingDetectorBrowser) return;
+        _updatingDetectorBrowser = true;
+        try
+        {
+            _detectorPresetChoices = null;
+            foreach (string name in new[] { nameof(CategoryDetectorPresets), nameof(DetectorPresetChoices), nameof(SelectedDetectorPresetChoice), nameof(DetectorPresetAvailabilityMessage), nameof(ResolutionReferenceRangeText), nameof(ShowDetectorDeadLayers) })
+                OnPropertyChanged(name);
+        }
+        finally { _updatingDetectorBrowser = false; }
+    }
     public DetectorPreset? BrowserDetectorPreset { get => Presets.ElementAtOrDefault(SelectedPresetIndex); set { if(value != null) { int i=Presets.IndexOf(value); if(i==SelectedPresetIndex) ApplyPreset(i); else SelectedPresetIndex=i; } } }
     public string SelectedDetectorPresetId { get => _detectorEdited ? "custom" : Presets.ElementAtOrDefault(SelectedPresetIndex)?.Id ?? "custom"; set { int i=Presets.FindIndex(p=>p.Id==value); if(i>=0) { if(i==SelectedPresetIndex) ApplyPreset(i); else SelectedPresetIndex=i; } else throw new ArgumentException("Unknown detector preset ID: " + value); } }
     public string CrystalShape { get => _crystalShape; set { if(SetField(ref _crystalShape,value)) { OnPropertyChanged(nameof(IsRectangular)); OnPropertyChanged(nameof(ShowScintillatorOpticalControls)); OnPropertyChanged(nameof(ShowInactiveDeadLayers)); DetectorGeometryEdited(); } } }
@@ -63,7 +112,7 @@ public partial class MainViewModel
         {
             var p=Presets.ElementAtOrDefault(SelectedPresetIndex);
             if (p == null) return "Custom detector";
-            if (!_detectorEdited) return p.TechnicalSummary;
+            if (!_detectorEdited) return p.TechnicalSummary.Replace(" Range:", " Resolution model reference:");
             var current=DetectorLibrary.Clone(p);
             current.Material=DetectorMaterial; current.DensityGcm3=DetectorDensityGcm3; current.Shape=CrystalShape; current.Topology=Topology;
             current.RadiusMm=DetectorRadiusMm; current.LengthMm=DetectorLengthMm; current.WidthMm=WidthMm; current.HeightMm=HeightMm; current.ThicknessMm=ThicknessMm;
@@ -75,7 +124,7 @@ public partial class MainViewModel
             current.Coaxial.OuterDeadLayerMm=CoaxialOuterDeadLayerMm; current.Coaxial.InnerDeadLayerMm=CoaxialInnerDeadLayerMm;
             current.Assumptions=$"Edited from {p.Id}; inspect the current dimensions and passive layers. Original preset assumptions may no longer apply.";
             current.ResolutionProvenance="User-edited configuration; original preset reference is not a calibration of these edits.";
-            return current.TechnicalSummary;
+            return current.TechnicalSummary.Replace(" Range:", " Resolution model reference:");
         }
     }
     private void DetectorGeometryEdited() { InvalidateDetectorSpectrum(); GeometryChanged?.Invoke(); }
@@ -90,7 +139,10 @@ public partial class MainViewModel
         }
         if (name is "DetectorMaterial" or "DetectorDensityGcm3" or "DetectorRadiusMm" or "DetectorLengthMm" or "Topology" or "CrystalShape" or "WidthMm" or "HeightMm" or "ThicknessMm" or "CoeffA" or "CoeffB" or "CoeffC" or "ResolutionMinKeV" or "ResolutionMaxKeV" or "ReflectorThicknessMm" or "CasingThicknessMm" or "WindowThicknessMm" or "WindowMaterial" or "LightGuideThicknessMm" or "FrontDeadLayerMm" or "SideDeadLayerMm" or "RearDeadLayerMm" || name?.StartsWith("Coaxial") == true || name?.StartsWith("Well") == true || name is "EnablePmtBackscatter" or "OpticalWindowThicknessMm" or "OpticalWindowMaterial" or "PmtLengthMm" or "PmtDensityGcm3")
         {
+            bool newlyCustom = !_detectorEdited;
             _detectorEdited=true;
+            if (newlyCustom) NotifyDetectorBrowser();
+            OnPropertyChanged(nameof(ShowDetectorDeadLayers));
             OnPropertyChanged(nameof(DetectorTechnicalSummary)); OnPropertyChanged(nameof(SelectedDetectorPresetId)); OnPropertyChanged(nameof(DetectorSummaryBadge));
         }
     }
@@ -138,7 +190,17 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(BrowserDetectorPreset)); OnPropertyChanged(nameof(DetectorTechnicalSummary)); OnPropertyChanged(nameof(SelectedDetectorPresetId));
     }
 
-    public string SaveDetectorConfiguration() => DetectorConfigurationPersistence.Save(CreateSimulationConfig());
+    public string SaveDetectorConfiguration()
+    {
+        var config = CreateSimulationConfig();
+        foreach (var material in config.CustomMaterials)
+        {
+            if (material.CanNormalize && !material.IsNormalized) material.AutoNormalize();
+            var errors = material.ValidationErrors().ToArray();
+            if (errors.Length > 0) throw new ArgumentException(material.Name + ": " + string.Join("; ", errors));
+        }
+        return DetectorConfigurationPersistence.Save(config);
+    }
     public void LoadDetectorConfiguration(string json)
     {
         if (!CanEditParameters) return;
@@ -178,6 +240,7 @@ public partial class MainViewModel
         }
         finally { _isApplyingPreset=false; }
         OnPropertyChanged(nameof(SelectedPresetIndex)); OnPropertyChanged(nameof(BrowserDetectorPreset)); OnPropertyChanged(nameof(DetectorTechnicalSummary)); OnPropertyChanged(nameof(SelectedDetectorPresetId));
+        NotifyDetectorBrowser();
         GeometryChanged?.Invoke(); InvalidateDetectorSpectrum();
     }
 }

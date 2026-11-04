@@ -114,6 +114,8 @@ if (!capture)
             ()=>locked.ApplyPreset(0),
             ()=>locked.ApplyPreset(selected),
             ()=>locked.BrowserDetectorPreset=MainViewModel.Presets[3],
+            ()=>locked.DetectorCategory=DetectorLibrary.Categories[0],
+            ()=>locked.SelectedDetectorPresetChoice=other.DetectorPresetChoices.First(c=>c.Preset!=null),
             ()=>locked.SelectedDetectorPresetId="nai-3x3",
             ()=>locked.LoadDetectorConfiguration(saved)
         })

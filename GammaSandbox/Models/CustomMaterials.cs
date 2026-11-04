@@ -133,6 +133,18 @@ namespace GammaSandbox.Models
 
     public class MaterialElementFraction : INotifyPropertyChanged
     {
+        private double? _effectiveMassFractionPercent;
+        [JsonIgnore]
+        public string EffectiveMassFractionText => _effectiveMassFractionPercent is double value ? value.ToString("0.######") + "%" : "—";
+        [JsonIgnore]
+        public double? EffectiveMassFractionPercent => _effectiveMassFractionPercent;
+        internal void SetEffectiveMassFraction(double? value)
+        {
+            if (Nullable.Equals(_effectiveMassFractionPercent, value)) return;
+            _effectiveMassFractionPercent = value;
+            OnPropertyChanged(nameof(EffectiveMassFractionPercent));
+            OnPropertyChanged(nameof(EffectiveMassFractionText));
+        }
         private string _elementSymbol = "H";
         private double _massFractionPercent = 100.0;
 
@@ -149,6 +161,7 @@ namespace GammaSandbox.Models
                     _elementSymbol = value ?? string.Empty;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(DisplayName));
+                    OnPropertyChanged(nameof(SelectedElement));
                 }
             }
         }
@@ -159,13 +172,16 @@ namespace GammaSandbox.Models
             get => _massFractionPercent;
             set
             {
-                if (Math.Abs(_massFractionPercent - value) > 1e-9)
+                if (!_massFractionPercent.Equals(value))
                 {
                     _massFractionPercent = value;
                     OnPropertyChanged();
                 }
             }
         }
+
+        [JsonIgnore]
+        public ElementItem? SelectedElement => PeriodicTable.Find(_elementSymbol);
 
         [JsonIgnore]
         public string DisplayName
@@ -239,7 +255,7 @@ namespace GammaSandbox.Models
             get => _densityGcm3;
             set
             {
-                if (Math.Abs(_densityGcm3 - value) > 1e-9)
+                if (!_densityGcm3.Equals(value))
                 {
                     _densityGcm3 = value;
                     OnPropertyChanged();
@@ -325,19 +341,17 @@ namespace GammaSandbox.Models
 
         private void OnElementPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
-            NotifyCalculated();
+            if (e.PropertyName is nameof(MaterialElementFraction.MassFractionPercent) or nameof(MaterialElementFraction.ElementSymbol)) NotifyCalculated();
         }
 
         public void AddElement(MaterialElementFraction element)
         {
-            element.PropertyChanged += OnElementPropertyChanged;
             _elements.Add(element);
             NotifyCalculated();
         }
 
         public void RemoveElement(MaterialElementFraction element)
         {
-            element.PropertyChanged -= OnElementPropertyChanged;
             _elements.Remove(element);
             NotifyCalculated();
         }
@@ -346,7 +360,12 @@ namespace GammaSandbox.Models
         public double TotalFractionPercent => _elements.Sum(e => e.MassFractionPercent);
 
         [JsonIgnore]
-        public bool IsNormalized => Math.Abs(TotalFractionPercent - 100.0) <= 0.05;
+        public const double NormalizationTolerancePercent = 0.000001;
+        [JsonIgnore]
+        public bool CanNormalize => _elements.Count > 0 && double.IsFinite(TotalFractionPercent) && TotalFractionPercent > 0 &&
+            _elements.All(e => double.IsFinite(e.MassFractionPercent) && e.MassFractionPercent >= 0);
+        public bool IsNormalized => _elements.Count > 0 && _elements.All(e => double.IsFinite(e.MassFractionPercent) && e.MassFractionPercent >= 0)
+            && Math.Abs(TotalFractionPercent - 100.0) <= NormalizationTolerancePercent;
 
         [JsonIgnore]
         public string TotalFractionDisplay
@@ -354,7 +373,7 @@ namespace GammaSandbox.Models
             get
             {
                 double tot = TotalFractionPercent;
-                return IsNormalized ? $"Total: {tot:F1}% ✓" : $"Total: {tot:F1}% (Click Normalize)";
+                return IsNormalized ? $"Total: {tot:G10}% ✓" : $"Total: {tot:G10}% (Click Normalize)";
             }
         }
 
@@ -374,18 +393,36 @@ namespace GammaSandbox.Models
         public void AutoNormalize()
         {
             double tot = TotalFractionPercent;
-            if (tot <= 0.0 || _elements.Count == 0) return;
+            if (!double.IsFinite(tot) || tot <= 0.0 || _elements.Count == 0 ||
+                _elements.Any(e => !double.IsFinite(e.MassFractionPercent) || e.MassFractionPercent < 0)) return;
             foreach (var el in _elements)
             {
-                el.MassFractionPercent = Math.Round((el.MassFractionPercent / tot) * 100.0, 4);
+                el.MassFractionPercent = (el.MassFractionPercent / tot) * 100.0;
             }
             NotifyCalculated();
+        }
+
+        public IEnumerable<string> ValidationErrors(bool allowNormalization = false)
+        {
+            if (string.IsNullOrWhiteSpace(Id) || string.IsNullOrWhiteSpace(Name)) yield return "A material ID and name are required.";
+            if (!double.IsFinite(DensityGcm3) || DensityGcm3 <= 0) yield return "Density must be positive and finite.";
+            if (_elements.Count == 0) yield return "Add at least one element.";
+            if (_elements.Any(e => !PeriodicTable.TryGetElement(e.ElementSymbol, out _))) yield return "Choose valid element symbols.";
+            if (_elements.GroupBy(e => e.ElementSymbol, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1)) yield return "Combine duplicate element rows.";
+            if (_elements.Any(e => !double.IsFinite(e.MassFractionPercent) || e.MassFractionPercent < 0)) yield return "Mass amounts must be finite and nonnegative.";
+            if (_elements.Count > 0 && !CanNormalize) yield return "Enter finite, nonnegative mass amounts with a positive total.";
+            if (!allowNormalization && CanNormalize && !IsNormalized) yield return "Stored mass fractions must total 100%.";
         }
 
         public void NormalizeFractions() => AutoNormalize();
 
         public void NotifyCalculated()
         {
+            double total = TotalFractionPercent;
+            bool valid = CanNormalize;
+            foreach (var element in _elements)
+                element.SetEffectiveMassFraction(valid ? element.MassFractionPercent / total * 100.0 : null);
+            OnPropertyChanged(nameof(CanNormalize));
             OnPropertyChanged(nameof(TotalFractionPercent));
             OnPropertyChanged(nameof(IsNormalized));
             OnPropertyChanged(nameof(TotalFractionDisplay));
