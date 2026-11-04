@@ -379,6 +379,8 @@ internal static class Program
             Environment.SetEnvironmentVariable("GS_GEOMETRY_AUDIT", null);
         }
 
+        ResidentMaterialChecks.Run();
+
         Console.WriteLine("\n==================================================");
         Console.WriteLine("ALL CUSTOM MATERIALS REGRESSION TESTS PASSED! ✓");
         Console.WriteLine("==================================================");

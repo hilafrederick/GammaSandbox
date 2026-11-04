@@ -122,6 +122,9 @@ public partial class MainViewModel
             current.ReflectorThicknessMm=ReflectorThicknessMm; current.CasingThicknessMm=CasingThicknessMm; current.WindowThicknessMm=WindowThicknessMm; current.WindowMaterial=WindowMaterial;
             current.Scintillator=new() {OpticalWindowThicknessMm=OpticalWindowThicknessMm,EnablePmtBackscatter=EnablePmtBackscatter,PmtLengthMm=PmtLengthMm,PmtDensityGcm3=PmtDensityGcm3};
             current.Coaxial.OuterDeadLayerMm=CoaxialOuterDeadLayerMm; current.Coaxial.InnerDeadLayerMm=CoaxialInnerDeadLayerMm;
+            current.Coaxial.CopperCupThicknessMm=CoaxialCopperCupThicknessMm;
+            current.Coaxial.CopperCupLengthMm=CoaxialCopperCupLengthMm;
+            current.Coaxial.CopperCupBottomMm=CoaxialCopperCupBottomMm;
             current.Assumptions=$"Edited from {p.Id}; inspect the current dimensions and passive layers. Original preset assumptions may no longer apply.";
             current.ResolutionProvenance="User-edited configuration; original preset reference is not a calibration of these edits.";
             return current.TechnicalSummary.Replace(" Range:", " Resolution model reference:");
@@ -182,6 +185,9 @@ public partial class MainViewModel
         _useMaterialDensityOverride=p.UseMaterialDensityOverride || p.UseIndependentGeometry;
         _expandedCoaxial=p.UseExpandedCoaxial;
         FrontDeadLayerMm=p.FrontDeadLayerMm; SideDeadLayerMm=p.SideDeadLayerMm; RearDeadLayerMm=p.RearDeadLayerMm;
+        CoaxialCopperCupThicknessMm=p.Coaxial.CopperCupThicknessMm;
+        CoaxialCopperCupLengthMm=p.Coaxial.CopperCupLengthMm;
+        CoaxialCopperCupBottomMm=p.Coaxial.CopperCupBottomMm;
         // Restore historical inactive values too: they are present in legacy IPC even when unused.
         if(p.Topology != "well_type") { WellRadiusMm=8.5; WellDepthMm=39; WellLinerThicknessMm=0.5; WellLinerMaterial="G4_Al"; }
         if(p.Topology != "coaxial") { CoaxialCoreRadiusMm=5; CoaxialCoreDepthMm=50; CoaxialOuterDeadLayerMm=0.7; CoaxialInnerDeadLayerMm=0.3; CoaxialBulletRadiusMm=8; CoaxialBoreTipRadiusMm=5; CoaxialContactPinRadiusMm=1.2; CoaxialContactPinLengthMm=20; }
@@ -224,6 +230,9 @@ public partial class MainViewModel
             ReflectorThicknessMm=c.ReflectorThicknessMm; CasingThicknessMm=c.CasingThicknessMm; WindowThicknessMm=c.WindowThicknessMm; WindowMaterial=c.WindowMaterial; LightGuideThicknessMm=c.LightGuideThicknessMm;
             WellRadiusMm=c.Well.RadiusMm; WellDepthMm=c.Well.DepthMm; WellLinerThicknessMm=c.Well.LinerThicknessMm; WellLinerMaterial=c.Well.LinerMaterial;
             CoaxialCoreRadiusMm=c.Coaxial.CoreRadiusMm; CoaxialCoreDepthMm=c.Coaxial.CoreDepthMm; CoaxialOuterDeadLayerMm=c.Coaxial.OuterDeadLayerMm; CoaxialInnerDeadLayerMm=c.Coaxial.InnerDeadLayerMm; CoaxialBulletRadiusMm=c.Coaxial.BulletRadiusMm; CoaxialBoreTipRadiusMm=c.Coaxial.BoreTipRadiusMm; CoaxialContactPinRadiusMm=c.Coaxial.ContactPinRadiusMm; CoaxialContactPinLengthMm=c.Coaxial.ContactPinLengthMm;
+            CoaxialCopperCupThicknessMm=c.Coaxial.CopperCupThicknessMm;
+            CoaxialCopperCupLengthMm=c.Coaxial.CopperCupLengthMm;
+            CoaxialCopperCupBottomMm=c.Coaxial.CopperCupBottomMm;
             OpticalWindowThicknessMm=c.Scintillator.OpticalWindowThicknessMm; OpticalWindowMaterial=c.Scintillator.OpticalWindowMaterial; EnablePmtBackscatter=c.Scintillator.EnablePmtBackscatter; PmtLengthMm=c.Scintillator.PmtLengthMm; PmtDensityGcm3=c.Scintillator.PmtDensityGcm3;
             DetectorXMm=c.DetectorXMm; DetectorYMm=c.DetectorYMm; DetectorZMm=c.DetectorZMm; DetectorTiltThetaDeg=c.DetectorTiltThetaDeg; DetectorAzimuthPhiDeg=c.DetectorAzimuthPhiDeg;
             SourceInWell=c.SourceInWell;

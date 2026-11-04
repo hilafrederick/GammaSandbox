@@ -111,7 +111,7 @@ void PrintUsage(const char* progName)
               << "  --max-energy <keV>  Maximum spectrum energy in keV (default: 3000.0)\n"
               << "  --output <path>     Output JSON spectrum filepath (default: spectrum.json)\n"
               << "  --progress          Emit PROGRESS:<pct>:<elapsed> to stdout during run\n"
-              << "  --source <mode>     Source mode: 'cascade' (Co-60), 'cs137', 'mono' (default: cascade)\n"
+              << "  --source <mode>     'cascade' (Co-60 decay), 'cs137' (Cs-137 decay), 'mono' (one photon)\n"
               << "  --energy <keV>      Monoenergetic gamma energy (default: 1332.5)\n"
               << "  --seed <S>          Random number generator seed\n"
               << "  --help              Display this help message\n";
@@ -124,6 +124,7 @@ int main(int argc, char** argv)
     unsigned int hw = std::thread::hardware_concurrency();
     config.nThreads = (hw > 0) ? static_cast<int>(hw) : 4;
     bool daemonMode = false;
+    bool sourceOverridden = false;
 
     // Check for --config first
     for (int i = 1; i < argc; ++i) {
@@ -158,19 +159,43 @@ int main(int argc, char** argv)
             config.emitProgress = true;
         } else if (arg == "--source" && i + 1 < argc) {
             std::string src = argv[++i];
-            config.source.isotope = src;
+            auto& source = config.source;
             if (src == "cascade" || src == "co60" || src == "Co60") {
-                config.source.type = "discrete";
-                config.source.discrete_lines = { { 1173.228, 0.9985 }, { 1332.492, 0.9998 } };
+                source.source_mode = "radioactive_decay";
+                source.type = "ion";
+                source.isotope = "Co60";
+                source.z = 27;
+                source.a = 60;
             } else if (src == "cs137" || src == "Cs137") {
-                config.source.type = "discrete";
-                config.source.discrete_lines = { { 661.657, 0.851 } };
+                source.source_mode = "radioactive_decay";
+                source.type = "ion";
+                source.isotope = "Cs137";
+                source.z = 55;
+                source.a = 137;
             } else if (src == "mono") {
-                config.source.type = "discrete";
-                config.source.discrete_lines.clear();
+                source.source_mode = "discrete_lines";
+                source.type = "discrete";
+                source.isotope = "mono";
+                source.z = 0;
+                source.a = 0;
             } else {
-                config.source.type = "discrete";
+                std::cerr << "[ERROR] Unsupported --source: " << src << std::endl;
+                return 1;
             }
+            // A CLI source replaces a loaded inventory/energy distribution, while
+            // retaining its geometry and explicit timing policy.
+            source.nuclides.clear();
+            source.discrete_lines.clear();
+            source.spectrum_bins.clear();
+            source.isomer_level = 0;
+            source.isomer_energy_kev = 0;
+            source.float_level_base.clear();
+            source.evolve_activity = false;
+            source.acquisition_history_offset = 0;
+            // The loaded signature no longer describes this source.
+            source.source_model_version = 0;
+            source.source_signature.clear();
+            sourceOverridden = true;
         } else if (arg == "--energy" && i + 1 < argc) {
             config.source.mono_energy_kev = std::stod(argv[++i]);
         } else if (arg == "--topology" && i + 1 < argc) {
@@ -210,6 +235,24 @@ int main(int argc, char** argv)
         } else if (arg == "--help" || arg == "-h") {
             PrintUsage(argv[0]);
             return 0;
+        }
+    }
+
+    if (sourceOverridden) {
+        if (config.source.source_mode == "discrete_lines" &&
+            (!std::isfinite(config.source.mono_energy_kev) || config.source.mono_energy_kev <= 0)) {
+            std::cerr << "[ERROR] Monoenergetic photon energy must be positive and finite." << std::endl;
+            return 1;
+        }
+        if (config.source.z == 55 && config.source.a == 137 &&
+            config.source.timing_policy == "local_decay_block_v1") {
+            std::cerr << "[ERROR] Cs-137 requires the explicit legacy timing policy." << std::endl;
+            return 1;
+        }
+        if (config.source.record_decay_photons && (config.source.source_mode != "radioactive_decay" ||
+            config.source.timing_policy != "local_decay_block_v1")) {
+            std::cerr << "[ERROR] Decay-photon diagnostics require a local radioactive decay source." << std::endl;
+            return 1;
         }
     }
 
@@ -316,6 +359,12 @@ int main(int argc, char** argv)
                 nextConfig.streamOutput = true;
                 if (isInitialized && config.physics != nextConfig.physics) {
                     std::cout << "ERROR:Physics change requires a fresh worker process" << std::endl;
+                    continue;
+                }
+                // Geant4 materials are process-wide and immutable once physics
+                // tables exist. Reject before changing geometry or random state.
+                if (isInitialized && !config.HasSameCustomMaterials(nextConfig)) {
+                    std::cout << "ERROR:Custom material changes require a fresh worker process" << std::endl;
                     continue;
                 }
                 try { ValidatePhysicsCheckpoint(nextConfig.restoreEngineStatusPath, nextConfig.physics, nextConfig.source.source_signature); }

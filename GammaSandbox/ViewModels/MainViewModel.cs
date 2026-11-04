@@ -88,10 +88,6 @@ namespace GammaSandbox.ViewModels
             public long PreviousDrainedEvents { get; set; }
             public long PreviousDrainedScoredEvents { get; set; }
 
-            public double ProgressFraction => Hits.Length > 0 
-                ? (double)DrainedHitIndex / Hits.Length 
-                : 1.0;
-
             public int[]? PulseHistories { get; }
             public double PacedElapsedSeconds { get; set; }
             public bool IsComplete => PulseHistories != null
@@ -216,7 +212,6 @@ namespace GammaSandbox.ViewModels
         }
 
         // Run Control (Continue & Invalidation)
-        private long _continueRunCount = 0;
         private readonly string _sharedEngineStatusPath = Path.Combine(Path.GetTempPath(), $"g4_engine_status_{Environment.ProcessId}.rndm");
         private byte[]? _lastCommittedEngineStatusBytes = null;
         private bool _isApplyingPreset = false;
@@ -256,6 +251,9 @@ namespace GammaSandbox.ViewModels
         private double _coaxialBoreTipRadiusMm = 5.0;
         private double _coaxialContactPinRadiusMm = 1.2;
         private double _coaxialContactPinLengthMm = 20.0;
+        private double _coaxialCopperCupThicknessMm = 0.8;
+        private double _coaxialCopperCupLengthMm = 105.0;
+        private double _coaxialCopperCupBottomMm = 3.0;
 
         // Scintillator Optical Interface & PMT Dynode Modeling
         private double _opticalWindowThicknessMm = 3.0;
@@ -1172,6 +1170,24 @@ namespace GammaSandbox.ViewModels
                     GeometryChanged?.Invoke();
                 }
             }
+        }
+
+        public double CoaxialCopperCupThicknessMm
+        {
+            get => _coaxialCopperCupThicknessMm;
+            set { if (SetField(ref _coaxialCopperCupThicknessMm, value)) DetectorGeometryEdited(); }
+        }
+
+        public double CoaxialCopperCupLengthMm
+        {
+            get => _coaxialCopperCupLengthMm;
+            set { if (SetField(ref _coaxialCopperCupLengthMm, value)) DetectorGeometryEdited(); }
+        }
+
+        public double CoaxialCopperCupBottomMm
+        {
+            get => _coaxialCopperCupBottomMm;
+            set { if (SetField(ref _coaxialCopperCupBottomMm, value)) DetectorGeometryEdited(); }
         }
 
         public bool SourceInWell
@@ -5066,7 +5082,10 @@ namespace GammaSandbox.ViewModels
                     BulletRadiusMm = CoaxialBulletRadiusMm,
                     BoreTipRadiusMm = CoaxialBoreTipRadiusMm,
                     ContactPinRadiusMm = CoaxialContactPinRadiusMm,
-                    ContactPinLengthMm = CoaxialContactPinLengthMm
+                    ContactPinLengthMm = CoaxialContactPinLengthMm,
+                    CopperCupThicknessMm = CoaxialCopperCupThicknessMm,
+                    CopperCupLengthMm = CoaxialCopperCupLengthMm,
+                    CopperCupBottomMm = CoaxialCopperCupBottomMm
                 },
                 Scintillator = new ScintillatorConfig
                 {
@@ -5243,7 +5262,6 @@ namespace GammaSandbox.ViewModels
 
             if (!accumulate)
             {
-                _continueRunCount = 0;
                 IsSpectrumStale = false;
                 DeleteSharedEngineStatus();
             }
@@ -5347,7 +5365,6 @@ namespace GammaSandbox.ViewModels
             _pendingRunTargetHistories = null;
             CurrentSpectrum = null;
             OnPropertyChanged(nameof(RunButtonText));
-            _continueRunCount = 0;
             IsSpectrumStale = false;
             DeleteSharedEngineStatus();
 
@@ -5721,7 +5738,6 @@ namespace GammaSandbox.ViewModels
                     if (cancelToken.IsCancellationRequested || !IsContinuousAcquiring) break;
 
                     long batchSeed = Seed;
-                    _continueRunCount++;
 
                     long available = clock.MaximumHistories - _totalProducedEvents;
                     if (available <= 0)
@@ -5903,7 +5919,6 @@ namespace GammaSandbox.ViewModels
             bool canReuseExisting = (CurrentSpectrum != null && !IsSpectrumStale && IsAcquisitionConfigurationCompatible && CurrentSpectrum.TotalSimulatedHistories > 0);
             if (!canReuseExisting)
             {
-                _continueRunCount = 0;
                 CurrentSpectrum = null;
                 _rois.Clear();
                 DeleteSharedEngineStatus();

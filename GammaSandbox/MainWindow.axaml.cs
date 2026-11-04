@@ -153,7 +153,6 @@ namespace GammaSandbox
         private double _axisDragStartXMax;
         private double _axisDragStartXMin;
         private double _axisDragStartYMax;
-        private double _axisDragStartYMin;
         private bool _axisDragHasMarker = false;
         private double _axisDragStartMarkerX = 0;
         private double _axisDragStartMarkerAlpha = 0.5;
@@ -434,11 +433,11 @@ namespace GammaSandbox
 
                 if (!canUpdateInPlace)
                 {
-                    RebuildPlotStructure(spectrum, n, isLog, showRaw, nuclide, nuclideId, topology);
+                    RebuildPlotStructure(spectrum, n, isLog, showRaw, nuclideId, topology);
                 }
                 else
                 {
-                    UpdatePlotDataInPlace(spectrum, n, isLog, showRaw, nuclide);
+                    UpdatePlotDataInPlace(spectrum, n, isLog, showRaw);
                 }
             }
 
@@ -449,8 +448,7 @@ namespace GammaSandbox
             McaSpectrum spectrum,
             int n,
             bool isLog,
-            bool showRaw,
-            NuclideDefinition? nuclide)
+            bool showRaw)
         {
             double maxBroadened = 0.0;
             double deltaE = spectrum.KeVPerChannel;
@@ -502,7 +500,7 @@ namespace GammaSandbox
                 ? (maxBroadened > 0 ? maxBroadened * 1.15 : 1.0) 
                 : Math.Max(10.0, maxBroadened * 1.15);
 
-            ApplyAxisLimits(spectrum, maxBroadened, yUpper, isLog);
+            ApplyAxisLimits(spectrum, yUpper, isLog);
 
             RebuildRoiAndFitPlottables(spectrum, isLog, maxBroadened, deltaE);
             RebuildExpectedLinePlottables();
@@ -517,7 +515,6 @@ namespace GammaSandbox
             int n,
             bool isLog,
             bool showRaw,
-            NuclideDefinition? nuclide,
             string nuclideId,
             string topology)
         {
@@ -593,7 +590,7 @@ namespace GammaSandbox
                 ? (maxBroadened > 0 ? maxBroadened * 1.15 : 1.0) 
                 : Math.Max(10.0, maxBroadened * 1.15);
 
-            ApplyAxisLimits(spectrum, maxBroadened, yUpper, isLog);
+            ApplyAxisLimits(spectrum, yUpper, isLog);
             RebuildExpectedLinePlottables();
 
             _markerPlottable = null;
@@ -867,7 +864,7 @@ namespace GammaSandbox
             }
         }
 
-        private void ApplyAxisLimits(McaSpectrum spectrum, double maxBroadened, double yUpper, bool isLog)
+        private void ApplyAxisLimits(McaSpectrum spectrum, double yUpper, bool isLog)
         {
             if (!_viewModel.IsContinuousAcquiring)
             {
@@ -998,7 +995,6 @@ namespace GammaSandbox
                 _isDraggingYAxis = true;
                 _axisDragStartPos = pos;
                 _axisDragStartYMax = PlotControl.Plot.Axes.GetLimits().Top;
-                _axisDragStartYMin = PlotControl.Plot.Axes.GetLimits().Bottom;
                 e.Pointer.Capture(PlotControl);
                 e.Handled = true;
             }
@@ -1764,16 +1760,6 @@ namespace GammaSandbox
         private void OnHistories10kClicked(object? sender, RoutedEventArgs e)
         {
             _viewModel.TotalEvents = 10_000;
-        }
-
-        private void OnHistories50kClicked(object? sender, RoutedEventArgs e)
-        {
-            _viewModel.TotalEvents = 50_000;
-        }
-
-        private void OnHistories100kClicked(object? sender, RoutedEventArgs e)
-        {
-            _viewModel.TotalEvents = 100_000;
         }
 
 

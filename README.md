@@ -94,7 +94,7 @@ GammaSandbox supports three core detector topologies with full material, housing
 Sources can be configured in three distinct emission modes:
 
 1. **Radioactive Decay Mode (`data/radionuclides.json`)**:
-   - Built-in validated nuclear decay data for **21 radionuclides and natural decay series**:
+   - Canonical catalog of **50 radionuclides and natural decay series** in `data/radionuclides.json`:
      - **Calibration & Reference**: **Cs-137** ($661.7\text{ keV}$ + Ba K X-rays), **Co-60** ($1173.2, 1332.5\text{ keV}$ cascade), **Na-22** ($511.0\text{ keV }\beta^+ + 1274.5\text{ keV}$), **Am-241** ($59.5\text{ keV} + 26.3\text{ keV} + \text{Np L X-rays}$), **Cd-109** ($88.0\text{ keV} + \text{Ag K X-rays}$), **Ba-133** ($31\text{–}383.8\text{ keV}$ multi-line), **Eu-152** ($40.1\text{–}1408.0\text{ keV}$ 11-line cascade), **Co-57** ($122.1, 136.5\text{ keV}$), **Mn-54** ($834.8\text{ keV}$).
      - **Natural Decay Chains & Environmental Progeny**: **K-40** ($1460.8\text{ keV}$), **Ra-226** ($186.2\text{ keV}$ + progeny), **U-238 Series** (secular equilibrium progeny including **Pb-214** and **Bi-214** from $295.2\text{ keV}$ to $1764.5\text{ keV}$), **Th-232 Series** (secular equilibrium progeny including **Ac-228**, **Pb-212**, **Tl-208** up to $2614.5\text{ keV}$).
      - **Isomers, Fission & Medical**: **In-116m** (metastable isomer at $127.3\text{ keV}$ emitting $1293.6, 1097.3, 416.9, 138.3\text{ keV}$), **Cs-134** ($563.2\text{–}1365.2\text{ keV}$ cascade), **I-131** ($80.2\text{–}722.9\text{ keV}$).
@@ -108,7 +108,7 @@ Sources can be configured in three distinct emission modes:
    - Define arbitrary monoenergetic or multi-line photon sources with custom energies ($\text{keV}$) and relative intensities, including presets for calibration ladders and annihilation benchmarks.
    - Each history emits one independent primary photon. Positive intensities are normalized into sampling probabilities; for example, weights 1 and 3 give 25% and 75%. Expected photon tallies and ROI efficiencies use those same probabilities. Legacy text imports may contain a Group column, which is ignored. Use Radioactive Decay for physical coincidence cascades.
 3. **Continuous Histogram Spectrum Mode**:
-   - Sample continuous energy distributions via piecewise bin histograms ($E_{\text{min}}, E_{\text{max}}, w_i$), with presets for $150\text{ kVp}$ Tungsten Bremsstrahlung X-ray tubes, terrestrial environmental backgrounds, and flat efficiency response sweeps.
+   - Sample continuous energy distributions via piecewise bin histograms ($E_{\text{min}}, E_{\text{max}}, w_i$), with four presets: a **100-kVp tungsten X-ray tube with 2.5 mm Al filtration**, a **50-kVp soft X-ray tube with Be window**, a **uniform continuum from 50–1500 keV**, and **Sr-90/Y-90 beta bremsstrahlung**. These are photon spectrum templates; the beta bremsstrahlung preset samples photons rather than transporting a radioactive beta source.
    - Each history emits one independent primary photon sampled from the weighted bins. Both photon-only modes retain transport-generated secondary particles.
 
 ---
@@ -201,7 +201,7 @@ GammaSandbox/
     │   ├── DetectorSchematicControl.cs       # 2D Engineering Cross-Section Schematic Canvas
     │   └── EventDisplay3DControl.cs          # 3D Perspective Geometry & Particle Trajectory Viewport
     ├── data/
-    │   └── radionuclides.json                # 21-Radionuclide Decay, Progeny & Cascade Library
+    │   └── radionuclides.json                # 50-Entry Radionuclide Catalog
     └── native/
         └── g4_worker_nai/                    # Headless Native C++ Geant4 Monte Carlo Worker
             ├── CMakeLists.txt                # CMake Build Configuration
@@ -228,6 +228,7 @@ cd GammaSandbox\native\g4_worker_nai
 build.bat
 ```
 This compiles the headless worker executable to `GammaSandbox\native\g4_worker_nai\build\Release\g4_worker_nai.exe`.
+The script uses `CMAKE_EXE` when set, otherwise searches `PATH` and the Visual Studio installation discovered by `vswhere`. Set `CMAKE_GENERATOR` to select a generator (for example, `Visual Studio 17 2022`); otherwise CMake uses its default or existing build cache. A generator change requires a separate or clean CMake build directory. `GEANT4_DIR` defaults to `C:\Custom\Geant4` and denotes the directory containing `install`. Ninja builds require a matching x64 MSVC developer environment.
 
 ### 2. Build & Launch the Desktop Application
 ```cmd
@@ -244,6 +245,8 @@ build\build-release.bat 1.0.0
 This compiles the native worker, publishes the .NET 10 desktop app, enforces English-only satellite resources, stages required Geant4 datasets, and produces final deliverables in `dist/`:
 - `dist\GammaSandbox-v1.0.0-Portable.zip` (standalone portable distribution with bundled worker and data)
 - `dist\GammaSandbox-v1.0.0-Setup.exe` (Inno Setup 6 64-bit installer)
+
+The release script passes the selected CMake executable and generator to the native build. It uses MSVC `dumpbin` to stage the worker's transitive DLL imports, including required Geant4 and C++ runtimes, without bundling unused visualization plugins. Windows system DLLs remain supplied by Windows. `dotnet publish` stages the canonical radionuclide catalog.
 
 ### Keyboard Shortcuts
 | Shortcut | Action |
@@ -263,15 +266,32 @@ GammaSandbox includes a comprehensive 25-stage automated verification suite in `
 dotnet run --project GammaSandbox\GammaSandbox.csproj -- --test-ipc
 ```
 
-Focused regression projects cover acquisition physics, streaming playback, engine startup, and rendering:
+From the repository root, build Release and run all default regression projects to cover source identity, physics settings, detector and material round-trips, acquisition, playback, setup transactions, and rendering:
 
 ```cmd
+dotnet build GammaSandbox.slnx -c Release --no-restore
+dotnet run --project tests\ContinuousRenderingRegression
+dotnet run --project tests\CustomMaterialsRegression
 dotnet run --project tests\DecayAcquisitionRegression
-dotnet run --project tests\PhysicalAcquisitionRegression
-dotnet run --project tests\SpectrumPlaybackRegression
+dotnet run --project tests\DecaySeriesRegression
+dotnet run --project tests\DecayTimingRegression
+dotnet run --project tests\DetectorLibraryRegression
 dotnet run --project tests\EngineStartupRegression
+dotnet run --project tests\ExpectedLinesRegression
+dotnet run --project tests\ExperimentSetupTransactionalRegression
+dotnet run --project tests\ExtendedDecaySeriesRegression
+dotnet run --project tests\PhotonPresetRegression
+dotnet run --project tests\PhysicalAcquisitionRegression
+dotnet run --project tests\PhysicsConfigurationRegression
 dotnet run --project tests\ProjectionRegression
+dotnet run --project tests\SettingsAcquisitionRegression
+dotnet run --project tests\SourceStateSyncRegression
+dotnet run --project tests\SpectrumPlaybackRegression
+ctest --test-dir GammaSandbox\native\g4_worker_nai\build -C Release --output-on-failure
+py -3 tests\DetectorLibraryRegression\source_guards.py
 ```
+
+Run `dotnet restore GammaSandbox.slnx` before a first build. Native CTests require a worker build with `BUILD_TESTING` enabled (the default); invoke `ctest` from the selected CMake installation's `bin` directory if it is not on `PATH`. Source guards require Python 3. `CustomMaterialsRegression` also runs native resident-worker checks, so build the worker and make its Geant4 environment available first.
 
 Add `-- --native` to the physical acquisition regression command to exercise one-history runs, custom channels, and linked batch increments and free-running continuous acquisition against the Geant4 worker in all three source modes.
 
@@ -279,12 +299,12 @@ Add `-- --native` to the physical acquisition regression command to exercise one
 - **Tests 1–8**: End-to-end IPC, volumetric vial/Marinelli self-attenuation, Well-Type $4\pi$ efficiency & Co-60 True Coincidence Summing ($2505.7\text{ keV}$), Coaxial HPGe dead layers, LaBr₃(Ce) & BGO high-$Z$ photofraction, Lead Castle X-ray fluorescence ($75\text{ keV}$) & Graded-Z ($\text{Pb/Sn/Cu}$) suppression, and Air vs. Vacuum low-energy transmission.
 - **Tests 9–13**: Multi-nuclide decay kinetics, custom discrete lines, Bremsstrahlung histogram sampling, event-by-event Poisson resolution sampling vs. analytical convolution, and Continuous Mode peak convergence.
 - **Tests 14–19**: Deterministic seed traceability, additive linearity, 10-batch double-convolution audit, 200k Continuous vs. Monolithic convergence, ROI Gaussian curve fitting, and producer-consumer playback pacing.
-- **Tests 20–22**: Configurable MCA gain/channel bin width ($\Delta E$), 3D source/detector polar ($\theta$) and azimuthal ($\phi$) rotations, and expanded 21-radionuclide library validation (including **Eu-152** multi-line cascades).
+- **Tests 20–22**: Configurable MCA gain/channel bin width ($\Delta E$), 3D source/detector polar ($\theta$) and azimuthal ($\phi$) rotations, and catalog-backed source validation (including **Eu-152** multi-line cascades).
 - **Tests 23–24**: **Linear Additivity & Cross-Mode Equivalence Benchmarks** confirming `0 / 2048` raw and smeared channel discrepancies between a monolithic `150,000`-history run, a `100,000 + 50,000` split discrete run, and a `100,000` Continuous Mode run followed by a `50,000` Single Mode run.
 - **Test 25**: **3D Master Assembly Envelope, Well-Type $4\pi$ Efficiency & Spatial ($X,Y,Z$) Offsets**:
   - Validates near-$4\pi$ geometric efficiency (>70% detection efficiency) for in-well Co-57 in $3"\times 3"$ and $2"\times 2"$ NaI well counters as well as HPGe Well counter ($65\times 70\text{ mm}$).
   - Validates bulletized coaxial HPGe with Beryllium entrance window and CeBr₃ scintillator with rear light guide.
-  - Validates physical response to Cartesian translation offsets: lateral translation ($X=+65\text{ mm}$ hit reduction), co-aligned master assembly tracking ($X_{\text{det}} = X_{\text{src}} = +65\text{ mm}$ preserving baseline within statistical tolerance), and axial inverse-square distance falloff ($Z=+90\text{ mm}$).
+  - Validates physical response to Cartesian translation offsets: lateral source translation ($X=+65\text{ mm}$ hit reduction), co-aligned master assembly translation (detector offset $X=+65\text{ mm}$ with zero detector-local source offset, preserving baseline within statistical tolerance), and axial inverse-square distance falloff ($Z=+90\text{ mm}$).
 
 ---
 

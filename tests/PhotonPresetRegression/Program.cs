@@ -68,6 +68,30 @@ Near(ageClock.ExpectedDuring(0, 5.049e10) / expectedDuringParentHalfLife, 1, "Co
 vm.PhotonNormalizationIndex = 0;
 Near(vm.ActiveAcquisitionClock.RateAtTime(5.049e10), vm.EffectiveEmissionRate, "Direct rate stays constant");
 
+var flat = SpectrumBinsPresetLibrary.Presets.Single(p => p.Id == "white_continuum");
+Require(flat.Bins.Select(b => (b.EMinKeV, b.EMaxKeV)).SequenceEqual(new[] {
+    (50.0, 300.0), (300.0, 600.0), (600.0, 900.0), (900.0, 1200.0), (1200.0, 1500.0) }),
+    "Flat continuum bin boundaries changed");
+double totalFlatWeight = flat.Bins.Sum(b => b.Weight);
+foreach (var bin in flat.Bins)
+    Near(bin.Weight / totalFlatWeight / (bin.EMaxKeV - bin.EMinKeV), 1.0 / 1450,
+        "Flat continuum probability density must be constant across unequal-width bins", 1e-15);
+var flatVm = new MainViewModel { SelectedEmissionMode = SourceEmissionMode.HistogramSpectrum };
+flatVm.SelectedSpectrumPresetIndex = flatVm.SpectrumBinPresets.ToList().FindIndex(p => p.Id == flat.Id);
+var flatSnapshot = JsonSerializer.Deserialize<ExperimentSetupSnapshot>(JsonSerializer.Serialize(flatVm.CreateConfigurationSnapshot()))!;
+var flatRestored = new MainViewModel(); flatRestored.ApplyConfigurationSnapshot(flatSnapshot);
+Require(flatRestored.SpectrumBins.Select(b => b.Weight).SequenceEqual(flat.Bins.Select(b => b.Weight)),
+    "Flat continuum preset weights changed during settings round trip");
+string uniformSignature = SourceModel.Signature(flatRestored.CreateSimulationConfig());
+// Previously saved spectra/configurations retain their explicit old bin weights.
+for (int i = 0; i < flatSnapshot.SpectrumBins.Count; i++)
+    flatSnapshot.SpectrumBins[i] = flatSnapshot.SpectrumBins[i] with { Weight = 10 };
+flatRestored.ApplyConfigurationSnapshot(flatSnapshot);
+Require(flatRestored.SpectrumBins.All(b => b.Weight == 10), "Loading silently rewrote historical bin weights");
+Require(SourceModel.Signature(flatRestored.CreateSimulationConfig()) != uniformSignature,
+    "Corrected continuum must have a different acquisition source signature");
+Console.WriteLine("PASS flat continuum density, preserved boundaries, settings persistence and historical source identity.");
+
 if (args.Contains("--native"))
 {
     using var service = new Geant4SimulationService();

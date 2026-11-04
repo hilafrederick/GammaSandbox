@@ -29,7 +29,7 @@ set "DIST_DIR=%ROOT_DIR%\dist"
 set "STAGING_DIR=%DIST_DIR%\staging"
 set "ENGINE_STAGING_DIR=%STAGING_DIR%\engine"
 set "ENGINE_DATA_STAGING_DIR=%ENGINE_STAGING_DIR%\data"
-set "GEANT4_DIR=C:\Custom\Geant4"
+if not defined GEANT4_DIR set "GEANT4_DIR=C:\Custom\Geant4"
 set "NATIVE_WORKER_DIR=%ROOT_DIR%\GammaSandbox\native\g4_worker_nai"
 set "NATIVE_WORKER_EXE=%NATIVE_WORKER_DIR%\build\Release\g4_worker_nai.exe"
 
@@ -99,17 +99,30 @@ if defined VS_DIR (
         echo    Initializing Visual Studio x64 toolchain from: %VS_DIR%
         call "%VS_DIR%\VC\Auxiliary\Build\vcvars64.bat" >nul
     )
-    if exist "%VS_DIR%\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin" (
-        set "PATH=%VS_DIR%\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;!PATH!"
-    )
 )
 
-where cmake >nul 2>&1
+if not defined CMAKE_EXE for /f "delims=" %%I in ('where cmake.exe 2^>nul') do if not defined CMAKE_EXE set "CMAKE_EXE=%%I"
+if not defined CMAKE_EXE if defined VS_DIR if exist "%VS_DIR%\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" set "CMAKE_EXE=%VS_DIR%\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
+if not defined CMAKE_EXE (
+    echo [ERROR] CMake not found. Add it to PATH or set CMAKE_EXE.
+    exit /b 1
+)
+"%CMAKE_EXE%" --version >nul 2>&1
 if errorlevel 1 (
-    if not exist "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" (
-        echo [ERROR] CMake could not be located in PATH or Visual Studio installation!
-        exit /b 1
-    )
+    echo [ERROR] Cannot run CMake: %CMAKE_EXE%
+    exit /b 1
+)
+:: Pass these environment variables through to the native build script.
+set "VS_VERSION=unknown"
+if defined VisualStudioVersion set "VS_VERSION=%VisualStudioVersion%"
+if not defined CMAKE_GENERATOR if "%VS_VERSION:~0,2%"=="18" set "CMAKE_GENERATOR=Visual Studio 18 2026"
+if not defined CMAKE_GENERATOR if "%VS_VERSION:~0,2%"=="17" set "CMAKE_GENERATOR=Visual Studio 17 2022"
+echo    CMake executable: %CMAKE_EXE%
+if defined CMAKE_GENERATOR echo    CMake generator: %CMAKE_GENERATOR%
+where dumpbin.exe >nul 2>&1
+if errorlevel 1 (
+    echo [ERROR] MSVC dumpbin.exe is required to stage the native runtime dependency closure.
+    exit /b 1
 )
 
 :: 1.4 Detect Inno Setup Compiler (ISCC.exe)
@@ -206,12 +219,14 @@ if not exist "%ENGINE_STAGING_DIR%" mkdir "%ENGINE_STAGING_DIR%"
 :: 4.1 Native engine executable and runtime DLLs
 echo    * Copying g4_worker_nai.exe...
 copy /Y "%NATIVE_WORKER_EXE%" "%ENGINE_STAGING_DIR%\" >nul
+if errorlevel 1 exit /b 1
 
-echo    * Copying Geant4 unmanaged runtime DLLs...
-copy /Y "%GEANT4_DIR%\install\bin\G4*.dll" "%ENGINE_STAGING_DIR%\" >nul
-copy /Y "%GEANT4_DIR%\install\bin\msvcp140*.dll" "%ENGINE_STAGING_DIR%\" >nul
-copy /Y "%GEANT4_DIR%\install\bin\vcruntime140*.dll" "%ENGINE_STAGING_DIR%\" >nul
-copy /Y "%GEANT4_DIR%\install\bin\concrt140*.dll" "%ENGINE_STAGING_DIR%\" >nul
+echo    * Copying the worker's transitive native runtime DLL dependencies...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%BUILD_DIR%\stage-native-runtime.ps1" -WorkerPath "%NATIVE_WORKER_EXE%" -RuntimeDirectory "%GEANT4_DIR%\install\bin" -Destination "%ENGINE_STAGING_DIR%"
+if errorlevel 1 (
+    echo [ERROR] Failed to stage the native runtime dependency closure!
+    exit /b 1
+)
 
 :: 4.2 Minimal Geant4 Datasets (EMLOW, ENSDFSTATE, PhotonEvaporation, RadioactiveDecay)
 if not exist "%ENGINE_DATA_STAGING_DIR%" mkdir "%ENGINE_DATA_STAGING_DIR%"
@@ -228,11 +243,10 @@ for %%d in (G4EMLOW8.8 G4ENSDFSTATE3.0 PhotonEvaporation6.1.2 RadioactiveDecay6.
     )
 )
 
-:: 4.3 Essential data files
-if not exist "%STAGING_DIR%\data" mkdir "%STAGING_DIR%\data"
-if exist "%ROOT_DIR%\GammaSandbox\data\radionuclides.json" (
-    echo    * Copying data\radionuclides.json...
-    copy /Y "%ROOT_DIR%\GammaSandbox\data\radionuclides.json" "%STAGING_DIR%\data\" >nul
+:: 4.3 Essential data files are staged by dotnet publish.
+if not exist "%STAGING_DIR%\data\radionuclides.json" (
+    echo [ERROR] dotnet publish did not stage data\radionuclides.json!
+    exit /b 1
 )
 
 :: 4.4 Documentation and License

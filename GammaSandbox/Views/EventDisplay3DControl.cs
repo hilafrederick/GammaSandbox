@@ -1065,7 +1065,7 @@ namespace GammaSandbox.Views
             }
 
             // 8. 3D Orientation Gizmo (Corner Compass)
-            RenderAxisGizmo(context, cam, w, h);
+            RenderAxisGizmo(context, cam, h);
 
             // 9. 2D HUD Information Overlay
             RenderHudOverlay(context, vm, w, h);
@@ -2134,7 +2134,7 @@ namespace GammaSandbox.Views
 
         #region Compass & HUD Overlays
 
-        private void RenderAxisGizmo(DrawingContext context, CameraProjection cam, double w, double h)
+        private void RenderAxisGizmo(DrawingContext context, CameraProjection cam, double h)
         {
             // Bottom-left corner coordinate compass
             Point center = new Point(50, h - 50);

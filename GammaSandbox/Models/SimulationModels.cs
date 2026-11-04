@@ -1094,11 +1094,12 @@ namespace GammaSandbox.Models
                 Description = "Constant spectral density flat white photon background across entire gamma detector range.",
                 Bins = new()
                 {
-                    new SpectrumBinItem(50.0, 300.0, 10.0),
-                    new SpectrumBinItem(300.0, 600.0, 10.0),
-                    new SpectrumBinItem(600.0, 900.0, 10.0),
-                    new SpectrumBinItem(900.0, 1200.0, 10.0),
-                    new SpectrumBinItem(1200.0, 1500.0, 10.0)
+                    // Weights are integrated bin probabilities, proportional to width.
+                    new SpectrumBinItem(50.0, 300.0, 25.0),
+                    new SpectrumBinItem(300.0, 600.0, 30.0),
+                    new SpectrumBinItem(600.0, 900.0, 30.0),
+                    new SpectrumBinItem(900.0, 1200.0, 30.0),
+                    new SpectrumBinItem(1200.0, 1500.0, 30.0)
                 }
             },
             new SpectrumBinsPreset
@@ -1663,7 +1664,9 @@ namespace GammaSandbox.Models
                 Id = "Cs-137",
                 Name = "Cs-137",
                 DisplayName = "Cs-137 (661.7 keV Photopeak)",
-                SourceType = NuclideSourceType.DiscreteLines,
+                SourceType = NuclideSourceType.RadioactiveIon,
+                Z = 55,
+                A = 137,
                 HalfLifeSeconds = 30.08 * 365.25 * 86400.0, // 30.08 years
                 HalfLifeDisplay = "30.08 years",
                 IsCascade = false,
@@ -1691,7 +1694,9 @@ namespace GammaSandbox.Models
                 Id = "Co-60",
                 Name = "Co-60",
                 DisplayName = "Co-60 Cascade (1173.2 + 1332.5 keV)",
-                SourceType = NuclideSourceType.DiscreteLines,
+                SourceType = NuclideSourceType.RadioactiveIon,
+                Z = 27,
+                A = 60,
                 HalfLifeSeconds = 5.2714 * 365.25 * 86400.0, // 5.2714 years
                 HalfLifeDisplay = "5.27 years",
                 IsCascade = true,
@@ -1954,6 +1959,7 @@ namespace GammaSandbox.Models
                 Z = 49,
                 A = 116,
                 IsomerLevel = 1,
+                IsomerEnergyKeV = 127.3,
                 DefaultMaxEnergyKeV = 2500.0,
                 DiscreteLines = new()
                 {

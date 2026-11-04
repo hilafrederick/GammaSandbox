@@ -118,6 +118,7 @@ namespace GammaSandbox.Services
         private Channel<string>? _daemonChannel;
         private int _daemonThreads;
         private PhysicsConfiguration? _daemonPhysics;
+        private string? _daemonMaterialSignature;
         private string? _daemonSourceSignature;
         private PhysicsProvenance? _lastPhysicsProvenance;
         private int _activeAcquisition;
@@ -289,7 +290,10 @@ namespace GammaSandbox.Services
                         bullet_radius_mm = config.Coaxial.BulletRadiusMm,
                         bore_tip_radius_mm = config.Coaxial.BoreTipRadiusMm,
                         contact_pin_radius_mm = config.Coaxial.ContactPinRadiusMm,
-                        contact_pin_length_mm = config.Coaxial.ContactPinLengthMm
+                        contact_pin_length_mm = config.Coaxial.ContactPinLengthMm,
+                        copper_cup_thickness_mm = config.Coaxial.CopperCupThicknessMm,
+                        copper_cup_length_mm = config.Coaxial.CopperCupLengthMm,
+                        copper_cup_bottom_mm = config.Coaxial.CopperCupBottomMm
                     },
                     scintillator = new
                     {
@@ -725,7 +729,6 @@ namespace GammaSandbox.Services
             Console.WriteLine(cliLog);
 
             using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
-            bool receivedProgress = false;
 
             process.OutputDataReceived += (s, e) =>
             {
@@ -735,18 +738,9 @@ namespace GammaSandbox.Services
                 {
                     var parts = e.Data.Split(':');
                     if (parts.Length >= 3 &&
-                        double.TryParse(parts[1], NumberStyles.Any, CultureInfo.InvariantCulture, out double pct) &&
-                        double.TryParse(parts[2], NumberStyles.Any, CultureInfo.InvariantCulture, out double elapsed))
+                        double.TryParse(parts[1], NumberStyles.Any, CultureInfo.InvariantCulture, out _) &&
+                        double.TryParse(parts[2], NumberStyles.Any, CultureInfo.InvariantCulture, out _))
                     {
-                        if (warmupDirectory == null)
-                        {
-                            if (!receivedProgress)
-                            {
-                                receivedProgress = true;
-                                InitializationChanged?.Invoke(false);
-                            }
-                            ProgressChanged?.Invoke(pct, elapsed);
-                        }
                         return;
                     }
                 }
@@ -1073,6 +1067,18 @@ namespace GammaSandbox.Services
             }
         }
 
+        // Capture values, not mutable material objects shared with the caller.
+        // Names matter because the native registry also accepts material aliases.
+        private static string MaterialSignature(SimulationConfig config) => JsonSerializer.Serialize(new
+        {
+            PmtDensity = config.Scintillator.PmtDensityGcm3,
+            Materials = config.CustomMaterials?.Select(m => new
+            {
+                m.Id, m.Name, m.DensityGcm3,
+                Elements = m.Elements.Select(e => new { e.ElementSymbol, e.MassFractionPercent }).ToArray()
+            }).ToArray()
+        });
+
         private async Task<McaSpectrum> RunDaemonSimulationCoreAsync(
             SimulationConfig config,
             EngineEnvironment engine,
@@ -1091,6 +1097,14 @@ namespace GammaSandbox.Services
                 if (config.PreservePrngState && _daemonSourceSignature != null && _daemonSourceSignature != sourceSignature)
                     throw new InvalidOperationException("A changed source or timing model requires a new acquisition.");
 
+                string materialSignature = MaterialSignature(config);
+                bool materialsChanged = _daemonMaterialSignature != null && _daemonMaterialSignature != materialSignature;
+                if (materialsChanged)
+                {
+                    if (config.PreservePrngState)
+                        throw new InvalidOperationException("Changed material definitions or PMT density require a new acquisition; they cannot continue the previous worker's random stream.");
+                    _lastCommittedPrngB64 = null;
+                }
                 if (_daemonPhysics != null && _daemonPhysics != config.Physics)
                 {
                     if (config.PreservePrngState)
@@ -1098,7 +1112,7 @@ namespace GammaSandbox.Services
                     _lastCommittedPrngB64 = null;
                 }
                 if (_daemonProcess != null && !_daemonProcess.HasExited &&
-                    (_daemonThreads != Math.Max(1, config.Threads) || _daemonPhysics != config.Physics))
+                    (_daemonThreads != Math.Max(1, config.Threads) || _daemonPhysics != config.Physics || materialsChanged))
                 {
                     ShutdownDaemon();
                 }
@@ -1206,6 +1220,7 @@ namespace GammaSandbox.Services
                     string line = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
                     if (line == "OK:CONFIG")
                     {
+                        _daemonMaterialSignature = materialSignature;
                         break;
                     }
                     if (line.StartsWith("ERROR:", StringComparison.Ordinal))
@@ -1249,7 +1264,6 @@ namespace GammaSandbox.Services
                     while (true)
                     {
                         string line = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-                        LogReceived?.Invoke($"[DAEMON RAW LINE] {line}");
 
                         if (line.StartsWith("PROGRESS:", StringComparison.Ordinal))
                         {

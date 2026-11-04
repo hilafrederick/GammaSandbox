@@ -66,17 +66,22 @@ if (!args.Contains("--native")) return;
 
 using var service = new Geant4SimulationService();
 var fixtureDirectory = Directory.CreateTempSubdirectory("gamma-physics-regression-");
-async Task<(int Code, string Error, SimulationResult? Result)> NativeJson(string configuration)
+async Task<(int Code, string Error, SimulationResult? Result)> NativeJson(string? configuration, params string[] cliArguments)
 {
     var engine = service.DiscoverEngine();
     string configPath = Path.Combine(fixtureDirectory.FullName, "fixture.json");
     string outputPath = Path.Combine(fixtureDirectory.FullName, "spectrum.json");
-    var root = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(configuration)!;
-    root["output"] = JsonSerializer.SerializeToElement(outputPath);
-    await File.WriteAllTextAsync(configPath, JsonSerializer.Serialize(root));
+    if (configuration != null)
+    {
+        var root = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(configuration)!;
+        root["output"] = JsonSerializer.SerializeToElement(outputPath);
+        await File.WriteAllTextAsync(configPath, JsonSerializer.Serialize(root));
+    }
     if (File.Exists(outputPath)) File.Delete(outputPath);
     var psi = new ProcessStartInfo(engine.WorkerExePath) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true, WorkingDirectory = engine.EngineDir };
-    psi.ArgumentList.Add("--config"); psi.ArgumentList.Add(configPath);
+    if (configuration != null) { psi.ArgumentList.Add("--config"); psi.ArgumentList.Add(configPath); }
+    foreach (string argument in cliArguments) psi.ArgumentList.Add(argument);
+    psi.ArgumentList.Add("--output"); psi.ArgumentList.Add(outputPath);
     typeof(Geant4SimulationService).GetMethod("ConfigureGeant4Environment", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, new object[] { psi.Environment, engine });
     using var process = Process.Start(psi)!;
     var stdout = process.StandardOutput.ReadToEndAsync(); var stderr = process.StandardError.ReadToEndAsync();
@@ -84,6 +89,56 @@ async Task<(int Code, string Error, SimulationResult? Result)> NativeJson(string
     string error = await stderr; _ = await stdout;
     return (process.ExitCode, error, File.Exists(outputPath) ? JsonSerializer.Deserialize<SimulationResult>(await File.ReadAllTextAsync(outputPath)) : null);
 }
+// Exercise the executable's CLI, including replacement of a loaded metastable inventory.
+string priorSource = JsonSerializer.Serialize(new
+{
+    source = new
+    {
+        source_mode = "radioactive_decay", type = "ion", isotope = "In116m", z = 49, a = 116,
+        isomer_level = 1, isomer_energy_kev = 127.3, evolve_activity = true,
+        source_model_version = SourceModel.Version, source_signature = new string('A', 64),
+        timing_policy = DecayTiming.LegacyPolicy,
+        nuclides = new[] { new { name = "In116m", z = 49, a = 116, isomer_level = 1, isomer_energy_kev = 127.3 } }
+    }
+});
+foreach (string? configuration in new string?[] { null, priorSource })
+foreach (string source in new[] { "mono", "cs137", "cascade", "Cs137", "co60", "Co60" })
+{
+    var run = await NativeJson(configuration, "--source", source, "--energy", "100", "--events", "128",
+        "--threads", "1", "--seed", "4321", "--max-trajectories", "0");
+    Require(run.Code == 0 && run.Result != null, $"CLI source {source} failed: {run.Error}");
+    var metadata = run.Result!.Metadata;
+    Require(metadata.SourceSignature == "", "CLI override retained another source's signature");
+    if (source == "mono")
+    {
+        Require(metadata.Source == "mono" && metadata.PrimaryNuclideHistories.Count == 0 &&
+            metadata.PrimaryPhotonHistories is { Count: 1 } photons && photons[0].EnergyKeV == 100 && photons[0].Histories == 128,
+            "CLI mono must generate exactly one requested-energy photon per history");
+    }
+    else
+    {
+        string expected = source.Equals("cs137", StringComparison.OrdinalIgnoreCase) ? "Cs137" : "Co60";
+        Require(metadata.Source == expected && metadata.PrimaryNuclideHistories.Count == 1 &&
+            metadata.PrimaryNuclideHistories.GetValueOrDefault(expected) == 128 &&
+            metadata.PrimaryPhotonHistories is { Count: 0 },
+            $"CLI {source} must generate the requested ground-state radioactive ion");
+    }
+}
+var energyFirst = await NativeJson(null, "--energy", "250", "--source", "mono", "--events", "16", "--threads", "1");
+Require(energyFirst.Code == 0 && energyFirst.Result?.Metadata.PrimaryPhotonHistories is { Count: 1 } earlierEnergy &&
+    earlierEnergy[0].EnergyKeV == 250 && earlierEnergy[0].Histories == 16, "CLI --energy must work before --source");
+foreach (string invalidEnergy in new[] { "0", "-1", "NaN", "inf" })
+{
+    var invalid = await NativeJson(null, "--source", "mono", "--energy", invalidEnergy);
+    Require(invalid.Code != 0 && invalid.Result == null && invalid.Error.Contains("positive and finite"), "Invalid CLI photon energy accepted");
+}
+var unknownSource = await NativeJson(null, "--source", "unknown");
+Require(unknownSource.Code != 0 && unknownSource.Result == null && unknownSource.Error.Contains("Unsupported --source"), "Unknown CLI source silently accepted");
+var localCs137 = await NativeJson("""{"source":{"source_mode":"radioactive_decay","type":"ion","timing_policy":"local_decay_block_v1"}}""", "--source", "cs137");
+Require(localCs137.Code != 0 && localCs137.Result == null && localCs137.Error.Contains("legacy timing"), "CLI bypassed Cs-137 timing compatibility");
+var photonDiagnostic = await NativeJson("""{"source":{"source_mode":"radioactive_decay","type":"ion","timing_policy":"local_decay_block_v1","record_decay_photons":true}}""", "--source", "mono");
+Require(photonDiagnostic.Code != 0 && photonDiagnostic.Result == null && photonDiagnostic.Error.Contains("Decay-photon diagnostics"), "CLI accepted radioactive diagnostics for a photon source");
+Console.WriteLine("PASS native CLI photon/ion identities, source replacement, provenance and validation.");
 var legacy = await NativeJson("""
 {"run":{"events":20000,"threads":1,"seed":4321},"source":{"source_mode":"discrete_lines","type":"discrete","energy_kev":60},"record_trajectories":{"enabled":false,"max_events":0}}
 """);

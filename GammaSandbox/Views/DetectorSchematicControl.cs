@@ -345,7 +345,7 @@ namespace GammaSandbox.Views
             if (isRoom)
             {
                 double detThetaRad = vm.DetectorTiltThetaDeg * Math.PI / 180.0;
-                DrawCountingRoomEnvironment(context, ToScreen, scale, totalRadius, lCryst, zDetBot,
+                DrawCountingRoomEnvironment(context, ToScreen, totalRadius, lCryst, zDetBot,
                     vm.EnvironmentTableThicknessMm, vm.EnvironmentTableWidthMm,
                     vm.EnvironmentRoomDistanceM, vm.EnvironmentWallThicknessMm,
                     standoff, detThetaRad, isShield, zShieldBot, rShieldOuter);
@@ -394,17 +394,17 @@ namespace GammaSandbox.Views
                 }
                 else if (topology == "well_type")
                 {
-                    DrawWellType(context, ToScreen, scale, rCryst, lCryst, tRef, tCas, tWin, tLg, enablePmt, lPmt, rWell, dWell, tLiner,
+                    DrawWellType(context, ToScreen, rCryst, lCryst, tRef, tCas, tWin, tLg, enablePmt, lPmt, rWell, dWell, tLiner,
                         casingBrush, casingPen, reflectorBrush, reflectorPen, crystalBrush, crystalPen, cavityBrush);
                 }
                 else if (topology == "coaxial")
                 {
                     DrawCoaxial(context, ToScreen, scale, rCryst, lCryst, tCas, tWin, rCore, dCore, tOdl, tIdl, rBullet, rBoreTip, rPin, lPin,
-                        casingBrush, casingPen, crystalBrush, crystalPen, deadLayerBrush, deadLayerPen, cavityBrush);
+                        crystalBrush, crystalPen, deadLayerBrush, deadLayerPen, cavityBrush);
                 }
                 else
                 {
-                    DrawSolidCylinder(context, ToScreen, scale, rCryst, lCryst, tRef, tCas, tWin, tLg, enablePmt, lPmt,
+                    DrawSolidCylinder(context, ToScreen, rCryst, lCryst, tRef, tCas, tWin, tLg, enablePmt, lPmt,
                         casingBrush, casingPen, reflectorBrush, reflectorPen, crystalBrush, crystalPen);
                 }
             }
@@ -424,13 +424,12 @@ namespace GammaSandbox.Views
             using (context.PushTransform(combinedSrcMatrix))
             {
                 double sourceLength = (vm.UsesIndependentGeometry || vm.UsesExpandedCoaxial) && !inWell ? 2*(frontWindowZ-(topology=="coaxial" ? 3+tCas : tRef+tCas)) : lCryst;
-                DrawSource(context, ToScreen, scale, cx, cy, topology, inWell, rCryst, sourceLength, tRef, tCas,
+                DrawSource(context, ToScreen, scale, topology, inWell, rCryst, sourceLength, tRef, tCas,
                     rWell, dWell, standoff, vm.SelectedNuclide.Name, vm.SourceDiskRadiusMm,
                     containerGeom, matrixMat, fillHeight, containerWall, vialRadius, vialHeight,
                     marRadius, marHeight, marWellDepth, marGap, sampleVolMl,
                     vm.ContainerWallMaterial,
                     vm.EncapsulationEnabled,
-                    vm.EncapsulationPreset,
                     vm.EncapsulationInverted,
                     vm.EncapsulationBodyMaterial,
                     vm.EncapsulationBodyDiameterMm,
@@ -490,7 +489,6 @@ namespace GammaSandbox.Views
         private static void DrawSolidCylinder(
             DrawingContext context,
             Func<double, double, Point> toScreen,
-            double scale,
             double rCryst,
             double lCryst,
             double tRef,
@@ -586,7 +584,6 @@ namespace GammaSandbox.Views
         private static void DrawWellType(
             DrawingContext context,
             Func<double, double, Point> toScreen,
-            double scale,
             double rCryst,
             double lCryst,
             double tRef,
@@ -724,7 +721,6 @@ namespace GammaSandbox.Views
             double rBoreTip,
             double rPin,
             double lPin,
-            IBrush casingBrush, IPen casingPen,
             IBrush crystalBrush, IPen crystalPen,
             IBrush deadLayerBrush, IPen deadLayerPen,
             IBrush cavityBrush)
@@ -969,8 +965,6 @@ namespace GammaSandbox.Views
             DrawingContext context,
             Func<double, double, Point> toScreen,
             double scale,
-            double cx,
-            double cy,
             string topology,
             bool inWell,
             double rCryst,
@@ -995,7 +989,6 @@ namespace GammaSandbox.Views
             double sampleVolMl,
             string containerWallMat,
             bool encEnabled,
-            string encPreset,
             bool encInverted,
             string encBodyMat,
             double encBodyDia,
@@ -1896,7 +1889,6 @@ namespace GammaSandbox.Views
         private static void DrawCountingRoomEnvironment(
             DrawingContext context,
             Func<double, double, Point> toScreen,
-            double scale,
             double totalRadius,
             double lCryst,
             double zDetBot,

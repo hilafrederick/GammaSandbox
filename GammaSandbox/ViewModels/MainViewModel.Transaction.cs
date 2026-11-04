@@ -139,6 +139,10 @@ public sealed class ExperimentSetupSnapshot
     public double CoaxialInnerDeadLayerMm { get; init; }
     public double CoaxialContactPinRadiusMm { get; init; }
     public double CoaxialContactPinLengthMm { get; init; }
+    // Historical snapshots omit these fields; retain the original native defaults.
+    public double CoaxialCopperCupThicknessMm { get; init; } = 0.8;
+    public double CoaxialCopperCupLengthMm { get; init; } = 105.0;
+    public double CoaxialCopperCupBottomMm { get; init; } = 3.0;
     public double DetectorXMm { get; init; }
     public double DetectorYMm { get; init; }
     public double DetectorZMm { get; init; }
@@ -225,6 +229,9 @@ public sealed class ExperimentSetupSnapshot
             CoaxialInnerDeadLayerMm != other.CoaxialInnerDeadLayerMm ||
             CoaxialContactPinRadiusMm != other.CoaxialContactPinRadiusMm ||
             CoaxialContactPinLengthMm != other.CoaxialContactPinLengthMm ||
+            CoaxialCopperCupThicknessMm != other.CoaxialCopperCupThicknessMm ||
+            CoaxialCopperCupLengthMm != other.CoaxialCopperCupLengthMm ||
+            CoaxialCopperCupBottomMm != other.CoaxialCopperCupBottomMm ||
             DetectorXMm != other.DetectorXMm ||
             DetectorYMm != other.DetectorYMm ||
             DetectorZMm != other.DetectorZMm ||
@@ -550,6 +557,9 @@ public partial class MainViewModel
             CoaxialInnerDeadLayerMm = _coaxialInnerDeadLayerMm,
             CoaxialContactPinRadiusMm = _coaxialContactPinRadiusMm,
             CoaxialContactPinLengthMm = _coaxialContactPinLengthMm,
+            CoaxialCopperCupThicknessMm = _coaxialCopperCupThicknessMm,
+            CoaxialCopperCupLengthMm = _coaxialCopperCupLengthMm,
+            CoaxialCopperCupBottomMm = _coaxialCopperCupBottomMm,
             DetectorXMm = _detectorXMm,
             DetectorYMm = _detectorYMm,
             DetectorZMm = _detectorZMm,
@@ -738,6 +748,9 @@ public partial class MainViewModel
         _coaxialInnerDeadLayerMm = snapshot.CoaxialInnerDeadLayerMm;
         _coaxialContactPinRadiusMm = snapshot.CoaxialContactPinRadiusMm;
         _coaxialContactPinLengthMm = snapshot.CoaxialContactPinLengthMm;
+        _coaxialCopperCupThicknessMm = snapshot.CoaxialCopperCupThicknessMm;
+        _coaxialCopperCupLengthMm = snapshot.CoaxialCopperCupLengthMm;
+        _coaxialCopperCupBottomMm = snapshot.CoaxialCopperCupBottomMm;
         _detectorXMm = snapshot.DetectorXMm;
         _detectorYMm = snapshot.DetectorYMm;
         _detectorZMm = snapshot.DetectorZMm;
@@ -997,6 +1010,9 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(CoaxialInnerDeadLayerMm));
         OnPropertyChanged(nameof(CoaxialContactPinRadiusMm));
         OnPropertyChanged(nameof(CoaxialContactPinLengthMm));
+        OnPropertyChanged(nameof(CoaxialCopperCupThicknessMm));
+        OnPropertyChanged(nameof(CoaxialCopperCupLengthMm));
+        OnPropertyChanged(nameof(CoaxialCopperCupBottomMm));
         OnPropertyChanged(nameof(DetectorXMm));
         OnPropertyChanged(nameof(DetectorYMm));
         OnPropertyChanged(nameof(DetectorZMm));

@@ -510,9 +510,20 @@ namespace GammaSandbox
                 Console.WriteLine($"   âœ“ Single Run Stop Latency: {stopSw.ElapsedMilliseconds} ms (UI reflected in < 50 ms)");
                 Console.WriteLine($"   âœ“ Final IsRunning = {stopVm.IsRunning}, Status = '{stopVm.StatusText}'");
                 if (stopVm.IsRunning) throw new Exception("Expected IsRunning == false after StopSimulation()!");
-                var runningWorkers = System.Diagnostics.Process.GetProcessesByName("g4_worker_nai");
-                Console.WriteLine($"   âœ“ Native Worker Process Tree Cleanup: {runningWorkers.Length} active workers remaining.");
-                if (runningWorkers.Length > 0) throw new Exception("Native g4_worker_nai worker was not terminated upon cancellation!");
+                // Stop may retain an idle resident daemon. Explicit shutdown must
+                // terminate this service's worker; unrelated workers are outside this test.
+                var ownedService = (Services.Geant4SimulationService)typeof(ViewModels.MainViewModel)
+                    .GetField("_simulationService", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(stopVm)!;
+                var residentWorker = (System.Diagnostics.Process?)typeof(Services.Geant4SimulationService)
+                    .GetField("_daemonProcess", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(ownedService);
+                using (var ownedWorker = residentWorker != null && !residentWorker.HasExited
+                    ? System.Diagnostics.Process.GetProcessById(residentWorker.Id) : null)
+                {
+                    ownedService.ShutdownDaemon();
+                    if (ownedWorker != null && !ownedWorker.WaitForExit(2000))
+                        throw new Exception("Explicit shutdown did not terminate this service's native worker.");
+                }
+                Console.WriteLine(" - Explicit shutdown released the owned worker; Stop permits idle resident workers.");
 
                 Console.WriteLine(" - Testing Instant Stop during Continuous Acquisition...");
                 stopVm.ActivityKBq = 37.0;
@@ -1107,8 +1118,8 @@ namespace GammaSandbox
                 Console.WriteLine(" - DetectorSchematicControl.ClipToBounds = True (canvas drawing strictly clipped to bounds)");
 
                 var uxVm = new ViewModels.MainViewModel();
-                if (uxVm.ContinuousButtonText != "â–¶  Continuous Mode")
-                    throw new Exception($"Expected ContinuousButtonText == 'â–¶  Continuous Mode', but got '{uxVm.ContinuousButtonText}'!");
+                if (uxVm.ContinuousButtonText != "▶  Continuous Mode")
+                    throw new Exception($"Expected ContinuousButtonText == '▶  Continuous Mode', but got '{uxVm.ContinuousButtonText}'!");
                 Console.WriteLine($" - ContinuousButtonText verified: '{uxVm.ContinuousButtonText}'");
 
                 if (uxVm.SelectedPlaybackRate != "1.0x (Real-time)")
@@ -1949,8 +1960,8 @@ namespace GammaSandbox
                 wellVm.TotalEvents = 25_000;
                 wellVm.Seed = 777;
 
-                // 3"x3" Well-Type NaI (Preset 2)
-                wellVm.SelectedPresetIndex = 2;
+                // Stable IDs keep these physics fixtures attached to the intended detector.
+                wellVm.SelectedDetectorPresetId = "nai-well-3x3";
                 wellVm.SourceInWell = true;
                 wellVm.StandoffDistanceMm = 2.0;
                 wellVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
@@ -1961,8 +1972,8 @@ namespace GammaSandbox
                     throw new Exception($"Expected 3\"Ã—3\" Well-Type NaI in-well efficiency > 70%, got {effWell3x3:F2}%!");
                 }
 
-                // 2"x2" Well-Type NaI (Preset 9)
-                wellVm.SelectedPresetIndex = 9;
+                // 2"x2" Well-Type NaI
+                wellVm.SelectedDetectorPresetId = "nai-well-2x2";
                 wellVm.SourceInWell = true;
                 wellVm.StandoffDistanceMm = 2.0;
                 wellVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
@@ -1973,8 +1984,8 @@ namespace GammaSandbox
                     throw new Exception($"Expected 2\"Ã—2\" Well-Type NaI in-well efficiency > 70%, got {effWell2x2:F2}%!");
                 }
 
-                // HPGe Well Detector (Preset 10)
-                wellVm.SelectedPresetIndex = 10;
+                // HPGe Well Detector
+                wellVm.SelectedDetectorPresetId = "hpge-well";
                 wellVm.SourceInWell = true;
                 wellVm.StandoffDistanceMm = 2.0;
                 wellVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
@@ -1985,8 +1996,8 @@ namespace GammaSandbox
                     throw new Exception($"Expected HPGe Well Detector in-well efficiency > 70%, got {effWellHpge:F2}%!");
                 }
 
-                // 25b. Verify Coaxial HPGe (bulletized + Be window) and CeBr3 Scintillator (Preset 11)
-                wellVm.SelectedPresetIndex = 3; // Closed-End Coaxial HPGe
+                // 25b. Verify Coaxial HPGe (bulletized + Be window) and CeBr3 Scintillator
+                wellVm.SelectedDetectorPresetId = "hpge-bulletized";
                 wellVm.StandoffDistanceMm = 10.0;
                 wellVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
                 Console.WriteLine($" - Bulletized Coaxial HPGe (Be Window):       Scored {wellVm.CurrentSpectrum!.TotalScoredEvents:N0} / 25,000 hits");
@@ -1995,7 +2006,7 @@ namespace GammaSandbox
                     throw new Exception("Expected non-zero hits for Bulletized Coaxial HPGe!");
                 }
 
-                wellVm.SelectedPresetIndex = 11; // CeBr3 Scintillator
+                wellVm.SelectedDetectorPresetId = "cebr3-2x2";
                 wellVm.StandoffDistanceMm = 10.0;
                 wellVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
                 Console.WriteLine($" - CeBr3 Scintillator (with Rear Light Guide): Scored {wellVm.CurrentSpectrum!.TotalScoredEvents:N0} / 25,000 hits");
@@ -2006,7 +2017,7 @@ namespace GammaSandbox
 
                 // 25c. Verify (X, Y, Z) Spatial Translation Offsets alter hit rates predictably
                 var spatialVm = new ViewModels.MainViewModel();
-                spatialVm.SelectedPresetIndex = 0; // 3"x3" NaI(Tl)
+                spatialVm.SelectedDetectorPresetId = "nai-3x3";
                 spatialVm.StandoffDistanceMm = 10.0;
                 spatialVm.TotalEvents = 40_000;
                 spatialVm.Seed = 12345;
@@ -2020,7 +2031,9 @@ namespace GammaSandbox
                 spatialVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
                 long hitsSourceShiftedX = spatialVm.CurrentSpectrum!.TotalScoredEvents;
 
-                // Shift Detector Master Envelope by the same X = +65 mm (co-aligned at X=65 mm!)
+                // Source offsets are detector-local. Translate the complete assembly
+                // to world X=65 mm while restoring its original source alignment.
+                spatialVm.SourceXMm = 0.0;
                 spatialVm.DetectorXMm = 65.0;
                 spatialVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
                 long hitsCoAlignedX = spatialVm.CurrentSpectrum!.TotalScoredEvents;
@@ -2032,7 +2045,7 @@ namespace GammaSandbox
                 spatialVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
                 long hitsAxialFar = spatialVm.CurrentSpectrum!.TotalScoredEvents;
 
-                Console.WriteLine($" - Spatial Offset Hit Rates (40k events): Baseline(0,0,0)={hitsBaseline:N0}, SourceX(+65mm)={hitsSourceShiftedX:N0}, CoAligned(DetX=+65,SrcX=+65)={hitsCoAlignedX:N0}, SourceZ(+90mm)={hitsAxialFar:N0}");
+                Console.WriteLine($" - Spatial Offset Hit Rates (40k events): Baseline(0,0,0)={hitsBaseline:N0}, SourceX(+65mm)={hitsSourceShiftedX:N0}, CoAligned(DetX=+65,local SrcX=0)={hitsCoAlignedX:N0}, SourceZ(+90mm)={hitsAxialFar:N0}");
 
                 if (hitsSourceShiftedX >= hitsBaseline * 0.65)
                 {
@@ -2045,7 +2058,7 @@ namespace GammaSandbox
                 double coAlignedDiffPct = Math.Abs(hitsCoAlignedX - hitsBaseline) / (double)hitsBaseline * 100.0;
                 if (coAlignedDiffPct > 5.0)
                 {
-                    throw new Exception($"Expected co-aligned DetectorX=+65mm & SourceX=+65mm ({hitsCoAlignedX}) to match baseline ({hitsBaseline}) within statistical tolerance, got {coAlignedDiffPct:F2}% diff!");
+                    throw new Exception($"Expected co-aligned DetectorX=+65mm & local SourceX=0mm ({hitsCoAlignedX}) to match baseline ({hitsBaseline}) within statistical tolerance, got {coAlignedDiffPct:F2}% diff!");
                 }
                 Console.WriteLine("   âœ“ 3D Spatial Transformations (Master Envelope & Source X,Y,Z) and Well-Type 4Ï€ Efficiency Verified.");
 

@@ -11,6 +11,23 @@ internal static class Program
 {
     private static void Main(string[] args)
     {
+        // The recovery catalog must still describe the same physical nuclides.
+        foreach (var fallback in RadionuclideLibrary.FallbackNuclides)
+        {
+            var canonical = RadionuclideLibraryService.Instance.FindById(fallback.Id);
+            Require(canonical != null, $"Fallback nuclide missing from canonical catalog: {fallback.Id}");
+            Require(fallback.SourceType == NuclideSourceType.RadioactiveIon &&
+                fallback.SourceType == canonical!.SourceType && fallback.Z == canonical.Z && fallback.A == canonical.A &&
+                fallback.IsomerLevel == canonical.IsomerLevel && fallback.IsomerEnergyKeV == canonical.IsomerEnergyKeV &&
+                fallback.FloatLevelBase == canonical.FloatLevelBase,
+                $"Fallback physical identity differs from canonical catalog: {fallback.Id}");
+            SourceModel.Validate(new SimulationConfig { Source = fallback.Id, Nuclide = fallback });
+            SourceModel.Validate(new SimulationConfig
+            {
+                NuclideMixture = new() { new SourceNuclideItem(fallback) }
+            });
+        }
+
         var vm = new MainViewModel();
 
         // 1. Initial State

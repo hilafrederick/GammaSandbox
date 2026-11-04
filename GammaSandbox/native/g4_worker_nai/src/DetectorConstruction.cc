@@ -20,6 +20,7 @@
 #include <sstream>
 #include <iomanip>
 #include <cstdlib>
+#include <map>
 #include "G4PhysicalVolumeStore.hh"
 #include "G4VSolid.hh"
 
@@ -51,6 +52,7 @@ void DetectorConstruction::UpdateGeometryConfig(const DetectorConfig& config,
     fSourceRadius = (sourceConfig.disk_radius_mm > 0.0 ? sourceConfig.disk_radius_mm : 2.5) * mm;
     fCrystalVolume = nullptr;
     fEnvelopeVolume = nullptr;
+    fPmtMaterial = nullptr;
 }
 
 void DetectorConstruction::DefineMaterials()
@@ -80,19 +82,29 @@ void DetectorConstruction::DefineMaterials()
 
         double density = (cm.density_g_cm3 > 0.0 ? cm.density_g_cm3 : 1.0) * (g / cm3);
 
-        auto existing = G4Material::GetMaterial(primaryKey, false);
-        if (!existing) {
-            auto mat = new G4Material(primaryKey, density, static_cast<G4int>(validElements.size()));
-            for (const auto& pair : validElements) {
-                mat->AddElement(pair.first, pair.second / validTotalFrac);
+        auto registerMaterial = [&](const std::string& key) {
+            auto existing = G4Material::GetMaterial(key, false);
+            if (existing) {
+                // Also defend direct geometry construction and alias collisions;
+                // never silently bind a new definition to an old material.
+                std::map<int, double> requested, actual;
+                for (const auto& pair : validElements)
+                    requested[static_cast<int>(pair.first->GetZ())] += pair.second / validTotalFrac;
+                for (size_t i = 0; i < existing->GetNumberOfElements(); ++i)
+                    actual[static_cast<int>(existing->GetElement(i)->GetZ())] += existing->GetFractionVector()[i];
+                bool same = std::abs(existing->GetDensity() - density) <= 1e-12 * density && requested.size() == actual.size();
+                for (const auto& pair : requested) {
+                    auto found = actual.find(pair.first);
+                    if (found == actual.end() || std::abs(found->second - pair.second) > 1e-12) same = false;
+                }
+                if (!same) throw std::invalid_argument("Custom material '" + key + "' is already registered with a different definition; use a fresh worker process");
+                return;
             }
-        }
-        if (!cm.name.empty() && cm.name != primaryKey && !G4Material::GetMaterial(cm.name, false)) {
-            auto matAlias = new G4Material(cm.name, density, static_cast<G4int>(validElements.size()));
-            for (const auto& pair : validElements) {
-                matAlias->AddElement(pair.first, pair.second / validTotalFrac);
-            }
-        }
+            auto mat = new G4Material(key, density, static_cast<G4int>(validElements.size()));
+            for (const auto& pair : validElements) mat->AddElement(pair.first, pair.second / validTotalFrac);
+        };
+        registerMaterial(primaryKey);
+        if (!cm.name.empty() && cm.name != primaryKey) registerMaterial(cm.name);
     }
 
     nist->FindOrBuildMaterial("G4_AIR");
@@ -166,13 +178,19 @@ void DetectorConstruction::DefineMaterials()
     }
 
     if (!fPmtMaterial) {
-        fPmtMaterial = G4Material::GetMaterial("PMT_Dynode_Mat", false);
+        const double densityGcm3 = fConfig.scintillator.pmt_density_g_cm3 > 0.05 ? fConfig.scintillator.pmt_density_g_cm3 : 0.6;
+        // Keep the protected default material identity; other densities get
+        // immutable variants and can safely coexist in the same native worker.
+        std::ostringstream key;
+        key << "PMT_Dynode_Mat";
+        if (densityGcm3 != 0.6) key << "_" << std::hexfloat << densityGcm3;
+        fPmtMaterial = G4Material::GetMaterial(key.str(), false);
         if (!fPmtMaterial) {
-            double pmtDensity = (fConfig.scintillator.pmt_density_g_cm3 > 0.05 ? fConfig.scintillator.pmt_density_g_cm3 : 0.6) * (g/cm3);
+            double pmtDensity = densityGcm3 * (g/cm3);
             auto elAl = nist->FindOrBuildElement("Al");
             auto elFe = nist->FindOrBuildElement("Fe");
             auto elNi = nist->FindOrBuildElement("Ni");
-            fPmtMaterial = new G4Material("PMT_Dynode_Mat", pmtDensity, 3);
+            fPmtMaterial = new G4Material(key.str(), pmtDensity, 3);
             fPmtMaterial->AddElement(elAl, 0.60);
             fPmtMaterial->AddElement(elFe, 0.30);
             fPmtMaterial->AddElement(elNi, 0.10);

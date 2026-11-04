@@ -297,19 +297,26 @@ struct SimConfig {
         return std::abs(a - b) <= eps;
     }
 
-    bool HasSameMaterials(const SimConfig& o) const {
+    bool HasSameCustomMaterials(const SimConfig& o) const {
         if (custom_materials.size() != o.custom_materials.size()) return false;
         for (size_t i = 0; i < custom_materials.size(); ++i) {
             if (custom_materials[i].id != o.custom_materials[i].id ||
-                !NearVal(custom_materials[i].density_g_cm3, o.custom_materials[i].density_g_cm3) ||
+                custom_materials[i].name != o.custom_materials[i].name ||
+                custom_materials[i].density_g_cm3 != o.custom_materials[i].density_g_cm3 ||
                 custom_materials[i].elements.size() != o.custom_materials[i].elements.size()) return false;
             for (size_t j = 0; j < custom_materials[i].elements.size(); ++j) {
                 if (custom_materials[i].elements[j].symbol != o.custom_materials[i].elements[j].symbol ||
-                    !NearVal(custom_materials[i].elements[j].mass_fraction, o.custom_materials[i].elements[j].mass_fraction))
+                    custom_materials[i].elements[j].mass_fraction != o.custom_materials[i].elements[j].mass_fraction)
                     return false;
             }
         }
+        return true;
+    }
+
+    bool HasSameMaterials(const SimConfig& o) const {
+        if (!HasSameCustomMaterials(o)) return false;
         return detector.material == o.detector.material &&
+               detector.scintillator.pmt_density_g_cm3 == o.detector.scintillator.pmt_density_g_cm3 &&
                detector.allow_density_override == o.detector.allow_density_override &&
                NearVal(detector.density_g_cm3, o.detector.density_g_cm3) &&
                detector.window_material == o.detector.window_material &&

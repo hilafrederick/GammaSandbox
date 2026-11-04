@@ -93,6 +93,56 @@ if (!capture)
     Require(Math.Abs(broad.CalculateFwhmKeV(122)-0.72)<1e-10 && Math.Abs(broad.CalculateFwhmKeV(1332)-1.90)<1e-10,"BEGe specification fit");
     var withClock=vm.CreateSimulationConfig(); withClock.AcquisitionClock=new AcquisitionClock(new[]{new DecayComponent("photon",1000,double.PositiveInfinity)});
     Require(DetectorConfigurationPersistence.Load(DetectorConfigurationPersistence.Save(withClock)).AcquisitionClock==null,"Detector snapshot retained source-clock state");
+
+    var cupSource = new MainViewModel(); cupSource.SelectedDetectorPresetId = "hpge-bulletized";
+    var cupConfig = cupSource.CreateSimulationConfig();
+    cupConfig.Coaxial.CopperCupThicknessMm = 1.7;
+    cupConfig.Coaxial.CopperCupLengthMm = 123;
+    cupConfig.Coaxial.CopperCupBottomMm = 4.5;
+    foreach (string saved in new[] { DetectorConfigurationPersistence.Save(cupConfig), JsonSerializer.Serialize(cupConfig) })
+    {
+        var loaded = new MainViewModel(); loaded.LoadDetectorConfiguration(saved);
+        Require(loaded.CoaxialCopperCupThicknessMm == 1.7 && loaded.CoaxialCopperCupLengthMm == 123 &&
+            loaded.CoaxialCopperCupBottomMm == 4.5, "Loading dropped nondefault copper-cup VM state");
+        var expectedCup = Geant4SimulationService.DetectorPayload(cupConfig)["coaxial"]!;
+        Require(JsonNode.DeepEquals(expectedCup, Geant4SimulationService.DetectorPayload(loaded.CreateSimulationConfig())["coaxial"]),
+            "Loading dropped copper-cup execution fields");
+        Require(expectedCup["copper_cup_thickness_mm"]!.GetValue<double>() == 1.7 &&
+            expectedCup["copper_cup_length_mm"]!.GetValue<double>() == 123 &&
+            expectedCup["copper_cup_bottom_mm"]!.GetValue<double>() == 4.5, "Copper-cup JSON fields missing or incorrect");
+        var second = new MainViewModel(); second.LoadDetectorConfiguration(loaded.SaveDetectorConfiguration());
+        Require(JsonNode.DeepEquals(expectedCup, Geant4SimulationService.DetectorPayload(second.CreateSimulationConfig())["coaxial"]),
+            "Copper-cup values changed after UI save/load");
+
+        foreach (var edit in new Action<MainViewModel>[] {
+            c => c.CoaxialCopperCupThicknessMm += .1,
+            c => c.CoaxialCopperCupLengthMm += 1,
+            c => c.CoaxialCopperCupBottomMm += .1 })
+        {
+            var before = loaded.CreateConfigurationSnapshot();
+            var working = loaded.CreateConfigurationWorkingCopy();
+            Require(JsonNode.DeepEquals(Geant4SimulationService.DetectorPayload(loaded.CreateSimulationConfig()),
+                Geant4SimulationService.DetectorPayload(working.CreateSimulationConfig())), "Working copy dropped copper-cup fields");
+            edit(working);
+            var changed = working.CreateConfigurationSnapshot();
+            Require(changed.HasGeometryChanges(before) && changed.HasSpectrumAffectingChanges(before),
+                "Copper-cup edit did not invalidate geometry/acquisition compatibility");
+            Require(!loaded.CreateConfigurationSnapshot().HasGeometryChanges(before), "Cancelled working edit changed live geometry");
+            loaded.CommitConfigurationFromWorkingCopy(working);
+            Require(JsonNode.DeepEquals(Geant4SimulationService.DetectorPayload(loaded.CreateSimulationConfig()),
+                Geant4SimulationService.DetectorPayload(working.CreateSimulationConfig())), "Save dropped copper-cup edits");
+        }
+        var historical = JsonSerializer.SerializeToNode(loaded.CreateConfigurationSnapshot())!.AsObject();
+        foreach (string key in new[] { "CoaxialCopperCupThicknessMm", "CoaxialCopperCupLengthMm", "CoaxialCopperCupBottomMm" }) historical.Remove(key);
+        var oldSnapshot = new MainViewModel(); oldSnapshot.ApplyConfigurationSnapshot(historical.Deserialize<ExperimentSetupSnapshot>()!);
+        Require(oldSnapshot.CoaxialCopperCupThicknessMm == .8 && oldSnapshot.CoaxialCopperCupLengthMm == 105 &&
+            oldSnapshot.CoaxialCopperCupBottomMm == 3, "Historical snapshot changed original copper-cup defaults");
+        loaded.SelectedDetectorPresetId = "nai-3x3";
+        loaded.SelectedDetectorPresetId = "hpge-bulletized";
+        Require(loaded.CoaxialCopperCupThicknessMm == .8 && loaded.CoaxialCopperCupLengthMm == 105 &&
+            loaded.CoaxialCopperCupBottomMm == 3, "Preset switching retained custom copper-cup dimensions");
+    }
+    Console.WriteLine("Passed nondefault copper-cup payload, legacy/envelope persistence, working-copy commit/cancel, compatibility and preset resets.");
     Console.WriteLine($"Passed {MainViewModel.Presets.Count} IDs, preset application, family switching, IPC/persistence, custom isolation, and invalid-input checks.");
 
     foreach (string state in new[] { nameof(MainViewModel.IsContinuousAcquiring), nameof(MainViewModel.IsRunning), nameof(MainViewModel.IsTracingTrajectories) })
@@ -117,7 +167,10 @@ if (!capture)
             ()=>locked.DetectorCategory=DetectorLibrary.Categories[0],
             ()=>locked.SelectedDetectorPresetChoice=other.DetectorPresetChoices.First(c=>c.Preset!=null),
             ()=>locked.SelectedDetectorPresetId="nai-3x3",
-            ()=>locked.LoadDetectorConfiguration(saved)
+            ()=>locked.LoadDetectorConfiguration(saved),
+            ()=>locked.CoaxialCopperCupThicknessMm=1.7,
+            ()=>locked.CoaxialCopperCupLengthMm=123,
+            ()=>locked.CoaxialCopperCupBottomMm=4.5
         })
         {
             attempt();
