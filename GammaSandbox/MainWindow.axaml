@@ -674,9 +674,15 @@
                                         </StackPanel>
                                     </Grid>
 
+                                            <TextBlock Grid.Row="1" Margin="8,0,8,5" FontSize="10.5" TextWrapping="Wrap"
+                                                       Text="σstat is counting uncertainty only. Apparent efficiency may include other contributions; interference and summing corrections are not included."/>
+                                    <ScrollViewer x:Name="RoiResultsScroll" Grid.Row="2"
+                                                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                        <Grid RowDefinitions="Auto,*" MinWidth="1450">
+
                                     <!-- Table Column Headers -->
-                                    <Border Grid.Row="1" Background="{DynamicResource SystemChromeLowColor}" MinHeight="28" Padding="8,0" CornerRadius="4,4,0,0">
-                                        <Grid ColumnDefinitions="32,140,113,78,68,62,78,115,120,105,130,32">
+                                    <Border Grid.Row="0" Background="{DynamicResource SystemChromeLowColor}" MinHeight="28" Padding="8,0" CornerRadius="4,4,0,0">
+                                        <Grid ColumnDefinitions="32,140,113,78,68,62,78,115,120,105,150,95,240,32">
                                             <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="1" Text="Nuclide / Peak" FontWeight="SemiBold" FontSize="10.5" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="2" Text="Range (keV)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -686,19 +692,27 @@
                                             <TextBlock Grid.Column="6" Text="Gross (cts)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="7" Text="Net Area ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="8" Text="Net CPS ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="9" Text="Photons Emitted" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="Total photons emitted for this isolated gamma line: N_emitted = N_decays × Yield (displays '—' for multi-line, sum, or non-isolated ROIs)"/>
-                                            <TextBlock Grid.Column="10" Text="FEPE ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="11" Text="" FontSize="10.5" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="9" Text="Photons Emitted" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="Photon denominator for the identified gamma line. Available for FEPE and apparent efficiency; unavailable for ambiguous multi-line ROIs."/>
+                                            <TextBlock Grid.Column="10" Text="Efficiency ± σstat" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="11" Text="Eff. type" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="12" Text="Status / comment" FontWeight="SemiBold" FontSize="10.5" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="13" Text=""/>
                                         </Grid>
                                     </Border>
 
                                     <!-- Table Rows ListBox -->
-                                    <ListBox Grid.Row="2" ItemsSource="{Binding Rois}" 
+                                    <ListBox x:Name="RoiResultsList" Grid.Row="1" ItemsSource="{Binding Rois}"
                                              SelectedItem="{Binding SelectedRoi, Mode=TwoWay}"
                                              Background="Transparent" Padding="0">
+                                        <ListBox.Styles>
+                                            <Style Selector="ListBoxItem">
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                                <Setter Property="Padding" Value="0"/>
+                                            </Style>
+                                        </ListBox.Styles>
                                         <ListBox.ItemTemplate>
                                             <DataTemplate x:DataType="models:RoiRecord">
-                                                <Border Padding="4,3" BorderBrush="{DynamicResource SystemChromeLowColor}" BorderThickness="0,0,0,1">
+                                                <Border Padding="8,3" BorderBrush="{DynamicResource SystemChromeLowColor}" BorderThickness="0,0,0,1">
                                                     <Border.ContextMenu>
                                                         <ContextMenu>
                                                             <MenuItem Header="Apply Toolbar Bounds to ROI" Click="OnApplyToolbarBoundsToRoiRowClicked"/>
@@ -707,7 +721,7 @@
                                                             <MenuItem Header="Remove ROI" Click="OnRemoveRoiContextMenuClicked"/>
                                                         </ContextMenu>
                                                     </Border.ContextMenu>
-                                                    <Grid ColumnDefinitions="32,140,113,78,68,62,78,115,120,105,130,32">
+                                                    <Grid ColumnDefinitions="32,140,113,78,68,62,78,115,120,105,150,95,240,32">
                                                         <!-- Color Badge ID -->
                                                         <Border Grid.Column="0" Background="{Binding ColorHex}" CornerRadius="10" 
                                                                 Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -770,11 +784,20 @@
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
                                                         <!-- Full-Energy Peak Efficiency (FEPE) ± Uncertainty -->
-                                                        <TextBlock Grid.Column="10" Text="{Binding FepeDisplay}" FontWeight="SemiBold" FontSize="11" 
+                                                        <TextBlock Grid.Column="10" Text="{Binding EfficiencyDisplay}" ToolTip.Tip="{Binding EfficiencyDetails}" FontWeight="SemiBold" FontSize="11"
                                                                    Foreground="{DynamicResource SystemAccentColor}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
+                                                        <Border Grid.Column="11" Background="{Binding EfficiencyBadgeBackground}" CornerRadius="4"
+                                                                Padding="5,2" Margin="8,0,2,0" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                ToolTip.Tip="{Binding EfficiencyDetails}">
+                                                            <TextBlock Text="{Binding EfficiencyKindDisplay}" Foreground="{Binding EfficiencyBadgeForeground}" FontSize="10" FontWeight="SemiBold"/>
+                                                        </Border>
+                                                        <TextBlock Grid.Column="12" Text="{Binding EfficiencyStatusDisplay}" FontSize="10.5"
+                                                                   Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                                                   ToolTip.Tip="{Binding EfficiencyDetails}"/>
+
                                                         <!-- Delete button -->
-                                                        <Button Grid.Column="11" Content="✕" Padding="3,1" FontSize="9.5" 
+                                                        <Button Grid.Column="13" Content="✕" Padding="3,1" FontSize="9.5"
                                                                 HorizontalAlignment="Center" VerticalAlignment="Center" 
                                                                 Click="OnRemoveRoiClicked" Tag="{Binding}"/>
                                                     </Grid>
@@ -782,6 +805,8 @@
                                             </DataTemplate>
                                         </ListBox.ItemTemplate>
                                     </ListBox>
+                                        </Grid>
+                                    </ScrollViewer>
                                 </Grid>
                             </TabItem>
 
@@ -814,9 +839,15 @@
                                         </StackPanel>
                                     </Grid>
 
+                                            <TextBlock Grid.Row="1" Margin="8,0,8,5" FontSize="10.5" TextWrapping="Wrap"
+                                                       Text="σstat is counting uncertainty only. Apparent efficiency may include other contributions; interference and summing corrections are not included."/>
+                                    <ScrollViewer x:Name="ExpectedResultsScroll" Grid.Row="2"
+                                                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                        <Grid RowDefinitions="Auto,*" MinWidth="1410">
+
                                     <!-- Table Column Headers -->
-                                    <Border Grid.Row="1" Background="{DynamicResource SystemChromeLowColor}" MinHeight="28" Padding="8,0" CornerRadius="4,4,0,0">
-                                        <Grid ColumnDefinitions="32,75,90,170,100,75,100,145,115,115">
+                                    <Border Grid.Row="0" Background="{DynamicResource SystemChromeLowColor}" MinHeight="28" Padding="8,0" CornerRadius="4,4,0,0">
+                                        <Grid ColumnDefinitions="32,75,90,170,100,75,100,145,115,150,95,240">
                                             <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="1" Text="Nuclide" FontWeight="SemiBold" FontSize="10.5" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="2" Text="Energy (keV)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
@@ -826,23 +857,31 @@
                                             <TextBlock Grid.Column="6" Text="Photons Emitted" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="Total photons emitted by source for this line: N_emitted = N_decays × Yield"/>
                                             <TextBlock Grid.Column="7" Text="Matching ROI" FontWeight="SemiBold" FontSize="10.5" Margin="8,0,0,0" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="8" Text="Net Counts ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="9" Text="FEPE ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="9" Text="Efficiency ± σstat" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="10" Text="Eff. type" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="11" Text="Status / comment" FontWeight="SemiBold" FontSize="10.5" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Border>
 
                                     <!-- Table Rows ListBox -->
-                                    <ListBox Grid.Row="2" ItemsSource="{Binding ExpectedEmissionLines}"
+                                    <ListBox x:Name="ExpectedResultsList" Grid.Row="1" ItemsSource="{Binding ExpectedEmissionLines}"
                                              SelectedItem="{Binding SelectedExpectedLine, Mode=TwoWay}"
                                              Background="Transparent" Padding="0">
+                                        <ListBox.Styles>
+                                            <Style Selector="ListBoxItem">
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                                <Setter Property="Padding" Value="0"/>
+                                            </Style>
+                                        </ListBox.Styles>
                                         <ListBox.ItemTemplate>
                                             <DataTemplate x:DataType="models:ExpectedEmissionLineItem">
-                                                <Border Padding="4,3" BorderBrush="{DynamicResource SystemChromeLowColor}" BorderThickness="0,0,0,1">
+                                                <Border Padding="8,3" BorderBrush="{DynamicResource SystemChromeLowColor}" BorderThickness="0,0,0,1">
                                                     <Border.ContextMenu>
                                                         <ContextMenu>
                                                             <MenuItem Header="Zoom to Line" Click="OnZoomToExpectedLineRowClicked"/>
                                                         </ContextMenu>
                                                     </Border.ContextMenu>
-                                                    <Grid ColumnDefinitions="32,75,90,170,100,75,100,145,115,115">
+                                                    <Grid ColumnDefinitions="32,75,90,170,100,75,100,145,115,150,95,240">
                                                         <!-- Color Badge ID -->
                                                         <Border Grid.Column="0" Background="{Binding LineColorHex}" CornerRadius="10" 
                                                                 Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -891,14 +930,24 @@
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
                                                         <!-- FEPE -->
-                                                        <TextBlock Grid.Column="9" Text="{Binding FepeDisplay}" FontWeight="Bold" FontSize="11"
+                                                        <TextBlock Grid.Column="9" Text="{Binding EfficiencyDisplay}" ToolTip.Tip="{Binding EfficiencyDetails}" FontWeight="Bold" FontSize="11"
                                                                    Foreground="#059669"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                        <Border Grid.Column="10" Background="{Binding EfficiencyBadgeBackground}" CornerRadius="4"
+                                                                Padding="5,2" Margin="8,0,2,0" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                ToolTip.Tip="{Binding EfficiencyDetails}">
+                                                            <TextBlock Text="{Binding EfficiencyKindDisplay}" Foreground="{Binding EfficiencyBadgeForeground}" FontSize="10" FontWeight="SemiBold"/>
+                                                        </Border>
+                                                        <TextBlock Grid.Column="11" Text="{Binding EfficiencyStatusDisplay}" FontSize="10.5"
+                                                                   Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                                                   ToolTip.Tip="{Binding EfficiencyDetails}"/>
                                                     </Grid>
                                                 </Border>
                                             </DataTemplate>
                                         </ListBox.ItemTemplate>
                                     </ListBox>
+                                        </Grid>
+                                    </ScrollViewer>
                                 </Grid>
                             </TabItem>
                                 </TabControl>

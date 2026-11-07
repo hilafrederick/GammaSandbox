@@ -11,9 +11,10 @@ public partial class DetectorSchematicControl
     {
         double r=vm.DetectorRadiusMm,h=vm.DetectorLengthMm,t=vm.CoaxialOuterDeadLayerMm;
         double front=h/2,rear=-h/2,outer=r+t,outerTop=front+t;
-        double cupR=outer+0.8,cupBot=outerTop-105,hookBot=cupBot-3;
-        double vacuumR=cupR+6.2,vacuumTop=outerTop+6.5,vacuumBot=hookBot-25;
-        double casing=vm.CasingThicknessMm,window=vm.WindowThicknessMm;
+        var dimensions=CoaxialDisplayDimensions.From(vm);
+        double cupR=dimensions.CupRadius,cupBot=dimensions.CupBottomZ,hookBot=dimensions.HookBottomZ;
+        double vacuumR=dimensions.VacuumRadius,vacuumTop=dimensions.VacuumTop,vacuumBot=dimensions.VacuumBottom;
+        double casing=dimensions.SideThickness,window=dimensions.WindowThickness;
         void Rect(double x1,double x2,double z1,double z2,IBrush fill) => context.DrawRectangle(fill,null,new Rect(screen(x1,z2),screen(x2,z1)));
         var vacuum = PaletteBrush(vm.ColorSettings.BackgroundColor);
         var cryostat = PaletteBrush(vm.ColorSettings.CryostatColor);

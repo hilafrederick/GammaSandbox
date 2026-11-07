@@ -46,6 +46,7 @@ internal static class Program
         Console.WriteLine("Starting ExperimentSetupTransactionalRegression tests...");
 
         AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
+        if (args.Contains("--efficiency")) { EfficiencyReportingRegression.Run(); return; }
 
         var liveVm = new MainViewModel();
 
@@ -463,6 +464,8 @@ internal static class Program
         FoilSourceRegression.Run();
         SchematicMicroZoomRegression.Run();
         DarkThemeRegression.Run();
+        CoaxialSourceRegression.Run();
+        EfficiencyReportingRegression.Run();
 
         Console.ForegroundColor = ConsoleColor.Green;
         Console.WriteLine("All ExperimentSetupTransactionalRegression tests passed successfully!");

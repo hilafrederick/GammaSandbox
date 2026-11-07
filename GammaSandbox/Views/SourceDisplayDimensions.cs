@@ -40,10 +40,9 @@ internal sealed record SourceDisplayDimensions
         double front = vm.CrystalAxialLengthMm / 2 + vm.ReflectorThicknessMm + vm.WindowThicknessMm;
         if (vm.IsCoaxial)
         {
-            outer = vm.CrystalBoundingRadiusMm + Math.Max(0, vm.CoaxialOuterDeadLayerMm) + 0.8 + 6.2 + vm.CasingThicknessMm;
-            front = vm.CrystalAxialLengthMm / 2 + Math.Max(0, vm.CoaxialOuterDeadLayerMm)
-                + (vm.UsesExpandedCoaxial ? 0 : 0.06) + 6.5
-                + (vm.WindowThicknessMm > 0.001 ? vm.WindowThicknessMm : 0.9);
+            var coaxial = CoaxialDisplayDimensions.From(vm);
+            outer = coaxial.CryostatRadius;
+            front = coaxial.FrontWindowZ;
         }
         double cavity = outer + Math.Max(0.5, vm.MarinelliAnnularGapMm);
         double depth = Math.Max(10, vm.MarinelliWellDepthMm);

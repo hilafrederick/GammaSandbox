@@ -293,27 +293,11 @@ namespace GammaSandbox.Views
 
             if (topology == "coaxial")
             {
-                double tCuCup = 0.8;
-                double tHook = 3.0;
-                double lCup = Math.Max(lCryst + 35.0, 105.0);
-                double gapSide = 6.2;
-                double gapFront = 6.5;
-                double gapRear = 25.0;
-                double tWinCf = tWin > 0.01 ? tWin : 0.9;
-                double tSideCf = tCas > 0.01 ? tCas : 1.6;
-
-                double rCoaxCan = rCryst + tCuCup + gapSide + tSideCf;
-                totalRadius = Math.Max(rCoaxCan, containerSpanR);
-
-                frontWindowZ = (lCryst / 2.0) + (vm.UsesExpandedCoaxial ? tOdl : 0.06) + gapFront + tWinCf;
-                zDetBot = (lCryst / 2.0) - lCup - tHook - gapRear - tSideCf;
+                var coaxial = CoaxialDisplayDimensions.From(vm);
+                totalRadius = Math.Max(coaxial.CryostatRadius, containerSpanR);
+                frontWindowZ = coaxial.FrontWindowZ;
+                zDetBot = coaxial.CryostatBottom;
                 totalLength = frontWindowZ - zDetBot;
-                if(vm.UsesExpandedCoaxial)
-                {
-                    totalRadius=Math.Max(rCryst+tOdl+tCuCup+gapSide+tSideCf,containerSpanR);
-                    zDetBot=lCryst/2+tOdl-105-tHook-gapRear-tSideCf;
-                    totalLength=frontWindowZ-zDetBot;
-                }
             }
             else
             {
@@ -375,6 +359,12 @@ namespace GammaSandbox.Views
             {
                 double zCavMid = (zShieldBot + zShieldTop) / 2.0;
                 cy += (zCavMid * baseScale * 0.35);
+            }
+            else if (vm.IsCoaxial)
+            {
+                // A coaxial cryostat extends far behind the short crystal. Frame
+                // the physical assembly rather than centering its active crystal.
+                cy += (zDetBot + frontWindowZ + sourceSpan) * baseScale / 2.0;
             }
             else
             {
@@ -461,7 +451,7 @@ namespace GammaSandbox.Views
                 else if (topology == "coaxial")
                 {
                     DrawCoaxial(context, ToScreen, scale, rCryst, lCryst, tCas, tWin, rCore, dCore, tOdl, tIdl, rBullet, rBoreTip, rPin, lPin,
-                        crystalBrush, crystalPen, deadLayerBrush, deadLayerPen, cavityBrush, vm.ColorSettings);
+                        crystalBrush, crystalPen, deadLayerBrush, deadLayerPen, cavityBrush, vm.ColorSettings, CoaxialDisplayDimensions.From(vm));
                 }
                 else
                 {
@@ -770,37 +760,23 @@ namespace GammaSandbox.Views
             double lPin,
             IBrush crystalBrush, IPen crystalPen,
             IBrush deadLayerBrush, IPen deadLayerPen,
-            IBrush cavityBrush, EventDisplayColorSettings colors)
+            IBrush cavityBrush, EventDisplayColorSettings colors, CoaxialDisplayDimensions dimensions)
         {
             double zFrontCryst = lCryst / 2.0;
             double zRearCryst = -lCryst / 2.0;
 
-            // Geometric constants matching Table 1 and main_HPGE_Schematic_rev1.py
-            double tCu = 0.8; // Electrolytic copper cup mantle thickness (Table 1: 0.8 mm)
-            double tHook = 3.0; // Copper cup bottom hook/flange thickness (Table 1: 3.0 mm)
-            double lCup = Math.Max(lCryst + 35.0, 105.0); // Copper cup length (Table 1: 105.0 mm)
-            double gapSide = 6.2; // Vacuum gap between copper and carbon fiber side wall (6.2 mm)
-            double gapFront = 6.5; // Crystal-to-window vacuum gap (Table 1: 6.5 mm)
-            double gapRear = 25.0; // Vacuum gap below copper hook
-
-            double tWinCf = tWin > 0.01 ? tWin : 0.9; // Front CF window (Table 1: 0.9 mm)
-            double tSideCf = tCas > 0.01 ? tCas : 1.6; // Side CF wall (Table 1: 1.6 mm)
-            double tBotCf = 0.9; // Rear CF bottom plate
-
-            double rDeadOuter = rCryst;
-            double zDeadTop = zFrontCryst;
-            double rCuOuter = rDeadOuter + tCu;
+            double rDeadOuter = dimensions.OuterRadius;
+            double zDeadTop = dimensions.OuterCrystalTop;
+            double rCuOuter = dimensions.CupRadius;
             double zCupTop = zDeadTop;
-            double zCupBot = zCupTop - lCup;
-            double zHookBot = zCupBot - tHook;
-
-            double rVac = rCuOuter + gapSide;
-            double zVacTop = zDeadTop + 0.06 + gapFront;
-            double zVacBot = zHookBot - gapRear;
-
-            double rCryoOuter = rVac + tSideCf;
-            double zCryoTop = zVacTop + tWinCf;
-            double zCryoBot = zVacBot - tBotCf;
+            double zCupBot = dimensions.CupBottomZ;
+            double zHookBot = dimensions.HookBottomZ;
+            double rVac = dimensions.VacuumRadius;
+            double zVacTop = dimensions.VacuumTop;
+            double zVacBot = dimensions.VacuumBottom;
+            double rCryoOuter = dimensions.CryostatRadius;
+            double zCryoTop = dimensions.FrontWindowZ;
+            double zCryoBot = dimensions.CryostatBottom;
 
             // 1. Carbon Fiber Outer Shell (Cryostat Can)
             var pCryoTL = toScreen(-rCryoOuter, zCryoTop);
@@ -896,13 +872,13 @@ namespace GammaSandbox.Views
             double cornerCenterZ = zFrontCryst - rBullet;
 
             // 5. Outer Dead Layer Shell (as outer bulletized envelope)
-            var odlGeom = BuildBulletizedPath(rCryst, zRearCryst, zFrontCryst, rBullet, cornerCenterX, cornerCenterZ);
+            var odlGeom = BuildBulletizedPath(rDeadOuter, zRearCryst, zDeadTop, rBullet + tOdl, cornerCenterX, cornerCenterZ);
             context.DrawGeometry(deadLayerBrush, deadLayerPen, odlGeom);
 
             // 6. Active Germanium Region (concentric bulletized core)
-            double rAct = Math.Max(1.0, rCryst - tOdl);
-            double zFrontAct = zFrontCryst - tOdl;
-            double rBulletAct = Math.Max(0.0, rBullet - tOdl);
+            double rAct = rCryst;
+            double zFrontAct = zFrontCryst;
+            double rBulletAct = rBullet;
             var actGeom = BuildBulletizedPath(rAct, zRearCryst, zFrontAct, rBulletAct, cornerCenterX, cornerCenterZ);
             context.DrawGeometry(crystalBrush, crystalPen, actGeom);
 
@@ -962,14 +938,8 @@ namespace GammaSandbox.Views
             context.FillRectangle(pinBrush, pinRect);
             context.DrawRectangle(pinPen, pinRect);
 
-            // 10. Aluminum / Mylar front contact foil (0.06 mm)
-            double mylarVisThick = 0.06; // Physical 60 µm foil, with no screen-size inflation.
-            var pMylarTL = toScreen(-rCryst, zFrontCryst + mylarVisThick);
-            var pMylarBR = toScreen(rCryst, zFrontCryst);
-            var mylarBrush = PaletteBrush(Color.Parse("#CBD5E1")); // Silver/light-blue foil
-            var mylarPen = new Pen(PaletteBrush(Color.Parse("#94A3B8")), 0.8);
-            context.FillRectangle(mylarBrush, new Rect(pMylarTL, pMylarBR));
-            context.DrawRectangle(mylarPen, new Rect(pMylarTL, pMylarBR));
+            // The native coaxial assembly has no extra front Mylar layer.
+
         }
 
         private (IBrush brush, IPen pen) GetContainerWallStyling(string wallMat)
@@ -1716,7 +1686,6 @@ namespace GammaSandbox.Views
             {
                 badges.Add(($"Active Crystal ({vm.DetectorMaterial})", GetCrystalBrush(vm.DetectorMaterial, vm), GetCrystalOutlineBrush(vm.DetectorMaterial, vm)));
                 badges.Add(("Dead Layer (Inactive Ge)", PaletteBrush(Color.Parse("#3B0764")), PaletteBrush(Brushes.Purple)));
-                badges.Add(("Entrance Foil (Al-Mylar)", PaletteBrush(Color.Parse("#CBD5E1")), PaletteBrush(Brushes.LightGray)));
                 badges.Add(("Mounting Cup (Electrolytic Cu)", PaletteBrush(Color.Parse("#B45309")), PaletteBrush(Brushes.Orange)));
                 badges.Add(("Outer Can (Carbon Fiber)", PaletteBrush(vm.ColorSettings.CryostatColor), PaletteBrush(Brushes.SkyBlue)));
                 badges.Add(("Window (0.9 mm CF)", PaletteBrush(Color.Parse("#0EA5E9")), PaletteBrush(Brushes.DeepSkyBlue)));

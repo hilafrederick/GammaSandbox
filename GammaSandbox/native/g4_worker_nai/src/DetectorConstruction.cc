@@ -485,9 +485,10 @@ G4double DetectorConstruction::GetFrontWindowZ() const
 {
     if (fConfig.topology == "coaxial") {
         G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
-        G4double tWin = (fWindowThickness > 0.001 * mm) ? fWindowThickness : 0.9 * mm;
-        if(fConfig.expanded_coaxial) return fCrystalHeight/2+tOdl+6.5*mm+tWin;
-        return (fCrystalHeight / 2.0) + tOdl + 0.06 * mm + 6.5 * mm + tWin;
+        // Match ConstructCoaxialGeometry's physical window face for both presets.
+        // No extra Mylar sheet exists between that face and a zero-standoff source.
+        G4double tWin = std::max(0.1 * mm, fWindowThickness);
+        return fCrystalHeight / 2.0 + tOdl + 6.5 * mm + tWin;
     }
     return (fCrystalHeight / 2.0) + fReflectorThickness + fWindowThickness;
 }

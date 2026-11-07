@@ -116,7 +116,57 @@ int main(int argc, char** argv) {
             G4LogicalVolumeStore::GetInstance()->Clean();
             G4SolidStore::GetInstance()->Clean();
         }
-        std::cout << "Passed physical foil dimensions, densities, overlaps, warm invalidation and 80,000 planar vertices with inversion and tilt.\n";
+        // Zero standoff must refer to the real cryostat face, not an inferred
+        // crystal face or a non-existent 60-micron front contact sheet.
+        for (bool expanded : {false, true}) for (bool foil : {false, true}) for (double window : {0.0, 0.9}) {
+            auto config = benchmark;
+            config.detector = DetectorConfig{};
+            config.detector.topology = "coaxial";
+            config.detector.material = "G4_Ge";
+            config.detector.density_g_cm3 = 5.323;
+            config.detector.radius_mm = 29.5;
+            config.detector.length_mm = 46.6;
+            config.detector.reflector_thickness_mm = 0;
+            config.detector.casing_thickness_mm = 1.6;
+            config.detector.window_thickness_mm = window;
+            config.detector.window_material = "G4_GRAPHITE";
+            config.detector.expanded_coaxial = expanded;
+            config.source.standoff_distance_mm = 0;
+            config.source.encapsulation.enabled = foil;
+            DetectorConstruction detector(config.detector, config.source, config.environment);
+            detector.Construct();
+            auto store = G4PhysicalVolumeStore::GetInstance();
+            auto envelope = store->GetVolume("DetectorEnvelope_Phys", false);
+            auto front = store->GetVolume("CryoFront_Phys", false);
+            Require(envelope && front, "Coaxial cryostat front is missing");
+            auto frontSolid = static_cast<G4Tubs*>(front->GetLogicalVolume()->GetSolid());
+            double physicalFace = envelope->GetTranslation().z() + front->GetTranslation().z() + frontSolid->GetZHalfLength();
+            Require(std::abs(detector.GetFrontWindowZ() - physicalFace) < 1e-10 * mm,
+                "Source anchor differs from the constructed cryostat face");
+            Require(std::abs(detector.GetSourceZPosition(0, false) - physicalFace) < 1e-10 * mm,
+                "Zero-standoff source must touch the actual window");
+            if (foil) {
+                auto capsule = store->GetVolume("FoilDisk_Envelope_Phys", false);
+                Require(capsule != nullptr, "Coaxial foil capsule missing");
+                auto capsuleSolid = static_cast<G4Tubs*>(capsule->GetLogicalVolume()->GetSolid());
+                Require(std::abs(capsule->GetTranslation().z() - capsuleSolid->GetZHalfLength() - physicalFace) < 1e-10 * mm,
+                    "Composite foil face must touch the coaxial window");
+                Require(!capsule->CheckOverlaps(1000, 0, false), "Touching capsule overlaps the cryostat");
+            }
+            PrimaryGeneratorAction generator(&detector, config);
+            for (int i = 0; i < 25; ++i) {
+                G4Event event(i);
+                generator.GeneratePrimaries(&event);
+                double expected = physicalFace + (foil ? config.source.encapsulation.active_plane_from_front_mm * mm : 0);
+                Require(std::abs(event.GetPrimaryVertex()->GetZ0() - expected) < 1e-10 * mm,
+                    "Primary source plane differs from the touching disk/capsule geometry");
+            }
+            G4GeometryManager::GetInstance()->OpenGeometry();
+            G4PhysicalVolumeStore::GetInstance()->Clean();
+            G4LogicalVolumeStore::GetInstance()->Clean();
+            G4SolidStore::GetInstance()->Clean();
+        }
+        std::cout << "Passed foil geometry/80,000 transformed vertices and coaxial disk/capsule contact at zero standoff.\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

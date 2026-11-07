@@ -526,8 +526,8 @@ namespace GammaSandbox.Views
             // Compute vertical center for camera target
             bool inWell = vm != null && isWell && vm.SourceInWell;
             double bottomGap = standoff;
-            double frontWindowZ = (lCryst / 2.0) + (isCoax ? ((vm?.UsesExpandedCoaxial == true ? vm.CoaxialOuterDeadLayerMm : 0.06) + 6.5 + (tWin > 0.01 ? tWin : 0.9)) : (tRef + tWin));
-            if (vm != null) frontWindowZ = SourceDisplayDimensions.From(vm).FrontWindowZ;
+            double frontWindowZ = vm != null ? SourceDisplayDimensions.From(vm).FrontWindowZ
+                : lCryst / 2.0 + tRef + tWin;
             double sourceZ = detZ + frontWindowZ + standoff + (vm?.SourceZMm ?? 0.0);
             if (inWell)
             {
@@ -572,32 +572,12 @@ namespace GammaSandbox.Views
             {
                 if (isCoax)
                 {
-                    double tCu = 0.8;
-                    double lCup = Math.Max(lCryst + 35.0, 105.0);
-                    double gapSide = 6.2;
-                    double gapFront = 6.5;
-                    double tWinCf = (tWin > 0.01) ? tWin : 0.9;
-                    double tSideCf = (tCas > 0.01) ? tCas : 1.6;
-
-                    float rDeadOuter = (float)rCryst;
-                    float zDeadTop = (float)(lCryst / 2.0);
-                    float rCuOuter = (float)(rDeadOuter + tCu);
-                    float zCupTop = zDeadTop;
-                    float zCupBot = (float)(zCupTop - lCup);
-                    float zHookBot = (float)(zCupBot - 3.0);
-
-                    float rVac = (float)(rCuOuter + gapSide);
-                    float zVacTop = (float)(zDeadTop + 0.06 + gapFront);
-                    float zVacBot = (float)(zHookBot - 25.0);
-
-                    float rCryoOuter = (float)(rVac + tSideCf);
-                    float zCryoTop = (float)(zVacTop + tWinCf);
-                    float zCryoBot = (float)(zVacBot - 0.9);
-
-                    // 1. Outer Carbon Fiber Cryostat Can
-                    var cryoBase = vm?.ColorSettings?.CryostatColor ?? Color.FromRgb(14, 165, 233);
-                    var cfColor = Color.FromArgb(22, cryoBase.R, cryoBase.G, cryoBase.B);
-                    AddCylinderFacets(backFacets, frontFacets, cam, rCryoOuter, zCryoBot, zCryoTop, cfColor, null, true, true, 28, detTransform);
+                    var coaxial = CoaxialDisplayDimensions.From(vm!);
+                    float rCuOuter = (float)coaxial.CupRadius;
+                    float zCupTop = (float)coaxial.OuterCrystalTop;
+                    float zCupBot = (float)coaxial.CupBottomZ;
+                    float zHookBot = (float)coaxial.HookBottomZ;
+                    AddCoaxialHousing(backFacets, frontFacets, cam, vm!, detTransform);
 
                     // 2. Electrolytic Copper Mounting Cup
                     var cuBase = vm?.ColorSettings?.ShieldCopperColor ?? Color.FromRgb(180, 83, 9);
@@ -988,13 +968,22 @@ namespace GammaSandbox.Views
             }
 
             // 7. Draw Crisp Geometric Perimeter Contours & Silhouettes
-            if (ShowHousing && vm?.UsesIndependentGeometry != true && vm?.UsesExpandedCoaxial != true)
+            if (ShowHousing && vm?.IsCoaxial == true)
             {
-                float rCas = (float)(rCryst + (isCoax ? 2.0 : tRef) + tCas);
+                var coaxial = CoaxialDisplayDimensions.From(vm);
+                var color = vm.ColorSettings.CryostatColor;
+                var rimPen = new Pen(PaletteBrush(Color.FromArgb(100, color.R, color.G, color.B)), .85);
+                DrawCylinderContours(context, cam, (float)coaxial.CryostatRadius,
+                    (float)coaxial.CryostatBottom, (float)coaxial.FrontWindowZ, rimPen,
+                    detTransform, segments: 96);
+            }
+            else if (ShowHousing && vm?.UsesIndependentGeometry != true && vm?.UsesExpandedCoaxial != true)
+            {
+                float rCas = (float)(rCryst + tRef + tCas);
                 bool enablePmt = vm?.EnablePmtBackscatter ?? true;
                 float lPmt = (float)(enablePmt ? Math.Max(5.0, vm?.PmtLengthMm ?? 20.0) : 0.0);
-                float zCasBot = (float)(-lCryst / 2.0 - (isCoax ? 5.0 : (tLg + (!isCoax && enablePmt ? lPmt : 0.0))) - tCas);
-                float zCasTop = (float)(lCryst / 2.0 + (isCoax ? (3.0 + tWin) : (tRef + tWin)));
+                float zCasBot = (float)(-lCryst / 2.0 - tLg - (enablePmt ? lPmt : 0.0) - tCas);
+                float zCasTop = (float)(lCryst / 2.0 + tRef + tWin);
                 var casingPen = new Pen(PaletteBrush(Color.FromArgb(120, 148, 163, 184)), 1.2, dashStyle: DashStyle.Dash);
                 DrawCylinderContours(context, cam, rCas, zCasBot, zCasTop, casingPen, detTransform);
 
@@ -1172,6 +1161,20 @@ namespace GammaSandbox.Views
         #endregion
 
         #region 3D Primitive & Facet Rendering Helpers
+
+        private void AddCoaxialHousing(List<RenderFacet> back, List<RenderFacet> front,
+            CameraProjection camera, MainViewModel vm, Matrix4x4 transform)
+        {
+            var dimensions = CoaxialDisplayDimensions.From(vm);
+            var materialColor = vm.ColorSettings.CryostatColor;
+            var fill = Color.FromArgb(22, materialColor.R, materialColor.G, materialColor.B);
+            // The cap and mantle are one continuous outer surface of the same
+            // material. A single fill avoids an overlapping, darker window band;
+            // perimeter contours are drawn separately, without facet mesh edges.
+            AddCylinderFacets(back, front, camera, (float)dimensions.CryostatRadius,
+                (float)dimensions.CryostatBottom, (float)dimensions.FrontWindowZ,
+                fill, null, true, true, 64, transform);
+        }
 
         private (Color fillColor, Pen contourPen) GetCrystalTheme(MainViewModel? vm)
         {
@@ -1839,11 +1842,11 @@ namespace GammaSandbox.Views
             context.DrawGeometry(facet.FillBrush, facet.EdgePen, geom);
         }
 
-        private void DrawCylinderContours(DrawingContext context, CameraProjection cam, float radius, float zBottom, float zTop, Pen pen, Matrix4x4? transform = null)
+        private void DrawCylinderContours(DrawingContext context, CameraProjection cam, float radius, float zBottom, float zTop, Pen pen, Matrix4x4? transform = null, int segments = 36)
         {
             // 1. Top and bottom circular rims
-            Draw3DCircle(context, cam, new Vector3(0, 0, zTop), radius, pen, transform: transform);
-            Draw3DCircle(context, cam, new Vector3(0, 0, zBottom), radius, pen, transform: transform);
+            Draw3DCircle(context, cam, new Vector3(0, 0, zTop), radius, pen, segments, transform);
+            Draw3DCircle(context, cam, new Vector3(0, 0, zBottom), radius, pen, segments, transform);
 
             // 2. Silhouette generator lines
             float dx = cam.CameraPos.X;

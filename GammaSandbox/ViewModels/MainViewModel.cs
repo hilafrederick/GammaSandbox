@@ -6151,7 +6151,14 @@ namespace GammaSandbox.ViewModels
                     fepe = r.Fepe,
                     fepeUncertainty = r.FepeUncertainty,
                     fepePercent = r.FepePercent,
-                    fepePercentUncertainty = r.FepePercentUncertainty
+                    fepePercentUncertainty = r.FepePercentUncertainty,
+                    efficiencyType = r.EfficiencyKindDisplay,
+                    efficiencyPercent = r.EfficiencyPercent,
+                    efficiencyUncertaintyStatPercent = r.EfficiencyUncertaintyPercent,
+                    efficiencyStatus = r.EfficiencyStatusDisplay,
+                    efficiencyDetails = r.EfficiencyDetails,
+                    efficiencyUncertaintyNote = r.Efficiency.CanCalculate ? EfficiencyAssessment.UncertaintyNote : string.Empty,
+                    normalizationEnergyKeV = r.Efficiency.CanCalculate ? (double?)r.Efficiency.EnergyKeV : null
                 }).ToList()
             };
 
@@ -6482,16 +6489,19 @@ namespace GammaSandbox.ViewModels
             sb.AppendLine($"# Acquisition Live Time: {_currentSpectrum.LiveTimeSeconds:F1} s");
             sb.AppendLine($"# Resolution Model: FWHM(E_MeV) = {_currentSpectrum.CoeffA:G4} + {_currentSpectrum.CoeffB:G4}*sqrt(E + {_currentSpectrum.CoeffC:G4}*E^2)");
             sb.AppendLine($"# Calibration: {_currentSpectrum.KeVPerChannel:F6} keV/channel (0 - {_currentSpectrum.MaxEnergyKeV:F1} keV)");
+            sb.AppendLine("# Efficiency uncertainty: " + EfficiencyAssessment.UncertaintyNote);
+            sb.AppendLine("# Apparent efficiencies use the identified gamma's emitted-photon denominator and may contain other ROI contributions.");
             sb.AppendLine("# Continuum Subtraction: ANSI N42.14 Trapezoidal Linear Step Baseline");
             sb.AppendLine("# ====================================================================");
-            sb.AppendLine("ID,Label,LowerEnergy_keV,UpperEnergy_keV,CentroidEnergy_keV,CentroidChannel,FWHM_keV,Resolution_Pct,GrossCounts,BackgroundCounts,NetCounts,NetUncertainty_1Sigma,PhysicalNetCounts,PhysicalNetUncertainty,NetCPS,NetCPSUncertainty_1Sigma,ExpectedPhotonsEmitted,FEPE_Pct,FEPEUncertainty_Pct");
+            sb.AppendLine("ID,Label,LowerEnergy_keV,UpperEnergy_keV,CentroidEnergy_keV,CentroidChannel,FWHM_keV,Resolution_Pct,GrossCounts,BackgroundCounts,NetCounts,NetUncertainty_1Sigma,PhysicalNetCounts,PhysicalNetUncertainty,NetCPS,NetCPSUncertainty_1Sigma,ExpectedPhotonsEmitted,FEPE_Pct,FEPEUncertainty_Pct," + EfficiencyCsvColumns);
 
             foreach (var roi in _rois)
             {
-                string photonsStr = roi.HasIsolatedGammaLine ? $"{roi.ExpectedPhotonsEmitted:F2}" : "";
-                string fepeStr = roi.HasIsolatedGammaLine ? $"{roi.FepePercent:F4}" : "";
-                string fepeUncStr = roi.HasIsolatedGammaLine ? $"{roi.FepePercentUncertainty:F4}" : "";
-                sb.AppendLine($"{roi.Id},\"{roi.Label}\",{roi.LowerEnergyKeV:F2},{roi.UpperEnergyKeV:F2},{roi.CentroidEnergyKeV:F2},{roi.CentroidChannel:F2},{roi.FwhmKeV:F2},{roi.ResolutionPercent:F2},{roi.GrossCounts:F0},{roi.BackgroundCounts:F1},{roi.NetCounts:F1},{roi.NetCountsUncertainty:F1},{roi.PhysicalNetCounts:F1},{roi.PhysicalNetUncertainty:F1},{roi.NetCPS:F2},{roi.NetCPSUncertainty:F2},{photonsStr},{fepeStr},{fepeUncStr}");
+                string photonsStr = roi.Efficiency.CanCalculate ? CsvNumber(roi.ExpectedPhotonsEmitted, "F2") : "";
+                string fepeStr = roi.HasIsolatedGammaLine ? CsvNumber(roi.FepePercent) : "";
+                string fepeUncStr = roi.HasIsolatedGammaLine ? CsvNumber(roi.FepePercentUncertainty) : "";
+                sb.AppendLine(FormattableString.Invariant($"{roi.Id},{CsvField(roi.Label)},{roi.LowerEnergyKeV:F2},{roi.UpperEnergyKeV:F2},{roi.CentroidEnergyKeV:F2},{roi.CentroidChannel:F2},{roi.FwhmKeV:F2},{roi.ResolutionPercent:F2},{roi.GrossCounts:F0},{roi.BackgroundCounts:F1},{roi.NetCounts:F1},{roi.NetCountsUncertainty:F1},{roi.PhysicalNetCounts:F1},{roi.PhysicalNetUncertainty:F1},{roi.NetCPS:F2},{roi.NetCPSUncertainty:F2},{photonsStr},{fepeStr},{fepeUncStr},") +
+                    EfficiencyCsvFields(roi.Efficiency, roi.NetCounts, roi.NetCountsUncertainty, roi.IsManual));
             }
 
             return sb.ToString();
@@ -6556,6 +6566,7 @@ namespace GammaSandbox.ViewModels
             {
                 foreach (var line in _expectedEmissionLines)
                 {
+                    line.HasAcquisition = false;
                     line.ExpectedDecays = 0;
                     line.EmittedPhotons = 0;
                     line.NotifyMetricsChanged();
@@ -6671,12 +6682,36 @@ namespace GammaSandbox.ViewModels
                 }
             }
 
+            ApplyExpectedLineAcquisitionState();
             UpdateExpectedLinesMatchingRois();
             foreach (var line in _expectedEmissionLines)
             {
                 line.NotifyMetricsChanged();
             }
             OnPropertyChanged(nameof(ExpectedLinesSummaryBadge));
+        }
+
+        // Native counters are authoritative, including explicit zeros. Legacy
+        // files without a per-nuclide counter retain their exposure-based estimate.
+        private void ApplyExpectedLineAcquisitionState()
+        {
+            bool acquired = _currentSpectrum?.TotalSimulatedHistories > 0;
+            foreach (var line in _expectedEmissionLines)
+            {
+                line.HasAcquisition = acquired;
+                if (!acquired)
+                {
+                    line.ExpectedDecays = 0;
+                    line.EmittedPhotons = 0;
+                }
+                else if (SelectedEmissionMode == SourceEmissionMode.RadioactiveDecay &&
+                    (_currentSpectrum!.Metadata.PrimaryNuclideHistories.TryGetValue(line.NuclideName, out long histories) ||
+                     _currentSpectrum.Metadata.PrimaryNuclideHistories.TryGetValue(line.NuclideId, out histories)))
+                {
+                    line.ExpectedDecays = Math.Max(0, histories);
+                    line.EmittedPhotons = line.TransitionType == "Cascade Sum" ? 0 : line.ExpectedDecays * line.YieldPercent / 100.0;
+                }
+            }
         }
 
         public void RefreshExpectedEmissionLines()
@@ -6865,14 +6900,7 @@ namespace GammaSandbox.ViewModels
                 }
             }
 
-            if (_currentSpectrum == null || _currentSpectrum.TotalSimulatedHistories == 0)
-            {
-                foreach (var line in _expectedEmissionLines)
-                {
-                    line.ExpectedDecays = 0;
-                    line.EmittedPhotons = 0;
-                }
-            }
+            ApplyExpectedLineAcquisitionState();
 
             SelectedExpectedLine = previousSelection == null ? null : _expectedEmissionLines.FirstOrDefault(line =>
                 line.NuclideId == previousSelection.NuclideId &&
@@ -6979,20 +7007,24 @@ namespace GammaSandbox.ViewModels
             sb.AppendLine($"# Source: {_currentSpectrum?.Nuclide?.DisplayName ?? _currentSpectrum?.Metadata.Source ?? SelectedNuclide.DisplayName}");
             sb.AppendLine($"# Physics: {_currentSpectrum?.Metadata.Physics?.Summary ?? "Unknown (legacy spectrum)"}");
             sb.AppendLine($"# Detector: {_currentSpectrum?.Metadata.Detector ?? (_selectedPresetIndex >= 0 && _selectedPresetIndex < Presets.Count ? Presets[_selectedPresetIndex].Name : "Detector")}");
-            sb.AppendLine($"# Total Decays / MC Events: {_currentSpectrum?.TotalSimulatedHistories ?? TotalEvents:N0}");
+            sb.AppendLine($"# Total Decays / MC Events: {_currentSpectrum?.TotalSimulatedHistories ?? 0:N0}");
             sb.AppendLine($"# Acquisition Live Time: {_currentSpectrum?.LiveTimeSeconds ?? 0.0:F1} s");
+            sb.AppendLine("# Efficiency uncertainty: " + EfficiencyAssessment.UncertaintyNote);
+            sb.AppendLine("# Apparent efficiencies are not interference-corrected FEPE values.");
             sb.AppendLine("# ====================================================================");
-            sb.AppendLine("ID,Nuclide,Energy_keV,Label,Type,Yield_Pct,EmittedPhotons,MatchingROI,NetCounts,NetUncertainty_1Sigma,FEPE_Pct,FEPEUncertainty_Pct");
+            sb.AppendLine("ID,Nuclide,Energy_keV,Label,Type,Yield_Pct,EmittedPhotons,MatchingROI,NetCounts,NetUncertainty_1Sigma,FEPE_Pct,FEPEUncertainty_Pct," + EfficiencyCsvColumns);
 
             foreach (var line in _expectedEmissionLines)
             {
-                string roiStr = line.MatchingRoi != null ? $"\"ROI #{line.MatchingRoi.Id} ({line.MatchingRoi.LowerEnergyKeV:F1}-{line.MatchingRoi.UpperEnergyKeV:F1} keV)\"" : "\"—\"";
-                string netStr = line.DetectedNetCounts.HasValue ? $"{line.DetectedNetCounts.Value:F1}" : "";
-                string netUncStr = line.DetectedNetCountsUncertainty.HasValue ? $"{line.DetectedNetCountsUncertainty.Value:F1}" : "";
-                string fepeStr = line.FepePercent.HasValue ? $"{line.FepePercent.Value:F4}" : "";
-                string fepeUncStr = line.FepeUncertainty.HasValue ? $"{line.FepeUncertainty.Value:F4}" : "";
+                string roiStr = line.MatchingRoi != null ? CsvField(FormattableString.Invariant($"ROI #{line.MatchingRoi.Id} ({line.MatchingRoi.LowerEnergyKeV:F1}-{line.MatchingRoi.UpperEnergyKeV:F1} keV)")) : "\"—\"";
+                string netStr = CsvNumber(line.DetectedNetCounts, "F1");
+                string netUncStr = CsvNumber(line.DetectedNetCountsUncertainty, "F1");
+                string fepeStr = CsvNumber(line.FepePercent);
+                string fepeUncStr = CsvNumber(line.FepeUncertainty);
 
-                sb.AppendLine($"{line.Id},\"{line.NuclideName}\",{line.EnergyKeV:F2},\"{line.Label}\",\"{line.TransitionType}\",{line.YieldPercent:F2},{line.EmittedPhotons:F0},{roiStr},{netStr},{netUncStr},{fepeStr},{fepeUncStr}");
+                sb.AppendLine(FormattableString.Invariant($"{line.Id},{CsvField(line.NuclideName)},{line.EnergyKeV:F2},{CsvField(line.Label)},{CsvField(line.TransitionType)},{line.YieldPercent:F2},{line.EmittedPhotons:F0},{roiStr},{netStr},{netUncStr},{fepeStr},{fepeUncStr},") +
+                    EfficiencyCsvFields(line.Efficiency, line.MatchingRoi?.NetCounts ?? 0,
+                        line.MatchingRoi?.NetCountsUncertainty ?? 0, line.MatchingRoi?.IsManual ?? false));
             }
 
             return sb.ToString();

@@ -1368,6 +1368,9 @@ namespace GammaSandbox.Models
                     OnPropertyChanged(nameof(FepePercent));
                     OnPropertyChanged(nameof(FepeUncertainty));
                     OnPropertyChanged(nameof(FepeDisplay));
+                    OnPropertyChanged(nameof(CanReportFepe));
+                    OnPropertyChanged(nameof(FepeUnavailableReason));
+                    NotifyEfficiencyChanged();
                 }
             }
         }
@@ -1385,6 +1388,9 @@ namespace GammaSandbox.Models
             OnPropertyChanged(nameof(FepePercent));
             OnPropertyChanged(nameof(FepeUncertainty));
             OnPropertyChanged(nameof(FepeDisplay));
+            OnPropertyChanged(nameof(CanReportFepe));
+            OnPropertyChanged(nameof(FepeUnavailableReason));
+            NotifyEfficiencyChanged();
         }
 
         private RoiRecord? _matchingRoi;
@@ -1400,6 +1406,9 @@ namespace GammaSandbox.Models
                     OnPropertyChanged(nameof(MatchingRoiDisplay));
                     OnPropertyChanged(nameof(DetectedNetCountsDisplay));
                     OnPropertyChanged(nameof(FepeDisplay));
+                    OnPropertyChanged(nameof(CanReportFepe));
+                    OnPropertyChanged(nameof(FepeUnavailableReason));
+                    NotifyEfficiencyChanged();
                     OnPropertyChanged(nameof(HasMatchingRoi));
                     OnPropertyChanged(nameof(FepePercent));
                     OnPropertyChanged(nameof(FepeUncertainty));
@@ -1420,12 +1429,75 @@ namespace GammaSandbox.Models
             ? $"{_matchingRoi.NetCounts:N0} ± {_matchingRoi.NetCountsUncertainty:F0}"
             : "—";
 
+        private bool _hasAcquisition;
+        public bool HasAcquisition
+        {
+            get => _hasAcquisition;
+            set
+            {
+                if (_hasAcquisition == value) return;
+                _hasAcquisition = value;
+                OnPropertyChanged();
+                NotifyEfficiencyChanged();
+            }
+        }
+
+        public EfficiencyAssessment Efficiency
+        {
+            get
+            {
+                if (!HasAcquisition) return EfficiencyAssessment.AwaitingAcquisition;
+                if (TransitionType != "Photopeak")
+                    return EfficiencyAssessment.Unavailable("Not a gamma photopeak", "Individual FEPE requires an identified full-energy gamma line; this row is an X-ray, annihilation or sum emission.");
+                if (EmittedPhotons <= 0) return EfficiencyAssessment.Unavailable("No emitted photons", "No emitted photons are available to normalize this gamma line.");
+                if (_matchingRoi == null) return EfficiencyAssessment.Unavailable("No measured ROI", "No measured ROI covers this emission line.");
+                var assessment = _matchingRoi.Efficiency;
+                if (!assessment.CanCalculate) return assessment;
+                if (Math.Abs(assessment.EnergyKeV - EnergyKeV) >= .05)
+                    return EfficiencyAssessment.Unavailable("Different gamma line", "The ROI normalization belongs to a different gamma line.");
+                return assessment.EmittedPhotons == EmittedPhotons ? assessment
+                    : assessment with { EmittedPhotons = EmittedPhotons };
+            }
+        }
+        public string EfficiencyKindDisplay => Efficiency.KindDisplay;
+        public double? EfficiencyPercent => _matchingRoi == null ? null : Efficiency.Percent(_matchingRoi.NetCounts);
+        public double? EfficiencyUncertaintyPercent => _matchingRoi == null ? null : Efficiency.UncertaintyPercent(_matchingRoi.NetCountsUncertainty);
+        public string EfficiencyDisplay => _matchingRoi == null ? "—" : Efficiency.Display(_matchingRoi.NetCounts, _matchingRoi.NetCountsUncertainty);
+        public string EfficiencyStatusDisplay => Efficiency.StatusDisplay(_matchingRoi?.NetCounts ?? 0, _matchingRoi?.NetCountsUncertainty ?? 0, _matchingRoi?.IsManual ?? false);
+        public string EfficiencyDetails => Efficiency.DetailsDisplay(_matchingRoi?.NetCounts ?? 0, _matchingRoi?.NetCountsUncertainty ?? 0, _matchingRoi?.IsManual ?? false);
+        public string EfficiencyBadgeBackground => Efficiency.BadgeBackground;
+        public string EfficiencyBadgeForeground => Efficiency.BadgeForeground;
+
+        private void NotifyEfficiencyChanged()
+        {
+            OnPropertyChanged(nameof(Efficiency));
+            OnPropertyChanged(nameof(EfficiencyKindDisplay));
+            OnPropertyChanged(nameof(EfficiencyPercent));
+            OnPropertyChanged(nameof(EfficiencyUncertaintyPercent));
+            OnPropertyChanged(nameof(EfficiencyDisplay));
+            OnPropertyChanged(nameof(EfficiencyStatusDisplay));
+            OnPropertyChanged(nameof(EfficiencyDetails));
+            OnPropertyChanged(nameof(EfficiencyBadgeBackground));
+            OnPropertyChanged(nameof(EfficiencyBadgeForeground));
+        }
+
+        public bool CanReportFepe => _matchingRoi != null && EmittedPhotons > 0 &&
+            TransitionType == "Photopeak" && _matchingRoi.HasIsolatedGammaLine &&
+            Math.Abs(_matchingRoi.IsolatedGammaEnergyKeV - EnergyKeV) < .05;
+
+        public string FepeUnavailableReason => CanReportFepe ? string.Empty
+            : EmittedPhotons <= 0 ? "Acquire a spectrum before reporting FEPE."
+            : _matchingRoi == null ? "No measured ROI covers this emission line."
+            : TransitionType != "Photopeak" ? "FEPE is reported only for an isolated full-energy gamma peak."
+            : !_matchingRoi.HasIsolatedGammaLine ? _matchingRoi.FepeUnavailableReason
+            : "The matched ROI does not isolate this gamma line.";
+
         public double? FepePercent
         {
             get
             {
-                if (_matchingRoi == null || EmittedPhotons <= 0.0) return null;
-                return Math.Max(0.0, (_matchingRoi.NetCounts / EmittedPhotons) * 100.0);
+                if (!CanReportFepe) return null;
+                return Math.Max(0.0, (_matchingRoi!.NetCounts / EmittedPhotons) * 100.0);
             }
         }
 
@@ -1433,8 +1505,8 @@ namespace GammaSandbox.Models
         {
             get
             {
-                if (_matchingRoi == null || EmittedPhotons <= 0.0) return null;
-                return Math.Max(0.0, (_matchingRoi.NetCountsUncertainty / EmittedPhotons) * 100.0);
+                if (!CanReportFepe) return null;
+                return Math.Max(0.0, (_matchingRoi!.NetCountsUncertainty / EmittedPhotons) * 100.0);
             }
         }
 
@@ -1442,7 +1514,7 @@ namespace GammaSandbox.Models
         {
             get
             {
-                if (_matchingRoi == null || EmittedPhotons <= 0.0) return "—";
+                if (!CanReportFepe) return "—";
                 double val = FepePercent ?? 0.0;
                 double unc = FepeUncertainty ?? 0.0;
                 if (val >= 1.0)
@@ -2789,6 +2861,8 @@ namespace GammaSandbox.Models
             NetCPSUncertainty = other.NetCPSUncertainty;
 
             HasIsolatedGammaLine = other.HasIsolatedGammaLine;
+            FepeUnavailableReason = other.FepeUnavailableReason;
+            Efficiency = other.Efficiency;
             IsolatedGammaEnergyKeV = other.IsolatedGammaEnergyKeV;
             IsolatedGammaYield = other.IsolatedGammaYield;
             ExpectedPhotonsEmitted = other.ExpectedPhotonsEmitted;
@@ -2844,6 +2918,7 @@ namespace GammaSandbox.Models
         // Full-Energy Peak Efficiency (FEPE) & Expected Photons Emitted for isolated single gamma-ray lines
         public bool HasIsolatedGammaLine { get; set; }
         public bool HasFepe => HasIsolatedGammaLine;
+        public string FepeUnavailableReason { get; set; } = "Acquire a spectrum and select an isolated gamma-peak ROI before reporting FEPE.";
         public double IsolatedGammaEnergyKeV { get; set; }
         public double IsolatedGammaYield { get; set; }
         public double ExpectedPhotonsEmitted { get; set; }
@@ -2851,6 +2926,16 @@ namespace GammaSandbox.Models
         public double FepeUncertainty { get; set; }
         public double FepePercent => Fepe * 100.0;
         public double FepePercentUncertainty => FepeUncertainty * 100.0;
+
+        public EfficiencyAssessment Efficiency { get; set; } = EfficiencyAssessment.AwaitingAcquisition;
+        public string EfficiencyKindDisplay => Efficiency.KindDisplay;
+        public double? EfficiencyPercent => Efficiency.Percent(NetCounts);
+        public double? EfficiencyUncertaintyPercent => Efficiency.UncertaintyPercent(NetCountsUncertainty);
+        public string EfficiencyDisplay => Efficiency.Display(NetCounts, NetCountsUncertainty);
+        public string EfficiencyStatusDisplay => Efficiency.StatusDisplay(NetCounts, NetCountsUncertainty, IsManual);
+        public string EfficiencyDetails => Efficiency.DetailsDisplay(NetCounts, NetCountsUncertainty, IsManual);
+        public string EfficiencyBadgeBackground => Efficiency.BadgeBackground;
+        public string EfficiencyBadgeForeground => Efficiency.BadgeForeground;
 
         public string ColorHex { get; set; } = "#38BDF8";
 
@@ -2865,7 +2950,7 @@ namespace GammaSandbox.Models
             ? $"{NetCPS:F2} ± {NetCPSUncertainty:F2} CPS"
             : $"{NetCPS:F1} ± {NetCPSUncertainty:F1} CPS";
 
-        public string ExpectedPhotonsDisplay => !HasIsolatedGammaLine || ExpectedPhotonsEmitted <= 0.0
+        public string ExpectedPhotonsDisplay => !Efficiency.CanCalculate || ExpectedPhotonsEmitted <= 0.0
             ? "—"
             : (ExpectedPhotonsEmitted >= 100.0 ? $"{ExpectedPhotonsEmitted:N0}" : $"{ExpectedPhotonsEmitted:F1}");
 
@@ -2883,9 +2968,10 @@ namespace GammaSandbox.Models
             }
         }
 
-        public string SummaryDisplay => HasIsolatedGammaLine
-            ? $"{Label}: {CentroidEnergyKeV:F1} keV | Net Area: {NetCounts:N0} ± {NetCountsUncertainty:F0} | Net CPS: {NetCpsDisplay} | Photons: {ExpectedPhotonsDisplay} | FEPE: {FepeDisplay} | FWHM: {FwhmKeV:F1} keV ({ResolutionPercent:F2}%)"
-            : $"{Label}: {CentroidEnergyKeV:F1} keV | Net Area: {NetCounts:N0} ± {NetCountsUncertainty:F0} | Net CPS: {NetCpsDisplay} | FWHM: {FwhmKeV:F1} keV ({ResolutionPercent:F2}%)";
+        public string SummaryDisplay =>
+            $"{Label}: {CentroidEnergyKeV:F1} keV | Net Area: {NetCounts:N0} ± {NetCountsUncertainty:F0} | Net CPS: {NetCpsDisplay} | " +
+            $"{EfficiencyKindDisplay}: {EfficiencyDisplay} | Status: {EfficiencyStatusDisplay} | FWHM: {FwhmKeV:F1} keV ({ResolutionPercent:F2}%)";
+
     }
 
     public class McaSpectrum
@@ -3728,15 +3814,17 @@ namespace GammaSandbox.Models
         }
 
         /// <summary>
-        /// Evaluates whether the ROI contains exclusively a single isolated gamma-ray energy line
-        /// (with no overlapping X-rays, single/double escape peaks, 511 keV annihilation peaks, or other discrete lines)
-        /// for radionuclides with known discrete photon emission data, and computes ExpectedPhotonsEmitted and FEPE ± σ.
+        /// Classifies the ROI's gamma normalization as FEPE, apparent, or unavailable.
+        /// Known overlapping responses are advisory; they are not a measured interference correction.
+        /// Legacy FEPE-only fields remain populated only for an isolated gamma line.
         /// </summary>
         public void EvaluateRoiFepe(RoiRecord roi)
         {
             if (roi == null) return;
 
             roi.HasIsolatedGammaLine = false;
+            roi.Efficiency = EfficiencyAssessment.AwaitingAcquisition;
+            roi.FepeUnavailableReason = "Acquire a spectrum before reporting FEPE.";
             roi.IsolatedGammaEnergyKeV = 0.0;
             roi.IsolatedGammaYield = 0.0;
             roi.ExpectedPhotonsEmitted = 0.0;
@@ -3747,11 +3835,17 @@ namespace GammaSandbox.Models
                 return;
 
             if (EmissionMode != SourceEmissionMode.RadioactiveDecay && EmissionMode != SourceEmissionMode.DiscreteLines)
+            {
+                roi.FepeUnavailableReason = "FEPE requires a source with known discrete gamma emission lines.";
+                roi.Efficiency = EfficiencyAssessment.Unavailable("No gamma normalization", roi.FepeUnavailableReason);
                 return;
+            }
+            roi.FepeUnavailableReason = "No known isolated gamma line can be quantified in this ROI.";
+            roi.Efficiency = EfficiencyAssessment.Unavailable("No gamma normalization", roi.FepeUnavailableReason);
 
-            var gammaLines = new List<(double EnergyKeV, double Yield, double ExpectedDecays, string Label)>();
+            var gammaLines = new List<(double EnergyKeV, double Yield, double ExpectedDecays, string Label, bool PotentialSumming)>();
             var xRayEnergies = new List<double>();
-            var escapePeakEnergies = new List<double>();
+            var escapePeakEnergies = new List<(double EnergyKeV, string Description)>();
             var annihilationEnergies = new List<double>();
             var otherInterferenceEnergies = new List<double>();
 
@@ -3777,11 +3871,11 @@ namespace GammaSandbox.Models
                     }
                     else if (yield > 0.0)
                     {
-                        gammaLines.Add((dl.EnergyKeV, yield, ExpectedDecays, desc));
+                        gammaLines.Add((dl.EnergyKeV, yield, ExpectedDecays, desc, false));
                         if (dl.EnergyKeV > 1022.0)
                         {
-                            escapePeakEnergies.Add(dl.EnergyKeV - 511.0);
-                            escapePeakEnergies.Add(dl.EnergyKeV - 1022.0);
+                            escapePeakEnergies.Add((dl.EnergyKeV - 511.0, $"single-escape peak from the {dl.EnergyKeV:F3} keV gamma"));
+                            escapePeakEnergies.Add((dl.EnergyKeV - 1022.0, $"double-escape peak from the {dl.EnergyKeV:F3} keV gamma"));
                             annihilationEnergies.Add(511.0);
                         }
                     }
@@ -3802,9 +3896,9 @@ namespace GammaSandbox.Models
                         double nuclideDecays = ExpectedDecays;
                         if (Metadata.PrimaryNuclideHistories != null)
                         {
-                            if (Metadata.PrimaryNuclideHistories.TryGetValue(n.Name, out long h) && h > 0)
+                            if (Metadata.PrimaryNuclideHistories.TryGetValue(n.Name, out long h))
                                 nuclideDecays = h;
-                            else if (Metadata.PrimaryNuclideHistories.TryGetValue(n.Id, out long hid) && hid > 0)
+                            else if (Metadata.PrimaryNuclideHistories.TryGetValue(n.Id, out long hid))
                                 nuclideDecays = hid;
                         }
                         activeNuclides.Add((n, nuclideDecays));
@@ -3829,14 +3923,15 @@ namespace GammaSandbox.Models
                         {
                             var n = enabledMixture[idx].Nuclide!;
                             double nuclideDecays = 0;
+                            bool recordedHistories = false;
                             if (Metadata.PrimaryNuclideHistories != null)
                             {
-                                if (Metadata.PrimaryNuclideHistories.TryGetValue(n.Name, out long h) && h > 0)
-                                    nuclideDecays = h;
-                                else if (Metadata.PrimaryNuclideHistories.TryGetValue(n.Id, out long hid) && hid > 0)
-                                    nuclideDecays = hid;
+                                if (Metadata.PrimaryNuclideHistories.TryGetValue(n.Name, out long h))
+                                { nuclideDecays = h; recordedHistories = true; }
+                                else if (Metadata.PrimaryNuclideHistories.TryGetValue(n.Id, out long hid))
+                                { nuclideDecays = hid; recordedHistories = true; }
                             }
-                            if (nuclideDecays <= 0)
+                            if (!recordedHistories)
                             {
                                 double frac = weightSum > 0.0 ? weights[idx] / weightSum : (1.0 / enabledMixture.Count);
                                 nuclideDecays = ExpectedDecays * frac;
@@ -3850,9 +3945,9 @@ namespace GammaSandbox.Models
                     double nuclideDecays = ExpectedDecays;
                     if (Metadata.PrimaryNuclideHistories != null)
                     {
-                        if (Metadata.PrimaryNuclideHistories.TryGetValue(Nuclide.Name, out long h) && h > 0)
+                        if (Metadata.PrimaryNuclideHistories.TryGetValue(Nuclide.Name, out long h))
                             nuclideDecays = h;
-                        else if (Metadata.PrimaryNuclideHistories.TryGetValue(Nuclide.Id, out long hid) && hid > 0)
+                        else if (Metadata.PrimaryNuclideHistories.TryGetValue(Nuclide.Id, out long hid))
                             nuclideDecays = hid;
                     }
                     activeNuclides.Add((Nuclide, nuclideDecays));
@@ -3916,7 +4011,7 @@ namespace GammaSandbox.Models
                         }
                         else if (yield > 0.0)
                         {
-                            gammaLines.Add((e, yield, nuclideDecays, lbl));
+                            gammaLines.Add((e, yield, nuclideDecays, lbl, combinedLines.Any(l => l.IsSumPeak)));
 
                             // Check if label indicates unresolved annihilation overlap (e.g. Tl-208 "510.8 keV (Ann. / γ)")
                             if (lbl.Contains("Ann.", StringComparison.OrdinalIgnoreCase) ||
@@ -3929,8 +4024,8 @@ namespace GammaSandbox.Models
                             // Pair-production threshold (E_gamma > 2 * m_e * c^2 = 1022.0 keV) produces SE, DE, and 511 keV peaks
                             if (e > 1022.0)
                             {
-                                escapePeakEnergies.Add(e - 511.0);
-                                escapePeakEnergies.Add(e - 1022.0);
+                                escapePeakEnergies.Add((e - 511.0, $"{nuclide.Name} single-escape peak from the {e:F3} keV gamma"));
+                                escapePeakEnergies.Add((e - 1022.0, $"{nuclide.Name} double-escape peak from the {e:F3} keV gamma"));
                                 annihilationEnergies.Add(511.0);
                             }
                         }
@@ -3949,30 +4044,73 @@ namespace GammaSandbox.Models
 
             var gammasInRoi = gammaLines.Where(g => g.EnergyKeV >= eLow && g.EnergyKeV <= eHigh).ToList();
             bool hasXRayInRoi = xRayEnergies.Any(e => e >= eLow && e <= eHigh);
-            bool hasEscapeInRoi = escapePeakEnergies.Any(e => e >= eLow && e <= eHigh);
+            bool hasEscapeInRoi = escapePeakEnergies.Any(e => e.EnergyKeV >= eLow && e.EnergyKeV <= eHigh);
             bool hasAnnihilationInRoi = annihilationEnergies.Any(e => e >= eLow && e <= eHigh);
             bool hasOtherInRoi = otherInterferenceEnergies.Any(e => e >= eLow && e <= eHigh);
 
-            if (gammasInRoi.Count == 1 &&
-                !hasXRayInRoi &&
-                !hasEscapeInRoi &&
-                !hasAnnihilationInRoi &&
-                !hasOtherInRoi)
+            var overlaps = new List<string>();
+            foreach (var escape in escapePeakEnergies.Where(e => e.EnergyKeV >= eLow && e.EnergyKeV <= eHigh).Distinct())
+                overlaps.Add($"Possible {escape.Description} at {escape.EnergyKeV:F3} keV.");
+            foreach (double energy in xRayEnergies.Where(e => e >= eLow && e <= eHigh).Distinct())
+                overlaps.Add($"Possible characteristic X-ray contribution at {energy:F3} keV.");
+            foreach (double energy in annihilationEnergies.Where(e => e >= eLow && e <= eHigh).Distinct())
+                overlaps.Add($"Possible annihilation contribution at {energy:F3} keV.");
+            foreach (double energy in otherInterferenceEnergies.Where(e => e >= eLow && e <= eHigh).Distinct())
+                overlaps.Add($"Possible sum peak or other emission at {energy:F3} keV.");
+
+            if (gammasInRoi.Count != 1)
             {
-                var isolatedGamma = gammasInRoi[0];
-                double expectedPhotons = isolatedGamma.ExpectedDecays * isolatedGamma.Yield;
-                if (EmissionMode == SourceEmissionMode.DiscreteLines)
-                    expectedPhotons = RecordedPhotonsAtEnergy(isolatedGamma.EnergyKeV) ?? expectedPhotons;
-                if (expectedPhotons > 0.0)
-                {
-                    roi.HasIsolatedGammaLine = true;
-                    roi.IsolatedGammaEnergyKeV = isolatedGamma.EnergyKeV;
-                    roi.IsolatedGammaYield = isolatedGamma.Yield;
-                    roi.ExpectedPhotonsEmitted = expectedPhotons;
-                    roi.Fepe = Math.Max(0.0, roi.NetCounts / expectedPhotons);
-                    roi.FepeUncertainty = Math.Max(0.0, roi.NetCountsUncertainty / expectedPhotons);
-                }
+                string status = gammasInRoi.Count > 1 ? "Multiple gamma lines" : "No gamma normalization";
+                string detail = gammasInRoi.Count > 1
+                    ? "Individual efficiency is unavailable: the ROI includes multiple gamma lines (" +
+                        string.Join(", ", gammasInRoi.Select(g => $"{g.EnergyKeV:F3} keV")) +
+                        "). Their contributions must be separated before assigning a photon denominator."
+                    : "No identified full-energy gamma line lies inside this ROI. Net area and CPS remain available.";
+                roi.FepeUnavailableReason = detail;
+                roi.Efficiency = EfficiencyAssessment.Unavailable(status, detail +
+                    (overlaps.Count > 0 ? Environment.NewLine + string.Join(Environment.NewLine, overlaps) : string.Empty));
+                return;
             }
+
+            var gamma = gammasInRoi[0];
+            double expectedPhotons = gamma.ExpectedDecays * gamma.Yield;
+            if (EmissionMode == SourceEmissionMode.DiscreteLines)
+                expectedPhotons = RecordedPhotonsAtEnergy(gamma.EnergyKeV) ?? expectedPhotons;
+            if (!double.IsFinite(expectedPhotons) || expectedPhotons <= 0)
+            {
+                roi.FepeUnavailableReason = "No emitted photons are available to normalize this gamma line.";
+                roi.Efficiency = EfficiencyAssessment.Unavailable("No emitted photons", roi.FepeUnavailableReason);
+                return;
+            }
+
+            bool isolated = overlaps.Count == 0;
+            string overlapStatus = hasEscapeInRoi ? "Potential escape overlap" : hasXRayInRoi ? "Potential X-ray overlap"
+                : hasAnnihilationInRoi ? "Potential annihilation overlap" : "Potential emission overlap";
+            string details = isolated ? "One identified gamma line lies inside the ROI; no known peak overlap was found."
+                : string.Join(Environment.NewLine, overlaps) + Environment.NewLine +
+                  "This is an apparent efficiency: ROI net counts divided by photons emitted for the identified gamma line. " +
+                  "Energy overlap predicts a possible contribution, not a confirmed or quantified interference. No interference correction is applied.";
+            roi.Efficiency = new EfficiencyAssessment
+            {
+                Kind = isolated ? EfficiencyKind.Fepe : EfficiencyKind.Apparent,
+                EnergyKeV = gamma.EnergyKeV,
+                EmittedPhotons = expectedPhotons,
+                Status = isolated ? "No known peak overlap" : overlapStatus,
+                Details = details,
+                PotentialSumming = gamma.PotentialSumming
+            };
+            roi.ExpectedPhotonsEmitted = expectedPhotons;
+            if (isolated)
+            {
+                roi.HasIsolatedGammaLine = true;
+                roi.FepeUnavailableReason = string.Empty;
+                roi.IsolatedGammaEnergyKeV = gamma.EnergyKeV;
+                roi.IsolatedGammaYield = gamma.Yield;
+                roi.Fepe = Math.Max(0.0, roi.NetCounts / expectedPhotons);
+                roi.FepeUncertainty = Math.Max(0.0, roi.NetCountsUncertainty / expectedPhotons);
+            }
+            else
+                roi.FepeUnavailableReason = details;
         }
 
         public List<RoiRecord> AutoFindPeaks(double sensitivitySigma = 2.0, bool useSmeared = true)

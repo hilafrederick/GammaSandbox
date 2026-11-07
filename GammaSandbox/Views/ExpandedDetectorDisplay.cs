@@ -11,10 +11,10 @@ public partial class EventDisplay3DControl
     private void AddExpandedCoaxial(List<RenderFacet> back,List<RenderFacet> front,CameraProjection cam,MainViewModel vm,Matrix4x4 transform)
     {
         float r=(float)vm.DetectorRadiusMm,h=(float)vm.DetectorLengthMm,t=(float)vm.CoaxialOuterDeadLayerMm;
-        float rear=-h/2,top=h/2,outerTop=top+t,cupR=r+t+0.8f,cupBot=outerTop-105,hookBot=cupBot-3;
-        float vacR=cupR+6.2f,vacTop=outerTop+6.5f,vacBot=hookBot-25;
-        var houseBase = vm.ColorSettings?.CryostatColor ?? Color.FromRgb(148, 163, 184);
-        var passive = Color.FromArgb(22, houseBase.R, houseBase.G, houseBase.B);
+        var dimensions=CoaxialDisplayDimensions.From(vm);
+        float rear=-h/2,top=h/2,outerTop=(float)dimensions.OuterCrystalTop;
+        float cupR=(float)dimensions.CupRadius,cupBot=(float)dimensions.CupBottomZ,hookBot=(float)dimensions.HookBottomZ;
+        float vacR=(float)dimensions.VacuumRadius,vacTop=(float)dimensions.VacuumTop,vacBot=(float)dimensions.VacuumBottom;
         var dead = Color.FromArgb(26, 100, 116, 139);
         var cuBase = vm.ColorSettings?.ShieldCopperColor ?? Color.FromRgb(180, 83, 9);
         var copper = Color.FromArgb(65, cuBase.R, cuBase.G, cuBase.B);
@@ -22,7 +22,7 @@ public partial class EventDisplay3DControl
         void Cylinder(float radius,float z1,float z2,Color color,bool cap=true,bool bottomCap=true) => AddCylinderFacets(back,front,cam,radius,z1,z2,color,null,cap,bottomCap,32,transform);
         if(ShowHousing)
         {
-            Cylinder(vacR+(float)vm.CasingThicknessMm,vacBot-(float)vm.CasingThicknessMm,vacTop+(float)vm.WindowThicknessMm,passive);
+            AddCoaxialHousing(back, front, cam, vm, transform);
             Cylinder(cupR,cupBot,outerTop,copper,false); Cylinder(cupR,hookBot,cupBot,copper);
         }
         if(!ShowCrystal) return;
