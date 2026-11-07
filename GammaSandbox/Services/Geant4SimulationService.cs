@@ -118,6 +118,7 @@ namespace GammaSandbox.Services
         private readonly SemaphoreSlim _daemonLock = new(1, 1);
         private Process? _daemonProcess;
         private Channel<string>? _daemonChannel;
+        private WorkerDiagnostics? _daemonDiagnostics;
         private int _daemonThreads;
         private PhysicsConfiguration? _daemonPhysics;
         private string? _daemonMaterialSignature;
@@ -736,14 +737,19 @@ namespace GammaSandbox.Services
             System.Diagnostics.Debug.WriteLine(cliLog);
             Console.WriteLine(cliLog);
 
+            var diagnostics = new WorkerDiagnostics(workerExe, psi.WorkingDirectory);
+            diagnostics.BeginOperation(config.Threads, WorkerDiagnostics.Snapshot(config), seedToUse);
+            diagnostics.SetWorkerConfiguration(JsonSerializer.Serialize(configObject));
             using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
 
             process.OutputDataReceived += (s, e) =>
             {
                 if (string.IsNullOrEmpty(e.Data)) return;
+                diagnostics.Record("stdout", e.Data);
 
                 if (e.Data.StartsWith("PROGRESS:"))
                 {
+                    diagnostics.SetPhase("simulation");
                     var parts = e.Data.Split(':');
                     if (parts.Length >= 3 &&
                         double.TryParse(parts[1], NumberStyles.Any, CultureInfo.InvariantCulture, out _) &&
@@ -760,14 +766,22 @@ namespace GammaSandbox.Services
             {
                 if (!string.IsNullOrEmpty(e.Data))
                 {
+                    diagnostics.Record("stderr", e.Data);
                     LogReceived?.Invoke("[STDERR] " + e.Data);
                 }
             };
 
             cancellationToken.ThrowIfCancellationRequested();
-            if (!process.Start())
+            try
             {
-                throw new InvalidOperationException("Failed to start Geant4 worker process.");
+                if (!process.Start())
+                    throw new InvalidOperationException("Failed to start Geant4 worker process.");
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                var failure = await diagnostics.FailureAsync(process, ex).ConfigureAwait(false);
+                LogReceived?.Invoke("[Geant4Service] " + failure.Message);
+                throw failure;
             }
 
             if (warmupDirectory != null)
@@ -810,7 +824,10 @@ namespace GammaSandbox.Services
 
             if (process.ExitCode != 0)
             {
-                throw new InvalidOperationException($"Geant4 worker process exited with code {process.ExitCode}");
+                var failure = await diagnostics.FailureAsync(process,
+                    new InvalidOperationException("Worker exited before completing the simulation.")).ConfigureAwait(false);
+                LogReceived?.Invoke("[Geant4Service] " + failure.Message);
+                throw failure;
             }
 
             if (!File.Exists(outputJson))
@@ -863,14 +880,19 @@ namespace GammaSandbox.Services
             return spectrum;
         }
 
-        private async Task EnsureDaemonProcessAsync(EngineEnvironment engine, int threads, CancellationToken cancellationToken)
+        private async Task EnsureDaemonProcessAsync(EngineEnvironment engine, int threads, CancellationToken cancellationToken,
+            string? configurationJson = null, long? seed = null)
         {
-            if (_daemonProcess != null && !_daemonProcess.HasExited && _daemonChannel != null)
+            if (_daemonProcess != null && !_daemonProcess.HasExited && _daemonChannel != null &&
+                !_daemonChannel.Reader.Completion.IsCompleted)
             {
+                _daemonDiagnostics!.BeginOperation(threads, configurationJson, seed);
                 return;
             }
 
             KillDaemonProcess();
+            var diagnostics = new WorkerDiagnostics(engine.WorkerExePath, engine.EngineDir);
+            diagnostics.BeginOperation(threads, configurationJson, seed);
 
             var channel = Channel.CreateUnbounded<string>(new UnboundedChannelOptions
             {
@@ -904,6 +926,7 @@ namespace GammaSandbox.Services
                     channel.Writer.TryComplete();
                     return;
                 }
+                diagnostics.Record("stdout", e.Data);
                 channel.Writer.TryWrite(e.Data);
             };
 
@@ -911,32 +934,33 @@ namespace GammaSandbox.Services
             {
                 if (!string.IsNullOrEmpty(e.Data))
                 {
+                    diagnostics.Record("stderr", e.Data);
                     LogReceived?.Invoke("[STDERR] " + e.Data);
                 }
             };
 
             process.Exited += (s, e) =>
             {
-                channel.Writer.TryComplete();
+                // EOF completes the channel after all stdout has been delivered.
                 try { ActiveDaemons.TryRemove(process.Id, out _); } catch { }
             };
 
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!process.Start())
-            {
-                throw new InvalidOperationException("Failed to start resident Geant4 daemon process.");
-            }
-
-            try { ActiveDaemons[process.Id] = process; } catch { }
-
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
-
+            _daemonProcess = process;
+            _daemonChannel = channel;
+            _daemonDiagnostics = diagnostics;
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!process.Start())
+                    throw new InvalidOperationException("Failed to start resident Geant4 daemon process.");
+
+                try { ActiveDaemons[process.Id] = process; } catch { }
+                process.BeginOutputReadLine();
+                process.BeginErrorReadLine();
+
                 while (true)
                 {
-                    string line = await channel.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                    string line = await ReadDaemonLineAsync(channel, cancellationToken).ConfigureAwait(false);
                     if (line == "DAEMON_READY")
                     {
                         break;
@@ -944,20 +968,49 @@ namespace GammaSandbox.Services
                     LogReceived?.Invoke(line);
                 }
             }
-            catch
+            catch (OperationCanceledException)
             {
-                try
-                {
-                    if (!process.HasExited) process.Kill();
-                }
-                catch { }
-                process.Dispose();
+                KillDaemonProcess();
                 throw;
             }
+            catch (WorkerProcessException) { throw; }
+            catch (Exception ex)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    KillDaemonProcess();
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+                throw await FailDaemonAsync(ex).ConfigureAwait(false);
+            }
 
-            _daemonProcess = process;
-            _daemonChannel = channel;
             _daemonThreads = Math.Max(1, threads);
+        }
+
+        private async ValueTask<string> ReadDaemonLineAsync(Channel<string> channel, CancellationToken cancellationToken)
+        {
+            try { return await channel.Reader.ReadAsync(cancellationToken).ConfigureAwait(false); }
+            catch (ChannelClosedException ex)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                throw await FailDaemonAsync(ex).ConfigureAwait(false);
+            }
+        }
+
+        private async Task<WorkerProcessException> FailDaemonAsync(Exception cause)
+        {
+            var process = _daemonProcess;
+            var diagnostics = _daemonDiagnostics;
+            try
+            {
+                if (process == null || diagnostics == null)
+                    return new WorkerProcessException("Geant4 worker is no longer available: " + cause.Message,
+                        cause, null, "communication", null);
+                var failure = await diagnostics.FailureAsync(process, cause).ConfigureAwait(false);
+                LogReceived?.Invoke("[Geant4Service] " + failure.Message);
+                return failure;
+            }
+            finally { KillDaemonProcess(); }
         }
 
         private void KillDaemonProcess()
@@ -965,6 +1018,7 @@ namespace GammaSandbox.Services
             var proc = _daemonProcess;
             _daemonProcess = null;
             _daemonChannel = null;
+            _daemonDiagnostics = null;
             if (proc != null)
             {
                 try { ActiveDaemons.TryRemove(proc.Id, out _); } catch { }
@@ -986,6 +1040,7 @@ namespace GammaSandbox.Services
             var proc = _daemonProcess;
             _daemonProcess = null;
             _daemonChannel = null;
+            _daemonDiagnostics = null;
             if (proc != null)
             {
                 try { ActiveDaemons.TryRemove(proc.Id, out _); } catch { }
@@ -1025,11 +1080,12 @@ namespace GammaSandbox.Services
                 await EnsureDaemonProcessAsync(engine, Math.Max(1, _daemonThreads), cancellationToken).ConfigureAwait(false);
                 var proc = _daemonProcess!;
                 var chan = _daemonChannel!;
+                _daemonDiagnostics!.SetPhase("checkpoint save");
                 await proc.StandardInput.WriteLineAsync($"SAVE_PRNG {path}").ConfigureAwait(false);
                 await proc.StandardInput.FlushAsync().ConfigureAwait(false);
                 while (true)
                 {
-                    string line = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                    string line = await ReadDaemonLineAsync(chan, cancellationToken).ConfigureAwait(false);
                     if (line == "OK:SAVE_PRNG")
                     {
                         ValidateCheckpointPhysics(path, _daemonPhysics ?? throw new InvalidOperationException("Cannot checkpoint a worker without physics provenance."));
@@ -1039,6 +1095,17 @@ namespace GammaSandbox.Services
                         throw new InvalidOperationException(line);
                     LogReceived?.Invoke(line);
                 }
+            }
+            catch (OperationCanceledException) { KillDaemonProcess(); throw; }
+            catch (WorkerProcessException) { throw; }
+            catch (Exception ex) when (_daemonProcess != null)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    KillDaemonProcess();
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+                throw await FailDaemonAsync(ex).ConfigureAwait(false);
             }
             finally
             {
@@ -1058,16 +1125,28 @@ namespace GammaSandbox.Services
                 await EnsureDaemonProcessAsync(engine, Math.Max(1, _daemonThreads), cancellationToken).ConfigureAwait(false);
                 var proc = _daemonProcess!;
                 var chan = _daemonChannel!;
+                _daemonDiagnostics!.SetPhase("checkpoint restore");
                 await proc.StandardInput.WriteLineAsync($"RESTORE_PRNG {path}").ConfigureAwait(false);
                 await proc.StandardInput.FlushAsync().ConfigureAwait(false);
                 while (true)
                 {
-                    string line = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                    string line = await ReadDaemonLineAsync(chan, cancellationToken).ConfigureAwait(false);
                     if (line == "OK:RESTORE_PRNG") break;
                     if (line.StartsWith("ERROR:", StringComparison.Ordinal))
                         throw new InvalidOperationException(line);
                     LogReceived?.Invoke(line);
                 }
+            }
+            catch (OperationCanceledException) { KillDaemonProcess(); throw; }
+            catch (WorkerProcessException) { throw; }
+            catch (Exception ex) when (_daemonProcess != null)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    KillDaemonProcess();
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+                throw await FailDaemonAsync(ex).ConfigureAwait(false);
             }
             finally
             {
@@ -1098,6 +1177,8 @@ namespace GammaSandbox.Services
             CancellationToken cancellationToken)
         {
             await _daemonLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            bool workerOperationStarted = false;
+            bool cancellationHandled = false;
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -1126,11 +1207,14 @@ namespace GammaSandbox.Services
                     ShutdownDaemon();
                 }
 
-                await EnsureDaemonProcessAsync(engine, config.Threads, cancellationToken).ConfigureAwait(false);
+                await EnsureDaemonProcessAsync(engine, config.Threads, cancellationToken,
+                    WorkerDiagnostics.Snapshot(config), seedToUse).ConfigureAwait(false);
                 _daemonPhysics = config.Physics;
 
+                workerOperationStarted = true;
                 var proc = _daemonProcess!;
                 var chan = _daemonChannel!;
+                var diagnostics = _daemonDiagnostics!;
 
                 while (chan.Reader.TryRead(out _)) { }
 
@@ -1138,11 +1222,12 @@ namespace GammaSandbox.Services
                     string.IsNullOrEmpty(config.RestoreEngineStatusPath) &&
                     !string.IsNullOrEmpty(_lastCommittedPrngB64))
                 {
+                    diagnostics.SetPhase("checkpoint restore");
                     await proc.StandardInput.WriteLineAsync($"RESTORE_PRNG_B64 {_lastCommittedPrngB64}").ConfigureAwait(false);
                     await proc.StandardInput.FlushAsync().ConfigureAwait(false);
                     while (true)
                     {
-                        string resp = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                        string resp = await ReadDaemonLineAsync(chan, cancellationToken).ConfigureAwait(false);
                         if (resp == "OK:RESTORE_PRNG_B64") break;
                         if (resp.StartsWith("ERROR:", StringComparison.Ordinal))
                             throw new InvalidOperationException(resp);
@@ -1218,6 +1303,8 @@ namespace GammaSandbox.Services
                 };
 
                 string inlineConfigJson = JsonSerializer.Serialize(configObject);
+                diagnostics.SetWorkerConfiguration(inlineConfigJson);
+                diagnostics.SetPhase("geometry configuration");
 
                 LogReceived?.Invoke($"[Geant4Service] Resident Daemon IPC: {config.TotalEvents:N0} events, {config.Threads} CPU threads, seed {seedToUse}, offset {config.AcquisitionHistoryOffset}");
 
@@ -1226,7 +1313,7 @@ namespace GammaSandbox.Services
 
                 while (true)
                 {
-                    string line = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                    string line = await ReadDaemonLineAsync(chan, cancellationToken).ConfigureAwait(false);
                     if (line == "OK:CONFIG")
                     {
                         _daemonMaterialSignature = materialSignature;
@@ -1252,6 +1339,7 @@ namespace GammaSandbox.Services
                     PropertyNameCaseInsensitive = true
                 };
 
+                diagnostics.SetPhase("simulation");
                 await proc.StandardInput.WriteLineAsync($"RUN {config.TotalEvents} {config.AcquisitionHistoryOffset}").ConfigureAwait(false);
                 await proc.StandardInput.FlushAsync().ConfigureAwait(false);
 
@@ -1272,7 +1360,7 @@ namespace GammaSandbox.Services
                 {
                     while (true)
                     {
-                        string line = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                        string line = await ReadDaemonLineAsync(chan, cancellationToken).ConfigureAwait(false);
 
                         if (line.StartsWith("PROGRESS:", StringComparison.Ordinal))
                         {
@@ -1293,8 +1381,9 @@ namespace GammaSandbox.Services
 
                         if (line.StartsWith("FRAME_SPECTRUM:", StringComparison.Ordinal))
                         {
-                            string metaJson = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-                            string rawB64 = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                            diagnostics.SetPhase("spectrum reception");
+                            string metaJson = await ReadDaemonLineAsync(chan, cancellationToken).ConfigureAwait(false);
+                            string rawB64 = await ReadDaemonLineAsync(chan, cancellationToken).ConfigureAwait(false);
 
                             metadata = JsonSerializer.Deserialize<SpectrumMetadata>(metaJson, jsonOptions)
                                 ?? throw new JsonException("Failed to deserialize FRAME_SPECTRUM metadata.");
@@ -1333,7 +1422,8 @@ namespace GammaSandbox.Services
 
                         if (line.StartsWith("FRAME_TRAJECTORIES:", StringComparison.Ordinal))
                         {
-                            string trajJson = await chan.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+                            diagnostics.SetPhase("trajectory reception");
+                            string trajJson = await ReadDaemonLineAsync(chan, cancellationToken).ConfigureAwait(false);
                             trajectories = JsonSerializer.Deserialize<List<EventTrajectory>>(trajJson, jsonOptions);
                             continue;
                         }
@@ -1365,6 +1455,7 @@ namespace GammaSandbox.Services
                 }
                 catch (OperationCanceledException)
                 {
+                    cancellationHandled = true;
                     bool cleanlyAborted = cleanlyAbortedByDaemon;
                     bool completedBeforeAbort = false;
                     if (!cleanlyAborted)
@@ -1418,18 +1509,9 @@ namespace GammaSandbox.Services
                     }
                     throw;
                 }
-                catch
-                {
-                    if (proc.HasExited)
-                    {
-                        KillDaemonProcess();
-                    }
-                    throw;
-                }
 
                 if (metadata == null || edepRaw == null)
                 {
-                    KillDaemonProcess();
                     throw new InvalidOperationException("Geant4 daemon did not return a valid FRAME_SPECTRUM.");
                 }
 
@@ -1441,6 +1523,7 @@ namespace GammaSandbox.Services
                     Trajectories = trajectories
                 };
 
+                diagnostics.SetPhase("result verification");
                 try
                 {
                     VerifyPhysics(config.Physics, simResult.Metadata.Physics);
@@ -1448,7 +1531,6 @@ namespace GammaSandbox.Services
                 }
                 catch
                 {
-                    KillDaemonProcess();
                     _lastCommittedPrngB64 = null;
                     throw;
                 }
@@ -1458,6 +1540,7 @@ namespace GammaSandbox.Services
                 if (!config.RestorePrngAfterRun) _daemonSourceSignature = sourceSignature;
 
                 cancellationToken.ThrowIfCancellationRequested();
+                diagnostics.SetPhase("spectrum processing");
                 var spectrum = new McaSpectrum(
                     simResult,
                     config.ResolutionCoeffA,
@@ -1480,6 +1563,21 @@ namespace GammaSandbox.Services
                 spectrum.Metadata.PhotonEvaluation = config.PhotonSource?.Definition;
                 if (!config.RestorePrngAfterRun && !string.IsNullOrEmpty(prngB64)) _lastCommittedPrngB64 = prngB64;
                 return spectrum;
+            }
+            catch (OperationCanceledException)
+            {
+                if (workerOperationStarted && !cancellationHandled) KillDaemonProcess();
+                throw;
+            }
+            catch (WorkerProcessException) { throw; }
+            catch (Exception ex) when (workerOperationStarted)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    KillDaemonProcess();
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+                throw await FailDaemonAsync(ex).ConfigureAwait(false);
             }
             finally
             {

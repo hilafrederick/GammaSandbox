@@ -335,8 +335,8 @@ internal static class Program
         // 11. Color Settings & Live Preview Integration
         Console.WriteLine("Test 11: ColorSettings Palette & Dialog Preview Integration...");
         var colorVm = new MainViewModel();
-        Require(colorVm.ColorSettings.Preset == DisplayThemePreset.CyberSlate, "Default preset must be CyberSlate");
-        Require(colorVm.ColorSettings.GammaTrackColorHex == "#4ADE80", "Default gamma color must be Cyber Slate mint green");
+        Require(colorVm.ColorSettings.Preset == DisplayThemePreset.Geant4Classic, "Default preset must be Geant4Classic");
+        Require(colorVm.ColorSettings.GammaTrackColorHex == "#00FF00", "Default gamma color must be classic bright green");
 
         // Apply High-Contrast preset
         colorVm.ColorSettings.Preset = DisplayThemePreset.HighContrastLab;
@@ -350,14 +350,15 @@ internal static class Program
 
         // Reset to Defaults
         colorVm.ColorSettings.ResetToDefaults();
-        Require(colorVm.ColorSettings.Preset == DisplayThemePreset.CyberSlate, "ResetToDefaults must restore CyberSlate");
+        Require(colorVm.ColorSettings.Preset == DisplayThemePreset.Geant4Classic, "ResetToDefaults must restore Geant4Classic");
 
         // Working copy isolation for colors
         var workingColorVm = colorVm.CreateConfigurationWorkingCopy();
-        workingColorVm.ColorSettings.Preset = DisplayThemePreset.Geant4Classic;
-        Require(colorVm.ColorSettings.Preset == DisplayThemePreset.CyberSlate, "Live VM colors must remain isolated from working copy");
+        workingColorVm.ColorSettings.Preset = DisplayThemePreset.HighContrastLab;
+        Require(colorVm.ColorSettings.Preset == DisplayThemePreset.Geant4Classic, "Live VM colors must remain isolated from working copy");
         colorVm.CommitConfigurationFromWorkingCopy(workingColorVm);
-        Require(colorVm.ColorSettings.Preset == DisplayThemePreset.Geant4Classic, "Live VM must reflect committed color settings");
+        Require(colorVm.ColorSettings.Preset == DisplayThemePreset.HighContrastLab, "Live VM must reflect committed color settings");
+        colorVm.ColorSettings.Preset = DisplayThemePreset.Geant4Classic;
         Require(colorVm.ColorSettings.GammaTrackColorHex == "#00FF00", "Geant4Classic gamma must be green (neutral charge 0)");
         Require(colorVm.ColorSettings.ElectronTrackColorHex == "#FF0000", "Geant4Classic electron must be red (negative charge -1)");
         Require(colorVm.ColorSettings.PositronTrackColorHex == "#0000FF", "Geant4Classic positron must be blue (positive charge +1)");
@@ -374,7 +375,7 @@ internal static class Program
 
         colorVm.ColorSettings.Preset = DisplayThemePreset.DarkObsidian;
         Require(colorVm.ColorSettings.BackgroundColorHex == "#121113", "DarkObsidian background must be #121113");
-        Require(colorVm.ColorSettings.AvailablePresets.Count == 13, "PresetOptions must include the existing nine and four new light presets");
+        Require(colorVm.ColorSettings.AvailablePresets.Count == 15, "PresetOptions must include Carbon Neutral and Instrument Panel alongside all existing themes");
 
         // ExperimentSetupDialog preview controls
         var setupDialog = new ExperimentSetupDialog(colorVm);

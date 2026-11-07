@@ -15,13 +15,13 @@ public partial class ColorThemePickerControl : UserControl
     {
         InitializeComponent();
         AddSection("Dark themes");
-        foreach (var preset in new[] { DisplayThemePreset.CyberSlate, DisplayThemePreset.HighContrastLab,
-            DisplayThemePreset.Geant4Classic, DisplayThemePreset.ColorblindSafe, DisplayThemePreset.SynthwaveNeon,
-            DisplayThemePreset.TechnicalBlueprint, DisplayThemePreset.DarkObsidian })
+        foreach (var preset in new[] { DisplayThemePreset.Geant4Classic, DisplayThemePreset.CyberSlate,
+            DisplayThemePreset.HighContrastLab, DisplayThemePreset.ColorblindSafe, DisplayThemePreset.SynthwaveNeon,
+            DisplayThemePreset.TechnicalBlueprint, DisplayThemePreset.DarkObsidian, DisplayThemePreset.GraphitePrecision })
             AddPreset(preset);
         AddSection("Light themes");
         foreach (var preset in new[] { DisplayThemePreset.LightPublication, DisplayThemePreset.PaperJournal,
-            DisplayThemePreset.NordFrost, DisplayThemePreset.LightBlueprint, DisplayThemePreset.LightLaboratory })
+            DisplayThemePreset.NordFrost, DisplayThemePreset.LightBlueprint, DisplayThemePreset.IvoryTechnical, DisplayThemePreset.LightLaboratory })
             AddPreset(preset);
         AddSection("Custom");
         AddPreset(DisplayThemePreset.Custom);

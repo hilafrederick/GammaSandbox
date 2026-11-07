@@ -44,6 +44,9 @@ namespace GammaSandbox.Views
         public bool IsPureGeometryPreview { get; set; } = false;
 
         private SolidColorBrush PaletteBrush(Color color) => new SolidColorBrush(
+            (_viewModel ?? DataContext as MainViewModel)?.ColorSettings.RenderGeometryColor(color) ?? color);
+
+        private SolidColorBrush ParticleBrush(Color color) => new SolidColorBrush(
             (_viewModel ?? DataContext as MainViewModel)?.ColorSettings.RenderColor(color) ?? color);
 
         private IBrush PaletteBrush(IBrush brush) => brush is ISolidColorBrush solid ? PaletteBrush(solid.Color) : brush;
@@ -1176,9 +1179,9 @@ namespace GammaSandbox.Views
             if (settings != null)
             {
                 var baseColor = settings.CrystalColor;
-                var fill = Color.FromArgb(40, baseColor.R, baseColor.G, baseColor.B);
+                var fill = Color.FromArgb(settings.CrystalFillOpacity, baseColor.R, baseColor.G, baseColor.B);
                 var outline = settings.CrystalOutlineColor;
-                return (fill, new Pen(PaletteBrush(outline), 1.8));
+                return (fill, new Pen(PaletteBrush(outline), settings.CrystalOutlineThickness));
             }
             var fallbackColor = Color.Parse(EventDisplayColorSettings.DefaultCrystalHex);
             return (Color.FromArgb(40, fallbackColor.R, fallbackColor.G, fallbackColor.B),
@@ -2086,11 +2089,11 @@ namespace GammaSandbox.Views
             double positronThick = vm?.ColorSettings?.PositronTrackThickness ?? 1.8;
             double alphaThick = vm?.ColorSettings?.AlphaTrackThickness ?? 2.4;
 
-            var gammaPen = new Pen(PaletteBrush(gammaColor), gammaThick);      // Gamma
-            var electronPen = new Pen(PaletteBrush(electronColor), electronThick);   // Electron
-            var positronPen = new Pen(PaletteBrush(positronColor), positronThick);   // Positron
-            var alphaPen = new Pen(PaletteBrush(alphaColor), alphaThick);      // Alpha/Ion
-            var defaultPen = new Pen(PaletteBrush(Color.Parse("#E2E8F0")), 1.4);    // Other
+            var gammaPen = new Pen(ParticleBrush(gammaColor), gammaThick);      // Gamma
+            var electronPen = new Pen(ParticleBrush(electronColor), electronThick);   // Electron
+            var positronPen = new Pen(ParticleBrush(positronColor), positronThick);   // Positron
+            var alphaPen = new Pen(ParticleBrush(alphaColor), alphaThick);      // Alpha/Ion
+            var defaultPen = new Pen(ParticleBrush(Color.Parse("#E2E8F0")), 1.4);    // Other
 
             // High-Performance Screen-Space Decimation Grid for Hit Markers
             // Collapses 30,000+ microscopic continuous slowing-down steps into ~100-300 unique screen cells
@@ -2178,9 +2181,9 @@ namespace GammaSandbox.Views
             if (showHits && hitCells != null && hitCells.Count > 0)
             {
                 var hitColor = vm?.ColorSettings?.HitMarkerColor ?? Color.Parse("#FBBF24");
-                var hitFill = PaletteBrush(hitColor);
-                var hitRingPen = new Pen(PaletteBrush(Color.FromArgb(180, hitColor.R, hitColor.G, hitColor.B)), 1.2);
-                var majorHitPen = new Pen(PaletteBrush(Color.FromArgb(220, hitColor.R, hitColor.G, hitColor.B)), 1.5);
+                var hitFill = ParticleBrush(hitColor);
+                var hitRingPen = new Pen(ParticleBrush(Color.FromArgb(180, hitColor.R, hitColor.G, hitColor.B)), 1.2);
+                var majorHitPen = new Pen(ParticleBrush(Color.FromArgb(220, hitColor.R, hitColor.G, hitColor.B)), 1.5);
 
                 foreach (var hit in hitCells.Values)
                 {
@@ -2201,9 +2204,9 @@ namespace GammaSandbox.Views
             if (showSourcePoints)
             {
                 var srcColor = vm?.ColorSettings?.SourcePointColor ?? Color.Parse("#E879F9");
-                var srcFill = PaletteBrush(srcColor);
-                var srcRingPen = new Pen(PaletteBrush(Color.FromArgb(200, srcColor.R, srcColor.G, srcColor.B)), 1.2);
-                var srcCrossPen = new Pen(PaletteBrush(srcColor), 1.2);
+                var srcFill = ParticleBrush(srcColor);
+                var srcRingPen = new Pen(ParticleBrush(Color.FromArgb(200, srcColor.R, srcColor.G, srcColor.B)), 1.2);
+                var srcCrossPen = new Pen(ParticleBrush(srcColor), 1.2);
                 var sourceCells = new HashSet<long>();
 
                 foreach (var evt in eventsToDraw)
@@ -2394,8 +2397,8 @@ namespace GammaSandbox.Views
 
                 if (isVisible)
                 {
-                    context.FillRectangle(PaletteBrush(Color.FromArgb(isLight ? (byte)40 : (byte)60, activeColor.R, activeColor.G, activeColor.B)), boxRect, 3);
-                    context.DrawRectangle(null, new Pen(PaletteBrush(activeColor), 1.2), boxRect, 3);
+                    context.FillRectangle(ParticleBrush(Color.FromArgb(isLight ? (byte)40 : (byte)60, activeColor.R, activeColor.G, activeColor.B)), boxRect, 3);
+                    context.DrawRectangle(null, new Pen(ParticleBrush(activeColor), 1.2), boxRect, 3);
                     Color tickColor = isLight ? GetHighContrastTextColor(activeTextColor) : activeTextColor;
                     DrawText(context, "✓", new Point(boxX + 2.5, boxY - 1.5), 10.0, PaletteBrush(tickColor), true);
                 }
@@ -2432,7 +2435,7 @@ namespace GammaSandbox.Views
             // 1. Photon (Gamma & X-Ray)
             DrawFilterRow(0, showGammas, "γ  Photon (Gamma / X-Ray)", gammaColor, gammaColor, pt =>
             {
-                var brush = PaletteBrush(gammaColor);
+                var brush = ParticleBrush(gammaColor);
                 context.DrawLine(new Pen(brush, legendGammaThick), new Point(pt.X - 7, pt.Y), new Point(pt.X + 7, pt.Y));
                 context.DrawEllipse(brush, null, pt, 2.5, 2.5);
             });
@@ -2440,7 +2443,7 @@ namespace GammaSandbox.Views
             // 2. Electron / Beta
             DrawFilterRow(1, showElectrons, "e⁻ Electron / Beta", electronColor, electronColor, pt =>
             {
-                var brush = PaletteBrush(electronColor);
+                var brush = ParticleBrush(electronColor);
                 context.DrawLine(new Pen(brush, legendElectronThick), new Point(pt.X - 7, pt.Y), new Point(pt.X + 7, pt.Y));
                 context.DrawEllipse(brush, null, pt, 2.2, 2.2);
             });
@@ -2448,7 +2451,7 @@ namespace GammaSandbox.Views
             // 3. Positron
             DrawFilterRow(2, showPositrons, "e⁺ Positron", positronColor, positronColor, pt =>
             {
-                var brush = PaletteBrush(positronColor);
+                var brush = ParticleBrush(positronColor);
                 context.DrawLine(new Pen(brush, legendPositronThick), new Point(pt.X - 7, pt.Y), new Point(pt.X + 7, pt.Y));
                 context.DrawEllipse(brush, null, pt, 2.2, 2.2);
             });
@@ -2456,7 +2459,7 @@ namespace GammaSandbox.Views
             // 4. Alpha / Recoil Ion
             DrawFilterRow(3, showAlphas, "α   Alpha / Recoil", alphaColor, alphaColor, pt =>
             {
-                var brush = PaletteBrush(alphaColor);
+                var brush = ParticleBrush(alphaColor);
                 context.DrawLine(new Pen(brush, legendAlphaThick), new Point(pt.X - 7, pt.Y), new Point(pt.X + 7, pt.Y));
                 context.DrawEllipse(brush, null, pt, 2.5, 2.5);
             });
@@ -2464,7 +2467,7 @@ namespace GammaSandbox.Views
             // 5. Interaction Hit (Edep)
             DrawFilterRow(4, showHits, "◈  Hit Marker (Edep)", hitColor, hitColor, pt =>
             {
-                var brush = PaletteBrush(hitColor);
+                var brush = ParticleBrush(hitColor);
                 context.DrawEllipse(brush, null, pt, 3.2, 3.2);
                 context.DrawEllipse(null, new Pen(brush, 1.2), pt, 6.0, 6.0);
             });
@@ -2472,7 +2475,7 @@ namespace GammaSandbox.Views
             // 6. Source Emission Point
             DrawFilterRow(5, showSourcePoints, "✦  Source Emission Point", srcPtColor, srcPtColor, pt =>
             {
-                var brush = PaletteBrush(srcPtColor);
+                var brush = ParticleBrush(srcPtColor);
                 context.DrawEllipse(brush, null, pt, 3.0, 3.0);
                 context.DrawLine(new Pen(brush, 1.2), new Point(pt.X - 5, pt.Y), new Point(pt.X + 5, pt.Y));
                 context.DrawLine(new Pen(brush, 1.2), new Point(pt.X, pt.Y - 5), new Point(pt.X, pt.Y + 5));

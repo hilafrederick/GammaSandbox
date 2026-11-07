@@ -38,7 +38,7 @@ namespace GammaSandbox.Views
         }
 
         private SolidColorBrush PaletteBrush(Color color) => new SolidColorBrush(
-            (_viewModel ?? DataContext as MainViewModel)?.ColorSettings.RenderColor(color) ?? color);
+            (_viewModel ?? DataContext as MainViewModel)?.ColorSettings.RenderGeometryColor(color) ?? color);
 
         private IBrush PaletteBrush(IBrush brush) => brush is ISolidColorBrush solid ? PaletteBrush(solid.Color) : brush;
         private IBrush PaletteTextBrush(IBrush brush) => brush is ISolidColorBrush solid

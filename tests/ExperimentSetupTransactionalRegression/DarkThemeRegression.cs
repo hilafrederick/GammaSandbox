@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using SkiaSharp;
 using GammaSandbox.Models;
 using GammaSandbox.ViewModels;
 using GammaSandbox.Views;
@@ -17,9 +18,11 @@ internal static class DarkThemeRegression
     internal static void Run()
     {
         var startup = new MainViewModel().ColorSettings;
-        Require(startup.Preset == DisplayThemePreset.CyberSlate && startup.BackgroundColorHex == "#020617" &&
-            startup.GridFloorColorHex == "#0F172A" && startup.CrystalColorHex == "#3B82F6",
-            "Startup must use the sapphire Cyber Slate hero palette");
+        Require(startup.Preset == DisplayThemePreset.Geant4Classic && startup.BackgroundColorHex == "#000000" &&
+            startup.GridFloorColorHex == "#1E293B" && startup.CrystalColorHex == "#0284C7",
+            "Startup must use the Geant4 / ROOT Classic palette");
+        Require(EventDisplayColorSettings.PresetOptions.All(label => !label.Contains("(Default)", StringComparison.Ordinal)),
+            "Preset labels must not hardcode a default designation");
         var reset = new EventDisplayColorSettings();
         reset.ApplyPreset(DisplayThemePreset.LightLaboratory);
         reset.GammaTrackThickness = 7;
@@ -46,7 +49,7 @@ internal static class DarkThemeRegression
         var signatures = new HashSet<string>();
         foreach (var preset in new[] { DisplayThemePreset.CyberSlate, DisplayThemePreset.Geant4Classic,
             DisplayThemePreset.HighContrastLab, DisplayThemePreset.SynthwaveNeon, DisplayThemePreset.TechnicalBlueprint,
-            DisplayThemePreset.DarkObsidian, DisplayThemePreset.ColorblindSafe })
+            DisplayThemePreset.DarkObsidian, DisplayThemePreset.ColorblindSafe, DisplayThemePreset.GraphitePrecision })
         {
             var colors = vm.ColorSettings;
             colors.ApplyPreset(DisplayThemePreset.LightLaboratory);
@@ -78,6 +81,52 @@ internal static class DarkThemeRegression
             Render(viewport, Path.Combine(artifacts, preset + "-3d.png"));
         }
 
+        Require((int)DisplayThemePreset.LightLaboratory == 12 && (int)DisplayThemePreset.GraphitePrecision == 13 &&
+            (int)DisplayThemePreset.IvoryTechnical == 14, "New presets must append without renumbering saved themes");
+        Require(Enum.GetValues<DisplayThemePreset>().Length == EventDisplayColorSettings.PresetOptions.Count,
+            "Every saved preset identity must have a picker label");
+        vm.ColorSettings.ApplyPreset(DisplayThemePreset.GraphitePrecision);
+        Require(vm.ColorSettings.UsesNeutralGeometry && vm.ColorSettings.CrystalColor.R == vm.ColorSettings.CrystalColor.G &&
+            vm.ColorSettings.CrystalColor.G == vm.ColorSettings.CrystalColor.B, "Carbon Neutral must use grayscale geometry");
+        CheckNeutralPixels(Path.Combine(artifacts, "GraphitePrecision-2d.png"), expectPhotonAccent: false);
+        CheckNeutralPixels(Path.Combine(artifacts, "GraphitePrecision-3d.png"), expectPhotonAccent: true);
+        vm.ColorSettings.ElectronTrackThickness = 1.6;
+        Require(vm.ColorSettings.Clone().UsesNeutralGeometry, "Custom width edits and clones must retain neutral geometry styling");
+
+        var photonWidths = new System.Collections.Generic.HashSet<double>();
+        var crystalColors = new System.Collections.Generic.List<Color>();
+        foreach (var preset in new[] { DisplayThemePreset.PaperJournal, DisplayThemePreset.NordFrost,
+            DisplayThemePreset.LightBlueprint, DisplayThemePreset.IvoryTechnical })
+        {
+            var colors = vm.ColorSettings;
+            colors.ApplyPreset(preset);
+            Require(!colors.UsesNeutralGeometry && !colors.IsMonochrome, "Light palettes must clear the neutral rendering style");
+            Require(photonWidths.Add(colors.GammaTrackThickness), "The four light themes must have distinct photon weights");
+            foreach (var previous in crystalColors)
+            {
+                double distance = Math.Sqrt(Math.Pow(colors.CrystalColor.R - previous.R, 2) +
+                    Math.Pow(colors.CrystalColor.G - previous.G, 2) + Math.Pow(colors.CrystalColor.B - previous.B, 2));
+                Require(distance >= 60, "Light crystal palettes must remain visibly separated");
+            }
+            crystalColors.Add(colors.CrystalColor);
+            foreach (var color in new[] { colors.GammaTrackColor, colors.ElectronTrackColor, colors.PositronTrackColor,
+                colors.AlphaTrackColor, colors.HitMarkerColor, colors.SourcePointColor, colors.CrystalOutlineColor })
+                Require(Contrast(colors.BackgroundColor, color) >= 4.5, $"{preset}: light signal/outline contrast must exceed 4.5:1");
+            SamePalette(colors, colors.Clone());
+            var fresh = new EventDisplayColorSettings();
+            fresh.ApplyPreset(preset);
+            SamePalette(colors, fresh);
+            Render(new DetectorSchematicControl { DataContext = vm }, Path.Combine(artifacts, preset + "-tracks-2d.png"));
+            var viewport = new EventDisplay3DControl { DataContext = vm };
+            viewport.ResetView();
+            Render(viewport, Path.Combine(artifacts, preset + "-tracks-3d.png"));
+        }
+        vm.ColorSettings.ResetToDefaults();
+        Require(vm.ColorSettings.CrystalFillOpacity == 40 && vm.ColorSettings.CrystalOutlineThickness == 1.8 &&
+            !vm.ColorSettings.UsesNeutralGeometry, "Reset must restore Classic rendering style as well as colors");
+        Require(EventDisplayColorSettings.PresetOptions[13] == "Carbon Neutral" &&
+            EventDisplayColorSettings.PresetOptions[14] == "Instrument Panel", "Practical labels must retain their saved identities");
+
         var classic = new EventDisplayColorSettings();
         classic.ApplyPreset(DisplayThemePreset.Geant4Classic);
         Require(classic.BackgroundColor == Colors.Black && classic.GammaTrackColor == Colors.Lime &&
@@ -88,14 +137,32 @@ internal static class DarkThemeRegression
         Require(accessible.GammaTrackColorHex == "#56B4E9" && accessible.ElectronTrackColorHex == "#E69F00" &&
             accessible.PositronTrackColorHex == "#009E73" && accessible.AlphaTrackColorHex == "#D55E00" &&
             accessible.HitMarkerColorHex == "#F0E442", "Okabe-Ito signal colors must remain unchanged");
-        Console.WriteLine("Passed seven dark presets: startup/reset/clone consistency, signal and grid contrast, standard colors and 2D/3D renders.");
+        Console.WriteLine("Passed eight dark presets and four distinct light styles: contrast, neutral pixels/photon accent, clone/reset style, stable IDs and 2D/3D renders.");
     }
 
     private static void SamePalette(EventDisplayColorSettings a, EventDisplayColorSettings b)
     {
         foreach (var property in typeof(EventDisplayColorSettings).GetProperties().Where(p =>
-            p.Name.EndsWith("ColorHex", StringComparison.Ordinal) || p.Name.EndsWith("Thickness", StringComparison.Ordinal)))
+            p.Name.EndsWith("ColorHex", StringComparison.Ordinal) || p.Name.EndsWith("Thickness", StringComparison.Ordinal) ||
+            p.Name is nameof(EventDisplayColorSettings.CrystalFillOpacity) or nameof(EventDisplayColorSettings.UsesNeutralGeometry)))
             Require(Equals(property.GetValue(a), property.GetValue(b)), $"Palette mismatch: {property.Name}");
+    }
+
+    private static void CheckNeutralPixels(string path, bool expectPhotonAccent)
+    {
+        using var pixels = SKBitmap.Decode(path);
+        int accentPixels = 0;
+        for (int y = 0; y < pixels.Height; y++)
+            for (int x = 0; x < pixels.Width; x++)
+            {
+                var pixel = pixels.GetPixel(x, y);
+                int spread = Math.Max(pixel.Red, Math.Max(pixel.Green, pixel.Blue)) - Math.Min(pixel.Red, Math.Min(pixel.Green, pixel.Blue));
+                if (spread <= 4) continue;
+                Require(expectPhotonAccent && pixel.Green > pixel.Red && pixel.Green > pixel.Blue,
+                    $"Carbon Neutral retained a non-photon color at {x},{y}");
+                accentPixels++;
+            }
+        Require(!expectPhotonAccent || accentPixels > 100, "Neutral rendering must preserve the soft-green photon accent");
     }
 
     private static double Contrast(Color a, Color b)

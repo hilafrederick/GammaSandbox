@@ -77,7 +77,7 @@ internal static class FoilSourceRegression
         string artifacts = Path.Combine(AppContext.BaseDirectory, "viewport-artifacts");
         Directory.CreateDirectory(artifacts);
         foreach (var preset in new[] { DisplayThemePreset.LightPublication, DisplayThemePreset.PaperJournal, DisplayThemePreset.NordFrost,
-            DisplayThemePreset.LightBlueprint, DisplayThemePreset.LightLaboratory })
+            DisplayThemePreset.LightBlueprint, DisplayThemePreset.IvoryTechnical, DisplayThemePreset.LightLaboratory })
         {
             vm.ColorSettings.Preset = preset;
             foreach (var color in new[] { vm.ColorSettings.GammaTrackColor, vm.ColorSettings.ElectronTrackColor,
