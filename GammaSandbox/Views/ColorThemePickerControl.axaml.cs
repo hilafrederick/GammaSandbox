@@ -130,7 +130,7 @@ public partial class ColorThemePickerControl : UserControl
             if (prop == null) return;
 
             var originalPreset = settings.Preset;
-            string currentHex = prop.GetValue(settings) as string ?? "#7C3AED";
+            string currentHex = prop.GetValue(settings) as string ?? EventDisplayColorSettings.DefaultCrystalHex;
             string displayName = btn.Tag as string ?? targetProperty;
 
             Window? parentWindow = null;

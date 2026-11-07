@@ -212,7 +212,7 @@ namespace GammaSandbox.Views
             var vm = _viewModel ?? (DataContext as MainViewModel);
 
             // 1. Technical background & subtle grid
-            var bgColor = vm?.ColorSettings?.BackgroundColor ?? Color.Parse("#0F172A");
+            var bgColor = vm?.ColorSettings?.BackgroundColor ?? Color.Parse(EventDisplayColorSettings.DefaultBackgroundHex);
             bool isLight = (bgColor.R * 0.299 + bgColor.G * 0.587 + bgColor.B * 0.114) > 130;
             var bgBrush = PaletteBrush(bgColor);
             context.FillRectangle(bgBrush, new Rect(0, 0, w, h));

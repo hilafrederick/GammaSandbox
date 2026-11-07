@@ -336,7 +336,7 @@ internal static class Program
         Console.WriteLine("Test 11: ColorSettings Palette & Dialog Preview Integration...");
         var colorVm = new MainViewModel();
         Require(colorVm.ColorSettings.Preset == DisplayThemePreset.CyberSlate, "Default preset must be CyberSlate");
-        Require(colorVm.ColorSettings.GammaTrackColorHex == "#22C55E", "Default gamma color must be #22C55E");
+        Require(colorVm.ColorSettings.GammaTrackColorHex == "#4ADE80", "Default gamma color must be Cyber Slate mint green");
 
         // Apply High-Contrast preset
         colorVm.ColorSettings.Preset = DisplayThemePreset.HighContrastLab;
@@ -358,9 +358,9 @@ internal static class Program
         Require(colorVm.ColorSettings.Preset == DisplayThemePreset.CyberSlate, "Live VM colors must remain isolated from working copy");
         colorVm.CommitConfigurationFromWorkingCopy(workingColorVm);
         Require(colorVm.ColorSettings.Preset == DisplayThemePreset.Geant4Classic, "Live VM must reflect committed color settings");
-        Require(colorVm.ColorSettings.GammaTrackColorHex == "#16A34A", "Geant4Classic gamma must be green (neutral charge 0)");
-        Require(colorVm.ColorSettings.ElectronTrackColorHex == "#DC2626", "Geant4Classic electron must be red (negative charge -1)");
-        Require(colorVm.ColorSettings.PositronTrackColorHex == "#2563EB", "Geant4Classic positron must be blue (positive charge +1)");
+        Require(colorVm.ColorSettings.GammaTrackColorHex == "#00FF00", "Geant4Classic gamma must be green (neutral charge 0)");
+        Require(colorVm.ColorSettings.ElectronTrackColorHex == "#FF0000", "Geant4Classic electron must be red (negative charge -1)");
+        Require(colorVm.ColorSettings.PositronTrackColorHex == "#0000FF", "Geant4Classic positron must be blue (positive charge +1)");
         Require(colorVm.ColorSettings.BackgroundColorHex == "#000000", "Geant4Classic background must be black");
 
         // Verify newly added aesthetic presets
@@ -461,6 +461,7 @@ internal static class Program
         ViewportRegression.Run();
         FoilSourceRegression.Run();
         SchematicMicroZoomRegression.Run();
+        DarkThemeRegression.Run();
 
         Console.ForegroundColor = ConsoleColor.Green;
         Console.WriteLine("All ExperimentSetupTransactionalRegression tests passed successfully!");

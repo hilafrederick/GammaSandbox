@@ -25,6 +25,13 @@ public enum DisplayThemePreset
 
 public sealed class EventDisplayColorSettings : INotifyPropertyChanged
 {
+    // Shared with empty/loading viewports so startup uses the same palette as Reset.
+    public const string DefaultBackgroundHex = "#020617";
+    public const string DefaultGridHex = "#0F172A";
+    public const string DefaultCrystalHex = "#3B82F6";
+
+    public EventDisplayColorSettings() => ApplyPreset(DisplayThemePreset.CyberSlate);
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
@@ -88,63 +95,63 @@ public sealed class EventDisplayColorSettings : INotifyPropertyChanged
     }
 
     // Geometry Volumes / Cells
-    private string _crystalColorHex = "#7C3AED";
+    private string _crystalColorHex = string.Empty;
     public string CrystalColorHex
     {
         get => _crystalColorHex;
         set { if (SetColorField(ref _crystalColorHex, value)) { OnPropertyChanged(nameof(CrystalColor)); OnPropertyChanged(nameof(CrystalOutlineColor)); } }
     }
 
-    private string _housingColorHex = "#94A3B8";
+    private string _housingColorHex = string.Empty;
     public string HousingColorHex
     {
         get => _housingColorHex;
         set { if (SetColorField(ref _housingColorHex, value)) OnPropertyChanged(nameof(HousingColor)); }
     }
 
-    private string _cryostatColorHex = "#0EA5E9";
+    private string _cryostatColorHex = string.Empty;
     public string CryostatColorHex
     {
         get => _cryostatColorHex;
         set { if (SetColorField(ref _cryostatColorHex, value)) OnPropertyChanged(nameof(CryostatColor)); }
     }
 
-    private string _shieldLeadColorHex = "#334155";
+    private string _shieldLeadColorHex = string.Empty;
     public string ShieldLeadColorHex
     {
         get => _shieldLeadColorHex;
         set { if (SetColorField(ref _shieldLeadColorHex, value)) OnPropertyChanged(nameof(ShieldLeadColor)); }
     }
 
-    private string _shieldCopperColorHex = "#D97706";
+    private string _shieldCopperColorHex = string.Empty;
     public string ShieldCopperColorHex
     {
         get => _shieldCopperColorHex;
         set { if (SetColorField(ref _shieldCopperColorHex, value)) OnPropertyChanged(nameof(ShieldCopperColor)); }
     }
 
-    private string _shieldTinColorHex = "#CBD5E1";
+    private string _shieldTinColorHex = string.Empty;
     public string ShieldTinColorHex
     {
         get => _shieldTinColorHex;
         set { if (SetColorField(ref _shieldTinColorHex, value)) OnPropertyChanged(nameof(ShieldTinColor)); }
     }
 
-    private string _sourceContainerColorHex = "#06B6D4";
+    private string _sourceContainerColorHex = string.Empty;
     public string SourceContainerColorHex
     {
         get => _sourceContainerColorHex;
         set { if (SetColorField(ref _sourceContainerColorHex, value)) OnPropertyChanged(nameof(SourceContainerColor)); }
     }
 
-    private string _sourceActiveColorHex = "#F43F5E";
+    private string _sourceActiveColorHex = string.Empty;
     public string SourceActiveColorHex
     {
         get => _sourceActiveColorHex;
         set { if (SetColorField(ref _sourceActiveColorHex, value)) OnPropertyChanged(nameof(SourceActiveColor)); }
     }
 
-    private string _wellCavityColorHex = "#F59E0B";
+    private string _wellCavityColorHex = string.Empty;
     public string WellCavityColorHex
     {
         get => _wellCavityColorHex;
@@ -152,42 +159,42 @@ public sealed class EventDisplayColorSettings : INotifyPropertyChanged
     }
 
     // Particle Trajectories & Hits
-    private string _gammaTrackColorHex = "#22C55E";
+    private string _gammaTrackColorHex = string.Empty;
     public string GammaTrackColorHex
     {
         get => _gammaTrackColorHex;
         set { if (SetColorField(ref _gammaTrackColorHex, value)) OnPropertyChanged(nameof(GammaTrackColor)); }
     }
 
-    private string _electronTrackColorHex = "#EF4444";
+    private string _electronTrackColorHex = string.Empty;
     public string ElectronTrackColorHex
     {
         get => _electronTrackColorHex;
         set { if (SetColorField(ref _electronTrackColorHex, value)) OnPropertyChanged(nameof(ElectronTrackColor)); }
     }
 
-    private string _positronTrackColorHex = "#38BDF8";
+    private string _positronTrackColorHex = string.Empty;
     public string PositronTrackColorHex
     {
         get => _positronTrackColorHex;
         set { if (SetColorField(ref _positronTrackColorHex, value)) OnPropertyChanged(nameof(PositronTrackColor)); }
     }
 
-    private string _alphaTrackColorHex = "#F59E0B";
+    private string _alphaTrackColorHex = string.Empty;
     public string AlphaTrackColorHex
     {
         get => _alphaTrackColorHex;
         set { if (SetColorField(ref _alphaTrackColorHex, value)) OnPropertyChanged(nameof(AlphaTrackColor)); }
     }
 
-    private string _hitMarkerColorHex = "#FACC15";
+    private string _hitMarkerColorHex = string.Empty;
     public string HitMarkerColorHex
     {
         get => _hitMarkerColorHex;
         set { if (SetColorField(ref _hitMarkerColorHex, value)) OnPropertyChanged(nameof(HitMarkerColor)); }
     }
 
-    private string _sourcePointColorHex = "#E879F9";
+    private string _sourcePointColorHex = string.Empty;
     public string SourcePointColorHex
     {
         get => _sourcePointColorHex;
@@ -195,28 +202,28 @@ public sealed class EventDisplayColorSettings : INotifyPropertyChanged
     }
 
     // Particle Track Line Thicknesses (pixels, 0.5 to 8.0)
-    private double _gammaTrackThickness = 2.0;
+    private double _gammaTrackThickness;
     public double GammaTrackThickness
     {
         get => _gammaTrackThickness;
         set => SetThicknessField(ref _gammaTrackThickness, value);
     }
 
-    private double _electronTrackThickness = 1.8;
+    private double _electronTrackThickness;
     public double ElectronTrackThickness
     {
         get => _electronTrackThickness;
         set => SetThicknessField(ref _electronTrackThickness, value);
     }
 
-    private double _positronTrackThickness = 1.8;
+    private double _positronTrackThickness;
     public double PositronTrackThickness
     {
         get => _positronTrackThickness;
         set => SetThicknessField(ref _positronTrackThickness, value);
     }
 
-    private double _alphaTrackThickness = 2.4;
+    private double _alphaTrackThickness;
     public double AlphaTrackThickness
     {
         get => _alphaTrackThickness;
@@ -224,14 +231,14 @@ public sealed class EventDisplayColorSettings : INotifyPropertyChanged
     }
 
     // Viewport & Grid
-    private string _backgroundColorHex = "#080D1A";
+    private string _backgroundColorHex = string.Empty;
     public string BackgroundColorHex
     {
         get => _backgroundColorHex;
         set { if (SetColorField(ref _backgroundColorHex, value)) OnPropertyChanged(nameof(BackgroundColor)); OnPropertyChanged(nameof(CrystalOutlineColor)); }
     }
 
-    private string _gridFloorColorHex = "#131D33";
+    private string _gridFloorColorHex = string.Empty;
     public string GridFloorColorHex
     {
         get => _gridFloorColorHex;
@@ -398,23 +405,24 @@ public sealed class EventDisplayColorSettings : INotifyPropertyChanged
         switch (preset)
         {
             case DisplayThemePreset.CyberSlate:
-                _crystalColorHex = "#7C3AED";
+                // Hero: electric sapphire, titanium and restrained mint/coral tracks on Slate-950.
+                _crystalColorHex = DefaultCrystalHex;
                 _housingColorHex = "#94A3B8";
-                _cryostatColorHex = "#0EA5E9";
+                _cryostatColorHex = "#60A5FA";
                 _shieldLeadColorHex = "#334155";
-                _shieldCopperColorHex = "#D97706";
+                _shieldCopperColorHex = "#C28B55";
                 _shieldTinColorHex = "#CBD5E1";
-                _sourceContainerColorHex = "#06B6D4";
-                _sourceActiveColorHex = "#F43F5E";
-                _wellCavityColorHex = "#F59E0B";
-                _gammaTrackColorHex = "#22C55E";
-                _electronTrackColorHex = "#EF4444";
-                _positronTrackColorHex = "#38BDF8";
-                _alphaTrackColorHex = "#F59E0B";
-                _hitMarkerColorHex = "#FACC15";
-                _sourcePointColorHex = "#E879F9";
-                _backgroundColorHex = "#080D1A";
-                _gridFloorColorHex = "#131D33";
+                _sourceContainerColorHex = "#2DD4BF";
+                _sourceActiveColorHex = "#FB7185";
+                _wellCavityColorHex = "#E7B66C";
+                _gammaTrackColorHex = "#4ADE80";
+                _electronTrackColorHex = "#FB7185";
+                _positronTrackColorHex = "#7DD3FC";
+                _alphaTrackColorHex = "#FBBF24";
+                _hitMarkerColorHex = "#FDE68A";
+                _sourcePointColorHex = "#C4B5FD";
+                _backgroundColorHex = DefaultBackgroundHex;
+                _gridFloorColorHex = DefaultGridHex;
                 _gammaTrackThickness = 2.0;
                 _electronTrackThickness = 1.8;
                 _positronTrackThickness = 1.8;
@@ -422,6 +430,7 @@ public sealed class EventDisplayColorSettings : INotifyPropertyChanged
                 break;
 
             case DisplayThemePreset.HighContrastLab:
+                // Maximum signal: sulfur-yellow crystal, white casing and heavier tracks on black.
                 _crystalColorHex = "#FACC15";
                 _housingColorHex = "#E2E8F0";
                 _cryostatColorHex = "#38BDF8";
@@ -446,6 +455,7 @@ public sealed class EventDisplayColorSettings : INotifyPropertyChanged
                 break;
 
             case DisplayThemePreset.Geant4Classic:
+                // Geant4 charge/particle convention: neutral green, negative red, positive blue.
                 _crystalColorHex = "#0284C7";
                 _housingColorHex = "#94A3B8";
                 _cryostatColorHex = "#64748B";
@@ -455,13 +465,13 @@ public sealed class EventDisplayColorSettings : INotifyPropertyChanged
                 _sourceContainerColorHex = "#475569";
                 _sourceActiveColorHex = "#EF4444";
                 _wellCavityColorHex = "#F59E0B";
-                _gammaTrackColorHex = "#16A34A"; // Geant4 standard: Green for neutral (charge 0: gamma)
-                _electronTrackColorHex = "#DC2626"; // Geant4 standard: Red for negative (charge -1: e-)
-                _positronTrackColorHex = "#2563EB"; // Geant4 standard: Blue for positive (charge +1: e+)
-                _alphaTrackColorHex = "#F97316"; // Geant4/ROOT standard: Orange / ion
-                _hitMarkerColorHex = "#FACC15"; // Geant4 standard: Yellow hit/step markers
+                _gammaTrackColorHex = "#00FF00";
+                _electronTrackColorHex = "#FF0000";
+                _positronTrackColorHex = "#0000FF";
+                _alphaTrackColorHex = "#F97316"; // Application ion accent
+                _hitMarkerColorHex = "#FFFF00";
                 _sourcePointColorHex = "#9333EA";
-                _backgroundColorHex = "#000000"; // Geant4 OGL viewer standard: Black background
+                _backgroundColorHex = "#000000"; // Classic black canvas
                 _gridFloorColorHex = "#1E293B";
                 _gammaTrackThickness = 2.0;
                 _electronTrackThickness = 1.8;
@@ -494,10 +504,11 @@ public sealed class EventDisplayColorSettings : INotifyPropertyChanged
                 break;
 
             case DisplayThemePreset.ColorblindSafe:
+                // Neutral graphite framing; retain the Okabe-Ito particle hues exactly.
                 _crystalColorHex = "#CC79A7";
-                _housingColorHex = "#94A3B8";
+                _housingColorHex = "#A7B0B8";
                 _cryostatColorHex = "#56B4E9";
-                _shieldLeadColorHex = "#334155";
+                _shieldLeadColorHex = "#3B434A";
                 _shieldCopperColorHex = "#E69F00";
                 _shieldTinColorHex = "#CBD5E1";
                 _sourceContainerColorHex = "#009E73";
@@ -509,8 +520,8 @@ public sealed class EventDisplayColorSettings : INotifyPropertyChanged
                 _alphaTrackColorHex = "#D55E00"; // Vermillion
                 _hitMarkerColorHex = "#F0E442"; // Yellow
                 _sourcePointColorHex = "#CC79A7"; // Reddish Purple
-                _backgroundColorHex = "#0B0F19";
-                _gridFloorColorHex = "#1E293B";
+                _backgroundColorHex = "#151A1E";
+                _gridFloorColorHex = "#29313A";
                 _gammaTrackThickness = 2.2;
                 _electronTrackThickness = 2.0;
                 _positronTrackThickness = 2.0;
@@ -518,8 +529,9 @@ public sealed class EventDisplayColorSettings : INotifyPropertyChanged
                 break;
 
             case DisplayThemePreset.SynthwaveNeon:
+                // Electric cyan and ultraviolet geometry, laser green/hot-pink tracks.
                 _crystalColorHex = "#06B6D4";
-                _housingColorHex = "#A855F7";
+                _housingColorHex = "#C026FF";
                 _cryostatColorHex = "#38BDF8";
                 _shieldLeadColorHex = "#2E1065";
                 _shieldCopperColorHex = "#F97316";
@@ -527,8 +539,8 @@ public sealed class EventDisplayColorSettings : INotifyPropertyChanged
                 _sourceContainerColorHex = "#14B8A6";
                 _sourceActiveColorHex = "#FF007F";
                 _wellCavityColorHex = "#EC4899";
-                _gammaTrackColorHex = "#10B981";
-                _electronTrackColorHex = "#F43F5E";
+                _gammaTrackColorHex = "#39FF88";
+                _electronTrackColorHex = "#FF3B8D";
                 _positronTrackColorHex = "#00F0FF";
                 _alphaTrackColorHex = "#FBBF24";
                 _hitMarkerColorHex = "#FFFFFF";
@@ -542,12 +554,13 @@ public sealed class EventDisplayColorSettings : INotifyPropertyChanged
                 break;
 
             case DisplayThemePreset.TechnicalBlueprint:
+                // Deep drafting navy, steel-blue structures and cyan construction lines.
                 _crystalColorHex = "#38BDF8";
-                _housingColorHex = "#64748B";
-                _cryostatColorHex = "#0284C7";
+                _housingColorHex = "#718EA8";
+                _cryostatColorHex = "#497BA3";
                 _shieldLeadColorHex = "#1E293B";
-                _shieldCopperColorHex = "#D97706";
-                _shieldTinColorHex = "#94A3B8";
+                _shieldCopperColorHex = "#B38B59";
+                _shieldTinColorHex = "#A6BFD1";
                 _sourceContainerColorHex = "#0EA5E9";
                 _sourceActiveColorHex = "#EF4444";
                 _wellCavityColorHex = "#F59E0B";
@@ -609,23 +622,24 @@ public sealed class EventDisplayColorSettings : INotifyPropertyChanged
                 break;
 
             case DisplayThemePreset.DarkObsidian:
-                _crystalColorHex = "#9333EA";
-                _housingColorHex = "#78716C";
-                _cryostatColorHex = "#0284C7";
+                // Warm volcanic charcoal: amethyst, stone and ember copper, without icy blue casing.
+                _crystalColorHex = "#A855F7";
+                _housingColorHex = "#A8A29E";
+                _cryostatColorHex = "#B78A62";
                 _shieldLeadColorHex = "#292524";
-                _shieldCopperColorHex = "#C2410C";
+                _shieldCopperColorHex = "#D38A52";
                 _shieldTinColorHex = "#A8A29E";
-                _sourceContainerColorHex = "#059669";
-                _sourceActiveColorHex = "#DC2626";
-                _wellCavityColorHex = "#D97706";
-                _gammaTrackColorHex = "#10B981";
-                _electronTrackColorHex = "#E11D48";
-                _positronTrackColorHex = "#06B6D4";
-                _alphaTrackColorHex = "#F59E0B";
-                _hitMarkerColorHex = "#FDE047";
-                _sourcePointColorHex = "#A855F7";
+                _sourceContainerColorHex = "#9B85B9";
+                _sourceActiveColorHex = "#FB7185";
+                _wellCavityColorHex = "#D99B5E";
+                _gammaTrackColorHex = "#86CFA5";
+                _electronTrackColorHex = "#FB7185";
+                _positronTrackColorHex = "#C4B5FD";
+                _alphaTrackColorHex = "#FDBA74";
+                _hitMarkerColorHex = "#FDE68A";
+                _sourcePointColorHex = "#D8B4FE";
                 _backgroundColorHex = "#121113";
-                _gridFloorColorHex = "#221F24";
+                _gridFloorColorHex = "#292125";
                 _gammaTrackThickness = 2.0;
                 _electronTrackThickness = 1.8;
                 _positronTrackThickness = 1.8;
@@ -680,7 +694,6 @@ public sealed class EventDisplayColorSettings : INotifyPropertyChanged
 
     public void ResetToDefaults()
     {
-        Preset = DisplayThemePreset.CyberSlate;
         ApplyPreset(DisplayThemePreset.CyberSlate);
     }
 

@@ -497,7 +497,7 @@ namespace GammaSandbox.Views
             var vm = _viewModel ?? (DataContext as MainViewModel);
 
             // 1. Canvas background
-            var bgBrush = PaletteBrush(vm?.ColorSettings?.BackgroundColor ?? Color.Parse("#080D1A"));
+            var bgBrush = PaletteBrush(vm?.ColorSettings?.BackgroundColor ?? Color.Parse(EventDisplayColorSettings.DefaultBackgroundHex));
             context.FillRectangle(bgBrush, new Rect(0, 0, w, h));
 
             // Extract geometry
@@ -1180,7 +1180,9 @@ namespace GammaSandbox.Views
                 var outline = settings.CrystalOutlineColor;
                 return (fill, new Pen(PaletteBrush(outline), 1.8));
             }
-            return (Color.FromArgb(40, 124, 58, 237), new Pen(PaletteBrush(Color.Parse("#7C3AED")), 1.8));
+            var fallbackColor = Color.Parse(EventDisplayColorSettings.DefaultCrystalHex);
+            return (Color.FromArgb(40, fallbackColor.R, fallbackColor.G, fallbackColor.B),
+                new Pen(PaletteBrush(fallbackColor), 1.8));
         }
 
         private void AddFrustumFacets(
@@ -1990,7 +1992,7 @@ namespace GammaSandbox.Views
 
         private void RenderGridFloor(DrawingContext context, CameraProjection cam, float floorZ)
         {
-            var gridColor = _viewModel?.ColorSettings?.GridFloorColor ?? Color.Parse("#131D33");
+            var gridColor = _viewModel?.ColorSettings?.GridFloorColor ?? Color.Parse(EventDisplayColorSettings.DefaultGridHex);
             var floorPen = new Pen(PaletteBrush(gridColor), 1.0);
             const float extent = 140.0f;
             const float step = 20.0f;
@@ -2257,7 +2259,7 @@ namespace GammaSandbox.Views
             Point pZ = new Point(center.X + rZ.X, center.Y - rZ.Y);
 
             var vm = _viewModel ?? (DataContext as MainViewModel);
-            var bgColor = vm?.ColorSettings?.BackgroundColor ?? Color.Parse("#080D1A");
+            var bgColor = vm?.ColorSettings?.BackgroundColor ?? Color.Parse(EventDisplayColorSettings.DefaultBackgroundHex);
             bool isLight = (bgColor.R * 0.299 + bgColor.G * 0.587 + bgColor.B * 0.114) > 130;
 
             // X Axis: Red
@@ -2289,7 +2291,7 @@ namespace GammaSandbox.Views
         private void RenderHudOverlay(DrawingContext context, MainViewModel? vm, double w, double h)
         {
             if (IsPureGeometryPreview) return;
-            var bgColor = vm?.ColorSettings?.BackgroundColor ?? Color.Parse("#080D1A");
+            var bgColor = vm?.ColorSettings?.BackgroundColor ?? Color.Parse(EventDisplayColorSettings.DefaultBackgroundHex);
             bool isLight = (bgColor.R * 0.299 + bgColor.G * 0.587 + bgColor.B * 0.114) > 130;
 
             // Top-left: Simulation / Event Status Badge
