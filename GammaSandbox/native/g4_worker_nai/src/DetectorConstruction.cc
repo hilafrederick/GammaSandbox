@@ -40,6 +40,7 @@ void DetectorConstruction::UpdateGeometryConfig(const DetectorConfig& config,
 {
     config.Validate();
     fConfig = config;
+    sourceConfig.encapsulation.ValidateFoils();
     fSourceConfig = sourceConfig;
     fEnvConfig = envConfig;
     fCustomMaterials = customMaterials;
@@ -1559,6 +1560,40 @@ void DetectorConstruction::ConstructEncapsulatedSourceGeometry(G4LogicalVolume* 
     }
     if (fDetRot) {
         rotCombined = (*fDetRot) * rotCombined;
+    }
+
+    if (!enc.foil_layers.empty()) {
+        // No active solid: the source is sampled exactly at the specified interface.
+        // All four strata retain their physical thickness, density and full radius.
+        tBody = enc.FoilThicknessMm() * mm;
+        rBody = enc.body_diameter_mm * mm / 2;
+        zCenter = zFront + tBody / 2;
+        encLocalCenter.set(baseX, baseY, zCenter);
+        encWorldCenter = fDetRot ? detOffset + (*fDetRot) * encLocalCenter : detOffset + encLocalCenter;
+        auto envelopeSolid = new G4Tubs("FoilDisk_Envelope_Solid", 0, rBody, tBody / 2, 0, twopi);
+        auto envelopeMaterial = (fEnvConfig.atmosphere == "vacuum" || fEnvConfig.atmosphere == "void")
+            ? fVacuumMaterial : G4NistManager::Instance()->FindOrBuildMaterial("G4_AIR");
+        auto envelope = new G4LogicalVolume(envelopeSolid, envelopeMaterial, "FoilDisk_Envelope_Log");
+        double upperZ = tBody / 2;
+        for (size_t i = 0; i < enc.foil_layers.size(); ++i) {
+            const auto& layer = enc.foil_layers[i];
+            const double thickness = layer.thickness_mm * mm;
+            std::ostringstream materialName;
+            materialName << "FoilDisk_" << layer.material << "_" << std::setprecision(17) << layer.density_g_cm3;
+            auto material = G4Material::GetMaterial(materialName.str(), false);
+            if (!material) material = G4NistManager::Instance()->BuildMaterialWithNewDensity(
+                materialName.str(), layer.material, layer.density_g_cm3 * g / cm3);
+            if (!material) throw std::runtime_error("Cannot construct foil material: " + layer.material);
+            const auto name = "FoilDisk_Layer_" + std::to_string(i);
+            auto solid = new G4Tubs(name + "_Solid", 0, rBody, thickness / 2, 0, twopi);
+            auto logical = new G4LogicalVolume(solid, material, name + "_Log");
+            new G4PVPlacement(nullptr, G4ThreeVector(0, 0, upperZ - thickness / 2), logical,
+                name + "_Phys", envelope, false, static_cast<int>(i), false);
+            upperZ -= thickness;
+        }
+        new G4PVPlacement(G4Transform3D(rotCombined, encWorldCenter), envelope,
+            "FoilDisk_Envelope_Phys", logicWorld, false, 0, false);
+        return;
     }
 
     // Resolve materials

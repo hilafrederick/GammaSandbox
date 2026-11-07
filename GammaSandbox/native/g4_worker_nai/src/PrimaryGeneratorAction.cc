@@ -269,13 +269,20 @@ void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)
                 tBody = tWin + tActive + tBack + 0.1 * mm;
             }
 
+            const bool planarFoil = !enc.foil_layers.empty();
+            if (planarFoil) {
+                tBody = enc.FoilThicknessMm() * mm;
+                rActive = enc.active_diameter_mm * mm / 2;
+            }
             G4double zCenter = sourceZ + tBody / 2.0;
 
             // Uniformly sample decay vertices within the cylinder of the active layer
             G4double r = rActive * std::sqrt(G4UniformRand());
             G4double phi = twopi * G4UniformRand();
             G4double zActiveRel = -tBody / 2.0 + tWin + tActive / 2.0;
-            G4double zActiveSampled = zActiveRel + (G4UniformRand() - 0.5) * tActive;
+            G4double zActiveSampled = planarFoil
+                ? -tBody / 2 + enc.active_plane_from_front_mm * mm
+                : zActiveRel + (G4UniformRand() - 0.5) * tActive;
 
             G4ThreeVector vertexInEnvelope(r * std::cos(phi), r * std::sin(phi), zActiveSampled);
 

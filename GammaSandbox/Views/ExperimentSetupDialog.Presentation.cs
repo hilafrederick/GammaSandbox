@@ -237,7 +237,7 @@ public partial class ExperimentSetupDialog
         return panel.Name switch
         {
             "SourceEmissionSectionDisclosure" => (vm.IsRadioactiveDecayMode ? "Radioactive decay" : vm.IsDiscreteLinesMode ? "Independent photons" : "Continuous spectrum") + " · " + vm.SourceSummaryBadge,
-            "SourceSampleSectionDisclosure" => $"{(vm.IsPointDisk ? "Point / disk" : vm.IsVial ? "Vial" : "Marinelli")} · standoff {vm.StandoffDistanceMm:G6} mm · encapsulation: {(vm.EncapsulationEnabled ? vm.EncapsulationPreset : "none")}",
+            "SourceSampleSectionDisclosure" => $"{(vm.IsPointDisk ? "Point / disk" : vm.IsVial ? "Vial" : "Marinelli")} · standoff {vm.StandoffDistanceMm:G6} mm · encapsulation: {(vm.EncapsulationEnabled ? vm.SelectedEncapsulationPreset?.Name ?? "Custom mount" : "none")}",
             "DetectorPresetSectionDisclosure" => $"{vm.DetectorSummaryBadge} · {vm.CrystalShape}/{vm.Topology}",
             "DetectorDeadLayersSectionDisclosure" => vm.IsCoaxial
                 ? $"Outer: {vm.CoaxialOuterDeadLayerMm:G6} mm · inner: {vm.CoaxialInnerDeadLayerMm:G6} mm"

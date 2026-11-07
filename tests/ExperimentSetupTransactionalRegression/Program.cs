@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Reflection;
 using Avalonia;
+using Avalonia.Controls;
 using GammaSandbox;
 using GammaSandbox.Models;
 using GammaSandbox.ViewModels;
@@ -330,6 +331,136 @@ internal static class Program
 
         wellVm.CommitConfigurationFromWorkingCopy(wellWorking);
         Require(wellVm.IsVialExceedingWell, "Live VM must reflect exceeding well after commit");
+
+        // 11. Color Settings & Live Preview Integration
+        Console.WriteLine("Test 11: ColorSettings Palette & Dialog Preview Integration...");
+        var colorVm = new MainViewModel();
+        Require(colorVm.ColorSettings.Preset == DisplayThemePreset.CyberSlate, "Default preset must be CyberSlate");
+        Require(colorVm.ColorSettings.GammaTrackColorHex == "#22C55E", "Default gamma color must be #22C55E");
+
+        // Apply High-Contrast preset
+        colorVm.ColorSettings.Preset = DisplayThemePreset.HighContrastLab;
+        Require(colorVm.ColorSettings.GammaTrackColorHex == "#00FF66", "HighContrastLab gamma color must be #00FF66");
+        Require(colorVm.ColorSettings.BackgroundColorHex == "#000000", "HighContrastLab background color must be #000000");
+
+        // Custom hex assignment switches preset to Custom
+        colorVm.ColorSettings.GammaTrackColorHex = "#FF00AA";
+        Require(colorVm.ColorSettings.Preset == DisplayThemePreset.Custom, "Preset should change to Custom when color manually assigned");
+        Require(colorVm.ColorSettings.GammaTrackColor.R == 0xFF, "GammaTrackColor R byte must match #FF");
+
+        // Reset to Defaults
+        colorVm.ColorSettings.ResetToDefaults();
+        Require(colorVm.ColorSettings.Preset == DisplayThemePreset.CyberSlate, "ResetToDefaults must restore CyberSlate");
+
+        // Working copy isolation for colors
+        var workingColorVm = colorVm.CreateConfigurationWorkingCopy();
+        workingColorVm.ColorSettings.Preset = DisplayThemePreset.Geant4Classic;
+        Require(colorVm.ColorSettings.Preset == DisplayThemePreset.CyberSlate, "Live VM colors must remain isolated from working copy");
+        colorVm.CommitConfigurationFromWorkingCopy(workingColorVm);
+        Require(colorVm.ColorSettings.Preset == DisplayThemePreset.Geant4Classic, "Live VM must reflect committed color settings");
+        Require(colorVm.ColorSettings.GammaTrackColorHex == "#16A34A", "Geant4Classic gamma must be green (neutral charge 0)");
+        Require(colorVm.ColorSettings.ElectronTrackColorHex == "#DC2626", "Geant4Classic electron must be red (negative charge -1)");
+        Require(colorVm.ColorSettings.PositronTrackColorHex == "#2563EB", "Geant4Classic positron must be blue (positive charge +1)");
+        Require(colorVm.ColorSettings.BackgroundColorHex == "#000000", "Geant4Classic background must be black");
+
+        // Verify newly added aesthetic presets
+        colorVm.ColorSettings.Preset = DisplayThemePreset.SynthwaveNeon;
+        Require(colorVm.ColorSettings.BackgroundColorHex == "#0A0718", "SynthwaveNeon background must be #0A0718");
+        Require(colorVm.ColorSettings.HitMarkerColorHex == "#FFFFFF", "SynthwaveNeon hit spark must be #FFFFFF");
+
+        colorVm.ColorSettings.Preset = DisplayThemePreset.TechnicalBlueprint;
+        Require(colorVm.ColorSettings.BackgroundColorHex == "#0B192C", "TechnicalBlueprint background must be #0B192C");
+        Require(colorVm.ColorSettings.CrystalColorHex == "#38BDF8", "TechnicalBlueprint crystal must be ice cyan");
+
+        colorVm.ColorSettings.Preset = DisplayThemePreset.DarkObsidian;
+        Require(colorVm.ColorSettings.BackgroundColorHex == "#121113", "DarkObsidian background must be #121113");
+        Require(colorVm.ColorSettings.AvailablePresets.Count == 13, "PresetOptions must include the existing nine and four new light presets");
+
+        // ExperimentSetupDialog preview controls
+        var setupDialog = new ExperimentSetupDialog(colorVm);
+        var schematicPreview = setupDialog.FindControl<DetectorSchematicControl>("DialogSchematicPreview");
+        var threeDPreview = setupDialog.FindControl<EventDisplay3DControl>("Dialog3DPreview");
+        Require(schematicPreview != null, "DialogSchematicPreview must exist in dialog");
+        Require(threeDPreview != null, "Dialog3DPreview must exist in dialog");
+        Require(schematicPreview!.IsVisible, "2D schematic preview must be visible by default");
+        Require(!threeDPreview!.IsVisible, "3D preview must be hidden by default");
+        Require(threeDPreview.IsPureGeometryPreview, "3D preview in dialog must have IsPureGeometryPreview = true");
+
+        // 12. Visual tree attachment lifecycle & removal of UseMaterialAutoCrystalColor
+        Console.WriteLine("Test 12: Visual Tree Tab Switching & Auto-Crystal Removal...");
+        Require(typeof(EventDisplayColorSettings).GetProperty("UseMaterialAutoCrystalColor") == null,
+            "UseMaterialAutoCrystalColor must be completely removed");
+
+        var eventDisplay3DAttach = typeof(EventDisplay3DControl).GetMethod("OnAttachedToVisualTree",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var eventDisplay3DDetach = typeof(EventDisplay3DControl).GetMethod("OnDetachedFromVisualTree",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        Require(eventDisplay3DAttach?.DeclaringType == typeof(EventDisplay3DControl),
+            "EventDisplay3DControl must override OnAttachedToVisualTree to restore subscriptions on tab switch");
+        Require(eventDisplay3DDetach?.DeclaringType == typeof(EventDisplay3DControl),
+            "EventDisplay3DControl must override OnDetachedFromVisualTree to unsubscribe on tab switch");
+
+        var schematicAttach = typeof(DetectorSchematicControl).GetMethod("OnAttachedToVisualTree",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var schematicDetach = typeof(DetectorSchematicControl).GetMethod("OnDetachedFromVisualTree",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        Require(schematicAttach?.DeclaringType == typeof(DetectorSchematicControl),
+            "DetectorSchematicControl must override OnAttachedToVisualTree");
+        Require(schematicDetach?.DeclaringType == typeof(DetectorSchematicControl),
+            "DetectorSchematicControl must override OnDetachedFromVisualTree");
+
+        // 13. Particle Line Thicknesses & Gradient Map Dialog
+        Console.WriteLine("Test 13: Particle Line Thicknesses & ColorPickerDialog...");
+        var thickVm = new MainViewModel();
+        Require(Math.Abs(thickVm.ColorSettings.GammaTrackThickness - 2.0) < 0.01, "Default GammaTrackThickness must be 2.0");
+        Require(Math.Abs(thickVm.ColorSettings.ElectronTrackThickness - 1.8) < 0.01, "Default ElectronTrackThickness must be 1.8");
+        Require(Math.Abs(thickVm.ColorSettings.PositronTrackThickness - 1.8) < 0.01, "Default PositronTrackThickness must be 1.8");
+        Require(Math.Abs(thickVm.ColorSettings.AlphaTrackThickness - 2.4) < 0.01, "Default AlphaTrackThickness must be 2.4");
+
+        thickVm.ColorSettings.GammaTrackThickness = 4.2;
+        Require(Math.Abs(thickVm.ColorSettings.GammaTrackThickness - 4.2) < 0.01, "GammaTrackThickness must update to 4.2");
+        Require(thickVm.ColorSettings.Preset == DisplayThemePreset.Custom, "Preset should change to Custom when thickness modified");
+
+        // Clamping checks
+        thickVm.ColorSettings.GammaTrackThickness = 0.1;
+        Require(thickVm.ColorSettings.GammaTrackThickness >= 0.5, "Thickness should clamp to minimum 0.5");
+        thickVm.ColorSettings.GammaTrackThickness = 15.0;
+        Require(thickVm.ColorSettings.GammaTrackThickness <= 8.0, "Thickness should clamp to maximum 8.0");
+
+        // Working copy transaction for thicknesses
+        var thickWorking = thickVm.CreateConfigurationWorkingCopy();
+        thickWorking.ColorSettings.ElectronTrackThickness = 3.5;
+        Require(Math.Abs(thickVm.ColorSettings.ElectronTrackThickness - 1.8) < 0.01, "Live VM thickness must remain isolated");
+        thickVm.CommitConfigurationFromWorkingCopy(thickWorking);
+        Require(Math.Abs(thickVm.ColorSettings.ElectronTrackThickness - 3.5) < 0.01, "Live VM must reflect committed thickness");
+
+        // ColorPickerDialog instantiation and live callback
+        string liveReportedHex = "";
+        var pickerDialog = new ColorPickerDialog("Gamma Test", "#22C55E", hex => liveReportedHex = hex);
+        Require(pickerDialog.ResultHex == "#22C55E", "Dialog ResultHex must initialize to initialHex");
+
+        // 14. Test 3D Perspective vs. Orthographic Toggle and Light Theme Adaptation
+        Console.WriteLine("Test 14: 3D Projection Toggle and Light Theme Adaptation...");
+        var display3D = new EventDisplay3DControl();
+        Require(!display3D.IsOrthographic, "IsOrthographic must default to false (Perspective mode)");
+        display3D.ToggleProjection();
+        Require(display3D.IsOrthographic, "IsOrthographic must be true after ToggleProjection()");
+        display3D.ToggleProjection();
+        Require(!display3D.IsOrthographic, "IsOrthographic must be false after toggling again");
+
+        var schematic2D = new DetectorSchematicControl();
+        schematic2D.ResetView();
+
+        var lightTheme = new EventDisplayColorSettings();
+        lightTheme.ApplyPreset(DisplayThemePreset.LightPublication);
+        Require(lightTheme.BackgroundColorHex == "#F8FAFC", "LightPublication background must be #F8FAFC");
+        var bg = lightTheme.BackgroundColor;
+        double lum = (bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114);
+        Require(lum > 130, $"LightPublication luminance must be > 130 for light mode detection, got {lum:F1}");
+
+        ViewportRegression.Run();
+        FoilSourceRegression.Run();
+        SchematicMicroZoomRegression.Run();
 
         Console.ForegroundColor = ConsoleColor.Green;
         Console.WriteLine("All ExperimentSetupTransactionalRegression tests passed successfully!");

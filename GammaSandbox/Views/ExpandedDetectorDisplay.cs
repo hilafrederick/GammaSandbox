@@ -13,7 +13,11 @@ public partial class EventDisplay3DControl
         float r=(float)vm.DetectorRadiusMm,h=(float)vm.DetectorLengthMm,t=(float)vm.CoaxialOuterDeadLayerMm;
         float rear=-h/2,top=h/2,outerTop=top+t,cupR=r+t+0.8f,cupBot=outerTop-105,hookBot=cupBot-3;
         float vacR=cupR+6.2f,vacTop=outerTop+6.5f,vacBot=hookBot-25;
-        var passive=Color.FromArgb(22,148,163,184); var dead=Color.FromArgb(26,100,116,139); var copper=Color.FromArgb(65,180,83,9);
+        var houseBase = vm.ColorSettings?.CryostatColor ?? Color.FromRgb(148, 163, 184);
+        var passive = Color.FromArgb(22, houseBase.R, houseBase.G, houseBase.B);
+        var dead = Color.FromArgb(26, 100, 116, 139);
+        var cuBase = vm.ColorSettings?.ShieldCopperColor ?? Color.FromRgb(180, 83, 9);
+        var copper = Color.FromArgb(65, cuBase.R, cuBase.G, cuBase.B);
         var (active,pen)=GetCrystalTheme(vm);
         void Cylinder(float radius,float z1,float z2,Color color,bool cap=true,bool bottomCap=true) => AddCylinderFacets(back,front,cam,radius,z1,z2,color,null,cap,bottomCap,32,transform);
         if(ShowHousing)
@@ -63,7 +67,8 @@ public partial class EventDisplay3DControl
         float y=(float)(vm.IsRectangular ? vm.HeightMm/2 : vm.DetectorRadiusMm);
         float h=(float)(vm.IsRectangular ? vm.ThicknessMm : vm.DetectorLengthMm);
         float c=(float)vm.CasingThicknessMm, w=(float)(vm.WindowThicknessMm>=0 ? vm.WindowThicknessMm : c);
-        var passive=Color.FromArgb(24,148,163,184);
+        var houseBase = vm.ColorSettings?.HousingColor ?? Color.FromRgb(148, 163, 184);
+        var passive = Color.FromArgb(24, houseBase.R, houseBase.G, houseBase.B);
         var dead=Color.FromArgb(22,100,116,139);
         var (active,pen)=GetCrystalTheme(vm);
         void Body(float hx,float hy,float z1,float z2,Color color,IPen? edge=null,bool cap=true)

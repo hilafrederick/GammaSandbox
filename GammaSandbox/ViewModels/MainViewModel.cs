@@ -755,6 +755,7 @@ namespace GammaSandbox.ViewModels
             }
             UpdateRoiSeedingForCurrentMode();
             RefreshExpectedEmissionLines();
+            _colorSettings.PropertyChanged += OnColorSettingsPropertyChanged;
         }
 
         public int MaxProcessors => _maxProcessors;
@@ -2017,6 +2018,10 @@ namespace GammaSandbox.ViewModels
             {
                 if (_sourceGeometry == "point_disk")
                 {
+                    if (IsCompositeFoilSource)
+                        return $"Composite foil disc standard · Ø {_encapsulationBodyDiameterMm:G4} mm · {TypeMFoilDisk.ThicknessMm:F4} mm total" +
+                            $" · planar Ø {_encapsulationActiveDiameterMm:G4} mm deposit\nPt / Kapton / Al / Mylar · active plane 0.2794 mm behind the front face" +
+                            (_encapsulationInverted ? " · inverted" : "");
                     if (_encapsulationEnabled)
                     {
                         string presetName = SelectedEncapsulationPreset?.Name ?? "Encapsulated Source";
@@ -2145,6 +2150,8 @@ namespace GammaSandbox.ViewModels
                     OnPropertyChanged(nameof(SelectedEncapsulationPreset));
                     OnPropertyChanged(nameof(IsCustomEncapsulation));
                     OnPropertyChanged(nameof(EncapsulationSummaryBadge));
+                    OnPropertyChanged(nameof(IsCompositeFoilSource));
+                    OnPropertyChanged(nameof(ShowLegacyEncapsulationSummary));
                     OnPropertyChanged(nameof(ContainerInfoText));
                 }
             }
@@ -2174,8 +2181,10 @@ namespace GammaSandbox.ViewModels
             ApplyEncapsulationPreset(_selectedEncapsulationPresetIndex);
         }
 
-        public bool IsCustomEncapsulation => _encapsulationEdited ||
-                                            (SelectedEncapsulationPreset?.IsCustom ?? false);
+        public bool IsCompositeFoilSource => EncapsulationEnabled && EncapsulationPreset == TypeMFoilDisk.PresetId;
+        public bool ShowLegacyEncapsulationSummary => EncapsulationEnabled && !IsCompositeFoilSource;
+        public bool IsCustomEncapsulation => !IsCompositeFoilSource && (_encapsulationEdited ||
+                                            (SelectedEncapsulationPreset?.IsCustom ?? false));
 
         public string EncapsulationSummaryBadge
         {
@@ -2196,6 +2205,8 @@ namespace GammaSandbox.ViewModels
                 if (SetField(ref _encapsulationEnabled, value))
                 {
                     OnPropertyChanged(nameof(EncapsulationSummaryBadge));
+                    OnPropertyChanged(nameof(IsCompositeFoilSource));
+                    OnPropertyChanged(nameof(ShowLegacyEncapsulationSummary));
                     OnPropertyChanged(nameof(ContainerInfoText));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
@@ -2212,6 +2223,8 @@ namespace GammaSandbox.ViewModels
                 {
                     OnPropertyChanged(nameof(IsCustomEncapsulation));
                     OnPropertyChanged(nameof(EncapsulationSummaryBadge));
+                    OnPropertyChanged(nameof(IsCompositeFoilSource));
+                    OnPropertyChanged(nameof(ShowLegacyEncapsulationSummary));
                     OnPropertyChanged(nameof(ContainerInfoText));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
@@ -2227,6 +2240,8 @@ namespace GammaSandbox.ViewModels
                 if (SetField(ref _encapsulationInverted, value))
                 {
                     OnPropertyChanged(nameof(EncapsulationSummaryBadge));
+                    OnPropertyChanged(nameof(IsCompositeFoilSource));
+                    OnPropertyChanged(nameof(ShowLegacyEncapsulationSummary));
                     OnPropertyChanged(nameof(ContainerInfoText));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
@@ -2439,6 +2454,8 @@ namespace GammaSandbox.ViewModels
                 OnPropertyChanged(nameof(IsEncapsulationEdited));
                 OnPropertyChanged(nameof(IsCustomEncapsulation));
                 OnPropertyChanged(nameof(EncapsulationSummaryBadge));
+                OnPropertyChanged(nameof(IsCompositeFoilSource));
+                OnPropertyChanged(nameof(ShowLegacyEncapsulationSummary));
                 OnPropertyChanged(nameof(ContainerInfoText));
 
                 InvalidateDetectorSpectrum();
@@ -4877,6 +4894,30 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _showSourcePoints, value)) TrajectoriesChanged?.Invoke();
             }
+        }
+
+        private EventDisplayColorSettings _colorSettings = new();
+
+        public EventDisplayColorSettings ColorSettings
+        {
+            get => _colorSettings;
+            set
+            {
+                if (ReferenceEquals(_colorSettings, value)) return;
+                ArgumentNullException.ThrowIfNull(value);
+                _colorSettings.PropertyChanged -= OnColorSettingsPropertyChanged;
+                _colorSettings = value;
+                _colorSettings.PropertyChanged += OnColorSettingsPropertyChanged;
+                OnPropertyChanged();
+                GeometryChanged?.Invoke();
+                TrajectoriesChanged?.Invoke();
+            }
+        }
+
+        private void OnColorSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            GeometryChanged?.Invoke();
+            TrajectoriesChanged?.Invoke();
         }
 
         public IReadOnlyList<EventTrajectory> RawTrajectories => _rawTrajectories;

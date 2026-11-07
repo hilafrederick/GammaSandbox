@@ -242,7 +242,7 @@ internal static class Program
         // ----------------------------------------------------
         Console.WriteLine("Test 9: Source Encapsulation Presets, Orientation & IPC Serialization...");
         var encPresets = EncapsulationPresetLibrary.Presets;
-        Require(encPresets.Count == 6, $"Expected 6 presets in library (bare + 5 standard forms), but found {encPresets.Count}");
+        Require(encPresets.Count == 7, $"Expected 7 presets in library (bare + 5 standard forms + Type M foils), but found {encPresets.Count}");
         Require(encPresets[0].Id == "bare" && !encPresets[0].Enabled, "Preset 0 must be unencapsulated bare source");
         Require(encPresets[1].Id == "acrylic_coin_well" && encPresets[1].BodyDiameterMm == 25.4 && encPresets[1].BodyThicknessMm == 3.18, "Preset 1 must be 1\" Acrylic coin");
         Require(encPresets[2].Id == "plastic_capsule" && encPresets[2].BodyThicknessMm == 6.35, "Preset 2 must be 1\" heavy duty plastic capsule");
@@ -251,7 +251,7 @@ internal static class Program
         Require(encPresets[5].Id == "planchet_smear" && encPresets[5].BodyDiameterMm == 50.8, "Preset 5 must be 2\" planchet filter paper smear");
 
         var encVm = new MainViewModel();
-        Require(encVm.EncapsulationPresets.Count == 6, "ViewModel should expose all 6 presets");
+        Require(encVm.EncapsulationPresets.Count == 7, "ViewModel should expose all 7 presets");
         Require(!encVm.EncapsulationEnabled, "Default encapsulation should be disabled (bare)");
 
         // Apply Preset 1: Standard 1" Acrylic Coin

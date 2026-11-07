@@ -84,6 +84,34 @@ namespace GammaSandbox.Views
             Close();
         }
 
+        private void OnPreview2DModeClicked(object? sender, RoutedEventArgs e)
+        {
+            if (DialogSchematicPreview != null) DialogSchematicPreview.IsVisible = true;
+            if (Dialog3DPreview != null) Dialog3DPreview.IsVisible = false;
+        }
+
+        private void OnPreview3DModeClicked(object? sender, RoutedEventArgs e)
+        {
+            if (DialogSchematicPreview != null) DialogSchematicPreview.IsVisible = false;
+            if (Dialog3DPreview != null)
+            {
+                Dialog3DPreview.IsVisible = true;
+                Dialog3DPreview.ResetView();
+            }
+        }
+
+        private void OnResetPreviewViewClicked(object? sender, RoutedEventArgs e)
+        {
+            if (DialogSchematicPreview?.IsVisible == true)
+            {
+                DialogSchematicPreview.ResetView();
+            }
+            else if (Dialog3DPreview?.IsVisible == true)
+            {
+                Dialog3DPreview.ResetView();
+            }
+        }
+
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (e.Key == Key.Escape)

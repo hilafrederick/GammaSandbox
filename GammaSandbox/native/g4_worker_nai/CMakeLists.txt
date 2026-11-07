@@ -34,4 +34,10 @@ if(BUILD_TESTING)
   add_executable(detector_config_test tests/DetectorConfigTest.cc)
   target_include_directories(detector_config_test PRIVATE "${PROJECT_SOURCE_DIR}/include")
   add_test(NAME detector_copper_cup_geometry COMMAND detector_config_test)
+  add_executable(foil_disk_geometry_test tests/FoilDiskGeometryTest.cc
+    src/DetectorConstruction.cc src/ExpandedDetectorGeometry.cc src/PrimaryGeneratorAction.cc)
+  target_include_directories(foil_disk_geometry_test PRIVATE "${PROJECT_SOURCE_DIR}/include" ${Geant4_INCLUDE_DIRS})
+  target_link_libraries(foil_disk_geometry_test PRIVATE ${Geant4_LIBRARIES})
+  add_test(NAME foil_disk_geometry_and_sampling COMMAND foil_disk_geometry_test
+    "${PROJECT_SOURCE_DIR}/../../../tests/fixtures/type-m-foil.json")
 endif()

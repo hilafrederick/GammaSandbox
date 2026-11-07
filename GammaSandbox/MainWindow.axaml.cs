@@ -1677,6 +1677,11 @@ namespace GammaSandbox
             _viewModel.SelectNextTrajectory();
         }
 
+        private void On3DBottomClicked(object? sender, RoutedEventArgs e)
+        {
+            EventDisplay3D?.SetBottomView();
+        }
+
         private void On3DIsometricClicked(object? sender, RoutedEventArgs e)
         {
             EventDisplay3D.ResetView();
@@ -1700,6 +1705,29 @@ namespace GammaSandbox
         private void On3DResetClicked(object? sender, RoutedEventArgs e)
         {
             EventDisplay3D.ResetView();
+        }
+
+        private void On3DProjectionToggleClicked(object? sender, RoutedEventArgs e)
+        {
+            if (EventDisplay3D == null) return;
+            EventDisplay3D.ToggleProjection();
+            UpdateProjectionButtonText();
+        }
+
+        private void UpdateProjectionButtonText()
+        {
+            if (BtnProjectionToggle != null && EventDisplay3D != null)
+            {
+                BtnProjectionToggle.Content = EventDisplay3D.IsOrthographic ? "Orthographic" : "Perspective";
+                ToolTip.SetTip(BtnProjectionToggle, EventDisplay3D.IsOrthographic
+                    ? "Current: Orthographic (CAD Parallel) - Click to switch to Perspective"
+                    : "Current: 3D Perspective - Click to switch to Orthographic (CAD parallel)");
+            }
+        }
+
+        private void On2DResetClicked(object? sender, RoutedEventArgs e)
+        {
+            DetectorSchematic?.ResetView();
         }
 
         private async void OnSaveSpectrumJsonClicked(object? sender, RoutedEventArgs e)

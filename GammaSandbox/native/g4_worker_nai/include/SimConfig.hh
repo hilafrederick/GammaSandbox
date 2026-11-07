@@ -100,6 +100,13 @@ struct SourceMatrixConfig {
     std::string container_wall_material = "G4_POLYETHYLENE";
 };
 
+struct SourceFoilLayer {
+    std::string name;
+    std::string material;
+    double thickness_mm = 0;
+    double density_g_cm3 = 0;
+};
+
 struct EncapsulationConfig {
     bool enabled = false;
     std::string preset = "bare";
@@ -115,6 +122,59 @@ struct EncapsulationConfig {
     double active_thickness_mm = 0.10;
     std::string backing_material = "G4_PLEXIGLASS";
     double backing_thickness_mm = 0.0;
+    std::vector<SourceFoilLayer> foil_layers; // Rear (+Z) to front (-Z).
+    double active_plane_from_front_mm = 0;
+
+    double FoilThicknessMm() const {
+        double result = 0;
+        for (const auto& layer : foil_layers) result += layer.thickness_mm;
+        return result;
+    }
+
+    void ValidateFoils() const {
+        if (foil_layers.empty()) {
+            if (enabled && preset == "ez_type_m_foil_disk")
+                throw std::invalid_argument("Type M source requires explicit foil_layers");
+            return;
+        }
+        if (foil_layers.size() > 32 || !std::isfinite(body_diameter_mm) || body_diameter_mm <= 0 ||
+            !std::isfinite(active_diameter_mm) || active_diameter_mm <= 0 || active_diameter_mm > body_diameter_mm)
+            throw std::invalid_argument("Invalid composite foil disk dimensions");
+        for (const auto& layer : foil_layers) {
+            if (layer.material.empty() || !std::isfinite(layer.thickness_mm) || layer.thickness_mm <= 1e-6 ||
+                !std::isfinite(layer.density_g_cm3) || layer.density_g_cm3 <= 0)
+                throw std::invalid_argument("Foil layers require a material, thickness > 1 nm and positive density");
+        }
+        double total = FoilThicknessMm();
+        if (!std::isfinite(active_plane_from_front_mm) || active_plane_from_front_mm <= 0 || active_plane_from_front_mm >= total)
+            throw std::invalid_argument("Active foil plane must lie at an internal layer interface");
+        double boundary = total;
+        bool interfaceFound = false;
+        for (size_t i = 0; i + 1 < foil_layers.size(); ++i) {
+            boundary -= foil_layers[i].thickness_mm;
+            if (std::abs(boundary - active_plane_from_front_mm) < 1e-9) interfaceFound = true;
+        }
+        if (!interfaceFound) throw std::invalid_argument("Active foil plane must coincide with a layer interface");
+    }
+
+    bool SameMaterials(const EncapsulationConfig& o) const {
+        if (enabled != o.enabled || body_material != o.body_material || window_material != o.window_material ||
+            backing_material != o.backing_material || plug_material != o.plug_material || foil_layers.size() != o.foil_layers.size()) return false;
+        for (size_t i = 0; i < foil_layers.size(); ++i)
+            if (foil_layers[i].material != o.foil_layers[i].material || foil_layers[i].density_g_cm3 != o.foil_layers[i].density_g_cm3) return false;
+        return true;
+    }
+
+    bool SameGeometry(const EncapsulationConfig& o) const {
+        if (!SameMaterials(o) || preset != o.preset || inverted != o.inverted || body_diameter_mm != o.body_diameter_mm ||
+            body_thickness_mm != o.body_thickness_mm || well_diameter_mm != o.well_diameter_mm ||
+            window_thickness_mm != o.window_thickness_mm || active_diameter_mm != o.active_diameter_mm ||
+            active_thickness_mm != o.active_thickness_mm || backing_thickness_mm != o.backing_thickness_mm ||
+            active_plane_from_front_mm != o.active_plane_from_front_mm) return false;
+        for (size_t i = 0; i < foil_layers.size(); ++i)
+            if (foil_layers[i].thickness_mm != o.foil_layers[i].thickness_mm) return false;
+        return true;
+    }
 };
 
 struct VialConfig {
@@ -314,7 +374,7 @@ struct SimConfig {
     }
 
     bool HasSameMaterials(const SimConfig& o) const {
-        if (!HasSameCustomMaterials(o)) return false;
+        if (!HasSameCustomMaterials(o) || !source.encapsulation.SameMaterials(o.source.encapsulation)) return false;
         return detector.material == o.detector.material &&
                detector.scintillator.pmt_density_g_cm3 == o.detector.scintillator.pmt_density_g_cm3 &&
                detector.allow_density_override == o.detector.allow_density_override &&
@@ -332,7 +392,7 @@ struct SimConfig {
     }
 
     bool HasSameGeometry(const SimConfig& o) const {
-        if (!HasSameMaterials(o)) return false;
+        if (!HasSameMaterials(o) || !source.encapsulation.SameGeometry(o.source.encapsulation)) return false;
         if (detector.shape != o.detector.shape || detector.independent_geometry != o.detector.independent_geometry ||
             detector.expanded_coaxial != o.detector.expanded_coaxial ||
             !NearVal(detector.width_mm,o.detector.width_mm) || !NearVal(detector.height_mm,o.detector.height_mm) || !NearVal(detector.thickness_mm,o.detector.thickness_mm) ||
@@ -613,6 +673,16 @@ struct SimConfig {
                     if (enc.has("backingMaterial")) source.encapsulation.backing_material = enc["backingMaterial"].get_string(source.encapsulation.backing_material);
                     if (enc.has("backing_thickness_mm")) source.encapsulation.backing_thickness_mm = enc["backing_thickness_mm"].get_double(source.encapsulation.backing_thickness_mm);
                     if (enc.has("backingThicknessMm")) source.encapsulation.backing_thickness_mm = enc["backingThicknessMm"].get_double(source.encapsulation.backing_thickness_mm);
+                    source.encapsulation.foil_layers.clear();
+                    source.encapsulation.active_plane_from_front_mm = enc["active_plane_from_front_mm"].get_double(0);
+                    if (enc.has("foil_layers")) {
+                        if (!enc["foil_layers"].is_array()) throw std::invalid_argument("foil_layers must be an array");
+                        for (const auto& layer : enc["foil_layers"].arr_val) {
+                            source.encapsulation.foil_layers.push_back({ layer["name"].get_string(), layer["material"].get_string(),
+                                layer["thickness_mm"].get_double(), layer["density_g_cm3"].get_double() });
+                        }
+                    }
+                    source.encapsulation.ValidateFoils();
                 }
 
                 source.source_model_version = src.has("source_model_version") ? src["source_model_version"].get_int() : 0;

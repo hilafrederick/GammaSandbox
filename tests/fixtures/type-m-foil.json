@@ -1,0 +1,56 @@
+{
+  "detector": {
+    "material": "G4_SODIUM_IODIDE",
+    "radius_mm": 38.1,
+    "length_mm": 76.2,
+    "reflector_thickness_mm": 0.5,
+    "window_thickness_mm": 0.8,
+    "casing_thickness_mm": 0.8
+  },
+  "source": {
+    "source_mode": "discrete_lines",
+    "geometry": "point_disk",
+    "standoff_distance_mm": 14.66,
+    "discrete_lines": [
+      {
+        "energy_keV": 59.54,
+        "intensity": 1
+      }
+    ],
+    "encapsulation": {
+      "enabled": true,
+      "preset": "ez_type_m_foil_disk",
+      "body_diameter_mm": 25.4,
+      "body_thickness_mm": 0.3698,
+      "active_diameter_mm": 3,
+      "active_thickness_mm": 0,
+      "active_plane_from_front_mm": 0.2794,
+      "foil_layers": [
+        {
+          "name": "Platinum backing",
+          "material": "G4_Pt",
+          "thickness_mm": 0.0254,
+          "density_g_cm3": 21.45
+        },
+        {
+          "name": "Kapton substrate",
+          "material": "G4_KAPTON",
+          "thickness_mm": 0.065,
+          "density_g_cm3": 1.42
+        },
+        {
+          "name": "Aluminum cover",
+          "material": "G4_Al",
+          "thickness_mm": 0.0254,
+          "density_g_cm3": 2.6989
+        },
+        {
+          "name": "Aluminized Mylar window",
+          "material": "G4_MYLAR",
+          "thickness_mm": 0.254,
+          "density_g_cm3": 1.38
+        }
+      ]
+    }
+  }
+}

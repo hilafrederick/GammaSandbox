@@ -7,7 +7,7 @@ namespace GammaSandbox.Views;
 
 public partial class DetectorSchematicControl
 {
-    private static void DrawExpandedCoaxial(DrawingContext context,Func<double,double,Point> screen,MainViewModel vm)
+    private void DrawExpandedCoaxial(DrawingContext context,Func<double,double,Point> screen,MainViewModel vm)
     {
         double r=vm.DetectorRadiusMm,h=vm.DetectorLengthMm,t=vm.CoaxialOuterDeadLayerMm;
         double front=h/2,rear=-h/2,outer=r+t,outerTop=front+t;
@@ -15,10 +15,13 @@ public partial class DetectorSchematicControl
         double vacuumR=cupR+6.2,vacuumTop=outerTop+6.5,vacuumBot=hookBot-25;
         double casing=vm.CasingThicknessMm,window=vm.WindowThicknessMm;
         void Rect(double x1,double x2,double z1,double z2,IBrush fill) => context.DrawRectangle(fill,null,new Rect(screen(x1,z2),screen(x2,z1)));
-        Rect(-vacuumR-casing,vacuumR+casing,vacuumBot-casing,vacuumTop+window,Brushes.SlateGray);
-        Rect(-vacuumR,vacuumR,vacuumBot,vacuumTop,new SolidColorBrush(Color.Parse("#090D16")));
-        Rect(-cupR,-outer,cupBot,outerTop,Brushes.DarkOrange); Rect(outer,cupR,cupBot,outerTop,Brushes.DarkOrange);
-        Rect(-cupR,cupR,hookBot,cupBot,Brushes.DarkOrange);
+        var vacuum = PaletteBrush(vm.ColorSettings.BackgroundColor);
+        var cryostat = PaletteBrush(vm.ColorSettings.CryostatColor);
+        var copper = PaletteBrush(vm.ColorSettings.ShieldCopperColor);
+        Rect(-vacuumR-casing,vacuumR+casing,vacuumBot-casing,vacuumTop+window,cryostat);
+        Rect(-vacuumR,vacuumR,vacuumBot,vacuumTop,vacuum);
+        Rect(-cupR,-outer,cupBot,outerTop,copper); Rect(outer,cupR,cupBot,outerTop,copper);
+        Rect(-cupR,cupR,hookBot,cupBot,copper);
         double bullet=vm.CoaxialBulletRadiusMm,centerR=r-bullet,centerZ=front-bullet;
         void Profile(double radius,double top,double curve,IBrush fill)
         {
@@ -32,8 +35,8 @@ public partial class DetectorSchematicControl
             }
             context.DrawGeometry(fill,new Pen(fill,1),geometry);
         }
-        Profile(outer,outerTop,bullet+t,Brushes.SlateGray);
-        Profile(r,front,bullet,GetCrystalBrush(vm.DetectorMaterial));
+        Profile(outer,outerTop,bullet+t,PaletteBrush(Brushes.SlateGray));
+        Profile(r,front,bullet,GetCrystalBrush(vm.DetectorMaterial, vm));
         void Bore(double radius,double depth,double round,IBrush fill)
         {
             double apex=rear+depth;
@@ -46,8 +49,8 @@ public partial class DetectorSchematicControl
             context.DrawGeometry(fill,null,geometry);
         }
         double inner=vm.CoaxialInnerDeadLayerMm;
-        Bore(vm.CoaxialCoreRadiusMm+inner,vm.CoaxialCoreDepthMm+inner,vm.CoaxialBoreTipRadiusMm+inner,Brushes.SlateGray);
-        Bore(vm.CoaxialCoreRadiusMm,vm.CoaxialCoreDepthMm,vm.CoaxialBoreTipRadiusMm,new SolidColorBrush(Color.Parse("#090D16")));
-        Rect(-vm.CoaxialContactPinRadiusMm,vm.CoaxialContactPinRadiusMm,rear,rear+vm.CoaxialContactPinLengthMm,Brushes.DarkOrange);
+        Bore(vm.CoaxialCoreRadiusMm+inner,vm.CoaxialCoreDepthMm+inner,vm.CoaxialBoreTipRadiusMm+inner,PaletteBrush(Brushes.SlateGray));
+        Bore(vm.CoaxialCoreRadiusMm,vm.CoaxialCoreDepthMm,vm.CoaxialBoreTipRadiusMm,vacuum);
+        Rect(-vm.CoaxialContactPinRadiusMm,vm.CoaxialContactPinRadiusMm,rear,rear+vm.CoaxialContactPinLengthMm,copper);
     }
 }

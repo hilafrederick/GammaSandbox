@@ -149,7 +149,7 @@ void RunAction::WriteStreamOutput(const Run* masterRun, double elapsedSeconds)
     std::ostringstream meta;
     meta << "{" << "\"physics\":{\"requested\":" << fConfig.physics.Json() << ",\"constructorDefaults\":" << dynamic_cast<const PhysicsList*>(G4RunManager::GetRunManager()->GetUserPhysicsList())->ConstructorDefaultsJson() << ",\"effective\":" << EffectivePhysicsJson() << "},"
          << "\"acquisitionClockVersion\":1,"
-         << "\"sourceModelVersion\":5,\"sourceSignature\":\"" << fConfig.source.source_signature << "\","
+         << "\"foilGeometryVersion\":1,\"sourceModelVersion\":5,\"sourceSignature\":\"" << fConfig.source.source_signature << "\","
          << "\"primaryPhotonHistories\":" << PhotonHistoriesJson(masterRun) << ","
          << "\"decayPhotons\":" << DecayPhotonsJson(masterRun, fConfig.source.record_decay_photons) << ","
          << "\"timingPolicy\":\"" << fConfig.source.timing_policy << "\",\"transportPolicy\":\"full_transport\","
@@ -241,9 +241,9 @@ void RunAction::WriteStreamOutput(const Run* masterRun, double elapsedSeconds)
                 for (size_t s = 0; s < trk.steps.size(); ++s) {
                     const auto& stp = trk.steps[s];
                     if (s > 0) trajOut << ",";
-                    trajOut << "{\"x\":" << std::fixed << std::setprecision(2) << stp.x_mm
-                            << ",\"y\":" << std::setprecision(2) << stp.y_mm
-                            << ",\"z\":" << std::setprecision(2) << stp.z_mm
+                    trajOut << "{\"x\":" << std::fixed << std::setprecision(6) << stp.x_mm
+                            << ",\"y\":" << std::setprecision(6) << stp.y_mm
+                            << ",\"z\":" << std::setprecision(6) << stp.z_mm
                             << ",\"edep_keV\":" << std::setprecision(3) << stp.edep_keV
                             << ",\"process\":\"" << stp.process << "\""
                             << ",\"volume\":\"" << stp.volume << "\"}";
@@ -292,7 +292,7 @@ void RunAction::WriteJsonOutput(const Run* masterRun, double elapsedSeconds)
     out << "  \"metadata\": {\n";
     out << "    \"physics\":{\"requested\":" << fConfig.physics.Json() << ",\"constructorDefaults\":" << dynamic_cast<const PhysicsList*>(G4RunManager::GetRunManager()->GetUserPhysicsList())->ConstructorDefaultsJson() << ",\"effective\":" << EffectivePhysicsJson() << "},\n";
     out << "    \"acquisitionClockVersion\": 1,\n";
-    out << "    \"sourceModelVersion\":5,\"sourceSignature\":\"" << fConfig.source.source_signature << "\",\n";
+    out << "    \"foilGeometryVersion\":1,\"sourceModelVersion\":5,\"sourceSignature\":\"" << fConfig.source.source_signature << "\",\n";
     out << "    \"primaryPhotonHistories\":" << PhotonHistoriesJson(masterRun) << ",\n";
     out << "    \"decayPhotons\":" << DecayPhotonsJson(masterRun, fConfig.source.record_decay_photons) << ",\n";
     out << "    \"timingPolicy\":\"" << fConfig.source.timing_policy << "\",\"transportPolicy\":\"full_transport\",\n";
@@ -374,9 +374,9 @@ void RunAction::WriteJsonOutput(const Run* masterRun, double elapsedSeconds)
                 out << "          \"steps\": [\n";
                 for (size_t s = 0; s < trk.steps.size(); ++s) {
                     const auto& stp = trk.steps[s];
-                    out << "            {\"x\":" << std::fixed << std::setprecision(2) << stp.x_mm
-                        << ",\"y\":" << std::setprecision(2) << stp.y_mm
-                        << ",\"z\":" << std::setprecision(2) << stp.z_mm
+                    out << "            {\"x\":" << std::fixed << std::setprecision(6) << stp.x_mm
+                        << ",\"y\":" << std::setprecision(6) << stp.y_mm
+                        << ",\"z\":" << std::setprecision(6) << stp.z_mm
                         << ",\"edep_keV\":" << std::setprecision(3) << stp.edep_keV
                         << ",\"process\":\"" << stp.process << "\""
                         << ",\"volume\":\"" << stp.volume << "\"}";

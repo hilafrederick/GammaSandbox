@@ -171,6 +171,36 @@ namespace GammaSandbox.Models
         };
     }
 
+    public sealed record SourceFoilLayer(
+        [property: JsonPropertyName("name")] string Name,
+        [property: JsonPropertyName("material")] string Material,
+        [property: JsonPropertyName("thickness_mm")] double ThicknessMm,
+        [property: JsonPropertyName("density_g_cm3")] double DensityGcm3);
+
+    // Benchmark definition: ordered from rear (+Z) to detector-facing front (-Z).
+    // Only the specified bulk strata are modeled; no unprovided coating
+    // thickness or extra active material is invented.
+    public static class TypeMFoilDisk
+    {
+        // Keep this legacy protocol ID stable for saved configurations.
+        public const string PresetId = "ez_type_m_foil_disk";
+        public const string DisplayName = "Multi-Layer Composite Foil Disc Standard";
+        public const string Subtitle = "Precision 1-inch multi-layer foil mount (Pt backing, Kapton substrate, 2D active plane, Al cover, Mylar window)";
+        public const double RadiusMm = 12.7;
+        public const double ActiveRadiusMm = 1.5;
+        public const double ThicknessMm = 0.3698;
+        public const double ActivePlaneFromFrontMm = 0.2794;
+        public const double BenchmarkFrontZMm = 54.06;
+        public const double BenchmarkActiveZMm = 54.3394;
+        public static IReadOnlyList<SourceFoilLayer> Layers { get; } = Array.AsReadOnly(new[]
+        {
+            new SourceFoilLayer("Platinum backing", "G4_Pt", 0.0254, 21.45),
+            new SourceFoilLayer("Kapton substrate", "G4_KAPTON", 0.0650, 1.42),
+            new SourceFoilLayer("Aluminum cover", "G4_Al", 0.0254, 2.6989),
+            new SourceFoilLayer("Aluminized Mylar window", "G4_MYLAR", 0.2540, 1.38)
+        });
+    }
+
     public class EncapsulationConfig
     {
         [JsonPropertyName("enabled")]
@@ -215,6 +245,15 @@ namespace GammaSandbox.Models
         [JsonPropertyName("backing_thickness_mm")]
         public double BackingThicknessMm { get; set; } = 0.0;
 
+        [JsonIgnore]
+        public bool IsCompositeFoil => Enabled && Preset == TypeMFoilDisk.PresetId;
+
+        [JsonPropertyName("foil_layers")]
+        public IReadOnlyList<SourceFoilLayer> FoilLayers => IsCompositeFoil ? TypeMFoilDisk.Layers : Array.Empty<SourceFoilLayer>();
+
+        [JsonPropertyName("active_plane_from_front_mm")]
+        public double ActivePlaneFromFrontMm => IsCompositeFoil ? TypeMFoilDisk.ActivePlaneFromFrontMm : 0;
+
         public EncapsulationConfig Clone() => new()
         {
             Enabled = Enabled,
@@ -255,6 +294,7 @@ namespace GammaSandbox.Models
 
         public string BadgeText => Id switch
         {
+            TypeMFoilDisk.PresetId => "4-foil standard",
             "bare" => "Bare",
             "acrylic_coin_well" => "1\" Acrylic",
             "plastic_capsule" => "1\" Capsule",
@@ -292,7 +332,7 @@ namespace GammaSandbox.Models
             {
                 Id = "acrylic_coin_well",
                 Name = "Standard 1\" Acrylic Coin (Epoxy Well)",
-                Subtitle = "Common 1-inch acrylic check source with active spot sealed in epoxy, e.g. Spectrum Techniques / E&Z",
+                Subtitle = "Standard 1-inch acrylic check mount with an active spot sealed in epoxy",
                 Enabled = true,
                 BodyMaterial = "G4_PLEXIGLASS",
                 BodyDiameterMm = 25.4,
@@ -311,7 +351,7 @@ namespace GammaSandbox.Models
             {
                 Id = "plastic_capsule",
                 Name = "1\" Heavy-Duty Plastic Capsule",
-                Subtitle = "Thick plastic capsule with recessed active plug, e.g. E&Z Type D",
+                Subtitle = "Protective plastic calibration capsule with a recessed active plug",
                 Enabled = true,
                 BodyMaterial = "G4_POLYETHYLENE",
                 BodyDiameterMm = 25.4,
@@ -330,7 +370,7 @@ namespace GammaSandbox.Models
             {
                 Id = "thin_window_ring",
                 Name = "1\" Thin Window / Low-Scatter Ring Mount",
-                Subtitle = "Low-scatter foil mount for precision alpha/beta/gamma calibration, e.g. Type M/MF-2",
+                Subtitle = "Low-scatter foil ring for precision alpha/beta/gamma calibration",
                 Enabled = true,
                 BodyMaterial = "G4_Al",
                 BodyDiameterMm = 25.4,
@@ -349,7 +389,7 @@ namespace GammaSandbox.Models
             {
                 Id = "solid_substrate_mount",
                 Name = "1\" Solid Substrate Mount",
-                Subtitle = "Metal backed disc standard with protective thin window, e.g. Type A-1",
+                Subtitle = "Metal-backed calibration disc standard with a protective thin window",
                 Enabled = true,
                 BodyMaterial = "G4_Al",
                 BodyDiameterMm = 25.4,
@@ -368,7 +408,7 @@ namespace GammaSandbox.Models
             {
                 Id = "planchet_smear",
                 Name = "2\" Planchet / Filter Paper Smear",
-                Subtitle = "Large area planchet for air filters and surface smear counting, e.g. EAB-PL/FP",
+                Subtitle = "Large-area planchet for air-filter and surface-smear counting",
                 Enabled = true,
                 BodyMaterial = "Stainless Steel",
                 BodyDiameterMm = 50.8,
@@ -382,7 +422,18 @@ namespace GammaSandbox.Models
                 BackingMaterial = "FilterPaper",
                 BackingThicknessMm = 0.50,
                 IsCustom = false
+            },
+            new EncapsulationPreset
+            {
+                Id = TypeMFoilDisk.PresetId,
+                Name = TypeMFoilDisk.DisplayName,
+                Subtitle = TypeMFoilDisk.Subtitle,
+                BodyMaterial = "G4_Al", BodyDiameterMm = 25.4, BodyThicknessMm = TypeMFoilDisk.ThicknessMm,
+                WellDiameterMm = 3, ActiveDiameterMm = 3, ActiveThicknessMm = 0,
+                WindowMaterial = "G4_MYLAR", WindowThicknessMm = TypeMFoilDisk.ActivePlaneFromFrontMm,
+                PlugMaterial = "Air", BackingMaterial = "G4_Al", BackingThicknessMm = 0.0904
             }
+
         };
     }
 
@@ -2615,6 +2666,8 @@ namespace GammaSandbox.Models
         public PhotonSourceSettings? PhotonSource { get; set; }
         [JsonPropertyName("photonEvaluation")]
         public EquilibriumPhotonDefinition? PhotonEvaluation { get; set; }
+        [JsonPropertyName("foilGeometryVersion")]
+        public int FoilGeometryVersion { get; set; }
         [JsonPropertyName("sourceModelVersion")]
         public int SourceModelVersion { get; set; }
         [JsonPropertyName("sourceSignature")]

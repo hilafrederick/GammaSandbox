@@ -417,8 +417,23 @@ internal static class Program
                 Require(traceInput.Value == 25, "3D numeric input did not receive the bound history count");
                 view3dTabContent.Measure(new Size(1400, 840));
                 view3dTabContent.Arrange(new Rect(0, 0, 1400, 840));
-                Require(mcaCanvasTop > 0 && Math.Abs(mcaCanvasTop - view3dCanvasTop) < 1e-6,
-                    $"Switching tabs shifted main canvas vertically (MCA top={mcaCanvasTop}, 3D top={view3dCanvasTop})");
+                // The 3D workspace intentionally has a dedicated camera band below
+                // event navigation. Verify it fits above the canvas at the minimum
+                // supported width instead of requiring MCA's two-row layout.
+                Require(mcaCanvasTop > 0 && view3dCanvasTop > mcaCanvasTop && eventDisplay3D.Bounds.Height >= 600,
+                    $"3D toolbar bands must leave at least 600 px for geometry at 1400×840 (top={view3dCanvasTop})");
+                view3dTabContent.Measure(new Size(1200, 840));
+                view3dTabContent.Arrange(new Rect(0, 0, 1200, 840));
+                var cameraToolbar = window.FindControl<Border>("GeometryCameraToolbar")!;
+                var projectionButton = window.FindControl<Button>("BtnProjectionToggle")!;
+                var cameraOrigin = cameraToolbar.TranslatePoint(new Point(), view3dTabContent)!.Value;
+                var projectionOrigin = projectionButton.TranslatePoint(new Point(), cameraToolbar)!.Value;
+                double compactCanvasTop = eventDisplay3D.TranslatePoint(new Point(), view3dTabContent)!.Value.Y;
+                Require(cameraOrigin.Y + cameraToolbar.Bounds.Height <= compactCanvasTop &&
+                    projectionOrigin.X >= 0 && projectionOrigin.X + projectionButton.Bounds.Width <= cameraToolbar.Bounds.Width,
+                    "Camera controls must fit above the viewport without clipping at the minimum width");
+                view3dTabContent.Measure(new Size(1400, 840));
+                view3dTabContent.Arrange(new Rect(0, 0, 1400, 840));
 
                 using (var tab3dImage = new RenderTargetBitmap(new PixelSize(1400, 840), new Vector(96, 96)))
                 {

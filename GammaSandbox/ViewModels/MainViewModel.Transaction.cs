@@ -811,12 +811,17 @@ public partial class MainViewModel
         var snapshot = CreateConfigurationSnapshot();
         copy.ApplyConfigurationSnapshot(snapshot);
         copy._configurationSpectrumPhysicsSummary = SpectrumPhysicsSummary;
+        copy.ColorSettings = ColorSettings.Clone();
         return copy;
     }
 
     public void CommitConfigurationFromWorkingCopy(MainViewModel workingCopy)
     {
         ArgumentNullException.ThrowIfNull(workingCopy);
+        _colorSettings.PropertyChanged -= OnColorSettingsPropertyChanged;
+        _colorSettings = workingCopy.ColorSettings.Clone();
+        _colorSettings.PropertyChanged += OnColorSettingsPropertyChanged;
+        OnPropertyChanged(nameof(ColorSettings));
         var normalized = workingCopy.CreateConfigurationWorkingCopy();
         foreach (var material in normalized.CustomMaterials)
             if (material.CanNormalize && !material.IsNormalized) material.AutoNormalize();
@@ -956,6 +961,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(EncapsulationBackingThicknessMm));
         OnPropertyChanged(nameof(IsEncapsulationEdited));
         OnPropertyChanged(nameof(EncapsulationSummaryBadge));
+        OnPropertyChanged(nameof(IsCompositeFoilSource));
+        OnPropertyChanged(nameof(ShowLegacyEncapsulationSummary));
         OnPropertyChanged(nameof(MatrixDensityGcm3));
         OnPropertyChanged(nameof(SourceXMm));
         OnPropertyChanged(nameof(SourceYMm));

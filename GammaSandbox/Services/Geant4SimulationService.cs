@@ -76,6 +76,8 @@ namespace GammaSandbox.Services
 
         private static void VerifySource(SimulationConfig config, SpectrumMetadata metadata)
         {
+            if (config.Encapsulation.IsCompositeFoil && metadata.FoilGeometryVersion != 1)
+                throw new InvalidOperationException("The native worker did not confirm composite foil geometry support. Rebuild or update g4_worker_nai.");
             if (metadata.SourceModelVersion != SourceModel.Version || metadata.SourceSignature != SourceModel.Signature(config) ||
                 metadata.TimingPolicy != DecayTiming.Resolve(config) || metadata.TransportPolicy != SourceModel.TransportPolicy ||
                 metadata.CoincidenceWindowSeconds != config.CoincidenceWindowSeconds ||
@@ -422,7 +424,9 @@ namespace GammaSandbox.Services
                         active_diameter_mm = config.Encapsulation?.ActiveDiameterMm ?? 5.0,
                         active_thickness_mm = config.Encapsulation?.ActiveThicknessMm ?? 0.10,
                         backing_material = config.Encapsulation?.BackingMaterial ?? "G4_PLEXIGLASS",
-                        backing_thickness_mm = config.Encapsulation?.BackingThicknessMm ?? 0.0
+                        backing_thickness_mm = config.Encapsulation?.BackingThicknessMm ?? 0.0,
+                        foil_layers = config.Encapsulation?.FoilLayers ?? Array.Empty<SourceFoilLayer>(),
+                        active_plane_from_front_mm = config.Encapsulation?.ActivePlaneFromFrontMm ?? 0
                     },
                     vial = new
                     {
@@ -484,7 +488,9 @@ namespace GammaSandbox.Services
                         active_diameter_mm = config.Encapsulation?.ActiveDiameterMm ?? 5.0,
                         active_thickness_mm = config.Encapsulation?.ActiveThicknessMm ?? 0.10,
                         backing_material = config.Encapsulation?.BackingMaterial ?? "G4_PLEXIGLASS",
-                        backing_thickness_mm = config.Encapsulation?.BackingThicknessMm ?? 0.0
+                        backing_thickness_mm = config.Encapsulation?.BackingThicknessMm ?? 0.0,
+                        foil_layers = config.Encapsulation?.FoilLayers ?? Array.Empty<SourceFoilLayer>(),
+                        active_plane_from_front_mm = config.Encapsulation?.ActivePlaneFromFrontMm ?? 0
                     },
                     vial = new
                     {
@@ -590,7 +596,9 @@ namespace GammaSandbox.Services
                         active_diameter_mm = config.Encapsulation?.ActiveDiameterMm ?? 5.0,
                         active_thickness_mm = config.Encapsulation?.ActiveThicknessMm ?? 0.10,
                         backing_material = config.Encapsulation?.BackingMaterial ?? "G4_PLEXIGLASS",
-                        backing_thickness_mm = config.Encapsulation?.BackingThicknessMm ?? 0.0
+                        backing_thickness_mm = config.Encapsulation?.BackingThicknessMm ?? 0.0,
+                        foil_layers = config.Encapsulation?.FoilLayers ?? Array.Empty<SourceFoilLayer>(),
+                        active_plane_from_front_mm = config.Encapsulation?.ActivePlaneFromFrontMm ?? 0
                     },
                     vial = new
                     {
@@ -1072,6 +1080,7 @@ namespace GammaSandbox.Services
         private static string MaterialSignature(SimulationConfig config) => JsonSerializer.Serialize(new
         {
             PmtDensity = config.Scintillator.PmtDensityGcm3,
+            FoilMaterials = config.Encapsulation.FoilLayers.Select(layer => new { layer.Material, layer.DensityGcm3 }).ToArray(),
             Materials = config.CustomMaterials?.Select(m => new
             {
                 m.Id, m.Name, m.DensityGcm3,

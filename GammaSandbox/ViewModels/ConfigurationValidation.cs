@@ -102,7 +102,8 @@ public partial class MainViewModel
         }
         if (EncapsulationEnabled)
         {
-            Numbers(SetupSection.Source, "EncapsulationBodyDiameterMm EncapsulationBodyThicknessMm EncapsulationActiveDiameterMm EncapsulationActiveThicknessMm", true);
+            Numbers(SetupSection.Source, "EncapsulationBodyDiameterMm EncapsulationBodyThicknessMm EncapsulationActiveDiameterMm", true);
+            Numbers(SetupSection.Source, "EncapsulationActiveThicknessMm", !IsCompositeFoilSource);
             Numbers(SetupSection.Source, "EncapsulationWindowThicknessMm EncapsulationBackingThicknessMm EncapsulationWellDiameterMm");
             if (EncapsulationActiveDiameterMm > EncapsulationBodyDiameterMm || EncapsulationWellDiameterMm > EncapsulationBodyDiameterMm || EncapsulationActiveThicknessMm > EncapsulationBodyThicknessMm)
                 issues.Add(new(SetupSection.Source, nameof(EncapsulationBodyDiameterMm), "Encapsulation contents must fit inside its body."));

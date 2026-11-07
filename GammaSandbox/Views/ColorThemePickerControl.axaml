@@ -1,0 +1,214 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:GammaSandbox.ViewModels"
+             x:Class="GammaSandbox.Views.ColorThemePickerControl" x:DataType="vm:MainViewModel">
+    <UserControl.Styles>
+        <Style Selector="ComboBoxItem.theme-section">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource SystemAccentColor}"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border BorderBrush="{DynamicResource ViewportToolbarBorder}" BorderThickness="0,1,0,0" Margin="8,8,8,0" Padding="4,8,4,4">
+                        <ContentPresenter Content="{TemplateBinding Content}"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="TabItem">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="10,6"/>
+        </Style>
+        <Style Selector="Button.color-chip">
+            <Setter Property="Width" Value="36"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ViewportToolbarBorder}"/>
+        </Style>
+    </UserControl.Styles>
+    <Border Background="{DynamicResource ViewportToolbarBackground}" CornerRadius="8" Padding="16" Width="410" MaxHeight="600">
+        <Grid RowDefinitions="Auto,Auto,*">
+            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+                <TextBlock Text="Viewport appearance" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+                <Button Grid.Column="1" Content="Reset" Click="OnResetToDefaultsClicked" ToolTip.Tip="Restore Cyber Slate colors and line widths"/>
+            </Grid>
+            <StackPanel Grid.Row="1" Spacing="5" Margin="0,0,0,12">
+                <TextBlock Text="Theme preset" FontWeight="SemiBold" FontSize="12"/>
+                <ComboBox x:Name="ThemePresetSelector" HorizontalAlignment="Stretch" SelectionChanged="OnPresetSelectionChanged"/>
+            </StackPanel>
+            <TabControl Grid.Row="2">
+                <TabItem Header="Geometry">
+                    <ScrollViewer MaxHeight="390" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Spacing="12" Margin="0,12,8,8">
+                            <StackPanel x:Name="CrystalColorHexRow" Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="Detector crystal" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.CrystalColorHex}"
+                                            Tag="Detector crystal" CommandParameter="CrystalColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose detector crystal color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.CrystalColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel x:Name="HousingColorHexRow" Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="Housing / casing" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.HousingColorHex}"
+                                            Tag="Housing / casing" CommandParameter="HousingColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose housing / casing color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.HousingColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel x:Name="CryostatColorHexRow" Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="Cryostat can" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.CryostatColorHex}"
+                                            Tag="Cryostat can" CommandParameter="CryostatColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose cryostat can color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.CryostatColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel x:Name="ShieldLeadColorHexRow" Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="Lead shield" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.ShieldLeadColorHex}"
+                                            Tag="Lead shield" CommandParameter="ShieldLeadColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose lead shield color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.ShieldLeadColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel x:Name="ShieldCopperColorHexRow" Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="Copper structures" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.ShieldCopperColorHex}"
+                                            Tag="Copper structures" CommandParameter="ShieldCopperColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose copper structures color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.ShieldCopperColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel x:Name="ShieldTinColorHexRow" Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="Tin liner" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.ShieldTinColorHex}"
+                                            Tag="Tin liner" CommandParameter="ShieldTinColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose tin liner color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.ShieldTinColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel x:Name="SourceContainerColorHexRow" Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="Source container" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.SourceContainerColorHex}"
+                                            Tag="Source container" CommandParameter="SourceContainerColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose source container color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.SourceContainerColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel x:Name="SourceActiveColorHexRow" Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="Active source" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.SourceActiveColorHex}"
+                                            Tag="Active source" CommandParameter="SourceActiveColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose active source color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.SourceActiveColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel x:Name="WellCavityColorHexRow" Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="Well cavity" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.WellCavityColorHex}"
+                                            Tag="Well cavity" CommandParameter="WellCavityColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose well cavity color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.WellCavityColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Particles">
+                    <ScrollViewer MaxHeight="390" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Spacing="12" Margin="0,12,8,8">
+                            <StackPanel Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="γ  Gamma photons" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.GammaTrackColorHex}"
+                                            Tag="γ  Gamma photons" CommandParameter="GammaTrackColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose γ  gamma photons color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.GammaTrackColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Slider Minimum="0.5" Maximum="8" SmallChange="0.1" LargeChange="0.5" Value="{Binding ColorSettings.GammaTrackThickness, Mode=TwoWay}" ToolTip.Tip="γ  Gamma photons line width in pixels"/>
+                                    <TextBlock Grid.Column="1" Width="52" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding ColorSettings.GammaTrackThickness, StringFormat='{}{0:0.0} px'}"/>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="e−  Electrons" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.ElectronTrackColorHex}"
+                                            Tag="e−  Electrons" CommandParameter="ElectronTrackColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose e−  electrons color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.ElectronTrackColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Slider Minimum="0.5" Maximum="8" SmallChange="0.1" LargeChange="0.5" Value="{Binding ColorSettings.ElectronTrackThickness, Mode=TwoWay}" ToolTip.Tip="e−  Electrons line width in pixels"/>
+                                    <TextBlock Grid.Column="1" Width="52" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding ColorSettings.ElectronTrackThickness, StringFormat='{}{0:0.0} px'}"/>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="e+  Positrons" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.PositronTrackColorHex}"
+                                            Tag="e+  Positrons" CommandParameter="PositronTrackColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose e+  positrons color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.PositronTrackColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Slider Minimum="0.5" Maximum="8" SmallChange="0.1" LargeChange="0.5" Value="{Binding ColorSettings.PositronTrackThickness, Mode=TwoWay}" ToolTip.Tip="e+  Positrons line width in pixels"/>
+                                    <TextBlock Grid.Column="1" Width="52" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding ColorSettings.PositronTrackThickness, StringFormat='{}{0:0.0} px'}"/>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="α  Alpha / recoil ions" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.AlphaTrackColorHex}"
+                                            Tag="α  Alpha / recoil ions" CommandParameter="AlphaTrackColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose α  alpha / recoil ions color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.AlphaTrackColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Slider Minimum="0.5" Maximum="8" SmallChange="0.1" LargeChange="0.5" Value="{Binding ColorSettings.AlphaTrackThickness, Mode=TwoWay}" ToolTip.Tip="α  Alpha / recoil ions line width in pixels"/>
+                                    <TextBlock Grid.Column="1" Width="52" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding ColorSettings.AlphaTrackThickness, StringFormat='{}{0:0.0} px'}"/>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="Interaction hits" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.HitMarkerColorHex}"
+                                            Tag="Interaction hits" CommandParameter="HitMarkerColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose interaction hits color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.HitMarkerColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="Emission points" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.SourcePointColorHex}"
+                                            Tag="Emission points" CommandParameter="SourcePointColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose emission points color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.SourcePointColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Canvas">
+                    <ScrollViewer MaxHeight="390" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Spacing="12" Margin="0,12,8,8">
+                            <StackPanel Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="Canvas background" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.BackgroundColorHex}"
+                                            Tag="Canvas background" CommandParameter="BackgroundColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose canvas background color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.BackgroundColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="Spatial grid" VerticalAlignment="Center" FontSize="12"/>
+                                    <Button Grid.Column="1" Classes="color-chip" Background="{Binding ColorSettings.GridFloorColorHex}"
+                                            Tag="Spatial grid" CommandParameter="GridFloorColorHex" Click="OnOpenGradientMapClicked" ToolTip.Tip="Choose spatial grid color"/>
+                                    <TextBox Grid.Column="2" Text="{Binding ColorSettings.GridFloorColorHex, Mode=TwoWay}" Width="88" Margin="8,0,0,0" MaxLength="9" VerticalContentAlignment="Center" ToolTip.Tip="RGB hex color (#RRGGBB)"/>
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+            </TabControl>
+        </Grid>
+    </Border>
+</UserControl>

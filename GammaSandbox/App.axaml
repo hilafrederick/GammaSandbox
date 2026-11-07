@@ -4,7 +4,45 @@
              RequestedThemeVariant="Default">
              <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
 
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="ViewportToolbarBackground">#F1F5F9</SolidColorBrush>
+                    <SolidColorBrush x:Key="ViewportToolbarForeground">#17263C</SolidColorBrush>
+                    <SolidColorBrush x:Key="ViewportToolbarBorder">#CBD5E1</SolidColorBrush>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="ViewportToolbarBackground">#172236</SolidColorBrush>
+                    <SolidColorBrush x:Key="ViewportToolbarForeground">#E2E8F0</SolidColorBrush>
+                    <SolidColorBrush x:Key="ViewportToolbarBorder">#3B4D66</SolidColorBrush>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
     <Application.Styles>
         <FluentTheme />
+        <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
+        <Style Selector="Border.viewport-toolbar">
+            <Setter Property="Background" Value="{DynamicResource ViewportToolbarBackground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ViewportToolbarBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="10,6"/>
+        </Style>
+        <Style Selector="Border.viewport-toolbar TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource ViewportToolbarForeground}"/>
+        </Style>
+        <Style Selector="Border.viewport-toolbar Button">
+            <Setter Property="Foreground" Value="{DynamicResource ViewportToolbarForeground}"/>
+        </Style>
+        <Style Selector="Border.viewport-toolbar CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource ViewportToolbarForeground}"/>
+        </Style>
+        <Style Selector="Border.viewport-toolbar RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource ViewportToolbarForeground}"/>
+        </Style>
+
     </Application.Styles>
 </Application>

@@ -41,6 +41,16 @@ namespace GammaSandbox.Views
         public bool ShowAlphas { get; set; } = true;
         public bool ShowHits { get; set; } = true;
         public bool ShowSourcePoints { get; set; } = true;
+        public bool IsPureGeometryPreview { get; set; } = false;
+
+        private SolidColorBrush PaletteBrush(Color color) => new SolidColorBrush(
+            (_viewModel ?? DataContext as MainViewModel)?.ColorSettings.RenderColor(color) ?? color);
+
+        private IBrush PaletteBrush(IBrush brush) => brush is ISolidColorBrush solid ? PaletteBrush(solid.Color) : brush;
+        private IBrush PaletteTextBrush(IBrush brush) => brush is ISolidColorBrush solid
+            ? new SolidColorBrush((_viewModel ?? DataContext as MainViewModel)?.ColorSettings.RenderTextColor(solid.Color) ?? solid.Color)
+            : brush;
+
 
         static EventDisplay3DControl()
         {
@@ -50,6 +60,32 @@ namespace GammaSandbox.Views
         public EventDisplay3DControl()
         {
             ClipToBounds = true;
+            // Grayscale antialiasing stays clean on every canvas and in print exports.
+            RenderOptions.SetTextRenderingMode(this, TextRenderingMode.Antialias);
+        }
+
+        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            base.OnAttachedToVisualTree(e);
+            _viewModel = DataContext as MainViewModel;
+            if (_viewModel != null)
+            {
+                _viewModel.GeometryChanged -= OnViewModelChanged;
+                _viewModel.TrajectoriesChanged -= OnViewModelChanged;
+                _viewModel.GeometryChanged += OnViewModelChanged;
+                _viewModel.TrajectoriesChanged += OnViewModelChanged;
+            }
+            InvalidateVisual();
+        }
+
+        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            base.OnDetachedFromVisualTree(e);
+            if (_viewModel != null)
+            {
+                _viewModel.GeometryChanged -= OnViewModelChanged;
+                _viewModel.TrajectoriesChanged -= OnViewModelChanged;
+            }
         }
 
         protected override void OnDataContextChanged(EventArgs e)
@@ -83,6 +119,14 @@ namespace GammaSandbox.Views
 
         #region Camera Navigation Presets
 
+        public bool IsOrthographic { get; set; } = false;
+
+        public void ToggleProjection()
+        {
+            IsOrthographic = !IsOrthographic;
+            InvalidateVisual();
+        }
+
         public void ResetView()
         {
             _pitch = (float)(28.0 * Math.PI / 180.0);
@@ -106,8 +150,16 @@ namespace GammaSandbox.Views
 
         public void SetTopView()
         {
-            _pitch = (float)(85.0 * Math.PI / 180.0);
+            _pitch = MathF.PI / 2;
             _yaw = (float)Math.PI;
+            _panOffset = Vector3.Zero;
+            InvalidateVisual();
+        }
+
+        public void SetBottomView()
+        {
+            _pitch = -MathF.PI / 2;
+            _yaw = MathF.PI;
             _panOffset = Vector3.Zero;
             InvalidateVisual();
         }
@@ -174,24 +226,12 @@ namespace GammaSandbox.Views
             if (_isOrbiting)
             {
                 _yaw += (float)(dx * 0.012);
-                _pitch = Math.Clamp(_pitch + (float)(dy * 0.012), -1.48f, 1.48f);
+                _pitch = MathF.IEEERemainder(_pitch + (float)(dy * 0.012), 2 * MathF.PI);
                 InvalidateVisual();
             }
             else if (_isPanning)
             {
-                // Pan along camera right and up directions in world space
-                float panScale = _cameraDistance * 0.0018f;
-                float sinYaw = (float)Math.Sin(_yaw);
-                float cosYaw = (float)Math.Cos(_yaw);
-                float sinPitch = (float)Math.Sin(_pitch);
-                float cosPitch = (float)Math.Cos(_pitch);
-
-                // Camera Right Vector (perpendicular to look and UnitZ)
-                Vector3 right = new Vector3(cosYaw, -sinYaw, 0.0f);
-                // Camera Up Vector in world
-                Vector3 up = new Vector3(-sinPitch * sinYaw, -sinPitch * cosYaw, cosPitch);
-
-                _panOffset += right * (float)(-dx * panScale) + up * (float)(dy * panScale);
+                PanCamera(dx, dy, Bounds.Height);
                 InvalidateVisual();
             }
             else
@@ -223,8 +263,36 @@ namespace GammaSandbox.Views
             InvalidateVisual();
         }
 
+        // Analytic orthonormal frame stays defined at both poles and through full
+        // orbits. Crossing the look direction with world Z is singular at a pole.
+        private (Vector3 Back, Vector3 Right, Vector3 Up) GetCameraBasis()
+        {
+            float sy = MathF.Sin(_yaw), cy = MathF.Cos(_yaw);
+            float sp = MathF.Sin(_pitch), cp = MathF.Cos(_pitch);
+            if (MathF.Abs(cp) < 1e-6f) cp = 0; // Exact axial presets.
+            return (new Vector3(cp * sy, cp * cy, sp),
+                new Vector3(-cy, sy, 0), new Vector3(-sp * sy, -sp * cy, cp));
+        }
+
+        private void PanCamera(double dx, double dy, double viewportHeight)
+        {
+            var basis = GetCameraBasis();
+            float mmPerPixel = 2 * _cameraDistance * MathF.Tan(22 * MathF.PI / 180)
+                / (float)Math.Max(1, viewportHeight);
+            // Moving the target opposite the drag moves geometry with the pointer.
+            _panOffset += basis.Right * (float)(-dx * mmPerPixel)
+                + basis.Up * (float)(dy * mmPerPixel);
+        }
+
+        protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+        {
+            base.OnPointerCaptureLost(e);
+            _isOrbiting = _isPanning = false;
+        }
+
         private int? GetLegendRowAtPoint(Point pt, double width)
         {
+            if (IsPureGeometryPreview) return null;
             double cardWidth = 225;
             double cardHeight = 176;
             double cardX = width - cardWidth - 14;
@@ -370,16 +438,23 @@ namespace GammaSandbox.Views
         {
             Vector3 target = new Vector3(0.0f, 0.0f, zCenter) + _panOffset;
 
-            float x = (float)(_cameraDistance * Math.Cos(_pitch) * Math.Sin(_yaw));
-            float y = (float)(_cameraDistance * Math.Cos(_pitch) * Math.Cos(_yaw));
-            float z = (float)(_cameraDistance * Math.Sin(_pitch));
-            Vector3 cameraPos = target + new Vector3(x, y, z);
-            Vector3 cameraUp = Vector3.UnitZ;
-
-            var viewMatrix = Matrix4x4.CreateLookAt(cameraPos, target, cameraUp);
+            var basis = GetCameraBasis();
+            Vector3 cameraPos = target + basis.Back * _cameraDistance;
+            var viewMatrix = Matrix4x4.CreateLookAt(cameraPos, target, basis.Up);
             float fov = (float)(44.0 * Math.PI / 180.0);
             float aspect = (float)(width / Math.Max(1.0, height));
-            var projMatrix = Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, 1.0f, 20000.0f);
+            Matrix4x4 projMatrix;
+            if (IsOrthographic)
+            {
+                // Orthographic elevation / CAD parallel projection matching visible field of view at target distance
+                float orthoHeight = (float)(2.0 * Math.Tan(fov / 2.0) * _cameraDistance);
+                float orthoWidth = orthoHeight * aspect;
+                projMatrix = Matrix4x4.CreateOrthographic(orthoWidth, orthoHeight, 1.0f, 20000.0f);
+            }
+            else
+            {
+                projMatrix = Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, 1.0f, 20000.0f);
+            }
 
             return new CameraProjection
             {
@@ -419,11 +494,11 @@ namespace GammaSandbox.Views
 
             using var viewportClip = context.PushClip(new Rect(0, 0, w, h));
 
-            // 1. Dark high-tech sci-fi canvas background
-            var bgBrush = new SolidColorBrush(Color.Parse("#080D1A")); // Midnight Deep Slate
-            context.FillRectangle(bgBrush, new Rect(0, 0, w, h));
-
             var vm = _viewModel ?? (DataContext as MainViewModel);
+
+            // 1. Canvas background
+            var bgBrush = PaletteBrush(vm?.ColorSettings?.BackgroundColor ?? Color.Parse("#080D1A"));
+            context.FillRectangle(bgBrush, new Rect(0, 0, w, h));
 
             // Extract geometry
             double rCryst = vm?.IsRectangular == true ? Math.Sqrt(vm.WidthMm*vm.WidthMm+vm.HeightMm*vm.HeightMm)/2 : vm != null ? Math.Max(5.0, vm.CrystalBoundingRadiusMm) : 38.1;
@@ -437,7 +512,7 @@ namespace GammaSandbox.Views
             bool isWell = topology == "well_type" || (vm?.IsWellType ?? false);
             bool isCoax = topology == "coaxial" || (vm?.IsCoaxial ?? false);
             double rWell = vm != null ? Math.Min(rCryst - 2.0, Math.Max(2.0, vm.WellRadiusMm)) : 8.5;
-            double dWell = vm != null ? Math.Min(lCryst - 5.0, Math.Max(5.0, vm.WellDepthMm)) : 39.0;
+            double dWell = vm != null ? Math.Min(lCryst - 5.0, Math.Max(2.0, vm.WellDepthMm)) : 39.0;
             double rCore = vm != null ? Math.Min(rCryst - 3.0, Math.Max(2.0, vm.CoaxialCoreRadiusMm)) : 5.0;
             double dCore = vm != null ? Math.Min(lCryst - 5.0, Math.Max(5.0, vm.CoaxialCoreDepthMm)) : 50.0;
 
@@ -447,8 +522,9 @@ namespace GammaSandbox.Views
 
             // Compute vertical center for camera target
             bool inWell = vm != null && isWell && vm.SourceInWell;
-            double bottomGap = Math.Max(0.5, standoff);
+            double bottomGap = standoff;
             double frontWindowZ = (lCryst / 2.0) + (isCoax ? ((vm?.UsesExpandedCoaxial == true ? vm.CoaxialOuterDeadLayerMm : 0.06) + 6.5 + (tWin > 0.01 ? tWin : 0.9)) : (tRef + tWin));
+            if (vm != null) frontWindowZ = SourceDisplayDimensions.From(vm).FrontWindowZ;
             double sourceZ = detZ + frontWindowZ + standoff + (vm?.SourceZMm ?? 0.0);
             if (inWell)
             {
@@ -515,12 +591,14 @@ namespace GammaSandbox.Views
                     float zCryoTop = (float)(zVacTop + tWinCf);
                     float zCryoBot = (float)(zVacBot - 0.9);
 
-                    // 1. Outer Carbon Fiber Cryostat Can (Translucent cyan/slate composite)
-                    var cfColor = Color.FromArgb(22, 14, 165, 233); // Translucent Sky/Cyan
+                    // 1. Outer Carbon Fiber Cryostat Can
+                    var cryoBase = vm?.ColorSettings?.CryostatColor ?? Color.FromRgb(14, 165, 233);
+                    var cfColor = Color.FromArgb(22, cryoBase.R, cryoBase.G, cryoBase.B);
                     AddCylinderFacets(backFacets, frontFacets, cam, rCryoOuter, zCryoBot, zCryoTop, cfColor, null, true, true, 28, detTransform);
 
-                    // 2. Electrolytic Copper Mounting Cup (Warm bronze copper mantle + bottom hook)
-                    var cuColor = Color.FromArgb(70, 180, 83, 9); // Warm bronze copper
+                    // 2. Electrolytic Copper Mounting Cup
+                    var cuBase = vm?.ColorSettings?.ShieldCopperColor ?? Color.FromRgb(180, 83, 9);
+                    var cuColor = Color.FromArgb(70, cuBase.R, cuBase.G, cuBase.B);
                     // Cup side mantle enclosing crystal
                     AddCylinderFacets(backFacets, frontFacets, cam, rCuOuter, zCupBot, zCupTop, cuColor, null, false, false, 28, detTransform);
                     // Cup bottom hook
@@ -528,7 +606,8 @@ namespace GammaSandbox.Views
                 }
                 else
                 {
-                    var casingColor = Color.FromArgb(20, 148, 163, 184); // Frosted subtle gray
+                    var casingBase = vm?.ColorSettings?.HousingColor ?? Color.FromRgb(148, 163, 184);
+                    var casingColor = Color.FromArgb(20, casingBase.R, casingBase.G, casingBase.B);
                     float rCas = (float)(rCryst + tRef + tCas);
                     bool enablePmt = vm?.EnablePmtBackscatter ?? true;
                     float lPmt = (float)(enablePmt ? Math.Max(5.0, vm?.PmtLengthMm ?? 20.0) : 0.0);
@@ -609,7 +688,8 @@ namespace GammaSandbox.Views
                     float zcChord = (float)(zBot + dCore - hCap);
                     float zcApex = (float)(zBot + dCore);
                     float zcCenter = zcApex - rRound;
-                    var coaxColor = Color.FromArgb(32, 192, 132, 252); // Subtle violet core bore
+                    var boreBase = vm?.ColorSettings?.CrystalColor ?? Color.FromRgb(192, 132, 252);
+                    var coaxColor = Color.FromArgb(32, boreBase.R, boreBase.G, boreBase.B);
 
                     // Lower cylinder of bore
                     AddCylinderFacets(backFacets, frontFacets, cam, rc, zBot, zcChord, coaxColor, null, false, false, 24, detTransform);
@@ -630,7 +710,8 @@ namespace GammaSandbox.Views
                     }
 
                     // Central Copper Contact Pin Electrode
-                    var cuColor = Color.FromArgb(220, 234, 88, 12); // Warm Copper Orange
+                    var pinBase = vm?.ColorSettings?.ShieldCopperColor ?? Color.FromRgb(234, 88, 12);
+                    var cuColor = Color.FromArgb(220, pinBase.R, pinBase.G, pinBase.B);
                     AddCylinderFacets(backFacets, frontFacets, cam, (float)rPin, zBot, (float)(zBot + lPin), cuColor, null, true, false, 20, detTransform);
                 }
                 else
@@ -642,7 +723,8 @@ namespace GammaSandbox.Views
                     {
                         float rw = (float)rWell;
                         float zwBot = (float)(zTop - dWell);
-                        var wellColor = Color.FromArgb(30, 251, 191, 36); // Subtle amber well interior
+                        var wellBase = vm?.ColorSettings?.WellCavityColor ?? Color.FromRgb(251, 191, 36);
+                        var wellColor = Color.FromArgb(30, wellBase.R, wellBase.G, wellBase.B);
                         AddCylinderFacets(backFacets, frontFacets, cam, rw, zwBot, zTop, wellColor, null, false, true, 24, detTransform);
                     }
                 }
@@ -651,6 +733,7 @@ namespace GammaSandbox.Views
             // --- C. Sample Source Geometry (Vial, Marinelli, Point/Disk) ---
             if (ShowSource && vm != null)
             {
+                var dimensions = SourceDisplayDimensions.From(vm);
                 string geom = vm.SourceGeometry;
                 float thetaSrc = (float)(vm.SourceTiltThetaDeg * Math.PI / 180.0);
                 float phiSrc = (float)(vm.SourceAzimuthPhiDeg * Math.PI / 180.0);
@@ -665,49 +748,33 @@ namespace GammaSandbox.Views
                 if (geom == "cylinder_vial")
                 {
                     float zBase = (float)(inWell ? ((lCryst / 2.0) - dWell + bottomGap + srcZOffset) : (frontWindowZ + standoff + srcZOffset));
-                    float hVial = (float)Math.Max(5.0, vm.VialHeightMm);
-                    float rVial = (float)Math.Max(2.0, vm.VialOuterRadiusMm);
-                    if (inWell && rVial >= (float)rWell)
-                    {
-                        rVial = Math.Max(2.0f, (float)rWell - 0.5f);
-                    }
-                    float hFill = (float)Math.Min(hVial, Math.Max(1.0, vm.MatrixFillHeightMm));
+                    float hVial = (float)dimensions.VialHeight;
+                    float rVial = (float)dimensions.VialRadius;
+                    float hFill = (float)dimensions.FillHeight;
                     Matrix4x4 vialLocalTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + hVial * 0.5f);
                     Matrix4x4 vialTransform = vialLocalTransform * detTransform;
 
-                    // Outer Vial Wall (color adapts to container wall material)
-                    var wallMat = vm.ContainerWallMaterial?.ToLowerInvariant() ?? "";
-                    Color vialColor = wallMat.Contains("glass") || wallMat.Contains("pyrex")
-                        ? Color.FromArgb(28, 16, 185, 129) // emerald glass
-                        : wallMat.Contains("plexi") || wallMat.Contains("acrylic")
-                            ? Color.FromArgb(32, 245, 158, 11) // amber acrylic
-                            : wallMat.Contains("al") || wallMat.Contains("metal") || wallMat.Contains("steel")
-                                ? Color.FromArgb(40, 148, 163, 184) // silver metal
-                                : wallMat.Contains("teflon") || wallMat.Contains("ptfe")
-                                    ? Color.FromArgb(35, 241, 245, 249) // white teflon
-                                    : Color.FromArgb(25, 56, 189, 248); // polyethylene blue
-
+                    var containerColor = vm.ColorSettings.SourceContainerColor;
+                    var vialColor = Color.FromArgb(45, containerColor.R, containerColor.G, containerColor.B);
                     AddCylinderFacets(backFacets, frontFacets, cam, rVial, -hVial * 0.5f, hVial * 0.5f, vialColor, null, true, true, 24, vialTransform);
 
                     // Liquid Matrix Fill
-                    var liquidColor = Color.FromArgb(35, 56, 189, 248); // Translucent Water Blue
-                    AddCylinderFacets(backFacets, frontFacets, cam, rVial * 0.94f, -hVial * 0.5f, -hVial * 0.5f + hFill, liquidColor, null, true, true, 24, vialTransform);
+                    var sampleColor = vm.ColorSettings.SourceActiveColor;
+                    var liquidColor = Color.FromArgb(45, sampleColor.R, sampleColor.G, sampleColor.B);
+                    AddCylinderFacets(backFacets, frontFacets, cam, rVial - (float)dimensions.Wall, -hVial * 0.5f + (float)dimensions.Wall, -hVial * 0.5f + (float)dimensions.Wall + hFill, liquidColor, null, true, true, 24, vialTransform);
                 }
                 else if (geom == "marinelli")
                 {
-                    float zBase = (float)(frontWindowZ - vm.MarinelliWellDepthMm + standoff + srcZOffset);
-                    float hMar = (float)Math.Max(10.0, vm.MarinelliTotalHeightMm);
-                    float rMar = (float)Math.Max(10.0, vm.MarinelliOuterRadiusMm);
-                    float rWellMar = (float)(vm.CrystalBoundingRadiusMm + (isCoax ? 2.0 : vm.ReflectorThicknessMm) + vm.CasingThicknessMm + vm.MarinelliAnnularGapMm);
-                    float hWellMar = (float)vm.MarinelliWellDepthMm;
+                    float zBase = (float)(frontWindowZ - dimensions.MarinelliDepth + standoff + srcZOffset);
+                    float hMar = (float)dimensions.MarinelliHeight;
+                    float rMar = (float)dimensions.MarinelliRadius;
+                    float rWellMar = (float)dimensions.MarinelliCavityRadius;
+                    float hWellMar = (float)dimensions.MarinelliDepth;
                     Matrix4x4 marLocalTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + hMar * 0.5f);
                     Matrix4x4 marTransform = marLocalTransform * detTransform;
 
-                    var marWallMat = vm.ContainerWallMaterial?.ToLowerInvariant() ?? "";
-                    Color marColor = marWallMat.Contains("plexi") || marWallMat.Contains("acrylic")
-                        ? Color.FromArgb(35, 245, 158, 11)
-                        : Color.FromArgb(30, 56, 189, 248);
-
+                    var containerColor = vm.ColorSettings.SourceContainerColor;
+                    var marColor = Color.FromArgb(40, containerColor.R, containerColor.G, containerColor.B);
                     AddCylinderFacets(backFacets, frontFacets, cam, rMar, -hMar * 0.5f, hMar * 0.5f, marColor, null, true, true, 28, marTransform);
                     AddCylinderFacets(backFacets, frontFacets, cam, rWellMar, -hMar * 0.5f, -hMar * 0.5f + hWellMar, marColor, null, false, true, 24, marTransform);
                 }
@@ -716,30 +783,47 @@ namespace GammaSandbox.Views
                     // Point / Disk / Encapsulated Check Source
                     float zBase = (float)(inWell ? ((lCryst / 2.0) - dWell + bottomGap + srcZOffset) : (frontWindowZ + standoff + srcZOffset));
 
-                    if (vm.EncapsulationEnabled)
+                    if (vm.IsCompositeFoilSource)
                     {
-                        float rBody = (float)Math.Max(1.0, vm.EncapsulationBodyDiameterMm / 2.0);
-                        float hBody = (float)Math.Max(0.5, vm.EncapsulationBodyThicknessMm);
-                        float rWellCoin = (float)Math.Min(rBody - 0.2, Math.Max(0.5, vm.EncapsulationWellDiameterMm / 2.0));
-                        float rAct = (float)Math.Min(rWellCoin - 0.1, Math.Max(0.2, vm.EncapsulationActiveDiameterMm / 2.0));
-                        float hAct = (float)Math.Max(0.05, vm.EncapsulationActiveThicknessMm);
-                        float hWin = (float)Math.Max(0.0, vm.EncapsulationWindowThicknessMm);
-                        float hBack = (float)Math.Max(0.0, vm.EncapsulationBackingThicknessMm);
+                        float height = (float)dimensions.BodyThickness;
+                        var flip = vm.EncapsulationInverted ? Matrix4x4.CreateRotationY(MathF.PI) : Matrix4x4.Identity;
+                        var transform = flip * srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + height / 2) * detTransform;
+                        float upper = height / 2;
+                        for (int i = 0; i < TypeMFoilDisk.Layers.Count; i++)
+                        {
+                            var layer = TypeMFoilDisk.Layers[i];
+                            float lower = upper - (float)layer.ThicknessMm;
+                            var color = i switch
+                            {
+                                0 => Color.Parse("#64748B"), 1 => Color.Parse("#B7791F"),
+                                2 => Color.Parse("#4C83AA"), _ => Color.Parse("#528D78")
+                            };
+                            var edge = new Pen(PaletteBrush(color), 0.8);
+                            AddCylinderFacets(backFacets, frontFacets, cam, (float)dimensions.BodyRadius, lower, upper,
+                                Color.FromArgb(85, color.R, color.G, color.B), edge, true, true, 48, transform);
+                            upper = lower;
+                        }
+                        float activeZ = -height / 2 + (float)TypeMFoilDisk.ActivePlaneFromFrontMm;
+                        var active = vm.ColorSettings.SourceActiveColor;
+                        AddCylinderFacets(backFacets, frontFacets, cam, (float)dimensions.ActiveRadius, activeZ, activeZ,
+                            Color.FromArgb(220, active.R, active.G, active.B), null, true, false, 32, transform);
+                    }
+                    else if (vm.EncapsulationEnabled)
+                    {
+                        float rBody = (float)dimensions.BodyRadius;
+                        float hBody = (float)dimensions.BodyThickness;
+                        float rWellCoin = (float)dimensions.InsertRadius;
+                        float rAct = (float)dimensions.ActiveRadius;
+                        float hAct = (float)dimensions.ActiveThickness;
+                        float hWin = (float)dimensions.WindowThickness;
+                        float hBack = (float)dimensions.BackingThickness;
 
                         Matrix4x4 invertRot = vm.EncapsulationInverted ? Matrix4x4.CreateRotationY((float)Math.PI) : Matrix4x4.Identity;
-                        Matrix4x4 coinLocalTransform = invertRot * srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase);
+                        Matrix4x4 coinLocalTransform = invertRot * srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase + hBody * 0.5f);
                         Matrix4x4 coinTransform = coinLocalTransform * detTransform;
 
-                        // Body color by material
-                        string bodyMat = vm.EncapsulationBodyMaterial?.ToLowerInvariant() ?? "";
-                        Color bodyColor = bodyMat.Contains("plexi") || bodyMat.Contains("pmma") || bodyMat.Contains("acrylic")
-                            ? Color.FromArgb(45, 245, 158, 11) // Amber acrylic
-                            : bodyMat.Contains("al") || bodyMat.Contains("steel") || bodyMat.Contains("metal")
-                                ? Color.FromArgb(60, 148, 163, 184) // Metal silver
-                                : bodyMat.Contains("filter") || bodyMat.Contains("paper")
-                                    ? Color.FromArgb(50, 241, 245, 249)
-                                    : Color.FromArgb(40, 56, 189, 248); // Polyethylene / plastic
-
+                        var containerColor = vm.ColorSettings.SourceContainerColor;
+                        var bodyColor = Color.FromArgb(55, containerColor.R, containerColor.G, containerColor.B);
                         // 1. Outer Body Ring / Cylinder
                         AddCylinderFacets(backFacets, frontFacets, cam, rBody, -hBody * 0.5f, hBody * 0.5f, bodyColor, null, true, true, 28, coinTransform);
 
@@ -752,8 +836,9 @@ namespace GammaSandbox.Views
                             AddCylinderFacets(backFacets, frontFacets, cam, rWellCoin, zPlugBot, zPlugTop, plugColor, null, false, false, 24, coinTransform);
                         }
 
-                        // 3. Active Core Layer (Bright Red Active Spot)
-                        var actColor = Color.FromArgb(220, 239, 68, 68); // Glowing red active deposit
+                        // 3. Active Core Layer (Bright Active Spot)
+                        var actBase = vm?.ColorSettings?.SourceActiveColor ?? Color.FromRgb(239, 68, 68);
+                        var actColor = Color.FromArgb(220, actBase.R, actBase.G, actBase.B);
                         float zActCenter = -hBody * 0.5f + hWin + hAct * 0.5f;
                         AddCylinderFacets(backFacets, frontFacets, cam, rAct, zActCenter - hAct * 0.5f, zActCenter + hAct * 0.5f, actColor, null, true, true, 24, coinTransform);
 
@@ -767,11 +852,12 @@ namespace GammaSandbox.Views
                     else
                     {
                         // Bare Point / Thin Disk
-                        float rDisk = (float)Math.Max(1.0, vm.SourceDiskRadiusMm);
-                        float hDisk = 0.5f; // Thin disk
+                        float rDisk = (float)dimensions.DiskRadius;
+                        float hDisk = 0; // Ideal emission surface, not a material volume.
                         Matrix4x4 diskLocalTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBase);
                         Matrix4x4 diskTransform = diskLocalTransform * detTransform;
-                        var diskColor = Color.FromArgb(200, 239, 68, 68); // Red
+                        var diskBase = vm?.ColorSettings?.SourceActiveColor ?? Color.FromRgb(239, 68, 68);
+                        var diskColor = Color.FromArgb(200, diskBase.R, diskBase.G, diskBase.B);
                         AddCylinderFacets(backFacets, frontFacets, cam, rDisk, -hDisk * 0.5f, hDisk * 0.5f, diskColor, null, true, true, 24, diskTransform);
                     }
                 }
@@ -833,43 +919,46 @@ namespace GammaSandbox.Views
                         AddCylinderFacets(backFacets, frontFacets, cam, rCav, zCavBot, zCavTop, cavityColor, null, true, true, 28);
                     }
 
-                    // 1. Innermost Liner: Copper (Cu) - Translucent Bronze/Orange
+                    // 1. Innermost Liner: Copper (Cu)
                     if (tCu > 0.01f)
                     {
                         float rCuOut = curR + visCu;
                         float zCuBot = curZBot - visCu;
                         float zCuTop = curZTop + visCu;
-                        var cuColor = Color.FromArgb(28, 217, 119, 6); // Amber/Bronze
+                        var cuBase = vm?.ColorSettings?.ShieldCopperColor ?? Color.FromRgb(217, 119, 6);
+                        var cuColor = Color.FromArgb(28, cuBase.R, cuBase.G, cuBase.B);
                         AddCylinderFacets(backFacets, frontFacets, cam, rCuOut, zCuBot, zCuTop, cuColor, null, true, true, 28);
                         curR = rCuOut;
                         curZBot = zCuBot;
                         curZTop = zCuTop;
                     }
 
-                    // 2. Intermediate Liner: Tin (Sn) - Translucent Silver
+                    // 2. Intermediate Liner: Tin (Sn)
                     if (tSn > 0.01f)
                     {
                         float rSnOut = curR + visSn;
                         float zSnBot = curZBot - visSn;
                         float zSnTop = curZTop + visSn;
-                        var snColor = Color.FromArgb(24, 203, 213, 225); // Silver/Slate
+                        var snBase = vm?.ColorSettings?.ShieldTinColor ?? Color.FromRgb(203, 213, 225);
+                        var snColor = Color.FromArgb(24, snBase.R, snBase.G, snBase.B);
                         AddCylinderFacets(backFacets, frontFacets, cam, rSnOut, zSnBot, zSnTop, snColor, null, true, true, 28);
                         curR = rSnOut;
                         curZBot = zSnBot;
                         curZTop = zSnTop;
                     }
 
-                    // 3. Outermost Shell: Virgin Lead (Pb) - Translucent Dark Slate
+                    // 3. Outermost Shell: Virgin Lead (Pb)
                     if (tPb > 0.01f)
                     {
                         float rPbOut = curR + tPb;
                         float zPbBot = curZBot - tPb;
                         float zPbTop = curZTop + tPb;
-                        var pbColor = Color.FromArgb(26, 51, 65, 85); // Slate 700 subtle translucency
+                        var pbBase = vm?.ColorSettings?.ShieldLeadColor ?? Color.FromRgb(51, 65, 85);
+                        var pbColor = Color.FromArgb(26, pbBase.R, pbBase.G, pbBase.B);
                         AddCylinderFacets(backFacets, frontFacets, cam, rPbOut, zPbBot, zPbTop, pbColor, null, true, true, 32);
                     }
                 }
-                if (vm.IsCountingRoom)
+                if (vm != null && vm.IsCountingRoom)
                 {
                     float zDetBot = (float)(-lCryst / 2.0 - tRef - tCas);
                     if (isCoax) zDetBot = (float)(-lCryst / 2.0 - 5.0);
@@ -903,14 +992,14 @@ namespace GammaSandbox.Views
                 float lPmt = (float)(enablePmt ? Math.Max(5.0, vm?.PmtLengthMm ?? 20.0) : 0.0);
                 float zCasBot = (float)(-lCryst / 2.0 - (isCoax ? 5.0 : (tLg + (!isCoax && enablePmt ? lPmt : 0.0))) - tCas);
                 float zCasTop = (float)(lCryst / 2.0 + (isCoax ? (3.0 + tWin) : (tRef + tWin)));
-                var casingPen = new Pen(new SolidColorBrush(Color.FromArgb(120, 148, 163, 184)), 1.2, dashStyle: DashStyle.Dash);
+                var casingPen = new Pen(PaletteBrush(Color.FromArgb(120, 148, 163, 184)), 1.2, dashStyle: DashStyle.Dash);
                 DrawCylinderContours(context, cam, rCas, zCasBot, zCasTop, casingPen, detTransform);
 
                 if (!isCoax)
                 {
                     if (tLg > 0.05)
                     {
-                        var lgPen = new Pen(new SolidColorBrush(Color.FromArgb(140, 56, 189, 248)), 1.2);
+                        var lgPen = new Pen(PaletteBrush(Color.FromArgb(140, 56, 189, 248)), 1.2);
                         float rLg = (float)(rCryst + tRef);
                         float zLgTop = (float)(-lCryst / 2.0);
                         float zLgBot = (float)(zLgTop - tLg);
@@ -919,7 +1008,7 @@ namespace GammaSandbox.Views
 
                     if (enablePmt && lPmt > 0.1f)
                     {
-                        var pmtPen = new Pen(new SolidColorBrush(Color.FromArgb(120, 100, 116, 139)), 1.2);
+                        var pmtPen = new Pen(PaletteBrush(Color.FromArgb(120, 100, 116, 139)), 1.2);
                         float rPmt = (float)(rCryst + tRef);
                         float zPmtTop = (float)(-lCryst / 2.0 - tLg);
                         float zPmtBot = (float)(zPmtTop - lPmt);
@@ -938,7 +1027,7 @@ namespace GammaSandbox.Views
                 if (isWell)
                 {
                     DrawCylinderContours(context, cam, r, zBot, zTop, crystalPen, detTransform);
-                    var wellPen = new Pen(new SolidColorBrush(Color.Parse("#F59E0B")), 1.6);
+                    var wellPen = new Pen(PaletteBrush(vm?.ColorSettings.WellCavityColor ?? Color.Parse("#F59E0B")), 1.6);
                     float rw = (float)rWell;
                     float zwBot = (float)(zTop - dWell);
                     DrawCylinderContours(context, cam, rw, zwBot, zTop, wellPen, detTransform);
@@ -955,7 +1044,7 @@ namespace GammaSandbox.Views
 
                     if (rBullet > 0.5)
                     {
-                        var bulletPen = new Pen(new SolidColorBrush(Color.FromArgb(180, 192, 132, 252)), 1.2, dashStyle: DashStyle.Dash);
+                        var bulletPen = new Pen(PaletteBrush(Color.FromArgb(180, 192, 132, 252)), 1.2, dashStyle: DashStyle.Dash);
                         Draw3DCircle(context, cam, new Vector3(0, 0, zTop), (float)(r - rBullet), bulletPen, transform: detTransform);
                         Draw3DCircle(context, cam, new Vector3(0, 0, (float)(zTop - rBullet * 0.5)), (float)(r - rBullet * 0.29), bulletPen, transform: detTransform);
                         Draw3DCircle(context, cam, new Vector3(0, 0, zShoulderBot), r, bulletPen, transform: detTransform);
@@ -969,12 +1058,12 @@ namespace GammaSandbox.Views
                     float zcChord = (float)(zBot + dCore - hCap);
                     float zcApex = (float)(zBot + dCore);
 
-                    var coaxPen = new Pen(new SolidColorBrush(Color.Parse("#A855F7")), 1.6);
+                    var coaxPen = new Pen(PaletteBrush(Color.Parse("#A855F7")), 1.6);
                     DrawCylinderContours(context, cam, rc, zBot, zcChord, coaxPen, detTransform);
                     Draw3DCircle(context, cam, new Vector3(0, 0, zcApex), 0.5f, coaxPen, transform: detTransform);
 
                     // Central Copper Contact Pin contour
-                    var cuPen = new Pen(new SolidColorBrush(Color.Parse("#EA580C")), 1.4);
+                    var cuPen = new Pen(PaletteBrush(Color.Parse("#EA580C")), 1.4);
                     DrawCylinderContours(context, cam, (float)rPin, zBot, (float)(zBot + lPin), cuPen, detTransform);
                 }
                 else
@@ -1034,7 +1123,7 @@ namespace GammaSandbox.Views
                     if (tCu <= 0.01f && tSn <= 0.01f)
                     {
                         // Standard Lead Castle: Render clear dashed contours for the internal void boundary
-                        var cavityPen = new Pen(new SolidColorBrush(Color.FromArgb(145, 148, 163, 184)), 1.2, dashStyle: DashStyle.Dash);
+                        var cavityPen = new Pen(PaletteBrush(Color.FromArgb(145, 148, 163, 184)), 1.2, dashStyle: DashStyle.Dash);
                         DrawCylinderContours(context, cam, rCav, zCavBot, zCavTop, cavityPen);
                     }
                     else
@@ -1042,18 +1131,21 @@ namespace GammaSandbox.Views
                         // Graded Shielding: Render inner liner contours
                         if (tCu > 0.01f)
                         {
-                            var cuPen = new Pen(new SolidColorBrush(Color.FromArgb(140, 217, 119, 6)), 1.2, dashStyle: DashStyle.Dash);
+                            var cuBase = vm.ColorSettings?.ShieldCopperColor ?? Color.FromRgb(217, 119, 6);
+                            var cuPen = new Pen(PaletteBrush(Color.FromArgb(140, cuBase.R, cuBase.G, cuBase.B)), 1.2, dashStyle: DashStyle.Dash);
                             DrawCylinderContours(context, cam, rCav + visCu, zCavBot - visCu, zCavTop + visCu, cuPen);
                         }
                         if (tSn > 0.01f)
                         {
-                            var snPen = new Pen(new SolidColorBrush(Color.FromArgb(130, 203, 213, 225)), 1.2, dashStyle: DashStyle.Dash);
+                            var snBase = vm.ColorSettings?.ShieldTinColor ?? Color.FromRgb(203, 213, 225);
+                            var snPen = new Pen(PaletteBrush(Color.FromArgb(130, snBase.R, snBase.G, snBase.B)), 1.2, dashStyle: DashStyle.Dash);
                             DrawCylinderContours(context, cam, rCav + visCu + visSn, zCavBot - visCu - visSn, zCavTop + visCu + visSn, snPen);
                         }
                     }
 
                     // 2. Outermost Lead Shell Contours
-                    var leadPen = new Pen(new SolidColorBrush(Color.FromArgb(90, 100, 116, 139)), 1.2, dashStyle: DashStyle.Dash);
+                    var pbBase = vm.ColorSettings?.ShieldLeadColor ?? Color.FromRgb(100, 116, 139);
+                    var leadPen = new Pen(PaletteBrush(Color.FromArgb(120, pbBase.R, pbBase.G, pbBase.B)), 1.2, dashStyle: DashStyle.Dash);
                     DrawCylinderContours(context, cam, rPbOut, zPbBot, zPbTop, leadPen);
                 }
                 if (vm.IsCountingRoom)
@@ -1063,6 +1155,9 @@ namespace GammaSandbox.Views
                     DrawCountingRoomWireframe(context, cam, vm, zDetBot);
                 }
             }
+
+            if (ShowSource && vm != null)
+                RenderSourceContoursAndMarkers(context, cam, vm, frontWindowZ);
 
             // 8. 3D Orientation Gizmo (Corner Compass)
             RenderAxisGizmo(context, cam, h);
@@ -1077,14 +1172,15 @@ namespace GammaSandbox.Views
 
         private (Color fillColor, Pen contourPen) GetCrystalTheme(MainViewModel? vm)
         {
-            if(vm != null && vm.DetectorMaterial != "G4_Ge" && vm.DetectorMaterial != "G4_SODIUM_IODIDE" && GammaSandbox.Models.DetectorLibrary.TryGetMaterial(vm.DetectorMaterial,out var info))
+            var settings = vm?.ColorSettings;
+            if (settings != null)
             {
-                var color=Color.Parse(info.Fill);
-                return (Color.FromArgb(40,color.R,color.G,color.B),new Pen(new SolidColorBrush(Color.Parse(info.Outline)),1.8));
+                var baseColor = settings.CrystalColor;
+                var fill = Color.FromArgb(40, baseColor.R, baseColor.G, baseColor.B);
+                var outline = settings.CrystalOutlineColor;
+                return (fill, new Pen(PaletteBrush(outline), 1.8));
             }
-            if(vm?.DetectorMaterial == "G4_Ge") return (Color.FromArgb(40,168,85,247),new Pen(new SolidColorBrush(Color.Parse("#9333EA")),1.8));
-            if(vm == null || vm.DetectorMaterial == "G4_SODIUM_IODIDE") return (Color.FromArgb(40,245,158,11),new Pen(new SolidColorBrush(Color.Parse("#D97706")),1.8));
-            return (Color.FromArgb(40,148,163,184),new Pen(Brushes.SlateGray,1.8));
+            return (Color.FromArgb(40, 124, 58, 237), new Pen(PaletteBrush(Color.Parse("#7C3AED")), 1.8));
         }
 
         private void AddFrustumFacets(
@@ -1156,7 +1252,7 @@ namespace GammaSandbox.Views
                     byte r = (byte)Math.Clamp((int)(baseColor.R * shade), 0, 255);
                     byte g = (byte)Math.Clamp((int)(baseColor.G * shade), 0, 255);
                     byte b = (byte)Math.Clamp((int)(baseColor.B * shade), 0, 255);
-                    var brush = new SolidColorBrush(Color.FromArgb(baseColor.A, r, g, b));
+                    var brush = PaletteBrush(Color.FromArgb(baseColor.A, r, g, b));
 
                     var facet = new RenderFacet
                     {
@@ -1240,7 +1336,7 @@ namespace GammaSandbox.Views
                     byte r = (byte)Math.Clamp((int)(baseColor.R * shade), 0, 255);
                     byte g = (byte)Math.Clamp((int)(baseColor.G * shade), 0, 255);
                     byte b = (byte)Math.Clamp((int)(baseColor.B * shade), 0, 255);
-                    var brush = new SolidColorBrush(Color.FromArgb(baseColor.A, r, g, b));
+                    var brush = PaletteBrush(Color.FromArgb(baseColor.A, r, g, b));
 
                     var facet = new RenderFacet
                     {
@@ -1293,7 +1389,7 @@ namespace GammaSandbox.Views
                     byte r = (byte)Math.Clamp((int)(baseColor.R * shade), 0, 255);
                     byte g = (byte)Math.Clamp((int)(baseColor.G * shade), 0, 255);
                     byte b = (byte)Math.Clamp((int)(baseColor.B * shade), 0, 255);
-                    var brush = new SolidColorBrush(Color.FromArgb(baseColor.A, r, g, b));
+                    var brush = PaletteBrush(Color.FromArgb(baseColor.A, r, g, b));
 
                     var facet = new RenderFacet
                     {
@@ -1346,7 +1442,7 @@ namespace GammaSandbox.Views
                     byte r = (byte)Math.Clamp((int)(baseColor.R * shade), 0, 255);
                     byte g = (byte)Math.Clamp((int)(baseColor.G * shade), 0, 255);
                     byte b = (byte)Math.Clamp((int)(baseColor.B * shade), 0, 255);
-                    var brush = new SolidColorBrush(Color.FromArgb(baseColor.A, r, g, b));
+                    var brush = PaletteBrush(Color.FromArgb(baseColor.A, r, g, b));
 
                     var facet = new RenderFacet
                     {
@@ -1422,7 +1518,7 @@ namespace GammaSandbox.Views
                     byte r = (byte)Math.Clamp((int)(baseColor.R * shade), 0, 255);
                     byte g = (byte)Math.Clamp((int)(baseColor.G * shade), 0, 255);
                     byte b = (byte)Math.Clamp((int)(baseColor.B * shade), 0, 255);
-                    var brush = new SolidColorBrush(Color.FromArgb(baseColor.A, r, g, b));
+                    var brush = PaletteBrush(Color.FromArgb(baseColor.A, r, g, b));
 
                     var facet = new RenderFacet
                     {
@@ -1657,12 +1753,12 @@ namespace GammaSandbox.Views
             float tWall = (float)Math.Max(50.0, vm.EnvironmentWallThicknessMm);
 
             // 1. Tabletop Wireframe
-            var tablePen = new Pen(new SolidColorBrush(Color.FromArgb(160, 148, 163, 184)), 1.2);
+            var tablePen = new Pen(PaletteBrush(Color.FromArgb(160, 148, 163, 184)), 1.2);
             DrawBoxWireframe(context, cam, xTableMin, xTableMax, yTableMin, yTableMax, zTableBot, zTableTop, tablePen);
 
             // 2. 4 Table Legs Wireframe (connecting tabletop to floor at -dRoom)
             float legSize = 32.0f;
-            var legPen = new Pen(new SolidColorBrush(Color.FromArgb(120, 148, 163, 184)), 1.0);
+            var legPen = new Pen(PaletteBrush(Color.FromArgb(120, 148, 163, 184)), 1.0);
 
             DrawBoxWireframe(context, cam, xTableMin + 20.0f, xTableMin + 20.0f + legSize, yTableMin + 20.0f, yTableMin + 20.0f + legSize, -dRoom, zTableBot, legPen);
             DrawBoxWireframe(context, cam, xTableMax - 20.0f - legSize, xTableMax - 20.0f, yTableMin + 20.0f, yTableMin + 20.0f + legSize, -dRoom, zTableBot, legPen);
@@ -1670,11 +1766,11 @@ namespace GammaSandbox.Views
             DrawBoxWireframe(context, cam, xTableMax - 20.0f - legSize, xTableMax - 20.0f, yTableMax - 20.0f - legSize, yTableMax - 20.0f, -dRoom, zTableBot, legPen);
 
             // 3. Concrete Floor Slab Wireframe
-            var floorPen = new Pen(new SolidColorBrush(Color.FromArgb(140, 168, 162, 158)), 1.2);
+            var floorPen = new Pen(PaletteBrush(Color.FromArgb(140, 168, 162, 158)), 1.2);
             DrawBoxWireframe(context, cam, -dRoom, dRoom, -dRoom, dRoom, -dRoom - tWall, -dRoom, floorPen);
 
             // 4. Floor Expansion Grid Seams (subtle grid every 600 mm on floor surface)
-            var seamPen = new Pen(new SolidColorBrush(Color.FromArgb(45, 168, 162, 158)), 1.0, dashStyle: DashStyle.Dash);
+            var seamPen = new Pen(PaletteBrush(Color.FromArgb(45, 168, 162, 158)), 1.0, dashStyle: DashStyle.Dash);
             for (float g = -dRoom + 600.0f; g < dRoom; g += 600.0f)
             {
                 if (cam.Project(new Vector3(g, -dRoom, -dRoom), out Point pX1, out _) &&
@@ -1691,7 +1787,7 @@ namespace GammaSandbox.Views
             }
 
             // 5. Room Structural Framing (4 vertical corner columns & ceiling cornice)
-            var framePen = new Pen(new SolidColorBrush(Color.FromArgb(75, 148, 163, 184)), 1.0, dashStyle: DashStyle.Dash);
+            var framePen = new Pen(PaletteBrush(Color.FromArgb(75, 148, 163, 184)), 1.0, dashStyle: DashStyle.Dash);
 
             Vector3 cSW_bot = new Vector3(-dRoom, -dRoom, -dRoom);
             Vector3 cSW_top = new Vector3(-dRoom, -dRoom, dRoom);
@@ -1780,12 +1876,14 @@ namespace GammaSandbox.Views
 
         private void RenderSourceContoursAndMarkers(DrawingContext context, CameraProjection cam, MainViewModel vm, double frontWindowZ)
         {
+            var dimensions = SourceDisplayDimensions.From(vm);
+            frontWindowZ = dimensions.FrontWindowZ;
             string geom = vm.SourceGeometry;
             double standoff = Math.Max(0.0, vm.StandoffDistanceMm);
             bool inWell = vm.IsWellType && vm.SourceInWell;
-            double dWell = Math.Min(vm.CrystalAxialLengthMm - 5.0, Math.Max(5.0, vm.WellDepthMm));
+            double dWell = Math.Min(vm.CrystalAxialLengthMm - 5.0, Math.Max(2.0, vm.WellDepthMm));
             double rWell = Math.Min(vm.CrystalBoundingRadiusMm - 2.0, Math.Max(2.0, vm.WellRadiusMm));
-            double bottomGap = Math.Max(0.5, standoff);
+            double bottomGap = standoff;
 
             float detX = (float)vm.DetectorXMm;
             float detY = (float)vm.DetectorYMm;
@@ -1807,19 +1905,15 @@ namespace GammaSandbox.Views
                 ? Matrix4x4.CreateRotationY(thetaSrc) * Matrix4x4.CreateRotationZ(phiSrc)
                 : Matrix4x4.Identity;
 
-            if (geom == "point_disk")
+            if (geom == "point_disk" && !vm.EncapsulationEnabled)
             {
                 float zDiskLocal = (float)(inWell ? ((vm.CrystalAxialLengthMm / 2.0) - dWell + bottomGap + srcZOffset) : (frontWindowZ + standoff + srcZOffset));
-                float rDisk = (float)Math.Max(1.0, vm.SourceDiskRadiusMm);
-                if (inWell && rDisk >= (float)rWell)
-                {
-                    rDisk = Math.Max(1.0f, (float)rWell - 0.5f);
-                }
+                float rDisk = (float)dimensions.DiskRadius;
 
                 Matrix4x4 diskLocalTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zDiskLocal);
                 Matrix4x4 diskTransform = diskLocalTransform * detTransform;
 
-                var diskPen = new Pen(new SolidColorBrush(Color.Parse("#EF4444")), 2.0); // Red 500
+                var diskPen = new Pen(PaletteBrush(vm.ColorSettings.SourceActiveColor), 1.5);
                 var diskCenter = Vector3.Transform(Vector3.Zero, diskTransform);
 
                 Point? firstPt = null;
@@ -1859,40 +1953,36 @@ namespace GammaSandbox.Views
                 // Center origin marker
                 if (cam.Project(diskCenter, out Point pCenter, out _))
                 {
-                    context.DrawEllipse(new SolidColorBrush(Color.Parse("#F87171")), null, pCenter, 4, 4);
+                    context.DrawEllipse(PaletteBrush(vm.ColorSettings.SourceActiveColor), null, pCenter, 4, 4);
                 }
             }
             else if (geom == "cylinder_vial")
             {
                 float zBaseLocal = (float)(inWell ? ((vm.CrystalAxialLengthMm / 2.0) - dWell + bottomGap + srcZOffset) : (frontWindowZ + standoff + srcZOffset));
-                float hVial = (float)Math.Max(5.0, vm.VialHeightMm);
-                float rVial = (float)Math.Max(2.0, vm.VialOuterRadiusMm);
-                if (inWell && rVial >= (float)rWell)
-                {
-                    rVial = Math.Max(2.0f, (float)rWell - 0.5f);
-                }
-                float hFill = (float)Math.Min(hVial, Math.Max(1.0, vm.MatrixFillHeightMm));
+                float hVial = (float)dimensions.VialHeight;
+                float rVial = (float)dimensions.VialRadius;
+                float hFill = (float)dimensions.FillHeight;
                 Matrix4x4 vialLocalTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBaseLocal + hVial * 0.5f);
                 Matrix4x4 vialTransform = vialLocalTransform * detTransform;
 
-                var vialPen = new Pen(new SolidColorBrush(Color.Parse("#10B981")), 1.6); // Emerald 500
+                var vialPen = new Pen(PaletteBrush(vm.ColorSettings.SourceContainerColor), 1.6);
                 DrawCylinderContours(context, cam, rVial, -hVial * 0.5f, hVial * 0.5f, vialPen, vialTransform);
 
                 // Liquid matrix fill level
-                var fillPen = new Pen(new SolidColorBrush(Color.FromArgb(180, 52, 211, 153)), 1.4, dashStyle: DashStyle.Dash);
-                Draw3DCircle(context, cam, new Vector3(0, 0, -hVial * 0.5f + hFill), rVial * 0.94f, fillPen, transform: vialTransform);
+                var fillPen = new Pen(PaletteBrush(Color.FromArgb(180, 52, 211, 153)), 1.4, dashStyle: DashStyle.Dash);
+                Draw3DCircle(context, cam, new Vector3(0, 0, -hVial * 0.5f + (float)dimensions.Wall + hFill), rVial - (float)dimensions.Wall, fillPen, transform: vialTransform);
             }
             else if (geom == "marinelli")
             {
-                float zBaseLocal = (float)(frontWindowZ - vm.MarinelliWellDepthMm + standoff + srcZOffset);
-                float hMar = (float)Math.Max(10.0, vm.MarinelliTotalHeightMm);
-                float rMar = (float)Math.Max(10.0, vm.MarinelliOuterRadiusMm);
-                float rWellMar = (float)(vm.CrystalBoundingRadiusMm + (vm.IsCoaxial ? 2.0 : vm.ReflectorThicknessMm) + vm.CasingThicknessMm + vm.MarinelliAnnularGapMm);
-                float hWellMar = (float)vm.MarinelliWellDepthMm;
+                float zBaseLocal = (float)(frontWindowZ - dimensions.MarinelliDepth + standoff + srcZOffset);
+                float hMar = (float)dimensions.MarinelliHeight;
+                float rMar = (float)dimensions.MarinelliRadius;
+                float rWellMar = (float)dimensions.MarinelliCavityRadius;
+                float hWellMar = (float)dimensions.MarinelliDepth;
                 Matrix4x4 marLocalTransform = srcRotMatrix * Matrix4x4.CreateTranslation(srcX, srcY, zBaseLocal + hMar * 0.5f);
                 Matrix4x4 marTransform = marLocalTransform * detTransform;
 
-                var marPen = new Pen(new SolidColorBrush(Color.Parse("#818CF8")), 1.6); // Indigo 400
+                var marPen = new Pen(PaletteBrush(vm.ColorSettings.SourceContainerColor), 1.6);
                 DrawCylinderContours(context, cam, rMar, -hMar * 0.5f, hMar * 0.5f, marPen, marTransform);
                 DrawCylinderContours(context, cam, rWellMar, -hMar * 0.5f, -hMar * 0.5f + hWellMar, marPen, marTransform);
             }
@@ -1900,7 +1990,8 @@ namespace GammaSandbox.Views
 
         private void RenderGridFloor(DrawingContext context, CameraProjection cam, float floorZ)
         {
-            var floorPen = new Pen(new SolidColorBrush(Color.Parse("#131D33")), 1.0); // Slate 800 subtle
+            var gridColor = _viewModel?.ColorSettings?.GridFloorColor ?? Color.Parse("#131D33");
+            var floorPen = new Pen(PaletteBrush(gridColor), 1.0);
             const float extent = 140.0f;
             const float step = 20.0f;
 
@@ -1962,7 +2053,7 @@ namespace GammaSandbox.Views
 
         private void RenderTrajectories(DrawingContext context, CameraProjection cam, MainViewModel? vm)
         {
-            if (vm == null || vm.Trajectories.Count == 0) return;
+            if (IsPureGeometryPreview || vm == null || vm.Trajectories.Count == 0) return;
 
             // Skip only the overlay option; event zero is a real recorded event.
             IEnumerable<EventTrajectory> eventsToDraw;
@@ -1982,12 +2073,22 @@ namespace GammaSandbox.Views
             bool showHits = vm?.ShowHits ?? ShowHits;
             bool showSourcePoints = vm?.ShowSourcePoints ?? ShowSourcePoints;
 
+            var gammaColor = vm?.ColorSettings?.GammaTrackColor ?? Color.Parse("#22C55E");
+            var electronColor = vm?.ColorSettings?.ElectronTrackColor ?? Color.Parse("#EF4444");
+            var positronColor = vm?.ColorSettings?.PositronTrackColor ?? Color.Parse("#38BDF8");
+            var alphaColor = vm?.ColorSettings?.AlphaTrackColor ?? Color.Parse("#F59E0B");
+
             // Particle Pens
-            var gammaPen = new Pen(new SolidColorBrush(Color.Parse("#22C55E")), 2.0);      // Green 500 (Gamma)
-            var electronPen = new Pen(new SolidColorBrush(Color.Parse("#EF4444")), 1.8);   // Red 500 (Electron)
-            var positronPen = new Pen(new SolidColorBrush(Color.Parse("#38BDF8")), 1.8);   // Sky 400 (Positron)
-            var alphaPen = new Pen(new SolidColorBrush(Color.Parse("#F59E0B")), 2.4);      // Amber 500 (Alpha/Ion)
-            var defaultPen = new Pen(new SolidColorBrush(Color.Parse("#E2E8F0")), 1.4);    // Slate 200 (Other)
+            double gammaThick = vm?.ColorSettings?.GammaTrackThickness ?? 2.0;
+            double electronThick = vm?.ColorSettings?.ElectronTrackThickness ?? 1.8;
+            double positronThick = vm?.ColorSettings?.PositronTrackThickness ?? 1.8;
+            double alphaThick = vm?.ColorSettings?.AlphaTrackThickness ?? 2.4;
+
+            var gammaPen = new Pen(PaletteBrush(gammaColor), gammaThick);      // Gamma
+            var electronPen = new Pen(PaletteBrush(electronColor), electronThick);   // Electron
+            var positronPen = new Pen(PaletteBrush(positronColor), positronThick);   // Positron
+            var alphaPen = new Pen(PaletteBrush(alphaColor), alphaThick);      // Alpha/Ion
+            var defaultPen = new Pen(PaletteBrush(Color.Parse("#E2E8F0")), 1.4);    // Other
 
             // High-Performance Screen-Space Decimation Grid for Hit Markers
             // Collapses 30,000+ microscopic continuous slowing-down steps into ~100-300 unique screen cells
@@ -2074,9 +2175,10 @@ namespace GammaSandbox.Views
             // Draw Decimated Hit Markers (Single efficient pass)
             if (showHits && hitCells != null && hitCells.Count > 0)
             {
-                var hitFill = new SolidColorBrush(Color.Parse("#FBBF24")); // Amber Yellow 400
-                var hitRingPen = new Pen(new SolidColorBrush(Color.FromArgb(180, 251, 191, 36)), 1.2);
-                var majorHitPen = new Pen(new SolidColorBrush(Color.FromArgb(220, 245, 158, 11)), 1.5);
+                var hitColor = vm?.ColorSettings?.HitMarkerColor ?? Color.Parse("#FBBF24");
+                var hitFill = PaletteBrush(hitColor);
+                var hitRingPen = new Pen(PaletteBrush(Color.FromArgb(180, hitColor.R, hitColor.G, hitColor.B)), 1.2);
+                var majorHitPen = new Pen(PaletteBrush(Color.FromArgb(220, hitColor.R, hitColor.G, hitColor.B)), 1.5);
 
                 foreach (var hit in hitCells.Values)
                 {
@@ -2096,9 +2198,10 @@ namespace GammaSandbox.Views
             // Draw Source Particle Emission Points (Primary Vertices)
             if (showSourcePoints)
             {
-                var srcFill = new SolidColorBrush(Color.Parse("#E879F9"));      // Fuchsia 400
-                var srcRingPen = new Pen(new SolidColorBrush(Color.FromArgb(200, 240, 171, 252)), 1.2);
-                var srcCrossPen = new Pen(new SolidColorBrush(Color.Parse("#D946EF")), 1.2);
+                var srcColor = vm?.ColorSettings?.SourcePointColor ?? Color.Parse("#E879F9");
+                var srcFill = PaletteBrush(srcColor);
+                var srcRingPen = new Pen(PaletteBrush(Color.FromArgb(200, srcColor.R, srcColor.G, srcColor.B)), 1.2);
+                var srcCrossPen = new Pen(PaletteBrush(srcColor), 1.2);
                 var sourceCells = new HashSet<long>();
 
                 foreach (var evt in eventsToDraw)
@@ -2153,24 +2256,42 @@ namespace GammaSandbox.Views
             Point pY = new Point(center.X + rY.X, center.Y - rY.Y);
             Point pZ = new Point(center.X + rZ.X, center.Y - rZ.Y);
 
+            var vm = _viewModel ?? (DataContext as MainViewModel);
+            var bgColor = vm?.ColorSettings?.BackgroundColor ?? Color.Parse("#080D1A");
+            bool isLight = (bgColor.R * 0.299 + bgColor.G * 0.587 + bgColor.B * 0.114) > 130;
+
             // X Axis: Red
-            context.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#EF4444")), 2.0), center, pX);
-            DrawText(context, "X", new Point(pX.X + 3, pX.Y - 7), 10, Brushes.Coral);
+            context.DrawLine(new Pen(PaletteBrush(Color.Parse("#EF4444")), 2.0), center, pX);
+            DrawText(context, "X", new Point(pX.X + 3, pX.Y - 7), 10, isLight ? Brushes.Crimson : Brushes.Coral);
 
             // Y Axis: Green
-            context.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#22C55E")), 2.0), center, pY);
-            DrawText(context, "Y", new Point(pY.X + 3, pY.Y - 7), 10, Brushes.LightGreen);
+            context.DrawLine(new Pen(PaletteBrush(Color.Parse("#22C55E")), 2.0), center, pY);
+            DrawText(context, "Y", new Point(pY.X + 3, pY.Y - 7), 10, isLight ? Brushes.DarkGreen : Brushes.LightGreen);
 
             // Z Axis: Sky Blue (Detector Beam / Symmetry Axis)
-            context.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#38BDF8")), 2.4), center, pZ);
-            DrawText(context, "Z (Axis)", new Point(pZ.X + 3, pZ.Y - 7), 10, Brushes.DeepSkyBlue);
+            context.DrawLine(new Pen(PaletteBrush(isLight ? Color.Parse("#0284C7") : Color.Parse("#38BDF8")), 2.4), center, pZ);
+            DrawText(context, "Z (Axis)", new Point(pZ.X + 3, pZ.Y - 7), 10, isLight ? PaletteBrush(Color.Parse("#0369A1")) : Brushes.DeepSkyBlue);
 
             // Origin hub
-            context.DrawEllipse(new SolidColorBrush(Color.Parse("#94A3B8")), null, center, 3, 3);
+            context.DrawEllipse(PaletteBrush(Color.Parse("#94A3B8")), null, center, 3, 3);
+        }
+
+        private static Color GetHighContrastTextColor(Color c)
+        {
+            double lum = (c.R * 0.299 + c.G * 0.587 + c.B * 0.114);
+            if (lum > 135)
+            {
+                return Color.FromArgb(255, (byte)(c.R * 0.62), (byte)(c.G * 0.62), (byte)(c.B * 0.62));
+            }
+            return c;
         }
 
         private void RenderHudOverlay(DrawingContext context, MainViewModel? vm, double w, double h)
         {
+            if (IsPureGeometryPreview) return;
+            var bgColor = vm?.ColorSettings?.BackgroundColor ?? Color.Parse("#080D1A");
+            bool isLight = (bgColor.R * 0.299 + bgColor.G * 0.587 + bgColor.B * 0.114) > 130;
+
             // Top-left: Simulation / Event Status Badge
             string status = vm != null && vm.HasTrajectories
                 ? (vm.ShowAllTrajectories
@@ -2178,14 +2299,15 @@ namespace GammaSandbox.Views
                     : $"Selected: {vm.SelectedTrajectoryDisplayName}")
                 : "3D Geant4 Particle Display • Ready (No trajectories yet)";
 
-            DrawText(context, status, new Point(14, 14), 12.5, Brushes.White, true);
+            DrawText(context, status, new Point(14, 14), 12.5, isLight ? PaletteBrush(Color.Parse("#0F172A")) : Brushes.White, true);
 
             // Camera View Readout
             int yawDeg = (int)Math.Round(_yaw * 180.0 / Math.PI) % 360;
             if (yawDeg < 0) yawDeg += 360;
             int pitchDeg = (int)Math.Round(_pitch * 180.0 / Math.PI);
-            string camText = $"Orbit: {yawDeg}° Azimuth, {pitchDeg}° Elevation • Distance: {_cameraDistance:F0} mm";
-            DrawText(context, camText, new Point(14, 32), 10.5, Brushes.DarkGray);
+            string projLabel = IsOrthographic ? "Orthographic (CAD Parallel)" : "3D Perspective";
+            string camText = $"Orbit: {yawDeg}° Azimuth, {pitchDeg}° Elevation • Mode: {projLabel} • Distance: {_cameraDistance:F0} mm";
+            DrawText(context, camText, new Point(14, 32), 10.5, isLight ? PaletteBrush(Color.Parse("#334155")) : Brushes.DarkGray);
 
             if (vm != null)
             {
@@ -2195,27 +2317,32 @@ namespace GammaSandbox.Views
                     string envBadge = $"Environment: {vm.SelectedEnvironmentPreset.Name}" +
                                       (isEnclosureVisible ? " (Enclosure Visible)" : " (Enclosure Hidden)") +
                                       $" • Medium: {vm.AtmosphereDisplayName}";
-                    DrawText(context, envBadge, new Point(14, 49), 10.5, new SolidColorBrush(Color.Parse("#A78BFA")));
+                    DrawText(context, envBadge, new Point(14, 49), 10.5, isLight ? PaletteBrush(Color.Parse("#6D28D9")) : PaletteBrush(Color.Parse("#A78BFA")));
                 }
                 else
                 {
                     string envBadge = $"Environment: Bare • Medium: {vm.AtmosphereDisplayName}";
-                    DrawText(context, envBadge, new Point(14, 49), 10.5, new SolidColorBrush(Color.Parse("#94A3B8")));
+                    DrawText(context, envBadge, new Point(14, 49), 10.5, isLight ? PaletteBrush(Color.Parse("#475569")) : PaletteBrush(Color.Parse("#94A3B8")));
                 }
             }
 
             if(vm != null && vm.SelectedDetectorPresetId is not ("nai-3x3" or "hpge-bulletized"))
-                DrawText(context, $"{GammaSandbox.Models.DetectorLibrary.GetMaterial(vm.DetectorMaterial).Label} · {vm.CrystalShape} · {vm.BrowserDetectorPreset?.DimensionsLabel}",new Point(14,67),10.5,GetCrystalTheme(vm).contourPen.Brush ?? Brushes.SlateGray);
+                DrawText(context, $"{GammaSandbox.Models.DetectorLibrary.GetMaterial(vm.DetectorMaterial).Label} · {vm.CrystalShape} · {vm.BrowserDetectorPreset?.DimensionsLabel}",new Point(14,67),10.5, isLight ? PaletteBrush(Color.Parse("#0369A1")) : (GetCrystalTheme(vm).contourPen.Brush ?? Brushes.SlateGray));
+            if (vm?.IsCompositeFoilSource == true)
+                DrawText(context, "Composite foil disc: Pt 25.4 · Kapton 65 · Al 25.4 · Mylar 254 µm | planar Ø3 mm deposit",
+                    new Point(14, 85), 10.5, isLight ? Brushes.DarkSlateGray : Brushes.LightGray);
             // Top-right: Floating Particle Legend HUD Card
-            RenderParticleLegendCard(context, w, vm);
+            RenderParticleLegendCard(context, w, vm, isLight);
 
             // Bottom-right: Mouse Controls Guide
-            string guide = "Mouse: Left-Drag: Orbit | Right-Drag: Pan | Wheel: Zoom | Double-Click: Reset View";
-            DrawText(context, guide, new Point(Math.Max(14, w - 460), h - 20), 10.0, Brushes.Gray);
+            string guide = $"Mouse: Left-Drag: Orbit | Right-Drag: Pan | Wheel: Zoom | Double-Click: Reset | Mode: {(IsOrthographic ? "Orthographic" : "Perspective")}";
+            DrawText(context, guide, new Point(Math.Max(14, w - 540), h - 20), 10.0, isLight ? PaletteBrush(Color.Parse("#475569")) : Brushes.Gray);
         }
 
-        private void RenderParticleLegendCard(DrawingContext context, double w, MainViewModel? vm)
+        private void RenderParticleLegendCard(DrawingContext context, double w, MainViewModel? vm, bool isLight = false)
         {
+            if (IsPureGeometryPreview) return;
+
             double cardWidth = 225;
             double cardHeight = 176;
             double cardX = w - cardWidth - 14;
@@ -2223,16 +2350,18 @@ namespace GammaSandbox.Views
 
             if (cardX < 260) return; // Hide on very narrow viewport to prevent overlapping status badge
 
-            var cardBg = new SolidColorBrush(Color.FromArgb(235, 15, 23, 42)); // Deep slate #0F172A
-            var cardBorder = new Pen(new SolidColorBrush(Color.FromArgb(200, 51, 65, 85)), 1.0); // Slate #334155
+            var cardBg = isLight
+                ? PaletteBrush(Color.FromArgb(240, 248, 250, 252))
+                : PaletteBrush(Color.FromArgb(235, 15, 23, 42)); // Deep slate #0F172A
+            var cardBorder = new Pen(PaletteBrush(isLight ? Color.FromArgb(200, 203, 213, 225) : Color.FromArgb(200, 51, 65, 85)), 1.0);
 
             context.DrawRectangle(cardBg, cardBorder, new Rect(cardX, cardY, cardWidth, cardHeight), 6, 6);
 
             // Title & Hint
-            DrawText(context, "Particle Tracks", new Point(cardX + 10, cardY + 6), 11.0, new SolidColorBrush(Color.Parse("#CBD5E1")), true);
-            DrawText(context, "(Click row to filter)", new Point(cardX + 10, cardY + 20), 9.0, new SolidColorBrush(Color.Parse("#64748B")), false);
+            DrawText(context, "Particle Tracks", new Point(cardX + 10, cardY + 6), 11.0, isLight ? PaletteBrush(Color.Parse("#0F172A")) : PaletteBrush(Color.Parse("#CBD5E1")), true);
+            DrawText(context, "(Click row to filter)", new Point(cardX + 10, cardY + 20), 9.0, PaletteBrush(Color.Parse("#64748B")), false);
 
-            context.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(120, 51, 65, 85)), 1.0),
+            context.DrawLine(new Pen(PaletteBrush(isLight ? Color.FromArgb(120, 203, 213, 225) : Color.FromArgb(120, 51, 65, 85)), 1.0),
                 new Point(cardX + 10, cardY + 34), new Point(cardX + cardWidth - 10, cardY + 34));
 
             bool showGammas = vm?.ShowGammas ?? ShowGammas;
@@ -2241,6 +2370,13 @@ namespace GammaSandbox.Views
             bool showAlphas = vm?.ShowAlphas ?? ShowAlphas;
             bool showHits = vm?.ShowHits ?? ShowHits;
             bool showSourcePoints = vm?.ShowSourcePoints ?? ShowSourcePoints;
+
+            var gammaColor = vm?.ColorSettings?.GammaTrackColor ?? Color.Parse("#22C55E");
+            var electronColor = vm?.ColorSettings?.ElectronTrackColor ?? Color.Parse("#EF4444");
+            var positronColor = vm?.ColorSettings?.PositronTrackColor ?? Color.Parse("#38BDF8");
+            var alphaColor = vm?.ColorSettings?.AlphaTrackColor ?? Color.Parse("#F59E0B");
+            var hitColor = vm?.ColorSettings?.HitMarkerColor ?? Color.Parse("#FBBF24");
+            var srcPtColor = vm?.ColorSettings?.SourcePointColor ?? Color.Parse("#E879F9");
 
             double rowY = cardY + 36;
             const double rowH = 22;
@@ -2256,14 +2392,15 @@ namespace GammaSandbox.Views
 
                 if (isVisible)
                 {
-                    context.FillRectangle(new SolidColorBrush(Color.FromArgb(60, activeColor.R, activeColor.G, activeColor.B)), boxRect, 3);
-                    context.DrawRectangle(null, new Pen(new SolidColorBrush(activeColor), 1.2), boxRect, 3);
-                    DrawText(context, "✓", new Point(boxX + 2.5, boxY - 1.5), 10.0, new SolidColorBrush(activeTextColor), true);
+                    context.FillRectangle(PaletteBrush(Color.FromArgb(isLight ? (byte)40 : (byte)60, activeColor.R, activeColor.G, activeColor.B)), boxRect, 3);
+                    context.DrawRectangle(null, new Pen(PaletteBrush(activeColor), 1.2), boxRect, 3);
+                    Color tickColor = isLight ? GetHighContrastTextColor(activeTextColor) : activeTextColor;
+                    DrawText(context, "✓", new Point(boxX + 2.5, boxY - 1.5), 10.0, PaletteBrush(tickColor), true);
                 }
                 else
                 {
-                    context.FillRectangle(new SolidColorBrush(Color.FromArgb(40, 51, 65, 85)), boxRect, 3);
-                    context.DrawRectangle(null, new Pen(new SolidColorBrush(Color.Parse("#475569")), 1.0), boxRect, 3);
+                    context.FillRectangle(PaletteBrush(isLight ? Color.FromArgb(40, 203, 213, 225) : Color.FromArgb(40, 51, 65, 85)), boxRect, 3);
+                    context.DrawRectangle(null, new Pen(PaletteBrush(isLight ? Color.Parse("#94A3B8") : Color.Parse("#475569")), 1.0), boxRect, 3);
                 }
 
                 // Icon preview (line or dot)
@@ -2274,68 +2411,73 @@ namespace GammaSandbox.Views
                 }
                 else
                 {
-                    context.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#475569")), 1.2),
+                    context.DrawLine(new Pen(PaletteBrush(isLight ? Color.Parse("#94A3B8") : Color.Parse("#475569")), 1.2),
                         new Point(iconCenter.X - 7, iconCenter.Y), new Point(iconCenter.X + 7, iconCenter.Y));
                 }
 
                 // Label
                 IBrush textBrush = isVisible 
-                    ? new SolidColorBrush(activeTextColor) 
-                    : new SolidColorBrush(Color.Parse("#64748B"));
+                    ? PaletteBrush(isLight ? GetHighContrastTextColor(activeTextColor) : activeTextColor)
+                    : PaletteBrush(isLight ? Color.Parse("#94A3B8") : Color.Parse("#64748B"));
                 DrawText(context, label, new Point(cardX + 50, curY + 3), 10.5, textBrush, isVisible);
             }
 
-            // 1. Photon (Gamma & X-Ray) (Green)
-            DrawFilterRow(0, showGammas, "γ  Photon (Gamma / X-Ray)", Color.Parse("#22C55E"), Color.Parse("#4ADE80"), pt =>
+            double legendGammaThick = Math.Clamp(vm?.ColorSettings?.GammaTrackThickness ?? 2.0, 1.0, 4.0);
+            double legendElectronThick = Math.Clamp(vm?.ColorSettings?.ElectronTrackThickness ?? 1.8, 1.0, 4.0);
+            double legendPositronThick = Math.Clamp(vm?.ColorSettings?.PositronTrackThickness ?? 1.8, 1.0, 4.0);
+            double legendAlphaThick = Math.Clamp(vm?.ColorSettings?.AlphaTrackThickness ?? 2.4, 1.0, 4.0);
+
+            // 1. Photon (Gamma & X-Ray)
+            DrawFilterRow(0, showGammas, "γ  Photon (Gamma / X-Ray)", gammaColor, gammaColor, pt =>
             {
-                var brush = new SolidColorBrush(Color.Parse("#22C55E"));
-                context.DrawLine(new Pen(brush, 2.0), new Point(pt.X - 7, pt.Y), new Point(pt.X + 7, pt.Y));
+                var brush = PaletteBrush(gammaColor);
+                context.DrawLine(new Pen(brush, legendGammaThick), new Point(pt.X - 7, pt.Y), new Point(pt.X + 7, pt.Y));
                 context.DrawEllipse(brush, null, pt, 2.5, 2.5);
             });
 
-            // 2. Electron / Beta (Red)
-            DrawFilterRow(1, showElectrons, "e⁻ Electron / Beta", Color.Parse("#EF4444"), Color.Parse("#F87171"), pt =>
+            // 2. Electron / Beta
+            DrawFilterRow(1, showElectrons, "e⁻ Electron / Beta", electronColor, electronColor, pt =>
             {
-                var brush = new SolidColorBrush(Color.Parse("#EF4444"));
-                context.DrawLine(new Pen(brush, 1.8), new Point(pt.X - 7, pt.Y), new Point(pt.X + 7, pt.Y));
+                var brush = PaletteBrush(electronColor);
+                context.DrawLine(new Pen(brush, legendElectronThick), new Point(pt.X - 7, pt.Y), new Point(pt.X + 7, pt.Y));
                 context.DrawEllipse(brush, null, pt, 2.2, 2.2);
             });
 
-            // 3. Positron (Sky Blue)
-            DrawFilterRow(2, showPositrons, "e⁺ Positron", Color.Parse("#38BDF8"), Color.Parse("#38BDF8"), pt =>
+            // 3. Positron
+            DrawFilterRow(2, showPositrons, "e⁺ Positron", positronColor, positronColor, pt =>
             {
-                var brush = new SolidColorBrush(Color.Parse("#38BDF8"));
-                context.DrawLine(new Pen(brush, 1.8), new Point(pt.X - 7, pt.Y), new Point(pt.X + 7, pt.Y));
+                var brush = PaletteBrush(positronColor);
+                context.DrawLine(new Pen(brush, legendPositronThick), new Point(pt.X - 7, pt.Y), new Point(pt.X + 7, pt.Y));
                 context.DrawEllipse(brush, null, pt, 2.2, 2.2);
             });
 
-            // 4. Alpha / Recoil Ion (Amber)
-            DrawFilterRow(3, showAlphas, "α   Alpha / Recoil", Color.Parse("#F59E0B"), Color.Parse("#FBBF24"), pt =>
+            // 4. Alpha / Recoil Ion
+            DrawFilterRow(3, showAlphas, "α   Alpha / Recoil", alphaColor, alphaColor, pt =>
             {
-                var brush = new SolidColorBrush(Color.Parse("#F59E0B"));
-                context.DrawLine(new Pen(brush, 2.2), new Point(pt.X - 7, pt.Y), new Point(pt.X + 7, pt.Y));
+                var brush = PaletteBrush(alphaColor);
+                context.DrawLine(new Pen(brush, legendAlphaThick), new Point(pt.X - 7, pt.Y), new Point(pt.X + 7, pt.Y));
                 context.DrawEllipse(brush, null, pt, 2.5, 2.5);
             });
 
-            // 5. Interaction Hit (Edep) (Gold)
-            DrawFilterRow(4, showHits, "◈  Hit Marker (Edep)", Color.Parse("#FBBF24"), Color.Parse("#FDE047"), pt =>
+            // 5. Interaction Hit (Edep)
+            DrawFilterRow(4, showHits, "◈  Hit Marker (Edep)", hitColor, hitColor, pt =>
             {
-                var brush = new SolidColorBrush(Color.Parse("#FBBF24"));
+                var brush = PaletteBrush(hitColor);
                 context.DrawEllipse(brush, null, pt, 3.2, 3.2);
                 context.DrawEllipse(null, new Pen(brush, 1.2), pt, 6.0, 6.0);
             });
 
-            // 6. Source Emission Point (Fuchsia #E879F9)
-            DrawFilterRow(5, showSourcePoints, "✦  Source Emission Point", Color.Parse("#E879F9"), Color.Parse("#F0ABFC"), pt =>
+            // 6. Source Emission Point
+            DrawFilterRow(5, showSourcePoints, "✦  Source Emission Point", srcPtColor, srcPtColor, pt =>
             {
-                var brush = new SolidColorBrush(Color.Parse("#E879F9"));
+                var brush = PaletteBrush(srcPtColor);
                 context.DrawEllipse(brush, null, pt, 3.0, 3.0);
                 context.DrawLine(new Pen(brush, 1.2), new Point(pt.X - 5, pt.Y), new Point(pt.X + 5, pt.Y));
                 context.DrawLine(new Pen(brush, 1.2), new Point(pt.X, pt.Y - 5), new Point(pt.X, pt.Y + 5));
             });
         }
 
-        private static void DrawText(DrawingContext context, string text, Point origin, double fontSize, IBrush brush, bool bold = false)
+        private void DrawText(DrawingContext context, string text, Point origin, double fontSize, IBrush brush, bool bold = false)
         {
             var formatted = new FormattedText(
                 text,
@@ -2343,7 +2485,7 @@ namespace GammaSandbox.Views
                 FlowDirection.LeftToRight,
                 new Typeface("Segoe UI, -apple-system, Roboto, sans-serif", FontStyle.Normal, bold ? FontWeight.SemiBold : FontWeight.Normal),
                 fontSize,
-                brush);
+                PaletteTextBrush(brush));
             context.DrawText(formatted, origin);
         }
 

@@ -2,14 +2,15 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:GammaSandbox.ViewModels"
         xmlns:models="using:GammaSandbox.Models"
+        xmlns:views="using:GammaSandbox.Views"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="1040" d:DesignHeight="730"
         x:Class="GammaSandbox.Views.ExperimentSetupDialog"
         x:DataType="vm:MainViewModel"
         Title="Experiment Setup — Hardware, Geometry &amp; Physics Configuration"
-        Width="1140" Height="740"
-        MinWidth="1040" MinHeight="580"
+        Width="1280" Height="840"
+        MinWidth="1040" MinHeight="620"
         WindowStartupLocation="CenterOwner">
     <Window.Resources>
         <SolidColorBrush x:Key="CardBackground" Color="#F8FAFC" />
@@ -107,8 +108,9 @@
             </Grid>
         </Border>
 
-        <!-- Central Configuration Subsystems -->
-        <TabControl x:Name="SetupTabControl" Margin="16,10,16,8">
+        <!-- Central Configuration Subsystems & Live Geometry Visualizer -->
+        <Grid ColumnDefinitions="*,6,460" Margin="16,10,16,8">
+            <TabControl x:Name="SetupTabControl" Grid.Column="0" Margin="0">
             <!-- Tab 1: Source & Nuclides -->
             <TabItem x:Name="SourceTab" Header="☢️ Source">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,10,0">
@@ -441,9 +443,9 @@
                                         <TextBlock Text="{Binding StandoffLabelText}" FontSize="11" Opacity="0.8"/>
                                         <TextBox Tag="StandoffDistanceMm" Text="{Binding StandoffDistanceMm, Mode=TwoWay}"/>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
+                                    <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3" IsVisible="{Binding !EncapsulationEnabled}">
                                         <TextBlock Text="Disk Radius (mm):" FontSize="11" Opacity="0.8"/>
-                                        <TextBox Tag="SourceDiskRadiusMm" Text="{Binding SourceDiskRadiusMm, Mode=TwoWay}"/>
+                                        <TextBox IsEnabled="{Binding !EncapsulationEnabled}" Tag="SourceDiskRadiusMm" Text="{Binding SourceDiskRadiusMm, Mode=TwoWay}"/>
                                     </StackPanel>
                                 </Grid>
 
@@ -452,7 +454,7 @@
                                     <StackPanel Spacing="8">
                                         <Grid ColumnDefinitions="*,Auto">
                                             <TextBlock Grid.Column="0" Text="🛡️ Physical Encapsulation &amp; Check Source Mount" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center"/>
-                                            <CheckBox Tag="EncapsulationInverted" Grid.Column="1" Content="Invert (Backing/Epoxy faces detector)" IsChecked="{Binding EncapsulationInverted, Mode=TwoWay}" FontSize="11" Margin="8,0,0,0" ToolTip.Tip="Flips source 180° around Y-axis so backing/epoxy faces detector entrance window"/>
+                                            <CheckBox Tag="EncapsulationInverted" Grid.Column="1" Content="Invert capsule" IsChecked="{Binding EncapsulationInverted, Mode=TwoWay}" FontSize="11" Margin="8,0,0,0" ToolTip.Tip="Flip the complete source stack 180° around its local Y axis so the rear backing faces the detector"/>
                                         </Grid>
 
                                         <!-- Specs Summary of Selected Form Factor (Visible when !IsCustomEncapsulation) -->
@@ -460,9 +462,11 @@
                                                 CornerRadius="6" Padding="10,8" IsVisible="{Binding !IsCustomEncapsulation}">
                                             <StackPanel Spacing="6">
                                                 <TextBlock Text="{Binding SelectedEncapsulationPreset.Subtitle}" FontSize="10.5" Opacity="0.8" TextWrapping="Wrap"/>
+                                                <TextBlock IsVisible="{Binding IsCompositeFoilSource}" FontSize="11" TextWrapping="Wrap"
+                                                           Text="Rear → front: Pt (21.45 g/cm³), Kapton (1.42), Al (2.6989), Mylar (1.38). Emission is a zero-thickness plane, 0.2794 mm behind the front face. Standoff locates the front face; inversion flips the complete stack. The 2D schematic uses true physical scale; scroll over an interface to zoom into micron-thick foils."/>
 
                                                 <!-- Form Factor Dimension & Material Specs (When Encapsulated) -->
-                                                <Grid ColumnDefinitions="*,*,*,*" IsVisible="{Binding EncapsulationEnabled}">
+                                                <Grid ColumnDefinitions="*,*,*,*" IsVisible="{Binding ShowLegacyEncapsulationSummary}">
                                                     <!-- Body / Ring -->
                                                     <StackPanel Grid.Column="0" Spacing="2">
                                                         <TextBlock Text="Body / Mount" FontSize="10" FontWeight="SemiBold" Opacity="0.6"/>
@@ -1359,5 +1363,75 @@
                 </ScrollViewer>
             </TabItem>
         </TabControl>
+
+        <!-- Column Splitter -->
+        <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" VerticalAlignment="Stretch"
+                      Background="#CBD5E1" CornerRadius="2"
+                      ToolTip.Tip="Drag to resize geometry preview pane"/>
+
+        <!-- Right Column: Interactive Live Geometry Preview -->
+        <Border Grid.Column="2" x:Name="GeometryPreviewPane"
+                Background="{DynamicResource CardBackground}"
+                BorderBrush="#CBD5E1" BorderThickness="1"
+                CornerRadius="8" Padding="10">
+            <Grid RowDefinitions="Auto,*,Auto">
+                <!-- Preview Header with 2D / 3D Switch, Reset, and Color Picker -->
+                <Border Grid.Row="0" Classes="viewport-toolbar" Margin="0,0,0,8">
+                <WrapPanel Orientation="Horizontal">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <TextBlock Text="Geometry preview" Margin="0,0,12,0" FontWeight="Bold" FontSize="12.5" VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <RadioButton x:Name="Preview2DButton" Content="2D Schematic"
+                                     IsChecked="True" GroupName="DialogPreviewModeGroup" FontSize="11" Padding="6,2"
+                                     Click="OnPreview2DModeClicked" ToolTip.Tip="Technical 2D cross-section schematic"/>
+                        <RadioButton x:Name="Preview3DButton" Content="3D View"
+                                     GroupName="DialogPreviewModeGroup" FontSize="11" Padding="6,2"
+                                     Click="OnPreview3DModeClicked" ToolTip.Tip="Interactive 3D geometry perspective"/>
+                        <Button x:Name="ResetPreviewViewButton" Content="Reset view"
+                                FontSize="10.5" Padding="6,2" Height="24"
+                                VerticalAlignment="Center" VerticalContentAlignment="Center"
+                                Click="OnResetPreviewViewClicked"
+                                ToolTip.Tip="Reset pan and zoom"/>
+                        <Button Content="Theme &amp; colors" FontSize="11" Padding="6,2" Height="24"
+                                VerticalAlignment="Center" VerticalContentAlignment="Center"
+                                ToolTip.Tip="Viewport theme and colors">
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedRight">
+                                    <views:ColorThemePickerControl />
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </WrapPanel>
+                </Border>
+
+                <!-- Viewport Content Area -->
+                <Panel Grid.Row="1" ClipToBounds="True">
+                    <!-- 2D Schematic View -->
+                    <views:DetectorSchematicControl x:Name="DialogSchematicPreview"
+                                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                    IsVisible="True" ShowOverlays="False"/>
+
+                    <!-- 3D Perspective View (configured for pure geometry preview) -->
+                    <views:EventDisplay3DControl x:Name="Dialog3DPreview"
+                                                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                 IsVisible="False"
+                                                 IsPureGeometryPreview="True"
+                                                 ShowGammas="False" ShowElectrons="False"
+                                                 ShowPositrons="False" ShowAlphas="False"
+                                                 ShowHits="False" ShowSourcePoints="True"/>
+                </Panel>
+
+                <!-- Helpful Footer Note -->
+                <Border Grid.Row="2" Background="{DynamicResource SystemChromeLowColor}"
+                        CornerRadius="4" Padding="8,4" Margin="0,6,0,0">
+                    <TextBlock Text="💡 Live visualization updates as you edit parameters. Drag to pan/orbit, scroll to zoom."
+                               FontSize="10" Opacity="0.75" HorizontalAlignment="Center"/>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
     </DockPanel>
 </Window>

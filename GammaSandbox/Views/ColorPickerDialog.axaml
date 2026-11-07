@@ -1,0 +1,48 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="GammaSandbox.Views.ColorPickerDialog"
+        Title="Choose color"
+        Width="430" Height="540"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+
+    <Grid RowDefinitions="Auto,*,Auto" Margin="14">
+        <!-- Header -->
+        <Border Grid.Row="0" Background="{DynamicResource SystemChromeLowColor}" CornerRadius="6" Padding="12,10" Margin="0,0,0,10">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock x:Name="TargetTitleText" Text="Select Color" FontWeight="Bold" FontSize="13"/>
+                </StackPanel>
+                <!-- Color Comparison -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock Text="Original" FontSize="9.5" HorizontalAlignment="Center" Foreground="{DynamicResource SystemBaseMediumColor}"/>
+                        <Border x:Name="OriginalBadge" Width="36" Height="24" CornerRadius="4" BorderThickness="1" BorderBrush="#94A3B8"/>
+                    </StackPanel>
+                    <TextBlock Text="➔" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource SystemBaseMediumColor}"/>
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock Text="New" FontSize="9.5" HorizontalAlignment="Center" Foreground="{DynamicResource SystemBaseMediumColor}"/>
+                        <Border x:Name="NewBadge" Width="36" Height="24" CornerRadius="4" BorderThickness="1" BorderBrush="#94A3B8"/>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Avalonia ColorView (Interactive 2D Spectrum & Gradient Map) -->
+        <Border Grid.Row="1" Background="{DynamicResource SystemChromeLowColor}" CornerRadius="6" Padding="10">
+            <ColorView x:Name="PickerColorView"
+                       IsAlphaEnabled="False"
+                       IsAlphaVisible="False"
+                       IsColorSpectrumVisible="True"
+                       IsColorPaletteVisible="True"
+                       IsColorComponentsVisible="True"
+                       ColorSpectrumShape="Box"/>
+        </Border>
+
+        <!-- Actions -->
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" Margin="0,12,0,0">
+            <Button Grid.Column="1" Content="Cancel" Width="80" Height="30" Margin="0,0,8,0" Click="OnCancelClicked" IsCancel="True"/>
+            <Button Grid.Column="2" Classes="accent" Content="Apply Color" Width="95" Height="30" Click="OnApplyClicked" IsDefault="True"/>
+        </Grid>
+    </Grid>
+</Window>
