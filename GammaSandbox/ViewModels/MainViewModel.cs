@@ -646,6 +646,7 @@ namespace GammaSandbox.ViewModels
 
         public MainViewModel(bool isWorkingCopy)
         {
+            _rois.CollectionChanged += (_, _) => OnPropertyChanged(nameof(RoiSummaryBadge));
             _isWorkingCopy = isWorkingCopy;
             // UI-owned view models publish spectrum and collection changes on that dispatcher.
             // Standalone/headless acquisition callers do not need a dispatcher pump.
@@ -3517,8 +3518,13 @@ namespace GammaSandbox.ViewModels
                 }
             }
             NotifyBatchIncrement();
-            RefreshExpectedEmissionLines();
-            UpdateRoiSeedingForCurrentMode();
+            // The transaction decides which analysis needs refreshing after all fields
+            // are applied. An analysis-only setting must not replace existing ROIs.
+            if (!_isApplyingTransaction)
+            {
+                RefreshExpectedEmissionLines();
+                UpdateRoiSeedingForCurrentMode();
+            }
             OnPropertyChanged(nameof(TotalCocktailActivityKBq));
             OnPropertyChanged(nameof(TotalCocktailActivityText));
             OnPropertyChanged(nameof(TotalCocktailExpectedDecays));
@@ -4752,6 +4758,7 @@ namespace GammaSandbox.ViewModels
         // Quantitative ROI Properties
         public ObservableCollection<RoiRecord> Rois => _rois;
         public bool HasRois => _rois.Count > 0;
+        public string RoiSummaryBadge => $"{_rois.Count} ROIs ({_rois.Count(r => r.HasDetectedPeak)} detected)";
 
         public RoiRecord? SelectedRoi
         {
@@ -4785,7 +4792,14 @@ namespace GammaSandbox.ViewModels
         public int RoiBackgroundWidthChannels
         {
             get => _roiBackgroundWidthChannels;
-            set => SetField(ref _roiBackgroundWidthChannels, value);
+            set
+            {
+                if (SetField(ref _roiBackgroundWidthChannels, Math.Clamp(value, 1, 64)))
+                {
+                    if (_rois.Count > 0) RecalculateRois();
+                    SpectrumDisplayOptionsChanged?.Invoke();
+                }
+            }
         }
 
         public bool RecordTrajectories
@@ -6254,7 +6268,7 @@ namespace GammaSandbox.ViewModels
         public void AutoFindPeaks(double sensitivitySigma = 2.0)
         {
             if (_currentSpectrum == null) return;
-            var detected = _currentSpectrum.AutoFindPeaks(sensitivitySigma, useSmeared: true);
+            var detected = _currentSpectrum.AutoFindPeaks(sensitivitySigma, useSmeared: true, bgWidth: _roiBackgroundWidthChannels);
             if (detected.Count == 0) return;
 
             string[] palette = { "#38BDF8", "#F59E0B", "#10B981", "#A855F7", "#EC4899", "#06B6D4", "#F97316" };
@@ -6350,32 +6364,38 @@ namespace GammaSandbox.ViewModels
             for (int i = 0; i < _rois.Count; i++)
             {
                 var old = _rois[i];
+                // Keep the original valley updates for well-sampled peaks; preserve
+                // fixed manual and narrow-response windows by channel index.
                 bool snap = !old.IsManual && old.SnapToValleys;
-                double low = !snap
-                    ? old.LowerEnergyKeV
-                    : (old.NominalLowerEnergyKeV > 0 || old.NominalUpperEnergyKeV > 0 ? old.NominalLowerEnergyKeV : old.LowerEnergyKeV);
-                double high = !snap
-                    ? old.UpperEnergyKeV
-                    : (old.NominalUpperEnergyKeV > 0 ? old.NominalUpperEnergyKeV : old.UpperEnergyKeV);
-                var updated = _currentSpectrum.CalculateRoiByEnergy(low, high, _roiBackgroundWidthChannels, useSmeared: true, snapToValleys: snap);
+                double low = old.LowerEnergyKeV;
+                double high = old.UpperEnergyKeV;
+                var updated = snap
+                    ? _currentSpectrum.CalculateRoiByEnergy(old.NominalLowerEnergyKeV, old.NominalUpperEnergyKeV,
+                        _roiBackgroundWidthChannels, useSmeared: true, snapToValleys: true)
+                    : _currentSpectrum.CalculateRoi(old.LowerChannel, old.UpperChannel,
+                        _roiBackgroundWidthChannels, useSmeared: true, snapToValleys: false,
+                        backgroundGap: old.BackgroundGapChannels);
                 updated.Id = old.Id;
                 updated.ColorHex = old.ColorHex;
                 updated.IsManual = old.IsManual;
                 updated.SnapToValleys = snap;
-                updated.NominalLowerEnergyKeV = low;
-                updated.NominalUpperEnergyKeV = high;
+                updated.NominalLowerEnergyKeV = old.NominalLowerEnergyKeV;
+                updated.NominalUpperEnergyKeV = old.NominalUpperEnergyKeV;
+                updated.LibraryLineEnergies = (double[])old.LibraryLineEnergies.Clone();
                 if (!snap)
                 {
                     updated.LowerEnergyKeV = low;
                     updated.UpperEnergyKeV = high;
                 }
-                updated.Label = DetermineRoiLabel(updated);
+                _currentSpectrum.UpdatePeakDetection(updated);
+                _currentSpectrum.EvaluateRoiFepe(updated);
+                updated.Label = old.IsGroupedLibraryRegion ? old.Label : DetermineRoiLabel(updated);
 
                 old.CopyFrom(updated);
-                _rois[i] = old;
             }
 
             OnPropertyChanged(nameof(HasRois));
+            OnPropertyChanged(nameof(RoiSummaryBadge));
             UpdateExpectedEmissionLineCounts();
             SpectrumDisplayOptionsChanged?.Invoke();
         }
@@ -6491,17 +6511,22 @@ namespace GammaSandbox.ViewModels
             sb.AppendLine($"# Calibration: {_currentSpectrum.KeVPerChannel:F6} keV/channel (0 - {_currentSpectrum.MaxEnergyKeV:F1} keV)");
             sb.AppendLine("# Efficiency uncertainty: " + EfficiencyAssessment.UncertaintyNote);
             sb.AppendLine("# Apparent efficiencies use the identified gamma's emitted-photon denominator and may contain other ROI contributions.");
-            sb.AppendLine("# Continuum Subtraction: ANSI N42.14 Trapezoidal Linear Step Baseline");
+            sb.AppendLine("# Continuum Subtraction: fixed external sidebands with a linear continuum; one-sided constant fallback at spectrum edges");
             sb.AppendLine("# ====================================================================");
-            sb.AppendLine("ID,Label,LowerEnergy_keV,UpperEnergy_keV,CentroidEnergy_keV,CentroidChannel,FWHM_keV,Resolution_Pct,GrossCounts,BackgroundCounts,NetCounts,NetUncertainty_1Sigma,PhysicalNetCounts,PhysicalNetUncertainty,NetCPS,NetCPSUncertainty_1Sigma,ExpectedPhotonsEmitted,FEPE_Pct,FEPEUncertainty_Pct," + EfficiencyCsvColumns);
+            sb.AppendLine("ID,Label,LowerEnergy_keV,UpperEnergy_keV,CentroidEnergy_keV,CentroidChannel,FWHM_keV,Resolution_Pct,GrossCounts,BackgroundCounts,NetCounts,NetUncertainty_1Sigma,PhysicalNetCounts,PhysicalNetUncertainty,NetCPS,NetCPSUncertainty_1Sigma,ExpectedPhotonsEmitted,FEPE_Pct,FEPEUncertainty_Pct," + EfficiencyCsvColumns + ",LeftBackgroundStartChannel,LeftBackgroundEndChannel,RightBackgroundStartChannel,RightBackgroundEndChannel,BackgroundGapChannels,BackgroundStatus,PeakStatus,HasDetectedPeak,LibraryLineCount,LibraryEnergies_keV");
 
             foreach (var roi in _rois)
             {
                 string photonsStr = roi.Efficiency.CanCalculate ? CsvNumber(roi.ExpectedPhotonsEmitted, "F2") : "";
                 string fepeStr = roi.HasIsolatedGammaLine ? CsvNumber(roi.FepePercent) : "";
                 string fepeUncStr = roi.HasIsolatedGammaLine ? CsvNumber(roi.FepePercentUncertainty) : "";
-                sb.AppendLine(FormattableString.Invariant($"{roi.Id},{CsvField(roi.Label)},{roi.LowerEnergyKeV:F2},{roi.UpperEnergyKeV:F2},{roi.CentroidEnergyKeV:F2},{roi.CentroidChannel:F2},{roi.FwhmKeV:F2},{roi.ResolutionPercent:F2},{roi.GrossCounts:F0},{roi.BackgroundCounts:F1},{roi.NetCounts:F1},{roi.NetCountsUncertainty:F1},{roi.PhysicalNetCounts:F1},{roi.PhysicalNetUncertainty:F1},{roi.NetCPS:F2},{roi.NetCPSUncertainty:F2},{photonsStr},{fepeStr},{fepeUncStr},") +
-                    EfficiencyCsvFields(roi.Efficiency, roi.NetCounts, roi.NetCountsUncertainty, roi.IsManual));
+                string centroidStr = roi.CanShowPeakShape ? CsvNumber(roi.CentroidEnergyKeV, "F2") : "";
+                string channelStr = roi.CanShowPeakShape ? CsvNumber(roi.CentroidChannel, "F2") : "";
+                string widthStr = roi.CanShowPeakShape ? CsvNumber(roi.FwhmKeV, "F2") : "";
+                string resolutionStr = roi.CanShowPeakShape ? CsvNumber(roi.ResolutionPercent, "F2") : "";
+                sb.AppendLine(FormattableString.Invariant($"{roi.Id},{CsvField(roi.Label)},{roi.LowerEnergyKeV:F2},{roi.UpperEnergyKeV:F2},{centroidStr},{channelStr},{widthStr},{resolutionStr},{roi.GrossCounts:F0},{roi.BackgroundCounts:F1},{roi.NetCounts:F1},{roi.NetCountsUncertainty:F1},{roi.PhysicalNetCounts:F1},{roi.PhysicalNetUncertainty:F1},{roi.NetCPS:F2},{roi.NetCPSUncertainty:F2},{photonsStr},{fepeStr},{fepeUncStr},") +
+                    EfficiencyCsvFields(roi.Efficiency, roi.NetCounts, roi.NetCountsUncertainty, roi.IsManual) +
+                    FormattableString.Invariant($",{roi.LeftBackgroundStartChannel},{roi.LeftBackgroundEndChannel},{roi.RightBackgroundStartChannel},{roi.RightBackgroundEndChannel},{roi.BackgroundGapChannels},{CsvField(roi.BackgroundStatus)},{CsvField(roi.PeakStatusDisplay)},{roi.HasDetectedPeak},{roi.LibraryLineEnergies.Length},{CsvField(string.Join(";", roi.LibraryLineEnergies.Select(e => CsvNumber(e, "F3"))))}"));
             }
 
             return sb.ToString();
@@ -6526,8 +6551,8 @@ namespace GammaSandbox.ViewModels
             get
             {
                 int count = _expectedEmissionLines.Count;
-                int matched = _expectedEmissionLines.Count(l => l.HasMatchingRoi);
-                return $"{count} Line{(count == 1 ? "" : "s")} ({matched} Matched)";
+                int detected = _expectedEmissionLines.Count(l => l.HasDetectedPeak);
+                return $"{count} Line{(count == 1 ? "" : "s")} ({detected} detected)";
             }
         }
 
@@ -6930,22 +6955,16 @@ namespace GammaSandbox.ViewModels
             double maxEnergy = _currentSpectrum?.MaxEnergyKeV ?? MaxEnergyKeV;
             string[] palette = { "#38BDF8", "#F59E0B", "#10B981", "#A855F7", "#EC4899", "#06B6D4", "#F97316" };
 
-            var deduplicated = new List<ExpectedEmissionLineItem>();
-            foreach (var item in _expectedEmissionLines)
-            {
-                if (item.EnergyKeV <= 0 || item.EnergyKeV > maxEnergy) continue;
-                if (deduplicated.Count == 0 || Math.Abs(item.EnergyKeV - deduplicated.Last().EnergyKeV) > 2.0)
-                {
-                    deduplicated.Add(item);
-                }
-            }
+            var lines = _expectedEmissionLines.Where(l => l.EnergyKeV > 0 && l.EnergyKeV <= maxEnergy)
+                .OrderBy(l => l.EnergyKeV);
+            var groups = new List<(RoiRecord Roi, List<ExpectedEmissionLineItem> Lines)>();
 
             foreach (var m in manualRois)
             {
                 _rois.Add(m);
             }
 
-            foreach (var item in deduplicated)
+            foreach (var item in lines)
             {
                 double energy = item.EnergyKeV;
 
@@ -6963,7 +6982,7 @@ namespace GammaSandbox.ViewModels
                 double eMax = Math.Min(maxEnergy, energy + deltaE);
 
                 RoiRecord roi = (_currentSpectrum != null)
-                    ? _currentSpectrum.CalculateRoiByEnergy(eMin, eMax, _roiBackgroundWidthChannels)
+                    ? _currentSpectrum.CalculateAutomaticRoi(energy, _roiBackgroundWidthChannels)
                     : new RoiRecord
                     {
                         LowerEnergyKeV = eMin,
@@ -6973,11 +6992,37 @@ namespace GammaSandbox.ViewModels
                         ResolutionPercent = (fwhm / energy) * 100.0
                     };
 
-                string detLabel = DetermineRoiLabel(roi);
-                roi.Label = !string.IsNullOrWhiteSpace(detLabel) && !detLabel.StartsWith("ROI", StringComparison.OrdinalIgnoreCase)
-                    ? detLabel
-                    : (!string.IsNullOrWhiteSpace(item.Label) ? item.Label : $"{item.EnergyKeV:F1} keV");
+                // Group windows that overlap substantially. A shared valley bin in
+                // the resolved NaI Co-60 doublet must not merge its two peaks.
+                if (_currentSpectrum != null && groups.Count > 0)
+                {
+                    var previous = groups[^1];
+                    int overlap = Math.Min(previous.Roi.UpperChannel, roi.UpperChannel)
+                        - Math.Max(previous.Roi.LowerChannel, roi.LowerChannel) + 1;
+                    int narrowerWidth = Math.Min(previous.Roi.UpperChannel - previous.Roi.LowerChannel + 1,
+                        roi.UpperChannel - roi.LowerChannel + 1);
+                    if (overlap >= Math.Max(2, 0.25 * narrowerWidth))
+                    {
+                        var merged = _currentSpectrum.CalculateRoi(Math.Min(previous.Roi.LowerChannel, roi.LowerChannel),
+                            Math.Max(previous.Roi.UpperChannel, roi.UpperChannel), _roiBackgroundWidthChannels,
+                            snapToValleys: false, backgroundGap: Math.Max(previous.Roi.BackgroundGapChannels, roi.BackgroundGapChannels));
+                        previous.Lines.Add(item);
+                        groups[^1] = (merged, previous.Lines);
+                        continue;
+                    }
+                }
+                groups.Add((roi, new List<ExpectedEmissionLineItem> { item }));
+            }
 
+            foreach (var group in groups)
+            {
+                var roi = group.Roi;
+                roi.LibraryLineEnergies = group.Lines.Select(l => l.EnergyKeV).ToArray();
+                _currentSpectrum?.UpdatePeakDetection(roi);
+                _currentSpectrum?.EvaluateRoiFepe(roi);
+                roi.Label = roi.IsGroupedLibraryRegion
+                    ? $"{string.Join(", ", group.Lines.Select(l => l.NuclideName).Distinct())} ({group.Lines.Count} library lines)"
+                    : DetermineRoiLabel(roi);
                 _rois.Add(roi);
             }
 

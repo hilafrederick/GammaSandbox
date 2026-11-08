@@ -187,6 +187,7 @@ public sealed class ExperimentSetupSnapshot
     public int Channels { get; init; }
     public double MaxEnergyKeV { get; init; }
     public long Seed { get; init; }
+    public int RoiBackgroundWidthChannels { get; init; } = 3;
 
     // 8. Physics Settings
     public PhysicsConfiguration Physics { get; init; } = PhysicsConfiguration.Default;
@@ -408,6 +409,7 @@ public sealed class ExperimentSetupSnapshot
         if (BatchIncrementUsesTime != other.BatchIncrementUsesTime) return true;
         if (RequestedBatchTime != other.RequestedBatchTime) return true;
         if (TotalEvents != other.TotalEvents) return true;
+        if (RoiBackgroundWidthChannels != other.RoiBackgroundWidthChannels) return true;
         if (SelectedCocktailPresetIndex != other.SelectedCocktailPresetIndex) return true;
         if (SelectedDiscretePresetIndex != other.SelectedDiscretePresetIndex) return true;
         if (SelectedSpectrumPresetIndex != other.SelectedSpectrumPresetIndex) return true;
@@ -602,6 +604,7 @@ public partial class MainViewModel
             Channels = _channels,
             MaxEnergyKeV = _maxEnergyKeV,
             Seed = _seed,
+            RoiBackgroundWidthChannels = _roiBackgroundWidthChannels,
 
             // 8. Physics Settings
             Physics = _physics
@@ -799,6 +802,7 @@ public partial class MainViewModel
         _channels = snapshot.Channels;
         _maxEnergyKeV = snapshot.MaxEnergyKeV;
         _seed = snapshot.Seed;
+        _roiBackgroundWidthChannels = Math.Clamp(snapshot.RoiBackgroundWidthChannels, 1, 64);
 
         _physics = snapshot.Physics;
 
@@ -847,6 +851,8 @@ public partial class MainViewModel
         bool physicsChanged = newSnapshot.Physics != currentSnapshot.Physics;
         bool resolutionChanged = newSnapshot.HasResolutionCoefficientChanges(currentSnapshot);
         bool linesChanged = newSnapshot.HasExpectedLinesChanges(currentSnapshot);
+        bool roiAnalysisChanged = newSnapshot.RoiBackgroundWidthChannels != currentSnapshot.RoiBackgroundWidthChannels;
+        var selectedRoi = SelectedRoi;
 
         _isApplyingTransaction = true;
         try
@@ -877,6 +883,10 @@ public partial class MainViewModel
         {
             OnResolutionCoefficientsChanged();
         }
+        else if (roiAnalysisChanged && _rois.Count > 0)
+        {
+            RecalculateRois();
+        }
 
         if (geometryChanged)
         {
@@ -888,6 +898,9 @@ public partial class MainViewModel
             RefreshExpectedEmissionLines();
             UpdateExpectedLinesMatchingRois();
         }
+
+        if (roiAnalysisChanged && selectedRoi != null && _rois.Contains(selectedRoi))
+            SelectedRoi = selectedRoi;
 
         SpectrumDisplayOptionsChanged?.Invoke();
         StatusText = "Experiment configuration committed.";
@@ -1071,6 +1084,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(EnergyBinWidthKeV));
         OnPropertyChanged(nameof(EnergyBinWidthText));
         OnPropertyChanged(nameof(Seed));
+        OnPropertyChanged(nameof(RoiBackgroundWidthChannels));
         OnPropertyChanged(string.Empty);
     }
 }

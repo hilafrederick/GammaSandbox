@@ -152,6 +152,15 @@ internal static class EfficiencyReportingRegression
         var window = new MainWindow { DataContext = vm };
         var pane = window.FindControl<Border>("McaBottomPane")!;
         var tabs = window.FindControl<TabControl>("McaBottomTabControl")!;
+        var sampleRoi = vm.Rois.First();
+        string originalRoiLabel = sampleRoi.Label;
+        var sampleLine = vm.ExpectedEmissionLines.First();
+        string originalLineLabel = sampleLine.Label;
+        string longPeakLabel = "Cs-137 photopeak region with a long descriptive name and potential contributions from neighboring gamma lines";
+        string longLineLabel = "Characteristic X-ray emission with a long description that should remain readable without resizing a column";
+        sampleRoi.Label = longPeakLabel;
+        sampleRoi.NotifyAllPropertiesChanged();
+        sampleLine.Label = longLineLabel;
         // A real, offscreen visual root is required for ScrollViewer's attachment
         // bindings. Do not open the main window or start its engine warm-up.
         ((Panel)pane.Parent!).Children.Remove(pane);
@@ -167,8 +176,31 @@ internal static class EfficiencyReportingRegression
             for (int index = 0; index < 2; index++)
             {
                 tabs.SelectedIndex = index;
+                var header = window.FindControl<Grid>(index == 0 ? "RoiHeaderGrid" : "ExpectedHeaderGrid")!;
                 Render(1600, $"efficiency-table-{index}-wide.png");
-                Require(pane.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Apparent"), "Apparent badge must render in both tables");
+                var realizedRows = pane.GetVisualDescendants().OfType<Grid>()
+                    .Where(g => g.Classes.Contains("spectrum-table-row")).ToArray();
+                Require(realizedRows.Length > 0 && realizedRows.All(g => g.ColumnDefinitions.Count == header.ColumnDefinitions.Count &&
+                    Enumerable.Range(0, g.ColumnDefinitions.Count).All(i => g.ColumnDefinitions[i].Width == header.ColumnDefinitions[i].Width)),
+                    "Headers and table rows must retain matching column widths");
+                string longLabel = index == 0 ? longPeakLabel : longLineLabel;
+                var wrappedLabel = pane.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == longLabel);
+                Require(wrappedLabel.Bounds.Height > 25 && wrappedLabel.TextTrimming == Avalonia.Media.TextTrimming.None &&
+                    ((Control)wrappedLabel.Parent!).Bounds.Height >= wrappedLabel.Bounds.Height,
+                    "Long descriptions must expand their row without truncation");
+                Require(ToolTip.GetTip(wrappedLabel) as string == longLabel, "Full-text tooltips must remain available");
+                Require(!pane.GetVisualDescendants().Any(c => c is Control control && control.Classes.Contains("column-resize-handle")),
+                    "Resize handles must not appear in the simplified tables");
+                if (!pane.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Apparent"))
+                {
+                    // Wrapped descriptions may move the photopeak below the viewport.
+                    var list = window.FindControl<ListBox>(index == 0 ? "RoiResultsList" : "ExpectedResultsList")!;
+                    list.ScrollIntoView(index == 0
+                        ? vm.Rois.First(r => r.EfficiencyKindDisplay == "Apparent")
+                        : vm.ExpectedEmissionLines.First(l => l.EfficiencyKindDisplay == "Apparent"));
+                    Dispatcher.UIThread.RunJobs();
+                }
+                Require(pane.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Apparent"), "Apparent badge must remain reachable in both tables");
                 Render(1100, null);
                 var scroll = window.FindControl<ScrollViewer>(index == 0 ? "RoiResultsScroll" : "ExpectedResultsScroll")!;
                 Require(scroll.Extent.Width > scroll.Viewport.Width, "Narrow tables must allow shared header/row horizontal scrolling");
@@ -176,7 +208,14 @@ internal static class EfficiencyReportingRegression
                 Render(1100, $"efficiency-table-{index}-status.png");
             }
         }
-        finally { host.Close(); window.Close(); }
+        finally
+        {
+            sampleRoi.Label = originalRoiLabel;
+            sampleRoi.NotifyAllPropertiesChanged();
+            sampleLine.Label = originalLineLabel;
+            host.Close();
+            window.Close();
+        }
         void Render(int width, string? name)
         {
             host.Width = width;

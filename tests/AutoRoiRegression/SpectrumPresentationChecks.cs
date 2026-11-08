@@ -1,0 +1,111 @@
+using System.Reflection;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using GammaSandbox;
+using GammaSandbox.Models;
+using GammaSandbox.ViewModels;
+using GammaSandbox.Views;
+
+internal static class SpectrumPresentationChecks
+{
+    private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+
+    public static void Run(MainWindow window)
+    {
+        var vm = (MainViewModel)window.DataContext!;
+        var detector = MainViewModel.Presets.Single(p => p.Id == "hpge-bulletized");
+        const int channels = 2048;
+        const double delta = 3000.0 / channels;
+        double[] energies = { 59.54, 661.66, 1173.23, 1332.49, 2505.72 };
+        var raw = new long[channels];
+        foreach (double energy in energies) raw[(int)(energy / delta)] = energy > 2000 ? 1000 : 10000;
+        var mixture = new[] { "Am-241", "Cs-137", "Co-60" }
+            .Select(id => new SourceNuclideItem(RadionuclideLibrary.GetById(id))).ToList();
+        var spectrum = new McaSpectrum(new SimulationResult {
+            Metadata = new SpectrumMetadata { Channels = channels, MaxEnergyKeV = 3000, TotalEvents = 100000, ScoredEvents = raw.Sum() },
+            EdepRaw = raw
+        }, detector.CoeffA, detector.CoeffB, detector.CoeffC, nuclide: mixture[0].Nuclide, nuclideMixture: mixture);
+        // A descending low-energy continuum produces a highly positive grouped area
+        // with a one-sided baseline, but has no local peak-shaped excess.
+        for (int i = 0; i < channels; i++) spectrum.SmearedCounts[i] += Math.Max(500, 10000 - 200 * i);
+        vm.ActiveNuclides.Clear();
+        foreach (var item in mixture) vm.ActiveNuclides.Add(item);
+        typeof(MainViewModel).GetField("_currentSpectrum", PrivateInstance)!.SetValue(vm, spectrum);
+        vm.RefreshExpectedEmissionLines();
+        vm.SeedRoisFromExpectedLines(false);
+        var low = vm.Rois.Single(r => r.UpperEnergyKeV < 50);
+        Require(low.IsGroupedLibraryRegion && low.LibraryLineEnergies.Length > 5, "Overlapping low-energy windows were not grouped");
+        Require(low.NetCounts > 3 * low.NetCountsUncertainty, "The sloping-continuum false-peak test is not significant enough");
+        Require(!low.HasDetectedPeak && low.PeakStatusDisplay == "Expected region", "A sloping continuum was called a detected peak");
+        Require(low.CentroidDisplay == "—" && low.FwhmDisplay == "—" && !low.Efficiency.CanCalculate,
+            "An unverified library group has invented peak parameters or efficiency");
+        Require(vm.Rois.Count == 6 && vm.Rois.Count(r => r.HasDetectedPeak) == 5 && vm.RoiSummaryBadge == "6 ROIs (5 detected)",
+            "The header counts expected windows as peaks");
+        foreach (double energy in energies)
+            Require(vm.Rois.Single(r => r.LowerEnergyKeV <= energy && energy <= r.UpperEnergyKeV).HasDetectedPeak,
+                "A major measured gamma/sum peak was not detected");
+        var lowLines = vm.ExpectedEmissionLines.Where(l => l.EnergyKeV < 45).ToArray();
+        Require(lowLines.Length > 5 && lowLines.All(l => l.HasMatchingRoi && l.DetectedNetCounts == null),
+            "The library lost expected lines or repeats a group's counts as individual peak areas");
+        Require(lowLines.All(l => l.EfficiencyStatusDisplay.Contains("not detected")), "Expected lines are mislabeled as detections");
+        Require(vm.ExpectedEmissionLines.Count(l => l.HasDetectedPeak) == 5 && vm.ExpectedLinesSummaryBadge.Contains("5 detected"),
+            "Expected library badge treats matching a library window as a peak detection");
+        Require(vm.GenerateRoiReportCsv().Contains("PeakStatus,HasDetectedPeak,LibraryLineCount"), "CSV omits detection/grouping state");
+
+        // Acquisition may establish a real line later without recreating overlapping ROIs.
+        spectrum.SmearedCounts[(int)(17.81 / delta)] += 10000;
+        vm.RecalculateRois();
+        Require(low.HasDetectedPeak && low.IsLibraryLineDetected(17.81) && !low.IsLibraryLineDetected(26.34),
+            "Live peak classification does not distinguish the detected line within a group");
+        Require(vm.Rois.Count == 6 && low.IsGroupedLibraryRegion, "Live detection split a grouped region back into duplicate windows");
+        Require(vm.ExpectedEmissionLines.First(l => Math.Abs(l.EnergyKeV - 17.81) < .05).DetectedNetCounts == null,
+            "A group total was assigned to one detected constituent line");
+        spectrum.SmearedCounts[(int)(17.81 / delta)] -= 10000;
+        vm.RecalculateRois();
+        Require(!low.HasDetectedPeak && vm.RoiSummaryBadge == "6 ROIs (5 detected)", "Live classification retained stale peak evidence");
+
+        vm.RoiStartEnergyKeV = 200;
+        vm.RoiEndEnergyKeV = 210;
+        vm.AddManualRoi();
+        var manual = vm.Rois.Single(r => r.IsManual);
+        vm.SeedRoisFromExpectedLines();
+        Require(vm.Rois.Contains(manual) && manual.PeakStatusDisplay == "Manual ROI", "Grouping replaced a user-selected ROI");
+        Console.WriteLine("PASS expected/detected classification, low-energy grouping, sloping-continuum rejection, per-line library counts, CSV, manual preservation and live updates.");
+
+        void Render() => typeof(MainWindow).GetMethod("RenderSpectrum", PrivateInstance)!.Invoke(window, null);
+        Render();
+        var plot = window.FindControl<ScottPlot.Avalonia.AvaPlot>("PlotControl")!.Plot;
+        foreach (bool continuous in new[] { false, true })
+        {
+            typeof(MainViewModel).GetProperty(nameof(MainViewModel.IsContinuousAcquiring))!.SetValue(vm, continuous);
+            vm.IsLogScale = false;
+            Render();
+            plot.Axes.SetLimits(100, 900, 0, 123456);
+            vm.IsLogScale = true;
+            var log = plot.Axes.GetLimits();
+            Require(log.Left == 0 && log.Right == 3000 && log.Bottom == 0 && log.Top > 1 && log.Top < 10,
+                "Lin-to-Log did not fit the transformed spectrum");
+            plot.Axes.SetLimits(100, 900, 0, 0.5);
+            vm.IsLogScale = false;
+            var linear = plot.Axes.GetLimits();
+            Require(linear.Left == 0 && linear.Right == 3000 && linear.Bottom == 0 && linear.Top > 1000,
+                "Log-to-Lin retained logarithmic axis limits");
+            if (continuous)
+            {
+                plot.Axes.SetLimitsY(0, 4321);
+                Render();
+                Require(plot.Axes.GetLimits().Top == 4321, "Ordinary acquisition updates no longer preserve a manually adjusted Y axis");
+            }
+        }
+        typeof(MainViewModel).GetProperty(nameof(MainViewModel.IsContinuousAcquiring))!.SetValue(vm, false);
+        Console.WriteLine("PASS Lin/Log auto-Fit in stopped and continuous modes, with ordinary acquisition Y-lock preserved.");
+
+
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new Exception(message);
+    }
+}

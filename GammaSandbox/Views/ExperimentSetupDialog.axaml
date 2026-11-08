@@ -1274,6 +1274,15 @@
                                     </StackPanel>
                                 </Grid>
 
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="ROI background channels per side:" FontSize="11" Opacity="0.8"/>
+                                    <NumericUpDown x:Name="RoiBackgroundWidthInput" Tag="RoiBackgroundWidthChannels"
+                                                   Value="{Binding RoiBackgroundWidthChannels, Mode=TwoWay}"
+                                                   Minimum="1" Maximum="64" Increment="1" FormatString="0"
+                                                   HorizontalAlignment="Left" Width="160"
+                                                   ToolTip.Tip="Number of channels averaged in each dotted background band. Changes apply to ROI analysis when you save."/>
+                                </StackPanel>
+
                                 <!-- Energy Bin Width & Gain Presets -->
                                 <Border Background="{DynamicResource SystemChromeLowColor}" Padding="10,8" CornerRadius="6">
                                     <Grid ColumnDefinitions="Auto,*,Auto">

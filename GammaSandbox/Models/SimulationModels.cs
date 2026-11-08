@@ -1417,17 +1417,21 @@ namespace GammaSandbox.Models
         }
 
         public bool HasMatchingRoi => _matchingRoi != null;
+        public bool HasDetectedPeak => _matchingRoi != null && (_matchingRoi.IsLibrarySeeded
+            ? _matchingRoi.IsLibraryLineDetected(EnergyKeV) : _matchingRoi.HasDetectedPeak);
 
         public string MatchingRoiDisplay => _matchingRoi != null
-            ? $"ROI #{_matchingRoi.Id} ({_matchingRoi.LowerEnergyKeV:F1}–{_matchingRoi.UpperEnergyKeV:F1} keV)"
+            ? $"{(_matchingRoi.IsLibrarySeeded && !_matchingRoi.IsLibraryLineDetected(EnergyKeV) ? "Expected ROI" : "ROI")} #{_matchingRoi.Id} ({_matchingRoi.LowerEnergyKeV:F1}–{_matchingRoi.UpperEnergyKeV:F1} keV)"
             : "—";
 
-        public double? DetectedNetCounts => _matchingRoi?.NetCounts;
-        public double? DetectedNetCountsUncertainty => _matchingRoi?.NetCountsUncertainty;
+        private bool HasIndividualPeakArea => _matchingRoi != null && !_matchingRoi.IsGroupedLibraryRegion
+            && (!_matchingRoi.IsLibrarySeeded || _matchingRoi.IsLibraryLineDetected(EnergyKeV));
+        public double? DetectedNetCounts => HasIndividualPeakArea ? _matchingRoi!.NetCounts : null;
+        public double? DetectedNetCountsUncertainty => HasIndividualPeakArea ? _matchingRoi!.NetCountsUncertainty : null;
 
-        public string DetectedNetCountsDisplay => _matchingRoi != null
-            ? $"{_matchingRoi.NetCounts:N0} ± {_matchingRoi.NetCountsUncertainty:F0}"
-            : "—";
+        public string DetectedNetCountsDisplay => HasIndividualPeakArea
+            ? $"{_matchingRoi!.NetCounts:N0} ± {_matchingRoi.NetCountsUncertainty:F0}"
+            : _matchingRoi?.IsGroupedLibraryRegion == true ? "Grouped ROI" : "—";
 
         private bool _hasAcquisition;
         public bool HasAcquisition
@@ -1447,6 +1451,10 @@ namespace GammaSandbox.Models
             get
             {
                 if (!HasAcquisition) return EfficiencyAssessment.AwaitingAcquisition;
+                if (_matchingRoi?.IsLibrarySeeded == true && !_matchingRoi.IsLibraryLineDetected(EnergyKeV))
+                    return EfficiencyAssessment.Unavailable("Expected / not detected", "A library region covers this line, but no qualifying peak was detected at its energy.");
+                if (_matchingRoi?.IsGroupedLibraryRegion == true)
+                    return EfficiencyAssessment.Unavailable("Grouped ROI", "This region contains multiple library lines. An individual peak area and efficiency require separation of their contributions.");
                 if (TransitionType != "Photopeak")
                     return EfficiencyAssessment.Unavailable("Not a gamma photopeak", "Individual FEPE requires an identified full-energy gamma line; this row is an X-ray, annihilation or sum emission.");
                 if (EmittedPhotons <= 0) return EfficiencyAssessment.Unavailable("No emitted photons", "No emitted photons are available to normalize this gamma line.");
@@ -2835,6 +2843,15 @@ namespace GammaSandbox.Models
             NominalUpperEnergyKeV = other.NominalUpperEnergyKeV;
             IsManual = other.IsManual;
             SnapToValleys = other.SnapToValleys;
+            LibraryLineEnergies = (double[])other.LibraryLineEnergies.Clone();
+            DetectedLibraryEnergies = (double[])other.DetectedLibraryEnergies.Clone();
+            HasDetectedPeak = other.HasDetectedPeak;
+            BackgroundGapChannels = other.BackgroundGapChannels;
+            LeftBackgroundStartChannel = other.LeftBackgroundStartChannel;
+            LeftBackgroundEndChannel = other.LeftBackgroundEndChannel;
+            RightBackgroundStartChannel = other.RightBackgroundStartChannel;
+            RightBackgroundEndChannel = other.RightBackgroundEndChannel;
+            BackgroundStatus = other.BackgroundStatus;
 
             GrossCounts = other.GrossCounts;
             BackgroundCounts = other.BackgroundCounts;
@@ -2883,7 +2900,29 @@ namespace GammaSandbox.Models
         public double NominalLowerEnergyKeV { get; set; }
         public double NominalUpperEnergyKeV { get; set; }
         public bool IsManual { get; set; }
-        public bool SnapToValleys { get; set; } = true;
+        public bool SnapToValleys { get; set; }
+        public double[] LibraryLineEnergies { get; set; } = Array.Empty<double>();
+        public double[] DetectedLibraryEnergies { get; set; } = Array.Empty<double>();
+        public bool IsLibrarySeeded => LibraryLineEnergies.Length > 0;
+        public bool IsGroupedLibraryRegion => LibraryLineEnergies.Length > 1;
+        public bool HasDetectedPeak { get; set; }
+        public bool CanShowPeakShape => !IsLibrarySeeded || (HasDetectedPeak && !IsGroupedLibraryRegion);
+        public string PeakStatusDisplay => HasDetectedPeak
+            ? (IsGroupedLibraryRegion ? "Detected group" : "Detected peak")
+            : IsManual ? "Manual ROI" : IsLibrarySeeded ? "Expected region" : "Unverified ROI";
+        public bool IsLibraryLineDetected(double energyKeV) =>
+            DetectedLibraryEnergies.Any(e => Math.Abs(e - energyKeV) < 0.05);
+        public int BackgroundGapChannels { get; set; }
+        public int LeftBackgroundStartChannel { get; set; } = -1;
+        public int LeftBackgroundEndChannel { get; set; } = -1;
+        public int RightBackgroundStartChannel { get; set; } = -1;
+        public int RightBackgroundEndChannel { get; set; } = -1;
+        public string BackgroundStatus { get; set; } = string.Empty;
+        public string BackgroundRegionsDisplay =>
+            $"Background (channel indices): left {ChannelRange(LeftBackgroundStartChannel, LeftBackgroundEndChannel)}, " +
+            $"right {ChannelRange(RightBackgroundStartChannel, RightBackgroundEndChannel)}. {BackgroundStatus}";
+
+        private static string ChannelRange(int start, int end) => start >= 0 && end >= start ? $"{start}–{end}" : "unavailable";
 
         public double GrossCounts { get; set; }
         public double BackgroundCounts { get; set; }
@@ -2932,7 +2971,8 @@ namespace GammaSandbox.Models
         public double? EfficiencyPercent => Efficiency.Percent(NetCounts);
         public double? EfficiencyUncertaintyPercent => Efficiency.UncertaintyPercent(NetCountsUncertainty);
         public string EfficiencyDisplay => Efficiency.Display(NetCounts, NetCountsUncertainty);
-        public string EfficiencyStatusDisplay => Efficiency.StatusDisplay(NetCounts, NetCountsUncertainty, IsManual);
+        public string EfficiencyStatusDisplay => (IsLibrarySeeded ? PeakStatusDisplay + " · " : "")
+            + Efficiency.StatusDisplay(NetCounts, NetCountsUncertainty, IsManual);
         public string EfficiencyDetails => Efficiency.DetailsDisplay(NetCounts, NetCountsUncertainty, IsManual);
         public string EfficiencyBadgeBackground => Efficiency.BadgeBackground;
         public string EfficiencyBadgeForeground => Efficiency.BadgeForeground;
@@ -2940,9 +2980,9 @@ namespace GammaSandbox.Models
         public string ColorHex { get; set; } = "#38BDF8";
 
         public string RangeDisplay => $"{LowerEnergyKeV:F1} – {UpperEnergyKeV:F1}";
-        public string CentroidDisplay => $"{CentroidEnergyKeV:F1} keV";
-        public string FwhmDisplay => $"{FwhmKeV:F1} keV";
-        public string ResolutionDisplay => $"{ResolutionPercent:F2}%";
+        public string CentroidDisplay => CanShowPeakShape ? $"{CentroidEnergyKeV:F1} keV" : "—";
+        public string FwhmDisplay => CanShowPeakShape ? $"{FwhmKeV:F1} keV" : "—";
+        public string ResolutionDisplay => CanShowPeakShape ? $"{ResolutionPercent:F2}%" : "—";
         public string GrossDisplay => $"{GrossCounts:N0}";
         public string NetAreaDisplay => $"{NetCounts:N0} ± {NetCountsUncertainty:F0}";
         public string PhysicalNetAreaDisplay => $"{PhysicalNetCounts:N0} ± {PhysicalNetUncertainty:F0}";
@@ -3511,13 +3551,74 @@ namespace GammaSandbox.Models
             return prior;
         }
 
-        public RoiRecord CalculateRoiByEnergy(double lowerKeV, double upperKeV, int bgWidth = 3, bool useSmeared = true, bool snapToValleys = true)
+        private bool UseFixedPeakWindow(double energyKeV, double fwhmKeV) =>
+            fwhmKeV / KeVPerChannel <= 3.0 || fwhmKeV <= 0.02 * energyKeV;
+
+        public RoiRecord CalculateAutomaticRoi(double energyKeV, int bgWidth = 3, bool useSmeared = true)
+        {
+            double fwhm = CalculateFwhmKeV(energyKeV, CoeffA, CoeffB, CoeffC);
+            if (fwhm <= 0) fwhm = 0.075 * energyKeV;
+            double fwhmCh = fwhm / KeVPerChannel;
+            if (!UseFixedPeakWindow(energyKeV, fwhm))
+            {
+                // Retain the original valley selection for well-sampled peaks.
+                // Broad scintillator peaks can overlap if all windows are widened.
+                return CalculateRoiByEnergy(energyKeV - 1.25 * fwhm, energyKeV + 1.25 * fwhm,
+                    bgWidth, useSmeared, snapToValleys: true);
+            }
+
+            // Narrow responses (at most 2% FWHM/E) get a modest three-FWHM window,
+            // with one bin for deposition rounding. Undersampled peaks get at least
+            // seven channels. Broad scintillator responses keep the original rule.
+            int halfSpan = Math.Max(3, (int)Math.Ceiling(1.5 * fwhmCh) + 1);
+            int center = (int)Math.Clamp(Math.Floor(energyKeV / KeVPerChannel), 0, Math.Max(0, Channels - 1));
+            return CalculateRoi(Math.Max(0, center - halfSpan), Math.Min(Channels - 1, center + halfSpan),
+                bgWidth, useSmeared, snapToValleys: false, backgroundGap: Math.Max(1, (int)Math.Ceiling(0.5 * fwhmCh)));
+        }
+
+        public void UpdatePeakDetection(RoiRecord roi, bool useSmeared = true)
+        {
+            var energies = roi.IsLibrarySeeded ? roi.LibraryLineEnergies : new[] { roi.CentroidEnergyKeV };
+            bool significantArea = roi.NetCountsUncertainty > 0 && roi.NetCounts >= 3.0 * roi.NetCountsUncertainty;
+            var detected = significantArea ? energies.Where(e => HasLocalPeakEvidence(e, useSmeared, !roi.IsLibrarySeeded)).ToArray() : Array.Empty<double>();
+            roi.DetectedLibraryEnergies = roi.IsLibrarySeeded ? detected : Array.Empty<double>();
+            roi.HasDetectedPeak = detected.Length > 0;
+        }
+
+        private bool HasLocalPeakEvidence(double energyKeV, bool useSmeared, bool centroidCoordinate)
+        {
+            long[] counts = useSmeared ? SmearedCounts : RawCounts;
+            // Library energies identify physical bins; measured centroids are
+            // fractional channel coordinates and must use the nearest channel.
+            int center = (int)(centroidCoordinate ? Math.Round(energyKeV / KeVPerChannel) : Math.Floor(energyKeV / KeVPerChannel));
+            double fwhm = CalculateFwhmKeV(energyKeV, CoeffA, CoeffB, CoeffC);
+            if (fwhm <= 0) fwhm = 0.075 * energyKeV;
+            double fwhmChannels = fwhm / KeVPerChannel;
+            int halfWidth = (int)Math.Floor(0.5 * fwhmChannels);
+            int offset = Math.Max(2 * halfWidth + 1, (int)Math.Ceiling(1.5 * fwhmChannels));
+            // Equal, nonoverlapping bands cancel a linear continuum. Require both
+            // flanks so a threshold edge or a monotonic continuum is not a peak.
+            if (center - offset - halfWidth < 0 || center + offset + halfWidth >= counts.Length) return false;
+            double central = 0, left = 0, right = 0;
+            for (int i = -halfWidth; i <= halfWidth; i++)
+            {
+                central += counts[center + i];
+                left += counts[center - offset + i];
+                right += counts[center + offset + i];
+            }
+            double excess = central - 0.5 * (left + right);
+            double variance = central + 0.25 * (left + right);
+            return variance > 0 && excess >= 3.0 * Math.Sqrt(variance);
+        }
+
+        public RoiRecord CalculateRoiByEnergy(double lowerKeV, double upperKeV, int bgWidth = 3, bool useSmeared = true, bool snapToValleys = false, int backgroundGap = 0)
         {
             double minE = Math.Clamp(Math.Min(lowerKeV, upperKeV), 0.0, MaxEnergyKeV > 0 ? MaxEnergyKeV : double.MaxValue);
             double maxE = Math.Clamp(Math.Max(lowerKeV, upperKeV), 0.0, MaxEnergyKeV > 0 ? MaxEnergyKeV : double.MaxValue);
-            int chLow = (int)Math.Clamp(Math.Round(minE / KeVPerChannel), 0, Math.Max(0, Channels - 1));
-            int chHigh = (int)Math.Clamp(Math.Round(maxE / KeVPerChannel), 0, Math.Max(0, Channels - 1));
-            var res = CalculateRoi(chLow, chHigh, bgWidth, useSmeared, snapToValleys);
+            // Conservatively include the channels at both outward-rounded limits.
+            int chLow = (int)Math.Clamp(Math.Floor(minE / KeVPerChannel), 0, Math.Max(0, Channels - 1));
+            int chHigh = (int)Math.Clamp(Math.Ceiling(maxE / KeVPerChannel), 0, Math.Max(0, Channels - 1));
+            var res = CalculateRoi(chLow, chHigh, bgWidth, useSmeared, snapToValleys, backgroundGap);
             res.NominalLowerEnergyKeV = minE;
             res.NominalUpperEnergyKeV = maxE;
             res.SnapToValleys = snapToValleys;
@@ -3532,13 +3633,14 @@ namespace GammaSandbox.Models
             return res;
         }
 
-        public RoiRecord CalculateRoi(int lowerCh, int upperCh, int bgWidth = 3, bool useSmeared = true, bool snapToValleys = true)
+        public RoiRecord CalculateRoi(int lowerCh, int upperCh, int bgWidth = 3, bool useSmeared = true, bool snapToValleys = false, int backgroundGap = 0)
         {
-            int n = Channels;
-            int L = Math.Max(0, Math.Min(lowerCh, upperCh));
-            int R = Math.Min(n - 1, Math.Max(lowerCh, upperCh));
             long[] counts = useSmeared ? SmearedCounts : RawCounts;
             if (counts == null || counts.Length == 0) return new RoiRecord();
+            int n = Math.Min(Channels, counts.Length);
+            if (n <= 0) return new RoiRecord();
+            int L = Math.Clamp(Math.Min(lowerCh, upperCh), 0, n - 1);
+            int R = Math.Clamp(Math.Max(lowerCh, upperCh), 0, n - 1);
 
             if (snapToValleys && R > L + 4)
             {
@@ -3608,7 +3710,8 @@ namespace GammaSandbox.Models
             }
 
             int W = R - L + 1;
-            int m = Math.Max(1, bgWidth);
+            int m = Math.Clamp(bgWidth, 1, n);
+            int gap = Math.Clamp(backgroundGap, 0, n);
 
             // 1. Gross counts in [L, R]
             double gross = 0;
@@ -3620,31 +3723,49 @@ namespace GammaSandbox.Models
             // 2. Left baseline average
             double leftSum = 0;
             int leftCount = 0;
-            for (int i = Math.Max(0, L - m); i < L; i++)
+            int leftEnd = L - gap - 1;
+            int leftStart = Math.Max(0, leftEnd - m + 1);
+            for (int i = leftStart; i <= leftEnd; i++)
             {
                 leftSum += counts[i];
                 leftCount++;
             }
-            double cLeftBar = leftCount > 0 ? leftSum / leftCount : counts[L];
+            double cLeftBar = leftCount > 0 ? leftSum / leftCount : 0.0;
 
             // 3. Right baseline average
             double rightSum = 0;
             int rightCount = 0;
-            for (int i = R + 1; i <= Math.Min(n - 1, R + m); i++)
+            int rightStart = R + gap + 1;
+            int rightEnd = Math.Min(n - 1, rightStart + m - 1);
+            for (int i = rightStart; i <= rightEnd; i++)
             {
                 rightSum += counts[i];
                 rightCount++;
             }
-            double cRightBar = rightCount > 0 ? rightSum / rightCount : counts[R];
+            double cRightBar = rightCount > 0 ? rightSum / rightCount : 0.0;
+
+            // Anchor the continuum at the actual sideband centers. This also handles
+            // unequal widths at spectrum edges without reusing any peak channels.
+            double leftCenter = (leftStart + leftEnd) / 2.0;
+            double rightCenter = (rightStart + rightEnd) / 2.0;
+            double peakCenter = (L + R) / 2.0;
+            double leftWeight = leftCount == 0 ? 0.0 : rightCount == 0 ? W
+                : W * (rightCenter - peakCenter) / (rightCenter - leftCenter);
+            double rightWeight = rightCount == 0 ? 0.0 : leftCount == 0 ? W : W - leftWeight;
+            double BaselineAt(int channel) => leftCount > 0 && rightCount > 0
+                ? cLeftBar + (channel - leftCenter) / (rightCenter - leftCenter) * (cRightBar - cLeftBar)
+                : leftCount > 0 ? cLeftBar : cRightBar;
+            string backgroundStatus = leftCount > 0 && rightCount > 0 ? "Linear continuum from both sides."
+                : leftCount + rightCount > 0 ? "One-sided constant continuum; opposite side is outside the spectrum."
+                : "Background unavailable: no external channels; area is gross counts only.";
 
             // 4. Background counts & Net counts
-            double background = (W / 2.0) * (cLeftBar + cRightBar);
+            double background = leftWeight * cLeftBar + rightWeight * cRightBar;
             double net = gross - background;
 
-            // 5. Poisson uncertainty of Net area: sigma_N = sqrt(G + (W^2 / (4*m)) * (cLeftBar + cRightBar))
-            double bgVarFactor = (leftCount > 0 && rightCount > 0)
-                ? (Math.Pow(W / 2.0, 2) * (cLeftBar / leftCount + cRightBar / rightCount))
-                : (Math.Pow(W / 2.0, 2) * ((cLeftBar + cRightBar) / m));
+            // 5. Independent Poisson propagation of the fixed peak and sideband sums.
+            double bgVarFactor = (leftCount > 0 ? leftWeight * leftWeight * leftSum / (leftCount * (double)leftCount) : 0.0)
+                + (rightCount > 0 ? rightWeight * rightWeight * rightSum / (rightCount * (double)rightCount) : 0.0);
             double sigmaN = Math.Sqrt(Math.Max(0.0, gross + bgVarFactor));
 
             // 6. Centroid via first moment over net distribution: mu = sum(i * n_i) / sum(n_i)
@@ -3656,9 +3777,7 @@ namespace GammaSandbox.Models
 
             for (int i = L; i <= R; i++)
             {
-                double bi = (R > L)
-                    ? cLeftBar + ((double)(i - L) / (R - L)) * (cRightBar - cLeftBar)
-                    : cLeftBar;
+                double bi = BaselineAt(i);
                 double ni = Math.Max(0.0, counts[i] - bi);
                 int idx = i - L;
                 netDist[idx] = ni;
@@ -3762,9 +3881,7 @@ namespace GammaSandbox.Models
                 {
                     double eCh = (i + 0.5) * KeVPerChannel;
                     double g = Math.Exp(-0.5 * Math.Pow((eCh - fitMeanKeV) / fitSigmaKeV, 2));
-                    double bi = (R > L)
-                        ? cLeftBar + ((double)(i - L) / (R - L)) * (cRightBar - cLeftBar)
-                        : cLeftBar;
+                    double bi = BaselineAt(i);
                     double model = bi + fitAmplitude * g;
                     double diff = counts[i] - model;
                     fitChiSq += (diff * diff) / Math.Max(1.0, counts[i]);
@@ -3782,14 +3899,20 @@ namespace GammaSandbox.Models
                 LowerChannel = L,
                 UpperChannel = R,
                 LowerEnergyKeV = L * KeVPerChannel,
-                UpperEnergyKeV = R * KeVPerChannel,
+                UpperEnergyKeV = (R + 1) * KeVPerChannel,
                 NominalLowerEnergyKeV = lowerCh * KeVPerChannel,
-                NominalUpperEnergyKeV = upperCh * KeVPerChannel,
+                NominalUpperEnergyKeV = (R + 1) * KeVPerChannel,
                 SnapToValleys = snapToValleys,
+                BackgroundGapChannels = gap,
+                LeftBackgroundStartChannel = leftCount > 0 ? leftStart : -1,
+                LeftBackgroundEndChannel = leftCount > 0 ? leftEnd : -1,
+                RightBackgroundStartChannel = rightCount > 0 ? rightStart : -1,
+                RightBackgroundEndChannel = rightCount > 0 ? rightEnd : -1,
+                BackgroundStatus = backgroundStatus,
                 GrossCounts = gross,
                 BackgroundCounts = background,
-                LeftBaselineCounts = cLeftBar,
-                RightBaselineCounts = cRightBar,
+                LeftBaselineCounts = BaselineAt(L),
+                RightBaselineCounts = BaselineAt(R),
                 NetCounts = net,
                 NetCountsUncertainty = sigmaN,
                 CentroidChannel = centroidCh,
@@ -3830,6 +3953,19 @@ namespace GammaSandbox.Models
             roi.ExpectedPhotonsEmitted = 0.0;
             roi.Fepe = 0.0;
             roi.FepeUncertainty = 0.0;
+
+            if (roi.IsLibrarySeeded && !roi.HasDetectedPeak)
+            {
+                roi.FepeUnavailableReason = "Library region only: no qualifying peak evidence. Net area and counting uncertainty remain available.";
+                roi.Efficiency = EfficiencyAssessment.Unavailable("Peak not detected", roi.FepeUnavailableReason);
+                return;
+            }
+            if (roi.IsGroupedLibraryRegion)
+            {
+                roi.FepeUnavailableReason = "This grouped library region contains multiple lines; individual peak areas and efficiencies require separation of their contributions.";
+                roi.Efficiency = EfficiencyAssessment.Unavailable("Grouped library region", roi.FepeUnavailableReason);
+                return;
+            }
 
             if (ExpectedDecays <= 0.0)
                 return;
@@ -4113,7 +4249,7 @@ namespace GammaSandbox.Models
                 roi.FepeUnavailableReason = details;
         }
 
-        public List<RoiRecord> AutoFindPeaks(double sensitivitySigma = 2.0, bool useSmeared = true)
+        public List<RoiRecord> AutoFindPeaks(double sensitivitySigma = 2.0, bool useSmeared = true, int bgWidth = 3)
         {
             var results = new List<RoiRecord>();
             int n = Channels;
@@ -4205,13 +4341,19 @@ namespace GammaSandbox.Models
             foreach (var pc in peakCentroids)
             {
                 int ch = pc.Channel;
-                double fwhmCh = pc.FwhmCh;
-                int halfSpan = Math.Max(3, (int)Math.Round(1.35 * fwhmCh));
-                int L = Math.Max(1, ch - halfSpan);
-                int R = Math.Min(n - 2, ch + halfSpan);
-
-                var roi = CalculateRoi(L, R, 3, useSmeared);
-                if (roi.NetCounts > 0 && roi.NetCounts >= 2.0 * roi.NetCountsUncertainty)
+                double peakEnergy = (ch + 0.5) * keVCh;
+                double actualFwhm = CalculateFwhmKeV(peakEnergy, CoeffA, CoeffB, CoeffC);
+                RoiRecord roi;
+                if (actualFwhm > 0 && UseFixedPeakWindow(peakEnergy, actualFwhm))
+                    roi = CalculateAutomaticRoi(peakEnergy, bgWidth, useSmeared);
+                else
+                {
+                    int halfSpan = Math.Max(3, (int)Math.Round(1.35 * pc.FwhmCh));
+                    roi = CalculateRoi(Math.Max(1, ch - halfSpan), Math.Min(n - 2, ch + halfSpan),
+                        bgWidth, useSmeared, snapToValleys: true);
+                }
+                UpdatePeakDetection(roi, useSmeared);
+                if (roi.HasDetectedPeak)
                 {
                     roi.Id = roiId++;
                     roi.ColorHex = palette[(roi.Id - 1) % palette.Length];

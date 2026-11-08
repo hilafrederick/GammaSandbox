@@ -65,6 +65,7 @@ public partial class MainViewModel
         Numbers(SetupSection.Acquisition, "MaxEnergyKeV BatchIncrementValue", true);
         Number(SetupSection.Physics, nameof(CoincidenceWindowMicroseconds), .000001, maximum: 1e9);
         Number(SetupSection.Acquisition, nameof(Channels), 1, maximum: 1_048_576);
+        Number(SetupSection.Acquisition, nameof(RoiBackgroundWidthChannels), 1, maximum: 64);
         Number(SetupSection.Acquisition, nameof(Threads), 1, maximum: 1024);
         Number(SetupSection.Acquisition, nameof(Seed), 1, maximum: int.MaxValue);
         if (!IsRadioactiveDecayMode) Number(SetupSection.Acquisition, nameof(EffectiveEmissionRate), strict: true);

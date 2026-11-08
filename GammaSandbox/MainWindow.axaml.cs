@@ -399,6 +399,7 @@ namespace GammaSandbox
 
             bool isLog = _viewModel.IsLogScale;
             bool showRaw = _viewModel.ShowRawOverlay;
+            bool scaleChanged = _lastLogScale != isLog;
             var nuclide = spectrum.Nuclide ?? _viewModel.SelectedNuclide;
             string nuclideId = nuclide?.Id ?? "";
             string topology = spectrum.Metadata.Detector ?? "";
@@ -441,7 +442,10 @@ namespace GammaSandbox
                 }
             }
 
-            SafeRefreshPlot(force: !_viewModel.IsContinuousAcquiring);
+            if (scaleChanged)
+                OnResetViewClicked(this, new RoutedEventArgs());
+            else
+                SafeRefreshPlot(force: !_viewModel.IsContinuousAcquiring);
         }
 
         private void UpdatePlotDataInPlace(
@@ -642,13 +646,25 @@ namespace GammaSandbox
                 EnsurePlottableAxes(span);
                 _roiPlottables.Add(span);
 
-                // B. ANSI N42.14 Trapezoidal Linear Baseline
-                double rawLeft = roi.LeftBaselineCounts > 0 
-                    ? roi.LeftBaselineCounts 
-                    : (spectrum.SmearedCounts.Length > roi.LowerChannel ? spectrum.SmearedCounts[roi.LowerChannel] : 0.0);
-                double rawRight = roi.RightBaselineCounts > 0 
-                    ? roi.RightBaselineCounts 
-                    : (spectrum.SmearedCounts.Length > roi.UpperChannel ? spectrum.SmearedCounts[roi.UpperChannel] : 0.0);
+                // Dotted bands show exactly which channels estimate the continuum.
+                foreach (var (start, end) in new[] {
+                    (roi.LeftBackgroundStartChannel, roi.LeftBackgroundEndChannel),
+                    (roi.RightBackgroundStartChannel, roi.RightBackgroundEndChannel) })
+                {
+                    if (start < 0 || end < start) continue;
+                    var backgroundSpan = PlotControl.Plot.Add.HorizontalSpan(start * deltaE, (end + 1) * deltaE);
+                    backgroundSpan.FillStyle.Color = roiColor.WithAlpha(0.04f);
+                    backgroundSpan.LineStyle.Color = roiColor.WithAlpha(0.65f);
+                    backgroundSpan.LineStyle.Pattern = LinePattern.Dotted;
+                    backgroundSpan.LineStyle.Width = 1.0f;
+                    backgroundSpan.IsVisible = _viewModel.ShowRoiWindows;
+                    EnsurePlottableAxes(backgroundSpan);
+                    _roiPlottables.Add(backgroundSpan);
+                }
+
+                // B. Linear continuum. Zero is a valid background estimate.
+                double rawLeft = roi.LeftBaselineCounts;
+                double rawRight = roi.RightBaselineCounts;
 
                 double yL_lin = rawLeft;
                 double yR_lin = rawRight;
@@ -673,7 +689,7 @@ namespace GammaSandbox
                 EnsurePlottableAxes(trapPoly);
                 _roiPlottables.Add(trapPoly);
 
-                // Dedicated dashed baseline line snapping from valley L to valley R
+                // Dashed continuum underneath the fixed integration window.
                 var baseLine = PlotControl.Plot.Add.ScatterLine(
                     new double[] { roi.LowerEnergyKeV, roi.UpperEnergyKeV },
                     new double[] { yL, yR }
@@ -695,7 +711,7 @@ namespace GammaSandbox
                     fitAmp = roi.NetCounts / (fitSigma * Math.Sqrt(2 * Math.PI)) * deltaE;
                 }
 
-                if (fitAmp > 0 && fitSigma > 0 && roi.UpperEnergyKeV > roi.LowerEnergyKeV)
+                if (roi.CanShowPeakShape && fitAmp > 0 && fitSigma > 0 && roi.UpperEnergyKeV > roi.LowerEnergyKeV)
                 {
                     int fitPts = 60;
                     double[] fitXs = new double[fitPts];
@@ -723,19 +739,24 @@ namespace GammaSandbox
                     _gaussianFitPlottables.Add(fitLine);
                 }
 
-                // D. Centroid marker vertical line
-                var centroidLine = PlotControl.Plot.Add.VerticalLine(roi.CentroidEnergyKeV);
-                centroidLine.Color = roiColor.WithAlpha(0.85f);
-                centroidLine.LinePattern = LinePattern.Dotted;
-                centroidLine.LineWidth = 1.2f;
-                centroidLine.IsVisible = _viewModel.ShowRoiWindows;
-                EnsurePlottableAxes(centroidLine);
-                _roiPlottables.Add(centroidLine);
+                // Expected regions and unresolved groups have no measured centroid.
+                if (roi.CanShowPeakShape)
+                {
+                    var centroidLine = PlotControl.Plot.Add.VerticalLine(roi.CentroidEnergyKeV);
+                    centroidLine.Color = roiColor.WithAlpha(0.85f);
+                    centroidLine.LinePattern = LinePattern.Dotted;
+                    centroidLine.LineWidth = 1.2f;
+                    centroidLine.IsVisible = _viewModel.ShowRoiWindows;
+                    EnsurePlottableAxes(centroidLine);
+                    _roiPlottables.Add(centroidLine);
+                }
 
                 // E. ROI count label annotation
                 double yRoiText = isLog ? (maxBroadened > 0 ? maxBroadened * 0.90 : 0.9) : maxBroadened * 0.90;
                 string countLabel = $"{roi.NetCounts:N0} cts";
-                var roiTxt = PlotControl.Plot.Add.Text($"ROI {roi.Id}\n{countLabel}\n({roi.CentroidEnergyKeV:F1} keV)", roi.CentroidEnergyKeV, yRoiText);
+                string roiTitle = roi.IsLibrarySeeded ? roi.PeakStatusDisplay : "ROI";
+                double labelEnergy = roi.CanShowPeakShape ? roi.CentroidEnergyKeV : (roi.LowerEnergyKeV + roi.UpperEnergyKeV) / 2;
+                var roiTxt = PlotControl.Plot.Add.Text($"{roiTitle} {roi.Id}\n{countLabel}", labelEnergy, yRoiText);
                 roiTxt.LabelFontSize = 10f;
                 roiTxt.LabelFontColor = roiColor;
                 roiTxt.LabelBold = true;
