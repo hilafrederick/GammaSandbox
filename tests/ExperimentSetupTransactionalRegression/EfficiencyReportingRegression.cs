@@ -171,6 +171,8 @@ internal static class EfficiencyReportingRegression
         host.Show();
         string artifacts = Path.Combine(AppContext.BaseDirectory, "viewport-artifacts");
         Directory.CreateDirectory(artifacts);
+        var peakTools = window.FindControl<Button>("PeakToolsButton")!;
+        var export = window.FindControl<Button>("SpectrumExportButton")!;
         try
         {
             for (int index = 0; index < 2; index++)
@@ -178,6 +180,8 @@ internal static class EfficiencyReportingRegression
                 tabs.SelectedIndex = index;
                 var header = window.FindControl<Grid>(index == 0 ? "RoiHeaderGrid" : "ExpectedHeaderGrid")!;
                 Render(1600, $"efficiency-table-{index}-wide.png");
+                CheckExportMenu(vm);
+                if (index == 0) CheckPeakTools(vm);
                 var realizedRows = pane.GetVisualDescendants().OfType<Grid>()
                     .Where(g => g.Classes.Contains("spectrum-table-row")).ToArray();
                 Require(realizedRows.Length > 0 && realizedRows.All(g => g.ColumnDefinitions.Count == header.ColumnDefinitions.Count &&
@@ -207,6 +211,13 @@ internal static class EfficiencyReportingRegression
                 scroll.Offset = new Vector(scroll.Extent.Width - scroll.Viewport.Width, 0);
                 Render(1100, $"efficiency-table-{index}-status.png");
             }
+
+            tabs.SelectedIndex = 0;
+            var emptyVm = new MainViewModel();
+            pane.DataContext = emptyVm;
+            Render(1100, null);
+            CheckPeakTools(emptyVm);
+            CheckExportMenu(emptyVm);
         }
         finally
         {
@@ -215,6 +226,23 @@ internal static class EfficiencyReportingRegression
             sampleLine.Label = originalLineLabel;
             host.Close();
             window.Close();
+        }
+
+        void CheckPeakTools(MainViewModel viewModel) => CheckMenu(peakTools,
+            ("Analyze Expected Lines", viewModel.HasExpectedLines), ("Find Peaks in Spectrum", viewModel.HasSpectrum));
+
+        void CheckExportMenu(MainViewModel viewModel) => CheckMenu(export,
+            ("Spectrum CSV", viewModel.HasSpectrum), ("Spectrum JSON", viewModel.HasSpectrum), ("Plot PNG", viewModel.HasSpectrum),
+            ("ROI Report CSV", viewModel.HasRois), ("Expected Lines CSV", viewModel.HasExpectedLines));
+
+        static void CheckMenu(Button button, params (string Header, bool IsEnabled)[] expected)
+        {
+            var menu = (MenuFlyout)button.Flyout!;
+            menu.ShowAt(button);
+            Dispatcher.UIThread.RunJobs();
+            var actual = menu.Items.OfType<MenuItem>().Select(item => ((string)item.Header!, item.IsEnabled));
+            Require(menu.IsOpen && actual.SequenceEqual(expected), $"{button.Content} menu items or enabled states are incorrect");
+            menu.Hide();
         }
         void Render(int width, string? name)
         {

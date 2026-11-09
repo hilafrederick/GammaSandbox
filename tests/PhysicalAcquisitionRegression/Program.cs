@@ -195,7 +195,13 @@ foreach (var mode in Enum.GetValues<SourceEmissionMode>())
     Near(manualRoi.LowerEnergyKeV, 605.3, "Rejected boundary edit corrupted lower energy bound");
     Near(manualRoi.UpperEnergyKeV, 718.7, "Rejected boundary edit corrupted upper energy bound");
 
-    // Valid boundary modification
+    // Selecting and editing a row must leave the new ROI draft intact.
+    roiVm.RoiStartEnergyKeV = 630.0;
+    roiVm.RoiEndEnergyKeV = 680.0;
+    roiVm.SelectedRoi = manualRoi;
+    Near(roiVm.RoiStartEnergyKeV, 630.0, "Selecting an ROI changed the draft lower bound");
+    Near(roiVm.RoiEndEnergyKeV, 680.0, "Selecting an ROI changed the draft upper bound");
+
     bool editSuccess = roiVm.UpdateRoiBoundaries(manualRoi, 620.0, 690.0);
     Require(editSuccess, "Valid boundary modification was rejected");
     Near(manualRoi.LowerEnergyKeV, 620.0, "Modified lower energy bound mismatch");
@@ -206,17 +212,16 @@ foreach (var mode in Enum.GetValues<SourceEmissionMode>())
     Require(Math.Abs(manualRoi.CentroidEnergyKeV - 662.0) < 1.0, "Modified ROI centroid mismatch for Cs-137 662 keV line");
     Require(manualRoi.FitArea > 0, "Gaussian fit area should be computed");
 
-    // Toolbar synchronization when selected
-    roiVm.SelectedRoi = manualRoi;
-    Near(roiVm.RoiStartEnergyKeV, 620.0, "SelectedRoi did not sync toolbar lower energy box");
-    Near(roiVm.RoiEndEnergyKeV, 690.0, "SelectedRoi did not sync toolbar upper energy box");
+    Near(roiVm.RoiStartEnergyKeV, 630.0, "Editing an ROI changed the draft lower bound");
+    Near(roiVm.RoiEndEnergyKeV, 680.0, "Editing an ROI changed the draft upper bound");
 
-    // Apply toolbar bounds to selected ROI
-    roiVm.RoiStartEnergyKeV = 630.0;
-    roiVm.RoiEndEnergyKeV = 680.0;
-    Require(roiVm.ApplyToolbarBoundsToSelectedRoi(), "ApplyToolbarBoundsToSelectedRoi failed");
-    Near(manualRoi.LowerEnergyKeV, 630.0, "Toolbar apply did not update lower energy bound");
-    Near(manualRoi.UpperEnergyKeV, 680.0, "Toolbar apply did not update upper energy bound");
+    roiVm.AddManualRoi();
+    Require(roiVm.Rois.Count == 2, "The toolbar did not add a new ROI while another ROI was selected");
+    var draftRoi = roiVm.Rois.Single(roi => roi.Id != manualRoi.Id);
+    Near(draftRoi.LowerEnergyKeV, 630.0, "New ROI did not use the draft lower bound");
+    Near(draftRoi.UpperEnergyKeV, 680.0, "New ROI did not use the draft upper bound");
+    Near(manualRoi.LowerEnergyKeV, 620.0, "Adding an ROI changed the selected ROI lower bound");
+    Near(manualRoi.UpperEnergyKeV, 690.0, "Adding an ROI changed the selected ROI upper bound");
 
     // Quantitative ROI Spectrometry Labeling & FEPE Blanking Checks
     // a) Same Nuclide Multi-Peak: Co-60 encompassing 1173.2 and 1332.5 keV

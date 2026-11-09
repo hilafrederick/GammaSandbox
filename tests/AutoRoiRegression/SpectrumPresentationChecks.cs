@@ -1,6 +1,7 @@
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Threading;
 using GammaSandbox;
 using GammaSandbox.Models;
@@ -72,6 +73,17 @@ internal static class SpectrumPresentationChecks
         vm.SeedRoisFromExpectedLines();
         Require(vm.Rois.Contains(manual) && manual.PeakStatusDisplay == "Manual ROI", "Grouping replaced a user-selected ROI");
         Console.WriteLine("PASS expected/detected classification, low-energy grouping, sloping-continuum rejection, per-line library counts, CSV, manual preservation and live updates.");
+
+        vm.SelectedRoi = manual;
+        vm.RoiStartEnergyKeV = 300;
+        vm.RoiEndEnergyKeV = 310;
+        int roiCount = vm.Rois.Count;
+        var draftInput = window.FindControl<TextBox>("NewRoiStartInput")!;
+        draftInput.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+        Require(vm.Rois.Count == roiCount + 1 && vm.Rois.Any(r => r.IsManual && r.LowerEnergyKeV == 300 && r.UpperEnergyKeV == 310),
+            "Enter in the toolbar did not add the draft ROI while another ROI was selected");
+        Require(manual.LowerEnergyKeV == 200 && manual.UpperEnergyKeV == 210, "Enter in the toolbar modified the selected ROI");
+        Console.WriteLine("PASS Enter adds the new ROI without modifying the selected row.");
 
         void Render() => typeof(MainWindow).GetMethod("RenderSpectrum", PrivateInstance)!.Invoke(window, null);
         Render();

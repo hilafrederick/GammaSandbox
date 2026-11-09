@@ -1414,23 +1414,11 @@ namespace GammaSandbox
             }
         }
 
-        private void OnApplyRoiBoundsClicked(object? sender, RoutedEventArgs e)
-        {
-            _viewModel.ApplyToolbarBoundsToSelectedRoi();
-        }
-
         private void OnToolbarRoiTextBoxKeyDown(object? sender, KeyEventArgs e)
         {
             if (e.Key == Key.Enter)
             {
-                if (_viewModel.SelectedRoi != null)
-                {
-                    _viewModel.ApplyToolbarBoundsToSelectedRoi();
-                }
-                else if (_viewModel.HasSpectrum)
-                {
-                    _viewModel.AddManualRoi();
-                }
+                _viewModel.AddManualRoi();
                 e.Handled = true;
             }
         }
@@ -1462,16 +1450,6 @@ namespace GammaSandbox
             if (sender is TextBox box && box.DataContext is RoiRecord roi && _viewModel.SelectedRoi != roi)
             {
                 _viewModel.SelectedRoi = roi;
-            }
-        }
-
-        private void OnApplyToolbarBoundsToRoiRowClicked(object? sender, RoutedEventArgs e)
-        {
-            if (sender is MenuItem item && item.DataContext is RoiRecord roi)
-            {
-                double low = Math.Min(_viewModel.RoiStartEnergyKeV, _viewModel.RoiEndEnergyKeV);
-                double high = Math.Max(_viewModel.RoiStartEnergyKeV, _viewModel.RoiEndEnergyKeV);
-                _viewModel.UpdateRoiBoundaries(roi, low, high);
             }
         }
 

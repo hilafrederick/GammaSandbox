@@ -4767,11 +4767,6 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _selectedRoi, value))
                 {
-                    if (value != null)
-                    {
-                        RoiStartEnergyKeV = Math.Round(value.LowerEnergyKeV, 1);
-                        RoiEndEnergyKeV = Math.Round(value.UpperEnergyKeV, 1);
-                    }
                     RoiSelected?.Invoke(value);
                 }
             }
@@ -6453,10 +6448,6 @@ namespace GammaSandbox.ViewModels
             if (_selectedRoi == roi || _selectedRoi?.Id == roi.Id)
             {
                 _selectedRoi = roi;
-                _roiStartEnergyKeV = Math.Round(newLowerKeV, 1);
-                _roiEndEnergyKeV = Math.Round(newUpperKeV, 1);
-                OnPropertyChanged(nameof(RoiStartEnergyKeV));
-                OnPropertyChanged(nameof(RoiEndEnergyKeV));
                 OnPropertyChanged(nameof(SelectedRoi));
             }
 
@@ -6464,14 +6455,6 @@ namespace GammaSandbox.ViewModels
             UpdateExpectedEmissionLineCounts();
             SpectrumDisplayOptionsChanged?.Invoke();
             return true;
-        }
-
-        public bool ApplyToolbarBoundsToSelectedRoi()
-        {
-            if (_selectedRoi == null) return false;
-            double low = Math.Min(_roiStartEnergyKeV, _roiEndEnergyKeV);
-            double high = Math.Max(_roiStartEnergyKeV, _roiEndEnergyKeV);
-            return UpdateRoiBoundaries(_selectedRoi, low, high);
         }
 
         public void SeedRoisForNuclide(NuclideDefinition? nuclide = null)
