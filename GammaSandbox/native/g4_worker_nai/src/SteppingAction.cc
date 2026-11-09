@@ -16,15 +16,13 @@ SteppingAction::SteppingAction(EventAction* eventAction, const DetectorConstruct
 
 void SteppingAction::UserSteppingAction(const G4Step* step)
 {
-    fCrystalVolume = fDetConstruction ? fDetConstruction->GetCrystalVolume() : nullptr;
-
-    auto touchable = step->GetPreStepPoint()->GetTouchableHandle();
-    if (touchable && touchable->GetVolume()) {
-        if (touchable->GetVolume()->GetLogicalVolume() == fCrystalVolume) {
-            G4double edep = step->GetTotalEnergyDeposit();
-            if (edep > 0.0) {
-                fEventAction->AddTimedEdep(edep, step->GetPostStepPoint()->GetGlobalTime());
-            }
+    const G4double edep = step->GetTotalEnergyDeposit();
+    if (edep > 0.0) {
+        const auto& touchable = step->GetPreStepPoint()->GetTouchableHandle();
+        const auto* volume = touchable ? touchable->GetVolume() : nullptr;
+        const auto* crystal = fDetConstruction ? fDetConstruction->GetCrystalVolume() : nullptr;
+        if (volume && volume->GetLogicalVolume() == crystal) {
+            fEventAction->AddTimedEdep(edep, step->GetPostStepPoint()->GetGlobalTime());
         }
     }
 
@@ -78,7 +76,7 @@ void SteppingAction::UserSteppingAction(const G4Step* step)
         s.x_mm = postPos.x() / CLHEP::mm;
         s.y_mm = postPos.y() / CLHEP::mm;
         s.z_mm = postPos.z() / CLHEP::mm;
-        s.edep_keV = step->GetTotalEnergyDeposit() / CLHEP::keV;
+        s.edep_keV = edep / CLHEP::keV;
         
         std::string procName = "Transportation";
         if (const auto proc = postPoint->GetProcessDefinedStep()) {
