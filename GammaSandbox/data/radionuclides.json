@@ -2239,5 +2239,2755 @@
     "isCascade": false,
     "defaultMaxEnergyKeV": 12000.0,
     "targetLines": []
+  },
+  {
+    "id": "U235",
+    "name": "U-235",
+    "displayName": "U-235 (185.7 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 2.221023888e+16,
+    "halfLifeDisplay": "7.038e8 y",
+    "z": 92,
+    "a": 235,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 143.76,
+        "intensity": 10.96,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "143.76 keV (Secondary line (free of Ra-226 interference))"
+      },
+      {
+        "energyKeV": 163.36,
+        "intensity": 5.08,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "163.36 keV (Clean isotopic ratio verification line)"
+      },
+      {
+        "energyKeV": 185.72,
+        "intensity": 57.2,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "185.72 keV (Dominant line (multiplet with Ra-226 186.21 keV))"
+      },
+      {
+        "energyKeV": 205.31,
+        "intensity": 5.02,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "205.31 keV (Clean verification line)"
+      }
+    ]
+  },
+  {
+    "id": "Pa231",
+    "name": "Pa-231",
+    "displayName": "Pa-231 (27.4 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 1033826976000.0,
+    "halfLifeDisplay": "3.276e4 y",
+    "z": 91,
+    "a": 231,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 27.36,
+        "intensity": 10.3,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "27.36 keV (Low-energy line)"
+      },
+      {
+        "energyKeV": 283.69,
+        "intensity": 1.7,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "283.69 keV (Secondary gamma line)"
+      },
+      {
+        "energyKeV": 300.07,
+        "intensity": 2.47,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "300.07 keV (Primary gamma line (overlaps with Pa-233 at 300.1 keV))"
+      }
+    ]
+  },
+  {
+    "id": "Ac227",
+    "name": "Ac-227",
+    "displayName": "Ac-227 (269.5 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 687008952.0,
+    "halfLifeDisplay": "21.77 y",
+    "z": 89,
+    "a": 227,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 235.97,
+        "intensity": 12.3,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "235.97 keV (Th-227 daughter proxy)"
+      },
+      {
+        "energyKeV": 256.25,
+        "intensity": 7.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "256.25 keV (Th-227 daughter proxy)"
+      },
+      {
+        "energyKeV": 269.46,
+        "intensity": 13.9,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "269.46 keV (Ra-223 daughter proxy)"
+      }
+    ]
+  },
+  {
+    "id": "Th227",
+    "name": "Th-227",
+    "displayName": "Th-227 (236.0 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 1613952.0,
+    "halfLifeDisplay": "18.68 d",
+    "z": 90,
+    "a": 227,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 50.13,
+        "intensity": 8.4,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "50.13 keV (Low-energy line)"
+      },
+      {
+        "energyKeV": 235.97,
+        "intensity": 12.3,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "235.97 keV (Primary analytical line (near Pb-212 238.6 keV))"
+      },
+      {
+        "energyKeV": 256.25,
+        "intensity": 7.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "256.25 keV (Clean confirmation line)"
+      },
+      {
+        "energyKeV": 329.85,
+        "intensity": 2.9,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "329.85 keV (Secondary line)"
+      }
+    ]
+  },
+  {
+    "id": "Ra223",
+    "name": "Ra-223",
+    "displayName": "Ra-223 (269.5 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 987552.0,
+    "halfLifeDisplay": "11.43 d",
+    "z": 88,
+    "a": 223,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 144.2,
+        "intensity": 3.26,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "144.20 keV (Overlaps with U-235 143.76 keV)"
+      },
+      {
+        "energyKeV": 154.21,
+        "intensity": 5.7,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "154.21 keV (Clean confirmation line)"
+      },
+      {
+        "energyKeV": 269.46,
+        "intensity": 13.9,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "269.46 keV (Primary analytical line)"
+      },
+      {
+        "energyKeV": 324.22,
+        "intensity": 3.99,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "324.22 keV (Secondary line)"
+      }
+    ]
+  },
+  {
+    "id": "Rn219",
+    "name": "Rn-219",
+    "displayName": "Rn-219 (271.2 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 3.96,
+    "halfLifeDisplay": "3.96 s",
+    "z": 86,
+    "a": 219,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 271.23,
+        "intensity": 10.8,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "271.23 keV (Primary line (overlaps with Ba-133 276.4 keV skirt))"
+      },
+      {
+        "energyKeV": 401.81,
+        "intensity": 6.6,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "401.81 keV (Secondary line)"
+      }
+    ]
+  },
+  {
+    "id": "Pb211",
+    "name": "Pb-211",
+    "displayName": "Pb-211 (404.9 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 2166.0,
+    "halfLifeDisplay": "36.1 min",
+    "z": 82,
+    "a": 211,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 404.85,
+        "intensity": 3.78,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "404.85 keV (Primary analytical line)"
+      },
+      {
+        "energyKeV": 832.0,
+        "intensity": 3.52,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "832.00 keV (Overlaps with Mn-54 834.85 keV in complex mixtures)"
+      }
+    ]
+  },
+  {
+    "id": "Bi211",
+    "name": "Bi-211",
+    "displayName": "Bi-211 (351.1 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 128.4,
+    "halfLifeDisplay": "2.14 min",
+    "z": 83,
+    "a": 211,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 351.07,
+        "intensity": 13.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "351.07 keV (Primary analytical line (near Pb-214 351.93 keV))"
+      }
+    ]
+  },
+  {
+    "id": "Be7",
+    "name": "Be-7",
+    "displayName": "Be-7 (477.6 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 4598208.0,
+    "halfLifeDisplay": "53.22 d",
+    "z": 4,
+    "a": 7,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 477.6,
+        "intensity": 10.44,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "477.60 keV (Primary single analytical line)"
+      }
+    ]
+  },
+  {
+    "id": "Al26",
+    "name": "Al-26",
+    "displayName": "Al-26 (511.0 keV Positron)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 22626799200000.0,
+    "halfLifeDisplay": "7.17e5 y",
+    "z": 13,
+    "a": 26,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 3200.0,
+    "targetLines": [
+      {
+        "energyKeV": 511.0,
+        "intensity": 163.5,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": true,
+        "label": "511.00 keV (Positron-electron annihilation photons)"
+      },
+      {
+        "energyKeV": 1129.67,
+        "intensity": 2.5,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1129.67 keV (Weak secondary nuclear line)"
+      },
+      {
+        "energyKeV": 1808.65,
+        "intensity": 99.76,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1808.65 keV (Dominant analytical gamma peak)"
+      }
+    ]
+  },
+  {
+    "id": "Cs136",
+    "name": "Cs-136",
+    "displayName": "Cs-136 (818.5 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 1137024.0,
+    "halfLifeDisplay": "13.16 d",
+    "z": 55,
+    "a": 136,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 2000.0,
+    "targetLines": [
+      {
+        "energyKeV": 340.57,
+        "intensity": 47.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "340.57 keV (Secondary line)"
+      },
+      {
+        "energyKeV": 818.51,
+        "intensity": 100.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "818.51 keV (Primary signature line)"
+      },
+      {
+        "energyKeV": 1048.07,
+        "intensity": 79.7,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1048.07 keV (Major high-energy line)"
+      },
+      {
+        "energyKeV": 1235.36,
+        "intensity": 20.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1235.36 keV (Confirmation line)"
+      }
+    ]
+  },
+  {
+    "id": "I132",
+    "name": "I-132",
+    "displayName": "I-132 (667.7 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 8262.0,
+    "halfLifeDisplay": "2.295 h",
+    "z": 53,
+    "a": 132,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 2000.0,
+    "targetLines": [
+      {
+        "energyKeV": 522.65,
+        "intensity": 16.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "522.65 keV (Confirmation line)"
+      },
+      {
+        "energyKeV": 667.71,
+        "intensity": 98.7,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "667.71 keV (Dominant line (note nearby Cs-137 661.7 keV))"
+      },
+      {
+        "energyKeV": 772.6,
+        "intensity": 75.6,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "772.60 keV (Major clean line)"
+      },
+      {
+        "energyKeV": 954.6,
+        "intensity": 17.6,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "954.60 keV (High-energy line)"
+      }
+    ]
+  },
+  {
+    "id": "I133",
+    "name": "I-133",
+    "displayName": "I-133 (529.9 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 74880.0,
+    "halfLifeDisplay": "20.80 h",
+    "z": 53,
+    "a": 133,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 529.87,
+        "intensity": 87.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "529.87 keV (Primary analytical line)"
+      },
+      {
+        "energyKeV": 875.3,
+        "intensity": 4.5,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "875.30 keV (Secondary line)"
+      }
+    ]
+  },
+  {
+    "id": "Te132",
+    "name": "Te-132",
+    "displayName": "Te-132 (228.2 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 276825.6,
+    "halfLifeDisplay": "3.204 d",
+    "z": 52,
+    "a": 132,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 228.16,
+        "intensity": 88.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "228.16 keV (Primary direct gamma line)"
+      }
+    ]
+  },
+  {
+    "id": "Ba140",
+    "name": "Ba-140",
+    "displayName": "Ba-140 (537.3 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 1101686.4,
+    "halfLifeDisplay": "12.751 d",
+    "z": 56,
+    "a": 140,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 162.66,
+        "intensity": 6.22,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "162.66 keV (Low-energy confirmation line)"
+      },
+      {
+        "energyKeV": 304.85,
+        "intensity": 4.29,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "304.85 keV (Secondary line)"
+      },
+      {
+        "energyKeV": 537.26,
+        "intensity": 24.39,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "537.26 keV (Primary analytical peak for Ba-140)"
+      }
+    ]
+  },
+  {
+    "id": "La140",
+    "name": "La-140",
+    "displayName": "La-140 (1596.2 + 487.0 keV Cascade)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 144972.0,
+    "halfLifeDisplay": "40.27 h",
+    "z": 57,
+    "a": 140,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 3200.0,
+    "targetLines": [
+      {
+        "energyKeV": 328.76,
+        "intensity": 20.3,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "328.76 keV (Secondary line)"
+      },
+      {
+        "energyKeV": 487.02,
+        "intensity": 45.5,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "487.02 keV (Major analytical line)"
+      },
+      {
+        "energyKeV": 815.77,
+        "intensity": 23.28,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "815.77 keV (Confirmation line)"
+      },
+      {
+        "energyKeV": 1596.21,
+        "intensity": 95.4,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1596.21 keV (Dominant prominent high-energy signature line)"
+      },
+      {
+        "energyKeV": 2521.4,
+        "intensity": 3.4,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "2521.40 keV (Very high energy line)"
+      }
+    ]
+  },
+  {
+    "id": "Zr95",
+    "name": "Zr-95",
+    "displayName": "Zr-95 (756.7 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 5532364.8,
+    "halfLifeDisplay": "64.032 d",
+    "z": 40,
+    "a": 95,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 724.19,
+        "intensity": 44.27,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "724.19 keV (Doublet component 1)"
+      },
+      {
+        "energyKeV": 756.73,
+        "intensity": 54.38,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "756.73 keV (Doublet component 2 (primary Zr-95 peak))"
+      }
+    ]
+  },
+  {
+    "id": "Nb95",
+    "name": "Nb-95",
+    "displayName": "Nb-95 (765.8 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 3023222.4,
+    "halfLifeDisplay": "34.991 d",
+    "z": 41,
+    "a": 95,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 765.8,
+        "intensity": 99.81,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "765.80 keV (Single intense analytical gamma peak)"
+      }
+    ]
+  },
+  {
+    "id": "Ru103",
+    "name": "Ru-103",
+    "displayName": "Ru-103 (497.1 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 3390940.8,
+    "halfLifeDisplay": "39.247 d",
+    "z": 44,
+    "a": 103,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 497.08,
+        "intensity": 91.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "497.08 keV (Dominant primary analytical line)"
+      },
+      {
+        "energyKeV": 610.33,
+        "intensity": 5.76,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "610.33 keV (Secondary line (overlaps with Bi-214 609.32 keV))"
+      }
+    ]
+  },
+  {
+    "id": "Ru106",
+    "name": "Ru-106",
+    "displayName": "Ru-106 (511.9 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 32123520.0,
+    "halfLifeDisplay": "371.8 d",
+    "z": 44,
+    "a": 106,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 2000.0,
+    "targetLines": [
+      {
+        "energyKeV": 511.85,
+        "intensity": 20.4,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": true,
+        "label": "511.85 keV (Primary analytical line (adjacent to 511.00 keV annihilation peak))"
+      },
+      {
+        "energyKeV": 621.93,
+        "intensity": 9.93,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "621.93 keV (Clean confirmation line)"
+      },
+      {
+        "energyKeV": 1050.41,
+        "intensity": 1.56,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1050.41 keV (High-energy line)"
+      }
+    ]
+  },
+  {
+    "id": "Ce141",
+    "name": "Ce-141",
+    "displayName": "Ce-141 (145.4 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 2808000.0,
+    "halfLifeDisplay": "32.50 d",
+    "z": 58,
+    "a": 141,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 250.0,
+    "targetLines": [
+      {
+        "energyKeV": 145.44,
+        "intensity": 48.38,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "145.44 keV (Primary analytical line)"
+      }
+    ]
+  },
+  {
+    "id": "Sb125",
+    "name": "Sb-125",
+    "displayName": "Sb-125 (427.9 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 87035860.8,
+    "halfLifeDisplay": "2.758 y",
+    "z": 51,
+    "a": 125,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 176.31,
+        "intensity": 6.84,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "176.31 keV (Low-energy line)"
+      },
+      {
+        "energyKeV": 427.87,
+        "intensity": 29.55,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "427.87 keV (Primary cleanest analytical line)"
+      },
+      {
+        "energyKeV": 600.6,
+        "intensity": 17.65,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "600.60 keV (Secondary line (overlaps with Cs-134 604.7 keV & Bi-214 609.3 keV))"
+      },
+      {
+        "energyKeV": 636.0,
+        "intensity": 11.22,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "636.00 keV (Interferes with I-131 636.99 keV)"
+      }
+    ]
+  },
+  {
+    "id": "Eu154",
+    "name": "Eu-154",
+    "displayName": "Eu-154 (123.1 + 1274.4 keV Cascade)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 271395360.0,
+    "halfLifeDisplay": "8.60 y",
+    "z": 63,
+    "a": 154,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 2000.0,
+    "targetLines": [
+      {
+        "energyKeV": 123.07,
+        "intensity": 40.4,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "123.07 keV (Low-energy dominant line (multiplet with Eu-152 121.78 keV))"
+      },
+      {
+        "energyKeV": 723.3,
+        "intensity": 20.1,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "723.30 keV (Confirmation line)"
+      },
+      {
+        "energyKeV": 873.19,
+        "intensity": 12.1,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "873.19 keV (Intermediate line)"
+      },
+      {
+        "energyKeV": 1004.72,
+        "intensity": 18.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1004.72 keV (High-energy line)"
+      },
+      {
+        "energyKeV": 1274.43,
+        "intensity": 34.8,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1274.43 keV (Prominent analytical peak (overlaps Na-22 1274.53 keV))"
+      }
+    ]
+  },
+  {
+    "id": "Xe133",
+    "name": "Xe-133",
+    "displayName": "Xe-133 (81.0 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 453340.8,
+    "halfLifeDisplay": "5.247 d",
+    "z": 54,
+    "a": 133,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 120.0,
+    "targetLines": [
+      {
+        "energyKeV": 81.0,
+        "intensity": 37.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "81.00 keV (Primary analytical gamma line)"
+      }
+    ]
+  },
+  {
+    "id": "Sr85",
+    "name": "Sr-85",
+    "displayName": "Sr-85 (514.0 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 5602953.6,
+    "halfLifeDisplay": "64.849 d",
+    "z": 38,
+    "a": 85,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 514.01,
+        "intensity": 96.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "514.01 keV (Single intense analytical line)"
+      }
+    ]
+  },
+  {
+    "id": "Y88",
+    "name": "Y-88",
+    "displayName": "Y-88 (1836.1 + 898.0 keV Cascade)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 9212832.0,
+    "halfLifeDisplay": "106.63 d",
+    "z": 39,
+    "a": 88,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 3200.0,
+    "targetLines": [
+      {
+        "energyKeV": 898.04,
+        "intensity": 93.7,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "898.04 keV (Cascade gamma line 1)"
+      },
+      {
+        "energyKeV": 1836.06,
+        "intensity": 99.2,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1836.06 keV (Cascade gamma line 2 (prominent high-energy calibration line))"
+      }
+    ]
+  },
+  {
+    "id": "Sr90",
+    "name": "Sr-90",
+    "displayName": "Sr-90 (Pure beta-)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 908543304.0,
+    "halfLifeDisplay": "28.79 y",
+    "z": 38,
+    "a": 90,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1000.0,
+    "targetLines": []
+  },
+  {
+    "id": "Y90",
+    "name": "Y-90",
+    "displayName": "Y-90 (Pure beta-)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 230580.0,
+    "halfLifeDisplay": "64.05 h",
+    "z": 39,
+    "a": 90,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1000.0,
+    "targetLines": []
+  },
+  {
+    "id": "Co58",
+    "name": "Co-58",
+    "displayName": "Co-58 (810.8 + 511.0 keV Cascade)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 6122304.0,
+    "halfLifeDisplay": "70.86 d",
+    "z": 27,
+    "a": 58,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 511.0,
+        "intensity": 29.8,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": true,
+        "label": "511.00 keV (Positron-electron annihilation peak)"
+      },
+      {
+        "energyKeV": 810.76,
+        "intensity": 99.45,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "810.76 keV (Primary single intense activation line)"
+      }
+    ]
+  },
+  {
+    "id": "Sc46",
+    "name": "Sc-46",
+    "displayName": "Sc-46 (1120.5 + 889.3 keV Cascade)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 7239456.0,
+    "halfLifeDisplay": "83.79 d",
+    "z": 21,
+    "a": 46,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 2000.0,
+    "targetLines": [
+      {
+        "energyKeV": 889.28,
+        "intensity": 99.98,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "889.28 keV (Cascade gamma line 1)"
+      },
+      {
+        "energyKeV": 1120.55,
+        "intensity": 99.99,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1120.55 keV (Cascade gamma line 2 (overlaps with Bi-214 1120.29 keV))"
+      }
+    ]
+  },
+  {
+    "id": "Cr51",
+    "name": "Cr-51",
+    "displayName": "Cr-51 (320.1 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 2393625.6,
+    "halfLifeDisplay": "27.704 d",
+    "z": 24,
+    "a": 51,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 320.08,
+        "intensity": 9.91,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "320.08 keV (Primary single analytical line)"
+      }
+    ]
+  },
+  {
+    "id": "Fe59",
+    "name": "Fe-59",
+    "displayName": "Fe-59 (1099.2 + 1291.6 keV Cascade)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 3844368.0,
+    "halfLifeDisplay": "44.495 d",
+    "z": 26,
+    "a": 59,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 2000.0,
+    "targetLines": [
+      {
+        "energyKeV": 192.35,
+        "intensity": 3.08,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "192.35 keV (Low-energy confirmation line)"
+      },
+      {
+        "energyKeV": 1099.25,
+        "intensity": 56.5,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1099.25 keV (Primary analytical line)"
+      },
+      {
+        "energyKeV": 1291.6,
+        "intensity": 43.2,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1291.60 keV (Major high-energy line)"
+      }
+    ]
+  },
+  {
+    "id": "Zn65",
+    "name": "Zn-65",
+    "displayName": "Zn-65 (1115.5 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 21104064.0,
+    "halfLifeDisplay": "244.26 d",
+    "z": 30,
+    "a": 65,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 2000.0,
+    "targetLines": [
+      {
+        "energyKeV": 511.0,
+        "intensity": 2.84,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": true,
+        "label": "511.00 keV (Positron annihilation peak)"
+      },
+      {
+        "energyKeV": 1115.55,
+        "intensity": 50.04,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1115.55 keV (Primary single intense gamma line)"
+      }
+    ]
+  },
+  {
+    "id": "Ag110m",
+    "name": "Ag-110m",
+    "displayName": "Ag-110m (657.8 + 884.7 keV Cascade)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 21581856.0,
+    "halfLifeDisplay": "249.79 d",
+    "z": 47,
+    "a": 110,
+    "isomerEnergyKeV": 117.59,
+    "isomerLevel": 1,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 3200.0,
+    "targetLines": [
+      {
+        "energyKeV": 657.76,
+        "intensity": 94.38,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "657.76 keV (Primary dominant analytical line (near Cs-137 661.7 keV))"
+      },
+      {
+        "energyKeV": 706.68,
+        "intensity": 16.4,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "706.68 keV (Confirmation line)"
+      },
+      {
+        "energyKeV": 763.94,
+        "intensity": 22.3,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "763.94 keV (Confirmation line)"
+      },
+      {
+        "energyKeV": 884.68,
+        "intensity": 74.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "884.68 keV (Major high-yield line)"
+      },
+      {
+        "energyKeV": 937.49,
+        "intensity": 34.5,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "937.49 keV (Confirmation line)"
+      },
+      {
+        "energyKeV": 1384.29,
+        "intensity": 24.7,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1384.29 keV (High-energy line)"
+      },
+      {
+        "energyKeV": 1505.03,
+        "intensity": 13.1,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1505.03 keV (High-energy line)"
+      }
+    ]
+  },
+  {
+    "id": "Sb124",
+    "name": "Sb-124",
+    "displayName": "Sb-124 (602.7 + 1691.0 keV Cascade)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 5201280.0,
+    "halfLifeDisplay": "60.20 d",
+    "z": 51,
+    "a": 124,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 3200.0,
+    "targetLines": [
+      {
+        "energyKeV": 602.73,
+        "intensity": 97.8,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "602.73 keV (Primary analytical line (overlaps with Cs-134 604.7 keV))"
+      },
+      {
+        "energyKeV": 645.85,
+        "intensity": 7.42,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "645.85 keV (Confirmation line)"
+      },
+      {
+        "energyKeV": 722.78,
+        "intensity": 10.76,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "722.78 keV (Interferes with I-131 722.91 keV & Zr-95 724.19 keV)"
+      },
+      {
+        "energyKeV": 1690.97,
+        "intensity": 47.57,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1690.97 keV (Clean, prominent high-energy analytical peak)"
+      },
+      {
+        "energyKeV": 2090.93,
+        "intensity": 5.49,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "2090.93 keV (High-energy penetration peak)"
+      }
+    ]
+  },
+  {
+    "id": "Al28",
+    "name": "Al-28",
+    "displayName": "Al-28 (1779.0 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 134.7,
+    "halfLifeDisplay": "2.245 min",
+    "z": 13,
+    "a": 28,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 3200.0,
+    "targetLines": [
+      {
+        "energyKeV": 1778.97,
+        "intensity": 100.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1778.97 keV (Single intense high-energy gamma peak)"
+      }
+    ]
+  },
+  {
+    "id": "Mn56",
+    "name": "Mn-56",
+    "displayName": "Mn-56 (846.8 + 1810.7 keV Cascade)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 9284.4,
+    "halfLifeDisplay": "2.579 h",
+    "z": 25,
+    "a": 56,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 3200.0,
+    "targetLines": [
+      {
+        "energyKeV": 846.77,
+        "intensity": 98.87,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "846.77 keV (Dominant analytical line (overlaps with Co-56 846.77 keV))"
+      },
+      {
+        "energyKeV": 1810.73,
+        "intensity": 27.2,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1810.73 keV (Clean high-energy line)"
+      },
+      {
+        "energyKeV": 2113.12,
+        "intensity": 14.3,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "2113.12 keV (High-energy confirmation line)"
+      }
+    ]
+  },
+  {
+    "id": "K42",
+    "name": "K-42",
+    "displayName": "K-42 (1524.7 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 44496.0,
+    "halfLifeDisplay": "12.36 h",
+    "z": 19,
+    "a": 42,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 3200.0,
+    "targetLines": [
+      {
+        "energyKeV": 1524.7,
+        "intensity": 18.1,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1524.70 keV (Primary analytical line)"
+      }
+    ]
+  },
+  {
+    "id": "Ar41",
+    "name": "Ar-41",
+    "displayName": "Ar-41 (1293.6 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 6560.4,
+    "halfLifeDisplay": "109.34 min",
+    "z": 18,
+    "a": 41,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 2000.0,
+    "targetLines": [
+      {
+        "energyKeV": 1293.59,
+        "intensity": 99.16,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1293.59 keV (Single intense gamma line)"
+      }
+    ]
+  },
+  {
+    "id": "As76",
+    "name": "As-76",
+    "displayName": "As-76 (559.1 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 94752.0,
+    "halfLifeDisplay": "26.32 h",
+    "z": 33,
+    "a": 76,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 559.1,
+        "intensity": 45.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "559.10 keV (Primary analytical peak)"
+      },
+      {
+        "energyKeV": 657.05,
+        "intensity": 6.2,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "657.05 keV (Secondary line (overlaps with Ag-110m 657.76 keV))"
+      }
+    ]
+  },
+  {
+    "id": "Br82",
+    "name": "Br-82",
+    "displayName": "Br-82 (776.5 + 554.4 keV Cascade)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 127080.0,
+    "halfLifeDisplay": "35.30 h",
+    "z": 35,
+    "a": 82,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 2000.0,
+    "targetLines": [
+      {
+        "energyKeV": 554.35,
+        "intensity": 70.6,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "554.35 keV (Major line)"
+      },
+      {
+        "energyKeV": 619.11,
+        "intensity": 43.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "619.11 keV (Confirmation line)"
+      },
+      {
+        "energyKeV": 776.52,
+        "intensity": 83.3,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "776.52 keV (Primary dominant analytical line)"
+      },
+      {
+        "energyKeV": 1044.0,
+        "intensity": 27.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1044.00 keV (High-energy line)"
+      },
+      {
+        "energyKeV": 1317.5,
+        "intensity": 27.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1317.50 keV (High-energy line)"
+      },
+      {
+        "energyKeV": 1474.9,
+        "intensity": 16.6,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1474.90 keV (Confirmation line)"
+      }
+    ]
+  },
+  {
+    "id": "Ga72",
+    "name": "Ga-72",
+    "displayName": "Ga-72 (834.0 + 2201.7 keV Cascade)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 50760.0,
+    "halfLifeDisplay": "14.10 h",
+    "z": 31,
+    "a": 72,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 3200.0,
+    "targetLines": [
+      {
+        "energyKeV": 834.01,
+        "intensity": 95.6,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "834.01 keV (Dominant line (overlaps with Mn-54 834.85 keV))"
+      },
+      {
+        "energyKeV": 2201.7,
+        "intensity": 26.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "2201.70 keV (High-energy confirmation line)"
+      }
+    ]
+  },
+  {
+    "id": "Ta182",
+    "name": "Ta-182",
+    "displayName": "Ta-182 (67.8 + 1121.3 keV Cascade)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 9886752.0,
+    "halfLifeDisplay": "114.43 d",
+    "z": 73,
+    "a": 182,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 2000.0,
+    "targetLines": [
+      {
+        "energyKeV": 67.75,
+        "intensity": 43.6,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "67.75 keV (Low-energy line)"
+      },
+      {
+        "energyKeV": 1121.29,
+        "intensity": 35.2,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1121.29 keV (Primary high-energy line (near Sc-46 1120.55 keV))"
+      },
+      {
+        "energyKeV": 1189.04,
+        "intensity": 16.4,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1189.04 keV (Confirmation line)"
+      },
+      {
+        "energyKeV": 1221.41,
+        "intensity": 27.2,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1221.41 keV (Major high-energy peak)"
+      }
+    ]
+  },
+  {
+    "id": "Hf181",
+    "name": "Hf-181",
+    "displayName": "Hf-181 (482.2 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 3662496.0,
+    "halfLifeDisplay": "42.39 d",
+    "z": 72,
+    "a": 181,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 133.02,
+        "intensity": 43.3,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "133.02 keV (Low-energy confirmation line)"
+      },
+      {
+        "energyKeV": 345.92,
+        "intensity": 18.1,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "345.92 keV (Secondary line)"
+      },
+      {
+        "energyKeV": 482.18,
+        "intensity": 80.5,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "482.18 keV (Primary dominant analytical line)"
+      }
+    ]
+  },
+  {
+    "id": "Te123m",
+    "name": "Te-123m",
+    "displayName": "Te-123m (159.0 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 10298880.0,
+    "halfLifeDisplay": "119.20 d",
+    "z": 52,
+    "a": 123,
+    "isomerEnergyKeV": 247.6,
+    "isomerLevel": 1,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 250.0,
+    "targetLines": [
+      {
+        "energyKeV": 159.0,
+        "intensity": 84.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "159.00 keV (Primary single isomeric analytical line)"
+      }
+    ]
+  },
+  {
+    "id": "Pa233",
+    "name": "Pa-233",
+    "displayName": "Pa-233 (311.9 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 2330640.0,
+    "halfLifeDisplay": "26.975 d",
+    "z": 91,
+    "a": 233,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 300.13,
+        "intensity": 6.6,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "300.13 keV (Secondary line (overlaps with Pa-231 & Pb-212))"
+      },
+      {
+        "energyKeV": 311.9,
+        "intensity": 38.6,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "311.90 keV (Primary intense analytical signature line)"
+      }
+    ]
+  },
+  {
+    "id": "Np239",
+    "name": "Np-239",
+    "displayName": "Np-239 (106.1 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 203558.4,
+    "halfLifeDisplay": "2.356 d",
+    "z": 93,
+    "a": 239,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 106.12,
+        "intensity": 25.3,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "106.12 keV (Primary low-energy line)"
+      },
+      {
+        "energyKeV": 228.18,
+        "intensity": 10.8,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "228.18 keV (Confirmation line)"
+      },
+      {
+        "energyKeV": 277.6,
+        "intensity": 14.4,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "277.60 keV (Primary intermediate analytical line)"
+      }
+    ]
+  },
+  {
+    "id": "Ce139",
+    "name": "Ce-139",
+    "displayName": "Ce-139 (165.9 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 11892096.0,
+    "halfLifeDisplay": "137.64 d",
+    "z": 58,
+    "a": 139,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 250.0,
+    "targetLines": [
+      {
+        "energyKeV": 165.86,
+        "intensity": 79.9,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "165.86 keV (Single intense analytical gamma peak)"
+      }
+    ]
+  },
+  {
+    "id": "Co56",
+    "name": "Co-56",
+    "displayName": "Co-56 (846.8 + 1238.3 keV Cascade)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 6673536.0,
+    "halfLifeDisplay": "77.24 d",
+    "z": 27,
+    "a": 56,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 3200.0,
+    "targetLines": [
+      {
+        "energyKeV": 511.0,
+        "intensity": 39.2,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": true,
+        "label": "511.00 keV (Positron annihilation peak)"
+      },
+      {
+        "energyKeV": 846.77,
+        "intensity": 99.94,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "846.77 keV (Primary dominant analytical peak)"
+      },
+      {
+        "energyKeV": 1037.84,
+        "intensity": 14.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1037.84 keV (Calibration line)"
+      },
+      {
+        "energyKeV": 1238.28,
+        "intensity": 66.46,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1238.28 keV (Major high-energy calibration line)"
+      },
+      {
+        "energyKeV": 1771.35,
+        "intensity": 15.4,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1771.35 keV (High-energy calibration line)"
+      },
+      {
+        "energyKeV": 2598.46,
+        "intensity": 16.9,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "2598.46 keV (Very high energy calibration peak)"
+      },
+      {
+        "energyKeV": 3253.42,
+        "intensity": 7.9,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "3253.42 keV (Extreme high-energy line)"
+      }
+    ]
+  },
+  {
+    "id": "Eu155",
+    "name": "Eu-155",
+    "displayName": "Eu-155 (86.5 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 150245733.6,
+    "halfLifeDisplay": "4.761 y",
+    "z": 63,
+    "a": 155,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 250.0,
+    "targetLines": [
+      {
+        "energyKeV": 60.01,
+        "intensity": 1.2,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "60.01 keV (Weak low-energy line)"
+      },
+      {
+        "energyKeV": 86.55,
+        "intensity": 30.7,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "86.55 keV (Primary low-energy line)"
+      },
+      {
+        "energyKeV": 105.31,
+        "intensity": 21.1,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "105.31 keV (Secondary low-energy line)"
+      }
+    ]
+  },
+  {
+    "id": "Hg203",
+    "name": "Hg-203",
+    "displayName": "Hg-203 (279.2 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 4025721.6,
+    "halfLifeDisplay": "46.594 d",
+    "z": 80,
+    "a": 203,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 279.2,
+        "intensity": 81.56,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "279.20 keV (Single intense gamma line (free of cascade TCS))"
+      }
+    ]
+  },
+  {
+    "id": "Tc99m",
+    "name": "Tc-99m",
+    "displayName": "Tc-99m (140.5 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 21624.12,
+    "halfLifeDisplay": "6.0067 h",
+    "z": 43,
+    "a": 99,
+    "isomerEnergyKeV": 142.68,
+    "isomerLevel": 1,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 250.0,
+    "targetLines": [
+      {
+        "energyKeV": 140.51,
+        "intensity": 89.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "140.51 keV (Single intense diagnostic gamma peak)"
+      }
+    ]
+  },
+  {
+    "id": "F18",
+    "name": "F-18",
+    "displayName": "F-18 (511.0 keV Positron)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 6586.2,
+    "halfLifeDisplay": "109.77 min",
+    "z": 9,
+    "a": 18,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 511.0,
+        "intensity": 193.5,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": true,
+        "label": "511.00 keV (Positron-electron annihilation photon pair)"
+      }
+    ]
+  },
+  {
+    "id": "C11",
+    "name": "C-11",
+    "displayName": "C-11 (511.0 keV Positron)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 1219.8,
+    "halfLifeDisplay": "20.33 min",
+    "z": 6,
+    "a": 11,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 511.0,
+        "intensity": 199.6,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": true,
+        "label": "511.00 keV (Positron-electron annihilation photons)"
+      }
+    ]
+  },
+  {
+    "id": "N13",
+    "name": "N-13",
+    "displayName": "N-13 (511.0 keV Positron)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 598.2,
+    "halfLifeDisplay": "9.97 min",
+    "z": 7,
+    "a": 13,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 511.0,
+        "intensity": 199.6,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": true,
+        "label": "511.00 keV (Positron-electron annihilation photons)"
+      }
+    ]
+  },
+  {
+    "id": "O15",
+    "name": "O-15",
+    "displayName": "O-15 (511.0 keV Positron)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 122.4,
+    "halfLifeDisplay": "2.04 min",
+    "z": 8,
+    "a": 15,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 511.0,
+        "intensity": 199.8,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": true,
+        "label": "511.00 keV (Positron-electron annihilation photons)"
+      }
+    ]
+  },
+  {
+    "id": "Ga68",
+    "name": "Ga-68",
+    "displayName": "Ga-68 (511.0 keV Positron)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 4062.6,
+    "halfLifeDisplay": "67.71 min",
+    "z": 31,
+    "a": 68,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 2000.0,
+    "targetLines": [
+      {
+        "energyKeV": 511.0,
+        "intensity": 178.3,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": true,
+        "label": "511.00 keV (Positron-electron annihilation photons)"
+      },
+      {
+        "energyKeV": 1077.34,
+        "intensity": 3.22,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1077.34 keV (Prompt direct gamma line)"
+      }
+    ]
+  },
+  {
+    "id": "Zr89",
+    "name": "Zr-89",
+    "displayName": "Zr-89 (909.1 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 282276.0,
+    "halfLifeDisplay": "78.41 h",
+    "z": 40,
+    "a": 89,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 511.0,
+        "intensity": 45.4,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": true,
+        "label": "511.00 keV (Positron-electron annihilation peak)"
+      },
+      {
+        "energyKeV": 909.15,
+        "intensity": 99.04,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "909.15 keV (Dominant primary analytical nuclear gamma peak)"
+      }
+    ]
+  },
+  {
+    "id": "Cu64",
+    "name": "Cu-64",
+    "displayName": "Cu-64 (511.0 keV Positron)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 45723.6,
+    "halfLifeDisplay": "12.701 h",
+    "z": 29,
+    "a": 64,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 2000.0,
+    "targetLines": [
+      {
+        "energyKeV": 511.0,
+        "intensity": 35.6,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": true,
+        "label": "511.00 keV (Positron annihilation peak)"
+      },
+      {
+        "energyKeV": 1345.77,
+        "intensity": 0.47,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "1345.77 keV (Weak direct gamma line)"
+      }
+    ]
+  },
+  {
+    "id": "Ga67",
+    "name": "Ga-67",
+    "displayName": "Ga-67 (93.3 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 281810.88,
+    "halfLifeDisplay": "3.2617 d",
+    "z": 31,
+    "a": 67,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 93.31,
+        "intensity": 38.81,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "93.31 keV (Primary low-energy peak)"
+      },
+      {
+        "energyKeV": 184.58,
+        "intensity": 21.41,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "184.58 keV (Major analytical peak (near U-235 185.7 keV))"
+      },
+      {
+        "energyKeV": 208.95,
+        "intensity": 2.46,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "208.95 keV (Minor confirmation line)"
+      },
+      {
+        "energyKeV": 300.22,
+        "intensity": 16.64,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "300.22 keV (Clean intermediate line)"
+      },
+      {
+        "energyKeV": 393.53,
+        "intensity": 4.56,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "393.53 keV (High-energy confirmation line)"
+      }
+    ]
+  },
+  {
+    "id": "In111",
+    "name": "In-111",
+    "displayName": "In-111 (245.3 + 171.3 keV Cascade)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 242326.08,
+    "halfLifeDisplay": "2.8047 d",
+    "z": 49,
+    "a": 111,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 171.28,
+        "intensity": 90.7,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "171.28 keV (Cascade gamma line 1)"
+      },
+      {
+        "energyKeV": 245.35,
+        "intensity": 94.1,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "245.35 keV (Cascade gamma line 2)"
+      }
+    ]
+  },
+  {
+    "id": "I123",
+    "name": "I-123",
+    "displayName": "I-123 (159.0 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 47602.8,
+    "halfLifeDisplay": "13.223 h",
+    "z": 53,
+    "a": 123,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 158.97,
+        "intensity": 83.3,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "158.97 keV (Primary single diagnostic gamma line)"
+      },
+      {
+        "energyKeV": 528.96,
+        "intensity": 1.39,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "528.96 keV (Secondary high-energy penetration line)"
+      }
+    ]
+  },
+  {
+    "id": "Lu177",
+    "name": "Lu-177",
+    "displayName": "Lu-177 (208.4 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 574067.52,
+    "halfLifeDisplay": "6.6443 d",
+    "z": 71,
+    "a": 177,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 112.95,
+        "intensity": 6.2,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "112.95 keV (Secondary analytical peak)"
+      },
+      {
+        "energyKeV": 208.37,
+        "intensity": 10.38,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "208.37 keV (Primary dominant analytical gamma peak)"
+      },
+      {
+        "energyKeV": 321.32,
+        "intensity": 0.22,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "321.32 keV (Weak high-energy line)"
+      }
+    ]
+  },
+  {
+    "id": "Sm153",
+    "name": "Sm-153",
+    "displayName": "Sm-153 (103.2 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 166608.0,
+    "halfLifeDisplay": "46.28 h",
+    "z": 62,
+    "a": 153,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 250.0,
+    "targetLines": [
+      {
+        "energyKeV": 69.67,
+        "intensity": 4.85,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "69.67 keV (Secondary line)"
+      },
+      {
+        "energyKeV": 103.18,
+        "intensity": 29.25,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "103.18 keV (Primary analytical gamma peak)"
+      }
+    ]
+  },
+  {
+    "id": "Tl201",
+    "name": "Tl-201",
+    "displayName": "Tl-201 (70.8 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 262476.0,
+    "halfLifeDisplay": "72.91 h",
+    "z": 81,
+    "a": 201,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 250.0,
+    "targetLines": [
+      {
+        "energyKeV": 68.89,
+        "intensity": 27.4,
+        "isSumPeak": false,
+        "isXRay": true,
+        "isAnnihilation": false,
+        "label": "68.89 keV (Hg K-alpha2 X-ray)"
+      },
+      {
+        "energyKeV": 70.82,
+        "intensity": 46.2,
+        "isSumPeak": false,
+        "isXRay": true,
+        "isAnnihilation": false,
+        "label": "70.82 keV (Hg K-alpha1 X-ray (dominant analytical peak))"
+      },
+      {
+        "energyKeV": 80.12,
+        "intensity": 20.8,
+        "isSumPeak": false,
+        "isXRay": true,
+        "isAnnihilation": false,
+        "label": "80.12 keV (Hg K-beta composite X-ray envelope)"
+      },
+      {
+        "energyKeV": 135.34,
+        "intensity": 2.56,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "135.34 keV (Secondary direct gamma line)"
+      },
+      {
+        "energyKeV": 167.43,
+        "intensity": 10.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "167.43 keV (Primary direct nuclear gamma line)"
+      }
+    ]
+  },
+  {
+    "id": "Re186",
+    "name": "Re-186",
+    "displayName": "Re-186 (137.2 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 321235.2,
+    "halfLifeDisplay": "3.718 d",
+    "z": 75,
+    "a": 186,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 250.0,
+    "targetLines": [
+      {
+        "energyKeV": 137.16,
+        "intensity": 9.47,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "137.16 keV (Primary single analytical gamma peak)"
+      }
+    ]
+  },
+  {
+    "id": "Re188",
+    "name": "Re-188",
+    "displayName": "Re-188 (155.0 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 61200.0,
+    "halfLifeDisplay": "17.00 h",
+    "z": 75,
+    "a": 188,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 1200.0,
+    "targetLines": [
+      {
+        "energyKeV": 155.04,
+        "intensity": 15.6,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "155.04 keV (Primary analytical gamma peak)"
+      },
+      {
+        "energyKeV": 478.0,
+        "intensity": 1.1,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "478.00 keV (Secondary line)"
+      },
+      {
+        "energyKeV": 633.0,
+        "intensity": 1.3,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "633.00 keV (Secondary line)"
+      }
+    ]
+  },
+  {
+    "id": "Se75",
+    "name": "Se-75",
+    "displayName": "Se-75 (136.0 + 264.7 keV Cascade)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 10348992.0,
+    "halfLifeDisplay": "119.78 d",
+    "z": 34,
+    "a": 75,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": true,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 121.12,
+        "intensity": 17.2,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "121.12 keV (Low-energy line)"
+      },
+      {
+        "energyKeV": 136.0,
+        "intensity": 58.3,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "136.00 keV (Major analytical line)"
+      },
+      {
+        "energyKeV": 264.66,
+        "intensity": 58.3,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "264.66 keV (Major analytical line)"
+      },
+      {
+        "energyKeV": 279.54,
+        "intensity": 25.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "279.54 keV (Secondary line (overlaps with Hg-203 279.20 keV))"
+      },
+      {
+        "energyKeV": 400.66,
+        "intensity": 11.5,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "400.66 keV (Confirmation line)"
+      }
+    ]
+  },
+  {
+    "id": "Kr81m",
+    "name": "Kr-81m",
+    "displayName": "Kr-81m (190.6 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 13.1,
+    "halfLifeDisplay": "13.1 s",
+    "z": 36,
+    "a": 81,
+    "isomerEnergyKeV": 190.5,
+    "isomerLevel": 1,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 190.6,
+        "intensity": 67.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "190.60 keV (Primary isomeric gamma peak)"
+      }
+    ]
+  },
+  {
+    "id": "Ac225",
+    "name": "Ac-225",
+    "displayName": "Ac-225 (440.4 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 857088.0,
+    "halfLifeDisplay": "9.920 d",
+    "z": 89,
+    "a": 225,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 218.22,
+        "intensity": 11.44,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "218.22 keV (Fr-221 daughter line in transient equilibrium)"
+      },
+      {
+        "energyKeV": 440.45,
+        "intensity": 26.1,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "440.45 keV (Bi-213 daughter line in transient equilibrium)"
+      }
+    ]
+  },
+  {
+    "id": "Np237",
+    "name": "Np-237",
+    "displayName": "Np-237 (311.9 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 67659494400000.0,
+    "halfLifeDisplay": "2.144e6 y",
+    "z": 93,
+    "a": 237,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 29.37,
+        "intensity": 14.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "29.37 keV (Low-energy direct line)"
+      },
+      {
+        "energyKeV": 86.48,
+        "intensity": 12.6,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "86.48 keV (Primary direct gamma line)"
+      },
+      {
+        "energyKeV": 300.13,
+        "intensity": 6.6,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "300.13 keV (Pa-233 daughter line in secular equilibrium)"
+      },
+      {
+        "energyKeV": 311.9,
+        "intensity": 38.6,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "311.90 keV (Pa-233 daughter line in secular equilibrium)"
+      }
+    ]
+  },
+  {
+    "id": "Pu238",
+    "name": "Pu-238",
+    "displayName": "Pu-238 (43.5 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 2767601520.0,
+    "halfLifeDisplay": "87.7 y",
+    "z": 94,
+    "a": 238,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 250.0,
+    "targetLines": [
+      {
+        "energyKeV": 43.48,
+        "intensity": 0.039,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "43.48 keV (Primary direct nuclear gamma line)"
+      },
+      {
+        "energyKeV": 152.72,
+        "intensity": 0.001,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "152.72 keV (Weak high-energy confirmation line)"
+      }
+    ]
+  },
+  {
+    "id": "Pu239",
+    "name": "Pu-239",
+    "displayName": "Pu-239 (51.6 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 760853736000.0,
+    "halfLifeDisplay": "24110 y",
+    "z": 94,
+    "a": 239,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 600.0,
+    "targetLines": [
+      {
+        "energyKeV": 51.62,
+        "intensity": 0.027,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "51.62 keV (Low-energy analytical line)"
+      },
+      {
+        "energyKeV": 129.3,
+        "intensity": 0.006,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "129.30 keV (Primary analytical gamma line for plutonium isotopic assay)"
+      },
+      {
+        "energyKeV": 375.05,
+        "intensity": 0.002,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "375.05 keV (Confirmation line)"
+      },
+      {
+        "energyKeV": 413.71,
+        "intensity": 0.002,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "413.71 keV (Penetrating high-energy line for shielded containers)"
+      }
+    ]
+  },
+  {
+    "id": "Pu240",
+    "name": "Pu-240",
+    "displayName": "Pu-240 (45.2 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 207049413600.0,
+    "halfLifeDisplay": "6561 y",
+    "z": 94,
+    "a": 240,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 120.0,
+    "targetLines": [
+      {
+        "energyKeV": 45.24,
+        "intensity": 0.045,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "45.24 keV (Primary direct gamma line (multiplet with 43.48 & 51.62 keV))"
+      }
+    ]
+  },
+  {
+    "id": "Pu241",
+    "name": "Pu-241",
+    "displayName": "Pu-241 (59.5 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 450958104.0,
+    "halfLifeDisplay": "14.290 y",
+    "z": 94,
+    "a": 241,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 250.0,
+    "targetLines": [
+      {
+        "energyKeV": 148.57,
+        "intensity": 0.0,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "148.57 keV (Direct gamma line)"
+      },
+      {
+        "energyKeV": 59.54,
+        "intensity": 35.92,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "59.54 keV (Am-241 daughter ingrowth peak)"
+      }
+    ]
+  },
+  {
+    "id": "Am243",
+    "name": "Am-243",
+    "displayName": "Am-243 (74.7 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 232579512000.0,
+    "halfLifeDisplay": "7370 y",
+    "z": 95,
+    "a": 243,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 120.0,
+    "targetLines": [
+      {
+        "energyKeV": 31.14,
+        "intensity": 5.4,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "31.14 keV (Low-energy confirmation line)"
+      },
+      {
+        "energyKeV": 74.66,
+        "intensity": 67.2,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "74.66 keV (Primary intense analytical gamma peak)"
+      }
+    ]
+  },
+  {
+    "id": "Cm244",
+    "name": "Cm-244",
+    "displayName": "Cm-244 (42.8 keV)",
+    "sourceType": "RadioactiveIon",
+    "halfLifeSeconds": 571192560.0,
+    "halfLifeDisplay": "18.10 y",
+    "z": 96,
+    "a": 244,
+    "isomerEnergyKeV": 0.0,
+    "isomerLevel": 0,
+    "isCascade": false,
+    "defaultMaxEnergyKeV": 250.0,
+    "targetLines": [
+      {
+        "energyKeV": 42.82,
+        "intensity": 0.028,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "42.82 keV (Direct gamma line)"
+      },
+      {
+        "energyKeV": 98.86,
+        "intensity": 0.001,
+        "isSumPeak": false,
+        "isXRay": false,
+        "isAnnihilation": false,
+        "label": "98.86 keV (Weak secondary line)"
+      }
+    ]
   }
 ]
