@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
@@ -1572,6 +1573,38 @@ namespace GammaSandbox.Models
         RadioactiveIon
     }
 
+    public static class NuclideCategories
+    {
+        public const string All = "All Categories";
+        public const string Calibration = "Calibration Standards";
+        public const string NaturalSeries = "Natural Decay Series";
+        public const string FissionProducts = "Fission Products";
+        public const string ActivationFoils = "Activation & Foils";
+        public const string MedicalTracers = "Medical & Tracers";
+        public const string Actinides = "Actinides";
+
+        public static readonly IReadOnlyList<string> OrderedGroups = new[]
+        {
+            Calibration,
+            NaturalSeries,
+            FissionProducts,
+            ActivationFoils,
+            MedicalTracers,
+            Actinides
+        };
+
+        public static string ShortBadgeLabel(string? category) => category switch
+        {
+            Calibration => "Calib",
+            NaturalSeries => "Natural",
+            FissionProducts => "Fission",
+            ActivationFoils => "Activ",
+            MedicalTracers => "Medical",
+            Actinides => "Actinide",
+            _ => "Nuclide"
+        };
+    }
+
     public class NuclideDefinition
     {
         [JsonPropertyName("id")]
@@ -1582,6 +1615,15 @@ namespace GammaSandbox.Models
 
         [JsonPropertyName("displayName")]
         public string DisplayName { get; set; } = string.Empty;
+
+        [JsonPropertyName("category")]
+        public string Category { get; set; } = string.Empty;
+
+        [JsonPropertyName("emissionSummary")]
+        public string EmissionSummary { get; set; } = string.Empty;
+
+        [JsonPropertyName("tags")]
+        public List<string> Tags { get; set; } = new();
 
         [JsonPropertyName("sourceType")]
         [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -1722,17 +1764,75 @@ namespace GammaSandbox.Models
 
             if (string.IsNullOrEmpty(HalfLifeDisplay) && HalfLifeSeconds > 0)
             {
-                if (HalfLifeSeconds < 60.0)
-                    HalfLifeDisplay = $"{HalfLifeSeconds:F1} s";
-                else if (HalfLifeSeconds < 3600.0)
-                    HalfLifeDisplay = $"{HalfLifeSeconds / 60.0:F2} min";
-                else if (HalfLifeSeconds < 86400.0)
-                    HalfLifeDisplay = $"{HalfLifeSeconds / 3600.0:F2} hours";
-                else if (HalfLifeSeconds < 365.25 * 86400.0)
-                    HalfLifeDisplay = $"{HalfLifeSeconds / 86400.0:F1} days";
-                else
-                    HalfLifeDisplay = $"{HalfLifeSeconds / (365.25 * 86400.0):F2} years";
+                HalfLifeDisplay = FormatHalfLifeDisplay(HalfLifeSeconds);
             }
+
+            if (string.IsNullOrWhiteSpace(Category))
+            {
+                Category = NuclideCategories.Calibration;
+            }
+
+            if (string.IsNullOrWhiteSpace(EmissionSummary))
+            {
+                var topPeaks = TargetLines
+                    .Where(t => !t.IsSumPeak && !t.IsXRay && t.EnergyKeV > 0)
+                    .OrderByDescending(t => t.Intensity)
+                    .Take(2)
+                    .Select(t => string.Create(CultureInfo.InvariantCulture, $"{t.EnergyKeV:F1}"))
+                    .ToList();
+
+                if (topPeaks.Count > 0)
+                {
+                    EmissionSummary = $"{string.Join(" + ", topPeaks)} keV" + (IsCascade ? " Cascade" : "");
+                }
+                else
+                {
+                    EmissionSummary = IsCascade ? "Cascade" : "Radioactive Decay";
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(DisplayName))
+            {
+                DisplayName = string.IsNullOrWhiteSpace(HalfLifeDisplay)
+                    ? $"{Name} ({EmissionSummary})"
+                    : $"{Name} ({EmissionSummary}; {HalfLifeDisplay})";
+            }
+        }
+
+        public static string FormatHalfLifeDisplay(double halfLifeSeconds)
+        {
+            if (halfLifeSeconds <= 0.0 || double.IsNaN(halfLifeSeconds) || double.IsInfinity(halfLifeSeconds))
+                return string.Empty;
+
+            if (halfLifeSeconds < 1.0)
+                return string.Create(CultureInfo.InvariantCulture, $"{halfLifeSeconds:F3} s");
+            if (halfLifeSeconds < 10.0)
+                return string.Create(CultureInfo.InvariantCulture, $"{halfLifeSeconds:F2} s");
+            if (halfLifeSeconds < 60.0)
+                return string.Create(CultureInfo.InvariantCulture, $"{halfLifeSeconds:F1} s");
+            if (halfLifeSeconds < 7200.0)
+                return string.Create(CultureInfo.InvariantCulture, $"{halfLifeSeconds / 60.0:F2} min");
+            if (halfLifeSeconds < 86400.0)
+                return string.Create(CultureInfo.InvariantCulture, $"{halfLifeSeconds / 3600.0:F2} h");
+
+            const double secPerYear = 365.25 * 86400.0;
+            if (halfLifeSeconds < secPerYear)
+            {
+                double days = halfLifeSeconds / 86400.0;
+                return days < 100.0
+                    ? string.Create(CultureInfo.InvariantCulture, $"{days:F2} d")
+                    : string.Create(CultureInfo.InvariantCulture, $"{days:F1} d");
+            }
+
+            double years = halfLifeSeconds / secPerYear;
+            if (years < 100.0)
+                return string.Create(CultureInfo.InvariantCulture, $"{years:F2} y");
+            if (years < 1e4)
+                return string.Create(CultureInfo.InvariantCulture, $"{years:F1} y");
+
+            int exp = (int)Math.Floor(Math.Log10(years));
+            double mant = years / Math.Pow(10.0, exp);
+            return string.Create(CultureInfo.InvariantCulture, $"{mant:F3}e{exp} y");
         }
 
         /// <summary>
@@ -1794,12 +1894,15 @@ namespace GammaSandbox.Models
             {
                 Id = "Cs-137",
                 Name = "Cs-137",
-                DisplayName = "Cs-137 (661.7 keV Photopeak)",
+                DisplayName = "Cs-137 (661.7 keV; 30.08 y)",
+                Category = NuclideCategories.Calibration,
+                EmissionSummary = "661.7 keV",
+                Tags = new() { "calibration", "check source", "fission", "efficiency" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 Z = 55,
                 A = 137,
                 HalfLifeSeconds = 30.08 * 365.25 * 86400.0, // 30.08 years
-                HalfLifeDisplay = "30.08 years",
+                HalfLifeDisplay = "30.08 y",
                 IsCascade = false,
                 DefaultMaxEnergyKeV = 1000.0,
                 DiscreteLines = new()
@@ -1824,12 +1927,15 @@ namespace GammaSandbox.Models
             {
                 Id = "Co-60",
                 Name = "Co-60",
-                DisplayName = "Co-60 Cascade (1173.2 + 1332.5 keV)",
+                DisplayName = "Co-60 (1173.2 + 1332.5 keV Cascade; 5.27 y)",
+                Category = NuclideCategories.Calibration,
+                EmissionSummary = "1173.2 + 1332.5 keV Cascade",
+                Tags = new() { "calibration", "cascade", "efficiency", "sum peak" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 Z = 27,
                 A = 60,
                 HalfLifeSeconds = 5.2714 * 365.25 * 86400.0, // 5.2714 years
-                HalfLifeDisplay = "5.27 years",
+                HalfLifeDisplay = "5.27 y",
                 IsCascade = true,
                 DefaultMaxEnergyKeV = 3000.0,
                 DiscreteLines = new()
@@ -1856,10 +1962,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Ba-133",
                 Name = "Ba-133",
-                DisplayName = "Ba-133 Multi-line (81.0, 356.0 keV)",
+                DisplayName = "Ba-133 (81.0 - 383.8 keV Cascade; 10.55 y)",
+                Category = NuclideCategories.Calibration,
+                EmissionSummary = "81.0 - 383.8 keV Cascade",
+                Tags = new() { "calibration", "multi-line", "cascade", "efficiency" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 10.551 * 365.25 * 86400.0, // 10.551 years
-                HalfLifeDisplay = "10.55 years",
+                HalfLifeDisplay = "10.55 y",
                 SpecificActivityBqPerG = 9.40e12,
                 SpecificActivityDisplay = "9.40 TBq/g (254.1 Ci/g)",
                 IsCascade = true,
@@ -1890,10 +1999,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Eu-152",
                 Name = "Eu-152",
-                DisplayName = "Eu-152 Wide-Band (121.8 - 1408.0 keV)",
+                DisplayName = "Eu-152 (121.8 - 1408.0 keV Cascade; 13.52 y)",
+                Category = NuclideCategories.Calibration,
+                EmissionSummary = "121.8 - 1408.0 keV Cascade",
+                Tags = new() { "calibration", "multi-line", "wide-band", "efficiency", "cascade" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 13.517 * 365.25 * 86400.0, // 13.517 years
-                HalfLifeDisplay = "13.52 years",
+                HalfLifeDisplay = "13.52 y",
                 SpecificActivityBqPerG = 6.50e12,
                 SpecificActivityDisplay = "6.50 TBq/g (175.7 Ci/g)",
                 IsCascade = true,
@@ -1927,10 +2039,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Am-241",
                 Name = "Am-241",
-                DisplayName = "Am-241 Low-Energy (59.54 keV)",
+                DisplayName = "Am-241 (59.54 keV; 432.6 y)",
+                Category = NuclideCategories.Calibration,
+                EmissionSummary = "59.54 keV",
+                Tags = new() { "calibration", "low-energy", "x-ray", "actinide" },
                 SourceType = NuclideSourceType.RadioactiveIon,
-                HalfLifeSeconds = 432.2 * 365.25 * 86400.0, // 432.2 years
-                HalfLifeDisplay = "432.2 years",
+                HalfLifeSeconds = 432.6 * 365.25 * 86400.0, // 432.6 years
+                HalfLifeDisplay = "432.6 y",
                 SpecificActivityBqPerG = 1.27e11,
                 SpecificActivityDisplay = "127.0 GBq/g (3.43 Ci/g)",
                 IsCascade = false,
@@ -1956,10 +2071,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Ra-226",
                 Name = "Ra-226",
-                DisplayName = "Ra-226 Series (186.2 + Progeny lines)",
+                DisplayName = "Ra-226 (186.2 keV, α decay; 1600 y)",
+                Category = NuclideCategories.NaturalSeries,
+                EmissionSummary = "186.2 keV, α decay",
+                Tags = new() { "natural", "uranium", "radium", "4n+2 chain", "alpha" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 1600.0 * 365.25 * 86400.0,
-                HalfLifeDisplay = "1600 years",
+                HalfLifeDisplay = "1600 y",
                 SpecificActivityBqPerG = 3.66e10,
                 SpecificActivityDisplay = "36.6 GBq/g (0.989 Ci/g)",
                 IsCascade = true,
@@ -1991,10 +2109,13 @@ namespace GammaSandbox.Models
             {
                 Id = "K-40",
                 Name = "K-40",
-                DisplayName = "K-40 Environmental (1460.8 keV)",
+                DisplayName = "K-40 (1460.8 keV; 1.248e9 y)",
+                Category = NuclideCategories.NaturalSeries,
+                EmissionSummary = "1460.8 keV",
+                Tags = new() { "natural", "primordial", "environmental", "background" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 1.248e9 * 365.25 * 86400.0,
-                HalfLifeDisplay = "1.25 billion years",
+                HalfLifeDisplay = "1.248e9 y",
                 SpecificActivityBqPerG = 2.62e5,
                 SpecificActivityDisplay = "262.0 kBq/g (7.08 µCi/g)",
                 IsCascade = false,
@@ -2016,10 +2137,13 @@ namespace GammaSandbox.Models
             {
                 Id = "I-131",
                 Name = "I-131",
-                DisplayName = "I-131 Medical/Fission (364.5 keV)",
+                DisplayName = "I-131 (364.5 keV; 8.03 d)",
+                Category = NuclideCategories.MedicalTracers,
+                EmissionSummary = "364.5 keV",
+                Tags = new() { "medical", "therapy", "fission", "iodine" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 8.0252 * 86400.0,
-                HalfLifeDisplay = "8.03 days",
+                HalfLifeDisplay = "8.03 d",
                 SpecificActivityBqPerG = 4.60e15,
                 SpecificActivityDisplay = "4.60 PBq/g (1.24e5 Ci/g)",
                 IsCascade = true,
@@ -2049,10 +2173,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Cs-134",
                 Name = "Cs-134",
-                DisplayName = "Cs-134 (604.7 + 795.9 keV)",
+                DisplayName = "Cs-134 (604.7 + 795.8 keV Cascade; 2.07 y)",
+                Category = NuclideCategories.FissionProducts,
+                EmissionSummary = "604.7 + 795.8 keV Cascade",
+                Tags = new() { "fission", "reactor", "cascade", "burnup" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 2.0652 * 365.25 * 86400.0,
-                HalfLifeDisplay = "2.07 years",
+                HalfLifeDisplay = "2.07 y",
                 SpecificActivityBqPerG = 4.79e13,
                 SpecificActivityDisplay = "47.9 TBq/g (1.29 kCi/g)",
                 IsCascade = true,
@@ -2080,7 +2207,10 @@ namespace GammaSandbox.Models
             {
                 Id = "In-116m",
                 Name = "In-116m",
-                DisplayName = "In-116m Ion Decay (Isomer level 1, t½ = 54.29 min)",
+                DisplayName = "In-116m (1293.6 + 1097.3 keV; 54.29 min)",
+                Category = NuclideCategories.ActivationFoils,
+                EmissionSummary = "1293.6 + 1097.3 keV",
+                Tags = new() { "activation", "foil", "indium foil", "naa", "isomer" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 54.29 * 60.0, // 54.29 min = 3257.4 s
                 HalfLifeDisplay = "54.29 min",
@@ -2117,10 +2247,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Na-22",
                 Name = "Na-22",
-                DisplayName = "Na-22 Ion Decay (511 keV + 1274.5 keV)",
+                DisplayName = "Na-22 (511.0 + 1274.5 keV β+; 2.60 y)",
+                Category = NuclideCategories.Calibration,
+                EmissionSummary = "511.0 + 1274.5 keV β+",
+                Tags = new() { "calibration", "positron", "annihilation", "cascade" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 2.6018 * 365.25 * 86400.0, // 2.6018 years
-                HalfLifeDisplay = "2.60 years",
+                HalfLifeDisplay = "2.60 y",
                 SpecificActivityBqPerG = 2.31e14,
                 SpecificActivityDisplay = "231.0 TBq/g (6.24 kCi/g)",
                 IsCascade = true,
@@ -2152,10 +2285,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Na-24",
                 Name = "Na-24",
-                DisplayName = "Na-24 Cascade (1368.6 + 2754.0 keV)",
+                DisplayName = "Na-24 (1368.6 + 2754.0 keV Cascade; 15.00 h)",
+                Category = NuclideCategories.ActivationFoils,
+                EmissionSummary = "1368.6 + 2754.0 keV Cascade",
+                Tags = new() { "activation", "foil", "naa", "high-energy", "cascade" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 14.997 * 3600.0,
-                HalfLifeDisplay = "15.00 hours",
+                HalfLifeDisplay = "15.00 h",
                 IsCascade = true,
                 Z = 11,
                 A = 24,
@@ -2173,10 +2309,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Bi-207",
                 Name = "Bi-207",
-                DisplayName = "Bi-207 Cascade (569.7 + 1063.7 keV)",
+                DisplayName = "Bi-207 (569.7 + 1063.7 keV Cascade; 31.55 y)",
+                Category = NuclideCategories.Calibration,
+                EmissionSummary = "569.7 + 1063.7 keV Cascade",
+                Tags = new() { "calibration", "cascade", "high-energy" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 31.55 * 365.25 * 86400.0,
-                HalfLifeDisplay = "31.55 years",
+                HalfLifeDisplay = "31.55 y",
                 IsCascade = true,
                 Z = 83,
                 A = 207,
@@ -2199,10 +2338,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Au-198",
                 Name = "Au-198",
-                DisplayName = "Au-198 (411.8 keV Standard)",
+                DisplayName = "Au-198 (411.8 keV; 2.70 d)",
+                Category = NuclideCategories.ActivationFoils,
+                EmissionSummary = "411.8 keV",
+                Tags = new() { "activation", "foil", "gold foil", "naa", "standard", "calibration" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 2.695 * 86400.0,
-                HalfLifeDisplay = "2.70 days",
+                HalfLifeDisplay = "2.70 d",
                 IsCascade = false,
                 Z = 79,
                 A = 198,
@@ -2225,10 +2367,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Fe-55",
                 Name = "Fe-55",
-                DisplayName = "Fe-55 (5.9 keV Mn K X-ray Standard)",
+                DisplayName = "Fe-55 (5.9 keV Mn K X-rays, EC; 2.74 y)",
+                Category = NuclideCategories.Calibration,
+                EmissionSummary = "5.9 keV Mn K X-rays, EC",
+                Tags = new() { "calibration", "x-ray", "low-energy", "electron capture" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 2.737 * 365.25 * 86400.0,
-                HalfLifeDisplay = "2.74 years",
+                HalfLifeDisplay = "2.74 y",
                 IsCascade = false,
                 Z = 26,
                 A = 55,
@@ -2246,10 +2391,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Ga-66",
                 Name = "Ga-66",
-                DisplayName = "Ga-66 High-Energy Calibration (1039.2 - 4806.0 keV)",
+                DisplayName = "Ga-66 (1039.2 - 4806.0 keV β+; 9.49 h)",
+                Category = NuclideCategories.Calibration,
+                EmissionSummary = "1039.2 - 4806.0 keV β+",
+                Tags = new() { "calibration", "high-energy", "positron", "efficiency" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 9.49 * 3600.0,
-                HalfLifeDisplay = "9.49 hours",
+                HalfLifeDisplay = "9.49 h",
                 IsCascade = false,
                 Z = 31,
                 A = 66,
@@ -2286,10 +2434,13 @@ namespace GammaSandbox.Models
             {
                 Id = "I-125",
                 Name = "I-125",
-                DisplayName = "I-125 Low-Energy (35.5 keV + Te K X-rays)",
+                DisplayName = "I-125 (35.5 keV + Te K X-rays; 59.41 d)",
+                Category = NuclideCategories.MedicalTracers,
+                EmissionSummary = "35.5 keV + Te K X-rays",
+                Tags = new() { "medical", "brachytherapy", "low-energy", "x-ray" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 59.41 * 86400.0,
-                HalfLifeDisplay = "59.41 days",
+                HalfLifeDisplay = "59.41 d",
                 IsCascade = false,
                 Z = 53,
                 A = 125,
@@ -2310,10 +2461,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Ir-192",
                 Name = "Ir-192",
-                DisplayName = "Ir-192 Industrial/Brachytherapy (316.5 + 468.1 keV)",
+                DisplayName = "Ir-192 (316.5 + 468.1 keV Cascade; 73.83 d)",
+                Category = NuclideCategories.ActivationFoils,
+                EmissionSummary = "316.5 + 468.1 keV Cascade",
+                Tags = new() { "activation", "foil", "industrial", "brachytherapy", "cascade" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 73.83 * 86400.0,
-                HalfLifeDisplay = "73.83 days",
+                HalfLifeDisplay = "73.83 d",
                 IsCascade = true,
                 Z = 77,
                 A = 192,
@@ -2346,10 +2500,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Mo-99",
                 Name = "Mo-99",
-                DisplayName = "Mo-99 / Tc-99m Medical Generator (140.5 + 739.5 keV)",
+                DisplayName = "Mo-99 (140.5 + 739.5 keV Tc-99m; 65.98 h)",
+                Category = NuclideCategories.MedicalTracers,
+                EmissionSummary = "140.5 + 739.5 keV Tc-99m",
+                Tags = new() { "medical", "generator", "tc-99m", "fission" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 65.98 * 3600.0,
-                HalfLifeDisplay = "65.98 hours",
+                HalfLifeDisplay = "65.98 h",
                 IsCascade = false,
                 Z = 42,
                 A = 99,
@@ -2375,10 +2532,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Sn-113",
                 Name = "Sn-113",
-                DisplayName = "Sn-113 / In-113m (391.7 keV + In K X-rays)",
+                DisplayName = "Sn-113 (391.7 keV + In K X-rays; 115.09 d)",
+                Category = NuclideCategories.Calibration,
+                EmissionSummary = "391.7 keV + In K X-rays",
+                Tags = new() { "calibration", "efficiency", "in-113m", "x-ray" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 115.09 * 86400.0,
-                HalfLifeDisplay = "115.09 days",
+                HalfLifeDisplay = "115.09 d",
                 IsCascade = false,
                 Z = 50,
                 A = 113,
@@ -2400,10 +2560,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Yb-169",
                 Name = "Yb-169",
-                DisplayName = "Yb-169 Multi-line (63.1 - 307.7 keV)",
+                DisplayName = "Yb-169 (63.1 - 307.7 keV Cascade; 32.02 d)",
+                Category = NuclideCategories.Calibration,
+                EmissionSummary = "63.1 - 307.7 keV Cascade",
+                Tags = new() { "calibration", "multi-line", "low-energy", "cascade" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 32.02 * 86400.0,
-                HalfLifeDisplay = "32.02 days",
+                HalfLifeDisplay = "32.02 d",
                 IsCascade = true,
                 Z = 70,
                 A = 169,
@@ -2432,10 +2595,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Ce-144",
                 Name = "Ce-144",
-                DisplayName = "Ce-144 / Pr-144 (133.5 + 2185.7 keV)",
+                DisplayName = "Ce-144 (133.5 + 2185.7 keV Pr-144; 284.9 d)",
+                Category = NuclideCategories.FissionProducts,
+                EmissionSummary = "133.5 + 2185.7 keV Pr-144",
+                Tags = new() { "fission", "reactor", "pr-144", "high-energy" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 284.9 * 86400.0,
-                HalfLifeDisplay = "284.9 days",
+                HalfLifeDisplay = "284.9 d",
                 IsCascade = false,
                 Z = 58,
                 A = 144,
@@ -2461,10 +2627,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Co-57",
                 Name = "Co-57",
-                DisplayName = "Co-57 (122.1 + 136.5 keV)",
+                DisplayName = "Co-57 (122.1 + 136.5 keV; 271.7 d)",
+                Category = NuclideCategories.Calibration,
+                EmissionSummary = "122.1 + 136.5 keV",
+                Tags = new() { "calibration", "low-energy", "mossbauer" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 271.7 * 86400.0,
-                HalfLifeDisplay = "271.7 days",
+                HalfLifeDisplay = "271.7 d",
                 IsCascade = false,
                 Z = 27,
                 A = 57,
@@ -2485,10 +2654,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Cd-109",
                 Name = "Cd-109",
-                DisplayName = "Cd-109 (88.0 keV + Ag K X-rays)",
+                DisplayName = "Cd-109 (88.0 keV + Ag K X-rays; 461.4 d)",
+                Category = NuclideCategories.Calibration,
+                EmissionSummary = "88.0 keV + Ag K X-rays",
+                Tags = new() { "calibration", "low-energy", "x-ray" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 461.4 * 86400.0,
-                HalfLifeDisplay = "461.4 days",
+                HalfLifeDisplay = "461.4 d",
                 IsCascade = false,
                 Z = 48,
                 A = 109,
@@ -2509,10 +2681,13 @@ namespace GammaSandbox.Models
             {
                 Id = "Mn-54",
                 Name = "Mn-54",
-                DisplayName = "Mn-54 (834.8 keV Photopeak)",
+                DisplayName = "Mn-54 (834.8 keV; 312.2 d)",
+                Category = NuclideCategories.Calibration,
+                EmissionSummary = "834.8 keV",
+                Tags = new() { "calibration", "efficiency", "activation", "single-peak" },
                 SourceType = NuclideSourceType.RadioactiveIon,
                 HalfLifeSeconds = 312.2 * 86400.0,
-                HalfLifeDisplay = "312.2 days",
+                HalfLifeDisplay = "312.2 d",
                 IsCascade = false,
                 Z = 25,
                 A = 54,

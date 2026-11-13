@@ -86,6 +86,7 @@ Console.WriteLine("PASS named tabs, actual numeric bindings, and validation of c
 SettingsRefinementChecks.Run();
 DecayTimingPresentationChecks.Run();
 MaterialUsabilityChecks.Run(args.Contains("--render"));
+NuclidePickerChecks.Run(args.Contains("--render"));
 if (args.Contains("--render"))
 {
     string directory = Path.Combine(AppContext.BaseDirectory, "settings-ui");

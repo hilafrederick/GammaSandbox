@@ -909,6 +909,7 @@ public partial class MainViewModel
     private void NotifyCalculatedConfigurationProperties()
     {
         NotifyDetectorBrowser();
+        NotifyNuclideBrowser();
         NotifyPhysicsSettings();
         NotifyCocktailMetrics();
         NotifyBatchIncrement();

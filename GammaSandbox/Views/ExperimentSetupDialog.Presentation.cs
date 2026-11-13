@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -25,6 +26,7 @@ public partial class ExperimentSetupDialog
     private bool _changingDisclosureAutomatically;
     private bool _synchronizingDetectorBrowser, _detectorBrowserRefreshQueued, _presentationClosed;
     private bool _synchronizingMaterialLibrary, _materialLibraryRefreshQueued;
+    private bool _synchronizingNuclideBrowser, _nuclideBrowserRefreshQueued;
     private sealed record SettingsFieldError(string Message)
     {
         public override string ToString() => Message;
@@ -37,7 +39,91 @@ public partial class ExperimentSetupDialog
         // masquerade as a user's preset choice inside a cascading family update.
         _workingViewModel.PropertyChanged += OnDetectorBrowserModelChanged;
         _workingViewModel.PropertyChanged += OnMaterialLibraryModelChanged;
-        Closed += (_, _) => { _presentationClosed = true; _workingViewModel.PropertyChanged -= OnDetectorBrowserModelChanged; _workingViewModel.PropertyChanged -= OnMaterialLibraryModelChanged; };
+        _workingViewModel.PropertyChanged += OnNuclideBrowserModelChanged;
+        _workingViewModel.ActiveNuclides.CollectionChanged += OnWorkingActiveNuclidesChanged;
+        Closed += (_, _) =>
+        {
+            _presentationClosed = true;
+            _workingViewModel.PropertyChanged -= OnDetectorBrowserModelChanged;
+            _workingViewModel.PropertyChanged -= OnMaterialLibraryModelChanged;
+            _workingViewModel.PropertyChanged -= OnNuclideBrowserModelChanged;
+            _workingViewModel.ActiveNuclides.CollectionChanged -= OnWorkingActiveNuclidesChanged;
+        };
+    }
+
+    private void OnWorkingActiveNuclidesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (!_presentationClosed)
+        {
+            RefreshValidation();
+        }
+    }
+
+    private void OnNuclideBrowserModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (nameof(MainViewModel.NuclideCategoryOptions)
+            or nameof(MainViewModel.SelectedNuclideCategoryFilter)
+            or nameof(MainViewModel.FilteredNuclidePickerEntries)
+            or nameof(MainViewModel.SelectedNuclidePickerEntry)))
+        {
+            return;
+        }
+
+        _synchronizingNuclideBrowser = true;
+        if (_nuclideBrowserRefreshQueued) return;
+        _nuclideBrowserRefreshQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            try
+            {
+                if (!_presentationClosed)
+                {
+                    if (NuclideCategoryFilterComboBox != null)
+                    {
+                        var selectedCategory = _workingViewModel.SelectedNuclideCategoryFilter;
+                        NuclideCategoryFilterComboBox.SetCurrentValue(
+                            ComboBox.SelectedItemProperty,
+                            selectedCategory != null && _workingViewModel.NuclideCategoryOptions.Contains(selectedCategory)
+                                ? selectedCategory
+                                : null);
+                    }
+
+                    if (NuclidePickerList != null)
+                    {
+                        var selectedNuclide = _workingViewModel.SelectedNuclidePickerEntry;
+                        var match = selectedNuclide != null && _workingViewModel.FilteredNuclidePickerEntries.Contains(selectedNuclide)
+                            ? selectedNuclide
+                            : null;
+                        NuclidePickerList.SetCurrentValue(ListBox.SelectedItemProperty, match);
+                        if (match != null)
+                        {
+                            NuclidePickerList.ScrollIntoView(match);
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                _synchronizingNuclideBrowser = false;
+                _nuclideBrowserRefreshQueued = false;
+            }
+        });
+    }
+
+    private void OnNuclidePickerSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_workingViewModel == null || _synchronizingNuclideBrowser) return;
+        if (e.AddedItems.Count == 0)
+        {
+            OnNuclideBrowserModelChanged(_workingViewModel, new(nameof(MainViewModel.SelectedNuclidePickerEntry)));
+            return;
+        }
+
+        if (e.AddedItems[0] is NuclidePickerEntry { IsHeader: false } entry &&
+            !Equals(entry, _workingViewModel.SelectedNuclidePickerEntry))
+        {
+            _workingViewModel.SelectedNuclidePickerEntry = entry;
+        }
     }
 
     private void OnMaterialLibraryModelChanged(object? sender, PropertyChangedEventArgs e)

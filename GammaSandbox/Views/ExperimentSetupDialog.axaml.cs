@@ -155,6 +155,23 @@ namespace GammaSandbox.Views
         private void OnAddNuclideToCocktailClicked(object? sender, RoutedEventArgs e)
         {
             ViewModel?.AddSelectedNuclideToCocktail();
+            RefreshValidation();
+        }
+
+        private void OnNuclidePickerDoubleTapped(object? sender, TappedEventArgs e)
+        {
+            if (ViewModel == null) return;
+            if (ViewModel.SelectedNuclidePickerEntry is { IsHeader: false, Nuclide: not null } entry)
+            {
+                ViewModel.AddNuclideToCocktail(entry.Nuclide);
+                RefreshValidation();
+            }
+        }
+
+        private void OnClearNuclideSearchClicked(object? sender, RoutedEventArgs e)
+        {
+            ViewModel?.ClearNuclideSearch();
+            NuclideSearchBox?.Focus();
         }
 
         private void OnPresetMenuItemClicked(object? sender, RoutedEventArgs e)
@@ -164,6 +181,7 @@ namespace GammaSandbox.Views
                 if (ViewModel != null && idx >= 0 && idx < ViewModel.CocktailPresets.Count)
                 {
                     ViewModel.ApplyCocktailPreset(ViewModel.CocktailPresets[idx]);
+                    RefreshValidation();
                 }
             }
         }
@@ -173,6 +191,7 @@ namespace GammaSandbox.Views
             if (sender is Button btn && btn.Tag is SourceNuclideItem item)
             {
                 ViewModel?.RemoveNuclideFromCocktail(item);
+                RefreshValidation();
             }
         }
 

@@ -77,7 +77,9 @@ public partial class MainViewModel
         Number(SetupSection.Source, nameof(SourceAzimuthPhiDeg), maximum: 360);
         Number(SetupSection.Detector, nameof(DetectorTiltThetaDeg), maximum: 180);
         Number(SetupSection.Detector, nameof(DetectorAzimuthPhiDeg), maximum: 360);
-        if (IsRadioactiveDecayMode && !ActiveNuclides.Any(n => n.IsEnabled))
+        if (IsRadioactiveDecayMode && ActiveNuclides.Count == 0)
+            issues.Add(new(SetupSection.Source, nameof(ActiveNuclides), "Add at least one radioactive nuclide to the source."));
+        else if (IsRadioactiveDecayMode && !ActiveNuclides.Any(n => n.IsEnabled))
             issues.Add(new(SetupSection.Source, nameof(ActiveNuclides), "Enable at least one radioactive nuclide."));
         if (IsDiscreteLinesMode && (DiscreteLines.Count == 0 || DiscreteLines.Any(l => !double.IsFinite(l.EnergyKeV) || l.EnergyKeV <= 0 || !double.IsFinite(l.Intensity) || l.Intensity < 0) || !DiscreteLines.Any(l => l.Intensity > 0)))
             issues.Add(new(SetupSection.Source, nameof(DiscreteLines), "Photon lines require positive finite energies, nonnegative intensities, and a positive total intensity."));
