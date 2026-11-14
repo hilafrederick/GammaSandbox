@@ -280,6 +280,7 @@ namespace GammaSandbox.Views
 
         private void OnWorkingGeometryChanged()
         {
+            if (_workingViewModel.IsApplyingBulkUpdate) return;
             DialogSchematicPreview?.InvalidateVisual();
             Dialog3DPreview?.InvalidateVisual();
             if (!_presentationClosed)

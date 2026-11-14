@@ -1637,29 +1637,32 @@
 
             <!-- Tab 4: Materials & Media Manager -->
             <TabItem x:Name="MaterialsTab" Header="🧪 Materials &amp; Media">
-                <Grid Margin="4,8" ColumnDefinitions="360,*">
-                    <Border x:Name="MaterialLibrarySection" Grid.Column="0" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10" Margin="0,0,8,0">
+                <Grid Margin="4,8" ColumnDefinitions="265,*" ColumnSpacing="10">
+                    <Border x:Name="MaterialLibrarySection" Grid.Column="0" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="10,10">
                         <Grid RowDefinitions="Auto,Auto,Auto,*">
-                            <TextBlock Grid.Row="0" Text="Material Library" FontWeight="Bold" FontSize="13" Margin="0,0,0,8"/>
+                            <StackPanel Grid.Row="0" Spacing="2" Margin="0,0,0,8">
+                                <TextBlock Text="Material Library" FontWeight="Bold" FontSize="13"/>
+                                <TextBlock Text="{Binding MaterialLibrarySummary}" FontSize="10.5" Opacity="0.7" TextWrapping="Wrap"/>
+                            </StackPanel>
                             <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,8">
-                                <TextBox x:Name="MaterialSearchBox" Text="{Binding MaterialSearchText, Mode=TwoWay}" Watermark="Search name, ID, formula or element"/>
+                                <TextBox x:Name="MaterialSearchBox" Text="{Binding MaterialSearchText, Mode=TwoWay}" Watermark="Search name, ID, or element"/>
                             </StackPanel>
-                            <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8">
-                                <Button Content="Add" Click="OnAddCustomMaterialClicked" Padding="10,5"/>
-                                <Button Content="Duplicate" Click="OnDuplicateCustomMaterialClicked" IsEnabled="{Binding IsCustomMaterialSelected}" Padding="10,5"/>
-                                <Button Content="Delete" Click="OnDeleteCustomMaterialClicked" IsEnabled="{Binding IsCustomMaterialSelected}" Padding="10,5"/>
-                            </StackPanel>
+                            <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="6" Margin="0,0,0,8">
+                                <Button Grid.Column="0" Content="+ Add" Click="OnAddCustomMaterialClicked" Padding="9,5"/>
+                                <Button Grid.Column="1" Content="Duplicate" Click="OnDuplicateCustomMaterialClicked" IsEnabled="{Binding IsCustomMaterialSelected}" Padding="9,5"/>
+                                <Button Grid.Column="2" Content="Delete" Click="OnDeleteCustomMaterialClicked" IsEnabled="{Binding IsCustomMaterialSelected}" Padding="9,5"/>
+                            </Grid>
                             <Grid Grid.Row="3">
                                 <ListBox x:Name="MaterialLibraryList" Classes="material-library" ItemsSource="{Binding FilteredMaterialLibrary}"
                                          SelectedItem="{Binding SelectedMaterialLibraryEntry, Mode=OneWay}" SelectionChanged="OnMaterialLibrarySelectionChanged"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate x:DataType="vm:MaterialLibraryEntry">
-                                            <StackPanel Spacing="3" Margin="0,3">
-                                                <TextBlock IsVisible="{Binding IsHeader}" Text="{Binding Name}" FontWeight="Bold" FontSize="11" Opacity="0.7" Margin="0,6,0,2"/>
-                                                <StackPanel IsVisible="{Binding !IsHeader}" Spacing="3">
-                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Text="{Binding Subtitle}" FontSize="10.5" Opacity="0.7" TextWrapping="Wrap"/>
+                                            <StackPanel Spacing="2" Margin="0,2">
+                                                <TextBlock IsVisible="{Binding IsHeader}" Text="{Binding Name}" FontWeight="Bold" FontSize="10.5" Foreground="{DynamicResource SystemAccentColor}" Margin="0,6,0,2"/>
+                                                <StackPanel IsVisible="{Binding !IsHeader}" Spacing="2">
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Subtitle}" FontSize="10" Opacity="0.7" TextWrapping="Wrap"/>
                                                 </StackPanel>
                                             </StackPanel>
                                         </DataTemplate>
@@ -1669,44 +1672,57 @@
                             </Grid>
                         </Grid>
                     </Border>
-                    <Border Grid.Column="1" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="14,10">
+                    <Border Grid.Column="1" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="14,12">
                         <Grid>
                             <Grid x:Name="CustomMaterialEditor" IsVisible="{Binding IsCustomMaterialSelected}" RowDefinitions="Auto,Auto,Auto,*">
-                                <StackPanel Grid.Row="0" Spacing="8" Margin="0,0,0,12">
-                                    <TextBlock Text="Custom Material" FontWeight="Bold" FontSize="13"/>
-                                    <Grid ColumnDefinitions="*,140,160">
-                                        <StackPanel Grid.Column="0" Margin="0,0,8,0" Spacing="3"><TextBlock Text="Name" FontSize="11"/><TextBox Tag="SelectedCustomMaterial.Name" Text="{Binding SelectedCustomMaterial.Name, Mode=TwoWay}"/></StackPanel>
-                                        <StackPanel Grid.Column="1" Margin="0,0,8,0" Spacing="3"><TextBlock Text="Density (g/cm³)" FontSize="11"/><TextBox Tag="SelectedCustomMaterial.DensityGcm3" Text="{Binding SelectedCustomMaterial.DensityGcm3, Mode=TwoWay}"/></StackPanel>
-                                        <StackPanel Grid.Column="2" Spacing="3"><TextBlock Text="Category" FontSize="11"/><ComboBox Tag="SelectedCustomMaterial.Category" ItemsSource="{Binding MaterialCategories}" SelectedItem="{Binding SelectedCustomMaterial.Category, Mode=TwoWay}" HorizontalAlignment="Stretch"/></StackPanel>
-                                    </Grid>
-                                    <TextBlock Text="{Binding SelectedCustomMaterial.Id, StringFormat='ID: {0}'}" FontSize="10.5" Opacity="0.65" TextTrimming="CharacterEllipsis"/>
-                                </StackPanel>
-                                <Border Grid.Row="1" Background="#EFF6FF" CornerRadius="5" Padding="10,8" Margin="0,0,0,10">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="4" Margin="0,0,10,0">
-                                            <TextBlock Text="Composition · relative mass amounts" FontWeight="SemiBold" FontSize="12"/>
-                                            <TextBlock x:Name="MaterialCompositionStatus" Tag="MaterialCompositionStatus" Text="{Binding MaterialCompositionStatus}" TextWrapping="Wrap" FontSize="11"/>
-                                            <TextBlock Text="Effective percentages preview the saved composition. Your entries stay unchanged while editing." TextWrapping="Wrap" FontSize="10.5" Opacity="0.75"/>
+                                <StackPanel Grid.Row="0" Spacing="8" Margin="0,0,0,10">
+                                    <DockPanel LastChildFill="False">
+                                        <TextBlock DockPanel.Dock="Left" Text="Custom Material" FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center"/>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding SelectedCustomMaterial.Id, StringFormat='ID: {0}'}" FontSize="10.5" Opacity="0.65" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="220"/>
+                                    </DockPanel>
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Text="Material Name" FontSize="11" FontWeight="SemiBold" Opacity="0.85"/>
+                                        <TextBox Tag="SelectedCustomMaterial.Name" Text="{Binding SelectedCustomMaterial.Name, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
+                                    </StackPanel>
+                                    <Grid ColumnDefinitions="115,*" ColumnSpacing="10">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Density (g/cm³)" FontSize="11" FontWeight="SemiBold" Opacity="0.85"/>
+                                            <TextBox Tag="SelectedCustomMaterial.DensityGcm3" Text="{Binding SelectedCustomMaterial.DensityGcm3, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
                                         </StackPanel>
-                                        <Button Grid.Column="1" Content="Add element" Click="OnAddElementClicked" VerticalAlignment="Top" Padding="10,5"/>
+                                        <StackPanel Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="Category" FontSize="11" FontWeight="SemiBold" Opacity="0.85"/>
+                                            <ComboBox Tag="SelectedCustomMaterial.Category" ItemsSource="{Binding MaterialCategories}" SelectedItem="{Binding SelectedCustomMaterial.Category, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                                <Border Grid.Row="1" Background="{DynamicResource SystemChromeLowColor}" BorderBrush="{DynamicResource SystemAccentColor}" BorderThickness="3,0,0,0" CornerRadius="6" Padding="10,8" Margin="0,0,0,10">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Composition · Relative Weight (Mass Ratio)" FontWeight="SemiBold" FontSize="12"/>
+                                            <TextBlock x:Name="MaterialCompositionStatus" Tag="MaterialCompositionStatus" Text="{Binding MaterialCompositionStatus}" TextWrapping="Wrap" FontSize="11"/>
+                                            <TextBlock Text="Accepts wt% (e.g., 70 / 30) or mass ratio parts (e.g., 1 : 19 : 9 : 2)." TextWrapping="Wrap" FontSize="10.5" Opacity="0.75"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Content="+ Add element" Click="OnAddElementClicked" VerticalAlignment="Center" Padding="10,6" FontWeight="SemiBold"/>
                                     </Grid>
                                 </Border>
-                                <Grid Grid.Row="2" ColumnDefinitions="*,120,105,28" Margin="0,0,0,6">
-                                    <TextBlock Text="Element" FontSize="11" FontWeight="SemiBold"/>
-                                    <TextBlock Grid.Column="1" Text="Entered amount" FontSize="11" FontWeight="SemiBold" TextAlignment="Center"/>
-                                    <TextBlock Grid.Column="2" Text="Effective mass %" FontSize="11" FontWeight="SemiBold" TextAlignment="Center"/>
-                                </Grid>
+                                <Border Grid.Row="2" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,5" Margin="0,0,0,4">
+                                    <Grid ColumnDefinitions="*,82,82,28" ColumnSpacing="6">
+                                        <TextBlock Grid.Column="0" Text="Element" FontSize="11" FontWeight="SemiBold" Opacity="0.85"/>
+                                        <TextBlock Grid.Column="1" Text="Rel. Weight" FontSize="11" FontWeight="SemiBold" TextAlignment="Right" Opacity="0.85" ToolTip.Tip="Relative mass/weight value (either wt% or arbitrary mass ratio parts; normalized by weight on Save)."/>
+                                        <TextBlock Grid.Column="2" Text="Saved wt%" FontSize="11" FontWeight="SemiBold" TextAlignment="Right" Opacity="0.85" ToolTip.Tip="Normalized mass percentage that will be passed to Geant4 upon Save."/>
+                                    </Grid>
+                                </Border>
                                 <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <ItemsControl x:Name="MaterialCompositionRows" ItemsSource="{Binding SelectedCustomMaterial.Elements}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="models:MaterialElementFraction">
-                                                <Grid ColumnDefinitions="*,120,105,28" Margin="0,3">
-                                                    <ComboBox Tag="ElementSymbol" ItemsSource="{x:Static models:PeriodicTable.Elements}" SelectedItem="{Binding SelectedElement, Mode=OneWay}" SelectionChanged="OnMaterialElementSelectionChanged" Margin="0,0,6,0" HorizontalAlignment="Stretch">
-                                                        <ComboBox.ItemTemplate><DataTemplate x:DataType="models:ElementItem"><TextBlock Text="{Binding DisplayText}" FontSize="11"/></DataTemplate></ComboBox.ItemTemplate>
+                                                <Grid ColumnDefinitions="*,82,82,28" ColumnSpacing="6" Margin="0,3">
+                                                    <ComboBox Grid.Column="0" Tag="ElementSymbol" ItemsSource="{x:Static models:PeriodicTable.Elements}" SelectedItem="{Binding SelectedElement, Mode=OneWay}" SelectionChanged="OnMaterialElementSelectionChanged" HorizontalAlignment="Stretch">
+                                                        <ComboBox.ItemTemplate><DataTemplate x:DataType="models:ElementItem"><TextBlock Text="{Binding DisplayText}" FontSize="11.5"/></DataTemplate></ComboBox.ItemTemplate>
                                                     </ComboBox>
-                                                    <TextBox Classes="material-amount" Tag="MassFractionPercent" Grid.Column="1" Text="{Binding MassFractionPercent, Mode=TwoWay}" Margin="3,0" TextAlignment="Right"/>
-                                                    <TextBlock Grid.Column="2" Text="{Binding EffectiveMassFractionText}" TextAlignment="Right" VerticalAlignment="Center" FontSize="12" Margin="4,0,8,0"/>
-                                                    <Button Grid.Column="3" Content="✕" Click="OnRemoveElementClicked" Tag="{Binding}" Padding="3,0" Foreground="#DC2626" Background="Transparent" ToolTip.Tip="Remove element"/>
+                                                    <TextBox Classes="material-amount" Tag="MassFractionPercent" Grid.Column="1" Text="{Binding MassFractionPercent, Mode=TwoWay}" TextAlignment="Right" ToolTip.Tip="Relative weight / mass fraction input"/>
+                                                    <TextBlock Grid.Column="2" Text="{Binding EffectiveMassFractionText}" TextAlignment="Right" VerticalAlignment="Center" FontSize="11.5" FontWeight="Medium" Opacity="0.9"/>
+                                                    <Button Grid.Column="3" Content="✕" Click="OnRemoveElementClicked" Tag="{Binding}" Padding="3,0" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#DC2626" Background="Transparent" ToolTip.Tip="Remove element"/>
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
@@ -1715,7 +1731,7 @@
                             </Grid>
                             <StackPanel x:Name="BuiltinMaterialDetails" IsVisible="{Binding IsBuiltinMaterialSelected}" Spacing="10">
                                 <TextBlock Text="Built-in Material · Read-only" FontSize="13" FontWeight="Bold"/>
-                                <TextBlock Text="{Binding SelectedBuiltinMaterial.Name}" FontSize="18" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding SelectedBuiltinMaterial.Name}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                 <TextBlock Text="{Binding SelectedBuiltinMaterial.Formula, StringFormat='Formula: {0}'}" TextWrapping="Wrap"/>
                                 <TextBlock Text="{Binding SelectedBuiltinMaterial.DensityGcm3, StringFormat='Density: {0:G6} g/cm³'}"/>
                                 <TextBlock Text="{Binding SelectedBuiltinMaterial.Id, StringFormat='ID: {0}'}" FontSize="11" Opacity="0.7"/>

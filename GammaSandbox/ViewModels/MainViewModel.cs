@@ -218,6 +218,8 @@ namespace GammaSandbox.ViewModels
         private bool _isApplyingTransaction = false;
         private readonly bool _isWorkingCopy = false;
 
+        internal bool IsApplyingBulkUpdate => _isApplyingPreset || _isApplyingTransaction;
+
         // Detector Preset & Topologies
         private int _selectedPresetIndex = 0;
         private string _topology = "solid_cylinder";
@@ -1647,7 +1649,6 @@ namespace GammaSandbox.ViewModels
                 OnPropertyChanged(nameof(CoeffB));
                 OnPropertyChanged(nameof(CoeffC));
                 OnResolutionCoefficientsChanged();
-                GeometryChanged?.Invoke();
                 OnPropertyChanged(nameof(DetectorSummaryBadge));
                 OnPropertyChanged(nameof(ShowScintillatorOpticalControls));
                 OnPropertyChanged(nameof(ShowInactiveDeadLayers));
@@ -1661,6 +1662,7 @@ namespace GammaSandbox.ViewModels
                 _isApplyingPreset = false;
             }
 
+            GeometryChanged?.Invoke();
             OnPropertyChanged(nameof(SelectedPresetIndex));
             OnPropertyChanged(nameof(DetectorTechnicalSummary));
             OnPropertyChanged(nameof(ResolutionValidationMessage));

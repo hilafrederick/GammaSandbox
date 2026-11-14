@@ -7,7 +7,6 @@ setlocal EnableDelayedExpansion
 ::   build/build-release.bat  - Automated one-click release script
 ::   build/InnoSetup.iss      - Inno Setup 6 64-bit installer definition
 :: Targets:
-::   dist\<App>-v<Version>-Portable.zip
 ::   dist\<App>-v<Version>-Setup.exe
 :: ============================================================================
 
@@ -44,7 +43,6 @@ if not "%~1"=="" (
     )
 )
 
-set "PORTABLE_ZIP=%DIST_DIR%\%APP_NAME%-v%APP_VERSION%-Portable.zip"
 set "SETUP_EXE=%DIST_DIR%\%APP_NAME%-v%APP_VERSION%-Setup.exe"
 set "OUTPUT_SETUP_BASE=%APP_NAME%-v%APP_VERSION%-Setup"
 
@@ -59,7 +57,7 @@ echo.
 :: ----------------------------------------------------------------------------
 :: STEP 1: Prerequisite & Environment Verification
 :: ----------------------------------------------------------------------------
-echo [STEP 1/6] Verifying toolchain prerequisites and loading environment...
+echo [STEP 1/5] Verifying toolchain prerequisites and loading environment...
 
 :: 1.1 Verify and source Geant4 environment
 if not exist "%GEANT4_DIR%\install\bin\geant4.bat" (
@@ -140,7 +138,8 @@ if "%ISCC_CMD%"=="" if exist "C:\Program Files\Inno Setup 6\ISCC.exe" set "ISCC_
 if defined ISCC_CMD (
     echo    Found Inno Setup Compiler: "%ISCC_CMD%"
 ) else (
-    echo    [NOTICE] Inno Setup compiler ISCC.exe not found. Setup executable generation will be skipped.
+    echo [ERROR] Inno Setup compiler ^(ISCC.exe^) not found. Setup installer cannot be generated.
+    exit /b 1
 )
 echo    Prerequisites verified successfully.
 echo.
@@ -148,7 +147,7 @@ echo.
 :: ----------------------------------------------------------------------------
 :: STEP 2: Compile Native Geant4 Headless Worker
 :: ----------------------------------------------------------------------------
-echo [STEP 2/6] Compiling Native Geant4 Headless Worker (g4_worker_nai)...
+echo [STEP 2/5] Compiling Native Geant4 Headless Worker (g4_worker_nai)...
 if not exist "%NATIVE_WORKER_DIR%\build.bat" (
     echo [ERROR] Native build script not found: %NATIVE_WORKER_DIR%\build.bat
     exit /b 1
@@ -171,7 +170,7 @@ echo.
 :: ----------------------------------------------------------------------------
 :: STEP 3: Clean Slate (Wipe & Recreate dist/ and staging/)
 :: ----------------------------------------------------------------------------
-echo [STEP 3/6] Preparing clean release workspace...
+echo [STEP 3/5] Preparing clean release workspace...
 if exist "%DIST_DIR%" (
     echo  - Wiping previous dist directory...
     rmdir /s /q "%DIST_DIR%" 2>nul
@@ -188,14 +187,17 @@ echo.
 :: ----------------------------------------------------------------------------
 :: STEP 4: Publish C# Avalonia Application & Assemble Staging Layout
 :: ----------------------------------------------------------------------------
-echo [STEP 4/6] Publishing C# Avalonia Application (.NET 10 win-x64)...
+echo [STEP 4/5] Publishing C# Avalonia Application (.NET 10 win-x64)...
 if not exist "%CSPROJ_PATH%" (
     echo [ERROR] Project file not found: %CSPROJ_PATH%
     exit /b 1
 )
 
+:: Clear MSVC vcvars Platform=x64 so MSBuild uses the project's AnyCPU obj/bin paths,
+:: and disable shared Roslyn/MSBuild compiler servers to prevent CS2012 file-lock races.
+set "Platform="
 :: Enforce English-Only Resources: pass SatelliteResourceLanguages=en-US
-dotnet publish "%CSPROJ_PATH%" -c Release -r win-x64 --self-contained true -p:SatelliteResourceLanguages=en-US -o "%STAGING_DIR%"
+dotnet publish "%CSPROJ_PATH%" -c Release -r win-x64 --self-contained true --disable-build-servers -m:1 -p:UseSharedCompilation=false -p:SatelliteResourceLanguages=en-US -o "%STAGING_DIR%"
 if errorlevel 1 (
     echo [ERROR] dotnet publish failed!
     exit /b 1
@@ -262,36 +264,20 @@ echo [SUCCESS] Staging layout successfully assembled.
 echo.
 
 :: ----------------------------------------------------------------------------
-:: STEP 5: Create Portable ZIP Deliverable
+:: STEP 5: Compile Inno Setup Windows Installer & Final Cleanup
 :: ----------------------------------------------------------------------------
-echo [STEP 5/6] Creating Portable ZIP deliverable (%PORTABLE_ZIP%)...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference = 'Stop'; Write-Host '  Compressing staging payload...'; Compress-Archive -Path '%STAGING_DIR%\*' -DestinationPath '%PORTABLE_ZIP%' -CompressionLevel Fastest -Force; Write-Host '  Portable archive generated successfully.'"
-if errorlevel 1 (
-    echo [ERROR] Failed to create portable ZIP archive!
+echo [STEP 5/5] Generating Windows Installer (%SETUP_EXE%) and finalizing deliverables...
+if not exist "%ISS_PATH%" (
+    echo [ERROR] Inno Setup script not found at: %ISS_PATH%
     exit /b 1
 )
-echo [SUCCESS] Portable deliverable ready: %PORTABLE_ZIP%
-echo.
-
-:: ----------------------------------------------------------------------------
-:: STEP 6: Compile Inno Setup Windows Installer & Final Cleanup
-:: ----------------------------------------------------------------------------
-echo [STEP 6/6] Generating Windows Installer and finalizing deliverables...
-if defined ISCC_CMD (
-    if not exist "%ISS_PATH%" (
-        echo [ERROR] Inno Setup script not found at: %ISS_PATH%
-        exit /b 1
-    )
-    echo  - Compiling installer with Inno Setup: %ISS_PATH%
-    "%ISCC_CMD%" /Qp /DMyAppName="%APP_NAME%" /DMyAppVersion="%APP_VERSION%" /DSourceDir="%STAGING_DIR%" /DOutputDir="%DIST_DIR%" /DOutputBaseFilename="%OUTPUT_SETUP_BASE%" "%ISS_PATH%"
-    if errorlevel 1 (
-        echo [ERROR] Inno Setup compilation failed!
-        exit /b 1
-    )
-    echo [SUCCESS] Setup installer generated: %SETUP_EXE%
-) else (
-    echo  - Skipping installer compilation [Inno Setup not detected].
+echo  - Compiling installer with Inno Setup: %ISS_PATH%
+"%ISCC_CMD%" /Qp /DMyAppName="%APP_NAME%" /DMyAppVersion="%APP_VERSION%" /DSourceDir="%STAGING_DIR%" /DOutputDir="%DIST_DIR%" /DOutputBaseFilename="%OUTPUT_SETUP_BASE%" "%ISS_PATH%"
+if errorlevel 1 (
+    echo [ERROR] Inno Setup compilation failed!
+    exit /b 1
 )
+echo [SUCCESS] Setup installer generated: %SETUP_EXE%
 
 :: Cleanup staging directory
 if exist "%STAGING_DIR%" (
@@ -307,8 +293,7 @@ echo ===========================================================================
 echo   RELEASE PACKAGING COMPLETE!
 echo ============================================================================
 echo   Output Folder : %DIST_DIR%
-if exist "%PORTABLE_ZIP%" echo   [1] Portable ZIP : %PORTABLE_ZIP%
-if exist "%SETUP_EXE%"    echo   [2] Setup EXE    : %SETUP_EXE%
+if exist "%SETUP_EXE%"    echo   [1] Setup EXE    : %SETUP_EXE%
 echo ============================================================================
 
 endlocal

@@ -37,12 +37,34 @@ if not exist "%BUILD_DIR%" (
 
 echo [2/3] Configuring with CMake...
 :: An unset generator lets CMake select its default or reuse the build cache.
-:: Only Visual Studio generators accept -A; Ninja uses the caller's compiler environment.
+:: Only pass -G/-A on fresh configuration or after clearing a mismatched cache,
+:: because Visual Studio caches omit CMAKE_GENERATOR_PLATFORM when configured with defaults.
+set "CACHED_GENERATOR="
+set "CACHED_PLATFORM="
+if exist "%BUILD_DIR%\CMakeCache.txt" (
+    for /f "tokens=1,* delims==" %%A in ('findstr /b "CMAKE_GENERATOR:INTERNAL=" "%BUILD_DIR%\CMakeCache.txt" 2^>nul') do set "CACHED_GENERATOR=%%B"
+    for /f "tokens=1,* delims==" %%A in ('findstr /b "CMAKE_GENERATOR_PLATFORM:INTERNAL=" "%BUILD_DIR%\CMakeCache.txt" 2^>nul') do set "CACHED_PLATFORM=%%B"
+)
+
+if exist "%BUILD_DIR%\CMakeCache.txt" if defined CMAKE_GENERATOR if /i not "%CACHED_GENERATOR%"=="%CMAKE_GENERATOR%" (
+    echo       Clearing mismatched CMake cache ^(cached "%CACHED_GENERATOR%" vs "%CMAKE_GENERATOR%"^)...
+    del /f /q "%BUILD_DIR%\CMakeCache.txt" >nul 2>&1
+    if exist "%BUILD_DIR%\CMakeFiles" rmdir /s /q "%BUILD_DIR%\CMakeFiles"
+)
+if exist "%BUILD_DIR%\CMakeCache.txt" if defined CACHED_GENERATOR if /i "%CACHED_GENERATOR:~0,13%"=="Visual Studio" if defined CACHED_PLATFORM if /i not "%CACHED_PLATFORM%"=="x64" (
+    echo       Clearing mismatched CMake platform cache ^("%CACHED_PLATFORM%" vs x64^)...
+    del /f /q "%BUILD_DIR%\CMakeCache.txt" >nul 2>&1
+    if exist "%BUILD_DIR%\CMakeFiles" rmdir /s /q "%BUILD_DIR%\CMakeFiles"
+)
+
 set "GENERATOR_ARGS="
 set "GENERATOR_KIND=default"
-if defined CMAKE_GENERATOR set GENERATOR_ARGS=-G "%CMAKE_GENERATOR%"
-if defined CMAKE_GENERATOR set "GENERATOR_KIND=%CMAKE_GENERATOR%"
-if /i "%GENERATOR_KIND:~0,13%"=="Visual Studio" set GENERATOR_ARGS=%GENERATOR_ARGS% -A x64
+if exist "%BUILD_DIR%\CMakeCache.txt" if defined CACHED_GENERATOR set "GENERATOR_KIND=%CACHED_GENERATOR%"
+if not exist "%BUILD_DIR%\CMakeCache.txt" if defined CMAKE_GENERATOR (
+    set GENERATOR_ARGS=-G "%CMAKE_GENERATOR%"
+    set "GENERATOR_KIND=%CMAKE_GENERATOR%"
+)
+if not exist "%BUILD_DIR%\CMakeCache.txt" if /i "%GENERATOR_KIND:~0,13%"=="Visual Studio" set GENERATOR_ARGS=%GENERATOR_ARGS% -A x64
 set "BUILD_TYPE_ARG="
 if /i "%GENERATOR_KIND:~0,5%"=="Ninja" set "BUILD_TYPE_ARG=-DCMAKE_BUILD_TYPE=Release"
 if /i "%GENERATOR_KIND:~0,5%"=="NMake" set "BUILD_TYPE_ARG=-DCMAKE_BUILD_TYPE=Release"
