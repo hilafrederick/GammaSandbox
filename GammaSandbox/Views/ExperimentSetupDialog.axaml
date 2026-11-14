@@ -1189,8 +1189,12 @@
                                         </StackPanel>
                                     </Grid>
 
-                                    <!-- Graded Liners -->
-                                    <Grid ColumnDefinitions="*,*">
+                                    <!-- Graded Shield Toggle & Liners -->
+                                    <CheckBox Tag="IsGradedShieldEnabled"
+                                              IsChecked="{Binding IsGradedShieldEnabled, Mode=TwoWay}"
+                                              Content="Enable Graded Shielding (Sn + Cu inner liners to suppress Pb X-rays)"
+                                              FontSize="11.5" FontWeight="SemiBold"/>
+                                    <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsGradedShieldEnabled}">
                                         <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                             <TextBlock Text="Intermediate Liner (mm Sn):" FontSize="11" Opacity="0.8"/>
                                             <TextBox Tag="EnvironmentTinThicknessMm" Text="{Binding EnvironmentTinThicknessMm, Mode=TwoWay}"/>
@@ -1230,11 +1234,15 @@
                                         <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
                                             <TextBlock Text="Table Width (mm):" FontSize="11" Opacity="0.8"/>
                                             <TextBox Tag="EnvironmentTableWidthMm" Text="{Binding EnvironmentTableWidthMm, Mode=TwoWay}"/>
+                                            <TextBlock Text="Table Height (mm):" FontSize="10.5" Opacity="0.8" Margin="0,2,0,0"
+                                                       ToolTip.Tip="Vertical height from the concrete floor to the top surface of the counting bench"/>
+                                            <TextBox Tag="EnvironmentTableHeightMm" Text="{Binding EnvironmentTableHeightMm, Mode=TwoWay}"/>
                                         </StackPanel>
                                     </Grid>
                                     <Grid ColumnDefinitions="*,*">
                                         <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
-                                            <TextBlock Text="Room Walls (m):" FontSize="11" Opacity="0.8"/>
+                                            <TextBlock Text="Wall Distance (m):" FontSize="11" Opacity="0.8"
+                                                       ToolTip.Tip="Horizontal distance from detector axis to each concrete room wall (independent of ceiling height)"/>
                                             <TextBox Tag="EnvironmentRoomDistanceM" Text="{Binding EnvironmentRoomDistanceM, Mode=TwoWay}"/>
                                             <TextBlock Text="Wall Material:" FontSize="10.5" Opacity="0.8" Margin="0,2,0,0"/>
                                             <ComboBox Tag="SelectedWallMaterialItem" Classes="material-picker"
@@ -1244,7 +1252,10 @@
                                                       HorizontalAlignment="Stretch"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="3">
-                                            <TextBlock Text="Wall Thickness (mm):" FontSize="11" Opacity="0.8"/>
+                                            <TextBlock Text="Ceiling Height (m):" FontSize="11" Opacity="0.8"
+                                                       ToolTip.Tip="Vertical floor-to-ceiling height of the concrete counting room (independent of wall distance)"/>
+                                            <TextBox Tag="EnvironmentCeilingHeightM" Text="{Binding EnvironmentCeilingHeightM, Mode=TwoWay}"/>
+                                            <TextBlock Text="Wall Thickness (mm):" FontSize="10.5" Opacity="0.8" Margin="0,2,0,0"/>
                                             <TextBox Tag="EnvironmentWallThicknessMm" Text="{Binding EnvironmentWallThicknessMm, Mode=TwoWay}"/>
                                         </StackPanel>
                                     </Grid>

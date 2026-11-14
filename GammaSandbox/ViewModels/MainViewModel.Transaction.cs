@@ -160,13 +160,18 @@ public sealed class ExperimentSetupSnapshot
     public int SelectedAtmosphereIndex { get; init; }
     public bool EnvironmentEdited { get; init; }
     public string EnvironmentProvenance { get; init; } = "preset";
+    public bool IsGradedShieldEnabled { get; init; }
+    public double RememberedTinThicknessMm { get; init; } = 1.5;
+    public double RememberedCopperThicknessMm { get; init; } = 1.0;
     public double EnvironmentLeadThicknessMm { get; init; }
     public double EnvironmentCavityRadiusMm { get; init; }
     public double EnvironmentCavityHeightMm { get; init; }
     public double EnvironmentTinThicknessMm { get; init; }
     public double EnvironmentCopperThicknessMm { get; init; }
     public double EnvironmentTableThicknessMm { get; init; }
+    public double EnvironmentTableHeightMm { get; init; }
     public double EnvironmentRoomDistanceM { get; init; }
+    public double EnvironmentCeilingHeightM { get; init; }
     public double EnvironmentTableWidthMm { get; init; }
     public double EnvironmentWallThicknessMm { get; init; }
     public string EnvironmentShieldMaterial { get; init; } = "G4_Pb";
@@ -288,13 +293,16 @@ public sealed class ExperimentSetupSnapshot
             SelectedAtmosphereIndex != other.SelectedAtmosphereIndex ||
             EnvironmentPresetId != other.EnvironmentPresetId ||
             EnvironmentEdited != other.EnvironmentEdited ||
+            IsGradedShieldEnabled != other.IsGradedShieldEnabled ||
             EnvironmentLeadThicknessMm != other.EnvironmentLeadThicknessMm ||
             EnvironmentCavityRadiusMm != other.EnvironmentCavityRadiusMm ||
             EnvironmentCavityHeightMm != other.EnvironmentCavityHeightMm ||
             EnvironmentTinThicknessMm != other.EnvironmentTinThicknessMm ||
             EnvironmentCopperThicknessMm != other.EnvironmentCopperThicknessMm ||
             EnvironmentTableThicknessMm != other.EnvironmentTableThicknessMm ||
+            EnvironmentTableHeightMm != other.EnvironmentTableHeightMm ||
             EnvironmentRoomDistanceM != other.EnvironmentRoomDistanceM ||
+            EnvironmentCeilingHeightM != other.EnvironmentCeilingHeightM ||
             EnvironmentTableWidthMm != other.EnvironmentTableWidthMm ||
             EnvironmentWallThicknessMm != other.EnvironmentWallThicknessMm)
         {
@@ -579,13 +587,18 @@ public partial class MainViewModel
             SelectedAtmosphereIndex = SelectedAtmosphereIndex,
             EnvironmentEdited = _environmentEdited,
             EnvironmentProvenance = EnvironmentProvenance,
+            IsGradedShieldEnabled = _isGradedShieldEnabled,
+            RememberedTinThicknessMm = _rememberedTinThicknessMm,
+            RememberedCopperThicknessMm = _rememberedCopperThicknessMm,
             EnvironmentLeadThicknessMm = _environmentLeadThicknessMm,
             EnvironmentCavityRadiusMm = _environmentCavityRadiusMm,
             EnvironmentCavityHeightMm = _environmentCavityHeightMm,
             EnvironmentTinThicknessMm = _environmentTinThicknessMm,
             EnvironmentCopperThicknessMm = _environmentCopperThicknessMm,
             EnvironmentTableThicknessMm = _environmentTableThicknessMm,
+            EnvironmentTableHeightMm = _environmentTableHeightMm,
             EnvironmentRoomDistanceM = _environmentRoomDistanceM,
+            EnvironmentCeilingHeightM = _environmentCeilingHeightM,
             EnvironmentTableWidthMm = _environmentTableWidthMm,
             EnvironmentWallThicknessMm = _environmentWallThicknessMm,
             EnvironmentShieldMaterial = _environmentShieldMaterial,
@@ -769,13 +782,18 @@ public partial class MainViewModel
         _selectedEnvironmentPresetIndex = snapshot.SelectedEnvironmentPresetIndex;
         _environmentAtmosphere = (snapshot.SelectedAtmosphereIndex == 1) ? "vacuum" : "air";
         _environmentEdited = snapshot.EnvironmentEdited;
+        _isGradedShieldEnabled = snapshot.IsGradedShieldEnabled;
+        _rememberedTinThicknessMm = snapshot.RememberedTinThicknessMm;
+        _rememberedCopperThicknessMm = snapshot.RememberedCopperThicknessMm;
         _environmentLeadThicknessMm = snapshot.EnvironmentLeadThicknessMm;
         _environmentCavityRadiusMm = snapshot.EnvironmentCavityRadiusMm;
         _environmentCavityHeightMm = snapshot.EnvironmentCavityHeightMm;
         _environmentTinThicknessMm = snapshot.EnvironmentTinThicknessMm;
         _environmentCopperThicknessMm = snapshot.EnvironmentCopperThicknessMm;
         _environmentTableThicknessMm = snapshot.EnvironmentTableThicknessMm;
+        _environmentTableHeightMm = snapshot.EnvironmentTableHeightMm;
         _environmentRoomDistanceM = snapshot.EnvironmentRoomDistanceM;
+        _environmentCeilingHeightM = snapshot.EnvironmentCeilingHeightM;
         _environmentTableWidthMm = snapshot.EnvironmentTableWidthMm;
         _environmentWallThicknessMm = snapshot.EnvironmentWallThicknessMm;
         _environmentShieldMaterial = snapshot.EnvironmentShieldMaterial;
@@ -1061,6 +1079,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsShieldEnclosure));
         OnPropertyChanged(nameof(IsCountingRoom));
         OnPropertyChanged(nameof(HasLinerLayers));
+        OnPropertyChanged(nameof(IsGradedShieldEnabled));
         OnPropertyChanged(nameof(EnvironmentPhysicsNote));
         OnPropertyChanged(nameof(EnvironmentInfoText));
         OnPropertyChanged(nameof(ShieldingSummaryBadge));
@@ -1071,8 +1090,10 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(EnvironmentTinThicknessMm));
         OnPropertyChanged(nameof(EnvironmentCopperThicknessMm));
         OnPropertyChanged(nameof(EnvironmentTableThicknessMm));
+        OnPropertyChanged(nameof(EnvironmentTableHeightMm));
         OnPropertyChanged(nameof(EnvironmentTableWidthMm));
         OnPropertyChanged(nameof(EnvironmentRoomDistanceM));
+        OnPropertyChanged(nameof(EnvironmentCeilingHeightM));
         OnPropertyChanged(nameof(EnvironmentWallThicknessMm));
         OnPropertyChanged(nameof(BatchIncrementModeIndex));
         OnPropertyChanged(nameof(BatchIncrementValue));

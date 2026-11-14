@@ -137,15 +137,21 @@ namespace GammaSandbox.Views
             var vm = _viewModel ?? (DataContext as MainViewModel);
             if (vm != null && vm.IsCountingRoom)
             {
-                float dRoom = (float)Math.Max(1000.0, vm.EnvironmentRoomDistanceM * 1000.0);
-                _cameraDistance = Math.Clamp(dRoom * 1.35f, 900.0f, 3500.0f);
+                var env = ComputeEnvironment3DBounds(vm);
+                float span = Math.Max(env.DRoom * 2.0f, env.ZCeiling - env.ZFloor);
+                _cameraDistance = Math.Clamp(span * 0.72f, 900.0f, GetMaxCameraDistance());
             }
             else
             {
                 _cameraDistance = vm != null && vm.SelectedDetectorPresetId is not ("nai-3x3" or "hpge-bulletized")
-                    ? (float)Math.Clamp(3.2*Math.Max(2*vm.CrystalBoundingRadiusMm,vm.CrystalAxialLengthMm)+vm.StandoffDistanceMm,65,1500) : 320.0f;
-                if(vm?.UsesExpandedCoaxial == true) _cameraDistance=(float)(3.0*(vm.DetectorLengthMm+65+vm.StandoffDistanceMm));
-                if(vm?.IsShieldEnclosure == true) _cameraDistance=Math.Max(650,_cameraDistance);
+                    ? (float)Math.Clamp(3.2 * Math.Max(2 * vm.CrystalBoundingRadiusMm, vm.CrystalAxialLengthMm) + vm.StandoffDistanceMm, 65, 1500) : 320.0f;
+                if (vm?.UsesExpandedCoaxial == true) _cameraDistance = (float)(3.0 * (vm.DetectorLengthMm + 65 + vm.StandoffDistanceMm));
+                if (vm?.IsShieldEnclosure == true && vm != null)
+                {
+                    var env = ComputeEnvironment3DBounds(vm);
+                    float shieldSpan = Math.Max(env.RShieldOuter * 2.0f, env.ZShieldTop - env.ZShieldBot);
+                    _cameraDistance = Math.Max(650.0f, Math.Max(_cameraDistance, shieldSpan * 1.35f));
+                }
             }
             _panOffset = Vector3.Zero;
             InvalidateVisual();
@@ -258,12 +264,31 @@ namespace GammaSandbox.Views
             e.Pointer.Capture(null);
         }
 
+        public float CameraDistance => _cameraDistance;
+
+        public float GetMaxCameraDistance()
+        {
+            var vm = _viewModel ?? (DataContext as MainViewModel);
+            if (vm == null || (!vm.IsCountingRoom && !vm.IsShieldEnclosure))
+                return 12000.0f;
+            var env = ComputeEnvironment3DBounds(vm);
+            return Math.Max(12000.0f, env.SceneRadiusMm * 6.0f);
+        }
+
+        public void ZoomByWheelSteps(double deltaY)
+        {
+            if (!double.IsFinite(deltaY) || Math.Abs(deltaY) < 1e-6) return;
+            float zoomFactor = deltaY > 0
+                ? MathF.Pow(0.88f, (float)deltaY)
+                : MathF.Pow(1.14f, (float)(-deltaY));
+            _cameraDistance = Math.Clamp(_cameraDistance * zoomFactor, 30.0f, GetMaxCameraDistance());
+            InvalidateVisual();
+        }
+
         protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
         {
             base.OnPointerWheelChanged(e);
-            float zoomFactor = e.Delta.Y > 0 ? 0.88f : 1.14f;
-            _cameraDistance = Math.Clamp(_cameraDistance * zoomFactor, 30.0f, 8500.0f);
-            InvalidateVisual();
+            ZoomByWheelSteps(e.Delta.Y);
         }
 
         // Analytic orthonormal frame stays defined at both poles and through full
@@ -437,6 +462,13 @@ namespace GammaSandbox.Views
                 point.X >= 0.0 && point.X <= Width && point.Y >= 0.0 && point.Y <= Height;
         }
 
+        public float GetEffectiveFarPlaneDistance()
+        {
+            var vm = _viewModel ?? (DataContext as MainViewModel);
+            float sceneRadius = vm != null ? ComputeEnvironment3DBounds(vm).SceneRadiusMm : 500.0f;
+            return Math.Max(20000.0f, _cameraDistance + sceneRadius * 2.5f + 2000.0f);
+        }
+
         private CameraProjection BuildCamera(double width, double height, float zCenter)
         {
             Vector3 target = new Vector3(0.0f, 0.0f, zCenter) + _panOffset;
@@ -446,17 +478,19 @@ namespace GammaSandbox.Views
             var viewMatrix = Matrix4x4.CreateLookAt(cameraPos, target, basis.Up);
             float fov = (float)(44.0 * Math.PI / 180.0);
             float aspect = (float)(width / Math.Max(1.0, height));
+            float nearPlane = Math.Max(1.0f, _cameraDistance * 0.002f);
+            float farPlane = GetEffectiveFarPlaneDistance();
             Matrix4x4 projMatrix;
             if (IsOrthographic)
             {
                 // Orthographic elevation / CAD parallel projection matching visible field of view at target distance
                 float orthoHeight = (float)(2.0 * Math.Tan(fov / 2.0) * _cameraDistance);
                 float orthoWidth = orthoHeight * aspect;
-                projMatrix = Matrix4x4.CreateOrthographic(orthoWidth, orthoHeight, 1.0f, 20000.0f);
+                projMatrix = Matrix4x4.CreateOrthographic(orthoWidth, orthoHeight, nearPlane, farPlane);
             }
             else
             {
-                projMatrix = Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, 1.0f, 20000.0f);
+                projMatrix = Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, nearPlane, farPlane);
             }
 
             return new CameraProjection
@@ -848,66 +882,28 @@ namespace GammaSandbox.Views
 
             // --- D. Surrounding Environmental Enclosure (Lead Shield, Graded Liners, or Counting Bench) ---
             bool showShield = (vm?.ShowShieldEnclosure ?? ShowShieldEnclosure) && ShowShieldEnclosure;
-            if (showShield && vm != null)
+            if (showShield && vm != null && (vm.IsShieldEnclosure || vm.IsCountingRoom))
             {
+                var env = ComputeEnvironment3DBounds(vm);
                 if (vm.IsShieldEnclosure)
                 {
-                    float rDetMax = (float)(rCryst + tRef + tCas);
-                    if (isCoax) rDetMax = (float)(rCryst + 2.0 + tCas);
-                    if (vm.SourceGeometry == "marinelli")
-                    {
-                        float rMar = (float)Math.Max(rDetMax + 10.0, vm.MarinelliOuterRadiusMm);
-                        rDetMax = Math.Max(rDetMax, rMar);
-                    }
-                    else if (vm.SourceGeometry == "cylinder_vial")
-                    {
-                        rDetMax = Math.Max(rDetMax, (float)vm.VialOuterRadiusMm);
-                    }
-                    float rCav = (float)Math.Max(rDetMax + 15.0, vm.EnvironmentCavityRadiusMm);
-
-                    float zDetBot = (float)(-lCryst / 2.0 - tRef - tCas);
-                    if (isCoax) zDetBot = (float)(-lCryst / 2.0 - 5.0);
-                    float zSourceTop = (float)(frontWindowZ + standoff + 20.0);
-                    if (vm.SourceGeometry == "cylinder_vial")
-                    {
-                        float zVialBase = (float)(inWell ? (frontWindowZ - dWell + bottomGap) : (frontWindowZ + standoff));
-                        zSourceTop = zVialBase + (float)vm.VialHeightMm;
-                    }
-                    else if (vm.SourceGeometry == "marinelli")
-                    {
-                        zSourceTop = (float)(frontWindowZ + standoff + vm.MarinelliTotalHeightMm);
-                        float zMarBot = (float)(frontWindowZ + standoff - vm.MarinelliWellDepthMm);
-                        zDetBot = Math.Min(zDetBot, zMarBot - 10.0f);
-                    }
-
-                    float zCavBot = Math.Min(-150.0f, zDetBot - 25.0f);
-                    float zCavTop = Math.Max(180.0f, zSourceTop + 40.0f);
-
-                    float tCu = (float)Math.Max(0.0, vm.EnvironmentCopperThicknessMm);
-                    float tSn = (float)Math.Max(0.0, vm.EnvironmentTinThicknessMm);
-                    float tPb = (float)Math.Max(0.0, vm.EnvironmentLeadThicknessMm);
-
-                    float visCu = tCu > 0 ? Math.Max(tCu, 2.5f) : 0.0f;
-                    float visSn = tSn > 0 ? Math.Max(tSn, 3.0f) : 0.0f;
-
-                    float curR = rCav;
-                    float curZBot = zCavBot;
-                    float curZTop = zCavTop;
+                    float curR = env.RCav;
+                    float curZBot = env.ZCavBot;
+                    float curZTop = env.ZCavTop;
 
                     // 0. Inner Cavity / Interior Void Boundary for Standard Lead Castle
-                    // Renders a subtle translucent inner surface when no Cu/Sn liners are present
-                    if (tCu <= 0.01f && tSn <= 0.01f)
+                    if (env.TCu <= 0.01f && env.TSn <= 0.01f)
                     {
-                        var cavityColor = Color.FromArgb(20, 100, 116, 139); // Subtle translucent slate inner cavity surface
-                        AddCylinderFacets(backFacets, frontFacets, cam, rCav, zCavBot, zCavTop, cavityColor, null, true, true, 28);
+                        var cavityColor = Color.FromArgb(20, 100, 116, 139);
+                        AddCylinderFacets(backFacets, frontFacets, cam, env.RCav, env.ZCavBot, env.ZCavTop, cavityColor, null, true, true, 28);
                     }
 
                     // 1. Innermost Liner: Copper (Cu)
-                    if (tCu > 0.01f)
+                    if (env.TCu > 0.01f)
                     {
-                        float rCuOut = curR + visCu;
-                        float zCuBot = curZBot - visCu;
-                        float zCuTop = curZTop + visCu;
+                        float rCuOut = curR + env.VisCu;
+                        float zCuBot = curZBot - env.VisCu;
+                        float zCuTop = curZTop + env.VisCu;
                         var cuBase = vm?.ColorSettings?.ShieldCopperColor ?? Color.FromRgb(217, 119, 6);
                         var cuColor = Color.FromArgb(28, cuBase.R, cuBase.G, cuBase.B);
                         AddCylinderFacets(backFacets, frontFacets, cam, rCuOut, zCuBot, zCuTop, cuColor, null, true, true, 28);
@@ -917,11 +913,11 @@ namespace GammaSandbox.Views
                     }
 
                     // 2. Intermediate Liner: Tin (Sn)
-                    if (tSn > 0.01f)
+                    if (env.TSn > 0.01f)
                     {
-                        float rSnOut = curR + visSn;
-                        float zSnBot = curZBot - visSn;
-                        float zSnTop = curZTop + visSn;
+                        float rSnOut = curR + env.VisSn;
+                        float zSnBot = curZBot - env.VisSn;
+                        float zSnTop = curZTop + env.VisSn;
                         var snBase = vm?.ColorSettings?.ShieldTinColor ?? Color.FromRgb(203, 213, 225);
                         var snColor = Color.FromArgb(24, snBase.R, snBase.G, snBase.B);
                         AddCylinderFacets(backFacets, frontFacets, cam, rSnOut, zSnBot, zSnTop, snColor, null, true, true, 28);
@@ -931,11 +927,11 @@ namespace GammaSandbox.Views
                     }
 
                     // 3. Outermost Shell: Virgin Lead (Pb)
-                    if (tPb > 0.01f)
+                    if (env.TPb > 0.01f)
                     {
-                        float rPbOut = curR + tPb;
-                        float zPbBot = curZBot - tPb;
-                        float zPbTop = curZTop + tPb;
+                        float rPbOut = curR + env.TPb;
+                        float zPbBot = curZBot - env.TPb;
+                        float zPbTop = curZTop + env.TPb;
                         var pbBase = vm?.ColorSettings?.ShieldLeadColor ?? Color.FromRgb(51, 65, 85);
                         var pbColor = Color.FromArgb(26, pbBase.R, pbBase.G, pbBase.B);
                         AddCylinderFacets(backFacets, frontFacets, cam, rPbOut, zPbBot, zPbTop, pbColor, null, true, true, 32);
@@ -943,9 +939,7 @@ namespace GammaSandbox.Views
                 }
                 if (vm != null && vm.IsCountingRoom)
                 {
-                    float zDetBot = (float)(-lCryst / 2.0 - tRef - tCas);
-                    if (isCoax) zDetBot = (float)(-lCryst / 2.0 - 5.0);
-                    AddCountingRoomFacets(backFacets, frontFacets, cam, vm, zDetBot);
+                    AddCountingRoomFacets(backFacets, frontFacets, cam, env);
                 }
             }
 
@@ -1070,81 +1064,48 @@ namespace GammaSandbox.Views
             }
 
             // Environment Enclosure Contours
-            if (showShield && vm != null)
+            if (showShield && vm != null && (vm.IsShieldEnclosure || vm.IsCountingRoom))
             {
+                var env = ComputeEnvironment3DBounds(vm);
                 if (vm.IsShieldEnclosure)
                 {
-                    float rDetMax = (float)(rCryst + tRef + tCas);
-                    if (isCoax) rDetMax = (float)(rCryst + 2.0 + tCas);
-                    if (vm.SourceGeometry == "marinelli")
-                        rDetMax = Math.Max(rDetMax, (float)Math.Max(rDetMax + 10.0, vm.MarinelliOuterRadiusMm));
-                    else if (vm.SourceGeometry == "cylinder_vial")
-                        rDetMax = Math.Max(rDetMax, (float)vm.VialOuterRadiusMm);
-                    float rCav = (float)Math.Max(rDetMax + 15.0, vm.EnvironmentCavityRadiusMm);
-
-                    float zDetBot = (float)(-lCryst / 2.0 - tRef - tCas);
-                    if (isCoax) zDetBot = (float)(-lCryst / 2.0 - 5.0);
-                    float zSourceTop = (float)(frontWindowZ + standoff + 20.0);
-                    if (vm.SourceGeometry == "cylinder_vial")
-                    {
-                        float zVialBase = (float)(inWell ? (frontWindowZ - dWell + bottomGap) : (frontWindowZ + standoff));
-                        zSourceTop = zVialBase + (float)vm.VialHeightMm;
-                    }
-                    else if (vm.SourceGeometry == "marinelli")
-                    {
-                        zSourceTop = (float)(frontWindowZ + standoff + vm.MarinelliTotalHeightMm);
-                        float zMarBot = (float)(frontWindowZ + standoff - vm.MarinelliWellDepthMm);
-                        zDetBot = Math.Min(zDetBot, zMarBot - 10.0f);
-                    }
-
-                    float zCavBot = Math.Min(-150.0f, zDetBot - 25.0f);
-                    float zCavTop = Math.Max(180.0f, zSourceTop + 40.0f);
-
-                    float tCu = (float)Math.Max(0.0, vm.EnvironmentCopperThicknessMm);
-                    float tSn = (float)Math.Max(0.0, vm.EnvironmentTinThicknessMm);
-                    float tPb = (float)Math.Max(0.0, vm.EnvironmentLeadThicknessMm);
-
-                    float visCu = tCu > 0 ? Math.Max(tCu, 2.5f) : 0.0f;
-                    float visSn = tSn > 0 ? Math.Max(tSn, 3.0f) : 0.0f;
-
-                    float rPbOut = rCav + visCu + visSn + tPb;
-                    float zPbBot = zCavBot - visCu - visSn - tPb;
-                    float zPbTop = zCavTop + visCu + visSn + tPb;
-
+                    var overlapPen = new Pen(PaletteBrush(Color.FromArgb(215, 239, 68, 68)), 1.8, dashStyle: DashStyle.Dash);
                     // 1. Inner Cavity / Interior Void Wireframe Contours
-                    if (tCu <= 0.01f && tSn <= 0.01f)
+                    if (env.TCu <= 0.01f && env.TSn <= 0.01f)
                     {
-                        // Standard Lead Castle: Render clear dashed contours for the internal void boundary
-                        var cavityPen = new Pen(PaletteBrush(Color.FromArgb(145, 148, 163, 184)), 1.2, dashStyle: DashStyle.Dash);
-                        DrawCylinderContours(context, cam, rCav, zCavBot, zCavTop, cavityPen);
+                        var cavityPen = env.HasShieldOverlap
+                            ? overlapPen
+                            : new Pen(PaletteBrush(Color.FromArgb(145, 148, 163, 184)), 1.2, dashStyle: DashStyle.Dash);
+                        DrawCylinderContours(context, cam, env.RCav, env.ZCavBot, env.ZCavTop, cavityPen);
                     }
                     else
                     {
-                        // Graded Shielding: Render inner liner contours
-                        if (tCu > 0.01f)
+                        if (env.TCu > 0.01f)
                         {
                             var cuBase = vm.ColorSettings?.ShieldCopperColor ?? Color.FromRgb(217, 119, 6);
-                            var cuPen = new Pen(PaletteBrush(Color.FromArgb(140, cuBase.R, cuBase.G, cuBase.B)), 1.2, dashStyle: DashStyle.Dash);
-                            DrawCylinderContours(context, cam, rCav + visCu, zCavBot - visCu, zCavTop + visCu, cuPen);
+                            var cuPen = env.HasShieldOverlap
+                                ? overlapPen
+                                : new Pen(PaletteBrush(Color.FromArgb(140, cuBase.R, cuBase.G, cuBase.B)), 1.2, dashStyle: DashStyle.Dash);
+                            DrawCylinderContours(context, cam, env.RCav + env.VisCu, env.ZCavBot - env.VisCu, env.ZCavTop + env.VisCu, cuPen);
                         }
-                        if (tSn > 0.01f)
+                        if (env.TSn > 0.01f)
                         {
                             var snBase = vm.ColorSettings?.ShieldTinColor ?? Color.FromRgb(203, 213, 225);
                             var snPen = new Pen(PaletteBrush(Color.FromArgb(130, snBase.R, snBase.G, snBase.B)), 1.2, dashStyle: DashStyle.Dash);
-                            DrawCylinderContours(context, cam, rCav + visCu + visSn, zCavBot - visCu - visSn, zCavTop + visCu + visSn, snPen);
+                            DrawCylinderContours(context, cam, env.RCav + env.VisCu + env.VisSn, env.ZCavBot - env.VisCu - env.VisSn, env.ZCavTop + env.VisCu + env.VisSn, snPen);
                         }
                     }
 
                     // 2. Outermost Lead Shell Contours
                     var pbBase = vm.ColorSettings?.ShieldLeadColor ?? Color.FromRgb(100, 116, 139);
-                    var leadPen = new Pen(PaletteBrush(Color.FromArgb(120, pbBase.R, pbBase.G, pbBase.B)), 1.2, dashStyle: DashStyle.Dash);
-                    DrawCylinderContours(context, cam, rPbOut, zPbBot, zPbTop, leadPen);
+                    var leadPen = env.HasShieldOverlap
+                        ? overlapPen
+                        : new Pen(PaletteBrush(Color.FromArgb(120, pbBase.R, pbBase.G, pbBase.B)), 1.2, dashStyle: DashStyle.Dash);
+                    DrawCylinderContours(context, cam, env.RShieldOuter, env.ZShieldBot, env.ZShieldTop, leadPen);
                 }
                 if (vm.IsCountingRoom)
                 {
-                    float zDetBot = (float)(-lCryst / 2.0 - tRef - tCas);
-                    if (isCoax) zDetBot = (float)(-lCryst / 2.0 - 5.0);
-                    DrawCountingRoomWireframe(context, cam, vm, zDetBot);
+                    DrawCountingRoomWireframe(context, cam, env);
                 }
             }
 
@@ -1582,233 +1543,207 @@ namespace GammaSandbox.Views
             }
         }
 
+        private readonly record struct Environment3DBounds(
+            float RCav,
+            float ZCavBot,
+            float ZCavTop,
+            float TCu,
+            float TSn,
+            float TPb,
+            float VisCu,
+            float VisSn,
+            float RShieldOuter,
+            float ZShieldBot,
+            float ZShieldTop,
+            float XTableMin,
+            float XTableMax,
+            float YTableMin,
+            float YTableMax,
+            float ZTableBot,
+            float ZTableTop,
+            float DRoom,
+            float TWall,
+            float ZFloor,
+            float ZCeiling,
+            float SceneRadiusMm,
+            bool HasShieldOverlap);
+
+        private static Environment3DBounds ComputeEnvironment3DBounds(MainViewModel vm)
+        {
+            var bounds = vm.ComputeEnvironmentGeometryBounds();
+
+            float rCav = (float)Math.Max(5.0, bounds.RequestedCavityRadiusMm);
+            float zCavBot = (float)bounds.CavityZBotMm;
+            float zCavTop = (float)bounds.CavityZTopMm;
+
+            float tCu = (float)bounds.LinerCuMm;
+            float tSn = (float)bounds.LinerSnMm;
+            float tPb = (float)bounds.LeadThicknessMm;
+            float visCu = tCu > 0 ? Math.Max(tCu, 2.5f) : 0.0f;
+            float visSn = tSn > 0 ? Math.Max(tSn, 3.0f) : 0.0f;
+
+            float rShieldOuter = rCav + visCu + visSn + tPb;
+            float zShieldBot = zCavBot - visCu - visSn - tPb;
+            float zShieldTop = zCavTop + visCu + visSn + tPb;
+
+            float xTableMin = (float)(bounds.TableCenterXMm - bounds.TableLengthXMm / 2.0);
+            float xTableMax = (float)(bounds.TableCenterXMm + bounds.TableLengthXMm / 2.0);
+            float yTableMin = (float)(-bounds.TableWidthYMm / 2.0);
+            float yTableMax = (float)(bounds.TableWidthYMm / 2.0);
+            float zTableBot = (float)bounds.TableZBotMm;
+            float zTableTop = (float)bounds.TableZTopMm;
+            float zFloor = (float)bounds.RoomFloorZMm;
+            float zCeiling = (float)bounds.RoomCeilingZMm;
+            float dRoom = (float)Math.Max(50.0, bounds.RoomWallDistanceMm);
+            float tWall = (float)Math.Max(5.0, bounds.RoomWallThicknessMm);
+
+            double contentSpanZ = bounds.ContentZMaxMm - bounds.ContentZMinMm;
+            float sceneRadius = (float)Math.Max(250.0, Math.Max(bounds.ContentRadialExtentMm, contentSpanZ));
+            if (vm.IsShieldEnclosure)
+            {
+                sceneRadius = Math.Max(sceneRadius, Math.Max(rShieldOuter, Math.Max(Math.Abs(zShieldBot), Math.Abs(zShieldTop))));
+            }
+            if (vm.IsCountingRoom)
+            {
+                float maxRoomZ = Math.Max(Math.Abs(zFloor - tWall), Math.Abs(zCeiling + tWall));
+                float maxRoomXY = dRoom + tWall;
+                float cornerDist = MathF.Sqrt(2.0f * maxRoomXY * maxRoomXY + maxRoomZ * maxRoomZ);
+                sceneRadius = Math.Max(sceneRadius, cornerDist);
+            }
+
+            return new Environment3DBounds(
+                rCav, zCavBot, zCavTop,
+                tCu, tSn, tPb, visCu, visSn,
+                rShieldOuter, zShieldBot, zShieldTop,
+                xTableMin, xTableMax, yTableMin, yTableMax, zTableBot, zTableTop,
+                dRoom, tWall, zFloor, zCeiling, sceneRadius, bounds.HasShieldOverlap);
+        }
+
         private void AddCountingRoomFacets(
             List<RenderFacet> backFacets,
             List<RenderFacet> frontFacets,
             CameraProjection cam,
-            MainViewModel vm,
-            float zDetBot)
+            Environment3DBounds env)
         {
-            float tTable = (float)Math.Max(5.0, vm.EnvironmentTableThicknessMm);
-            float wTable = (float)Math.Max(200.0, vm.EnvironmentTableWidthMm);
-
-            float thetaDet = (float)(vm.DetectorTiltThetaDeg * Math.PI / 180.0);
-            bool isLyingDown = Math.Abs(thetaDet - Math.PI / 2.0) < 0.25f;
-
-            float xTableMin, xTableMax, yTableMin, yTableMax, zTableTop, zTableBot;
-
-            if (vm.IsShieldEnclosure)
-            {
-                float totalRadius = (float)vm.CrystalBoundingRadiusMm;
-                float rCav = (float)Math.Max(totalRadius + 15.0, vm.EnvironmentCavityRadiusMm);
-                float zCavBot = Math.Min(-150.0f, zDetBot - 25.0f);
-                float tCu = (float)Math.Max(0.0, vm.EnvironmentCopperThicknessMm);
-                float tSn = (float)Math.Max(0.0, vm.EnvironmentTinThicknessMm);
-                float tPb = (float)Math.Max(0.0, vm.EnvironmentLeadThicknessMm);
-                float visCu = tCu > 0 ? Math.Max(tCu, 2.5f) : 0.0f;
-                float visSn = tSn > 0 ? Math.Max(tSn, 3.0f) : 0.0f;
-                float rPbOut = rCav + visCu + visSn + tPb;
-                float zPbBot = zCavBot - visCu - visSn - tPb;
-
-                zTableTop = zPbBot - 1.0f;
-                zTableBot = zTableTop - tTable;
-                float lTable = Math.Max(wTable, rPbOut * 2.0f + 100.0f);
-                xTableMin = -lTable / 2.0f;
-                xTableMax = lTable / 2.0f;
-                yTableMin = -lTable / 2.0f;
-                yTableMax = lTable / 2.0f;
-            }
-            else if (isLyingDown)
-            {
-                float rDetMax = (float)(vm.CrystalBoundingRadiusMm + vm.ReflectorThicknessMm + vm.CasingThicknessMm);
-                if (vm.IsCoaxial) rDetMax = (float)(vm.CrystalBoundingRadiusMm + 2.0 + vm.CasingThicknessMm);
-                zTableTop = -rDetMax - 2.0f;
-                zTableBot = zTableTop - tTable;
-
-                float standoff = (float)Math.Max(0.0, vm.StandoffDistanceMm);
-                float lDet = (float)vm.CrystalAxialLengthMm;
-                float xCenter = (float)(lDet * 0.25 + standoff * 0.5);
-                float xLength = Math.Max(wTable, lDet + standoff + 300.0f);
-                xTableMin = xCenter - xLength / 2.0f;
-                xTableMax = xCenter + xLength / 2.0f;
-                yTableMin = -wTable / 2.0f;
-                yTableMax = wTable / 2.0f;
-            }
-            else
-            {
-                zTableTop = zDetBot - 2.0f;
-                zTableBot = zTableTop - tTable;
-                xTableMin = -wTable / 2.0f;
-                xTableMax = wTable / 2.0f;
-                yTableMin = -wTable / 2.0f;
-                yTableMax = wTable / 2.0f;
-            }
-
-            // Room physical dimensions (identical to Geant4 DetectorConstruction.cc)
-            float dRoom = (float)Math.Max(1000.0, vm.EnvironmentRoomDistanceM * 1000.0);
-            float tWall = (float)Math.Max(50.0, vm.EnvironmentWallThicknessMm);
+            float dRoom = env.DRoom;
+            float tWall = env.TWall;
+            float zFloor = env.ZFloor;
+            float zCeiling = env.ZCeiling;
 
             // 1. Aluminum Tabletop
             var tableColor = Color.FromArgb(55, 100, 116, 139); // Slate 500 aluminum
-            AddBoxFacets(backFacets, frontFacets, cam, xTableMin, xTableMax, yTableMin, yTableMax, zTableBot, zTableTop, tableColor);
+            AddBoxFacets(backFacets, frontFacets, cam, env.XTableMin, env.XTableMax, env.YTableMin, env.YTableMax, env.ZTableBot, env.ZTableTop, tableColor);
 
-            // 2. Table Support Legs (extending from underside of tabletop down to concrete floor at -dRoom)
-            float legSize = 32.0f;
-            var legColor = Color.FromArgb(48, 71, 85, 105);
+            // 2. Table Support Legs (extending from underside of tabletop down to concrete floor at zFloor)
+            if (env.ZTableBot > zFloor + 1.0f)
+            {
+                float legSize = 32.0f;
+                var legColor = Color.FromArgb(48, 71, 85, 105);
 
-            AddBoxFacets(backFacets, frontFacets, cam, xTableMin + 20.0f, xTableMin + 20.0f + legSize, yTableMin + 20.0f, yTableMin + 20.0f + legSize, -dRoom, zTableBot, legColor);
-            AddBoxFacets(backFacets, frontFacets, cam, xTableMax - 20.0f - legSize, xTableMax - 20.0f, yTableMin + 20.0f, yTableMin + 20.0f + legSize, -dRoom, zTableBot, legColor);
-            AddBoxFacets(backFacets, frontFacets, cam, xTableMin + 20.0f, xTableMin + 20.0f + legSize, yTableMax - 20.0f - legSize, yTableMax - 20.0f, -dRoom, zTableBot, legColor);
-            AddBoxFacets(backFacets, frontFacets, cam, xTableMax - 20.0f - legSize, xTableMax - 20.0f, yTableMax - 20.0f - legSize, yTableMax - 20.0f, -dRoom, zTableBot, legColor);
+                AddBoxFacets(backFacets, frontFacets, cam, env.XTableMin + 20.0f, env.XTableMin + 20.0f + legSize, env.YTableMin + 20.0f, env.YTableMin + 20.0f + legSize, zFloor, env.ZTableBot, legColor);
+                AddBoxFacets(backFacets, frontFacets, cam, env.XTableMax - 20.0f - legSize, env.XTableMax - 20.0f, env.YTableMin + 20.0f, env.YTableMin + 20.0f + legSize, zFloor, env.ZTableBot, legColor);
+                AddBoxFacets(backFacets, frontFacets, cam, env.XTableMin + 20.0f, env.XTableMin + 20.0f + legSize, env.YTableMax - 20.0f - legSize, env.YTableMax - 20.0f, zFloor, env.ZTableBot, legColor);
+                AddBoxFacets(backFacets, frontFacets, cam, env.XTableMax - 20.0f - legSize, env.XTableMax - 20.0f, env.YTableMax - 20.0f - legSize, env.YTableMax - 20.0f, zFloor, env.ZTableBot, legColor);
+            }
 
-            // 3. Concrete Floor Slab (Floor top surface exactly at Z = -dRoom, seamlessly attached to all 4 walls)
+            // 3. Concrete Floor Slab (Floor top surface at zFloor, sealed under walls)
             var concreteFloorColor = Color.FromArgb(42, 120, 113, 108); // Warm Stone 600
-            AddBoxFacets(backFacets, frontFacets, cam, -dRoom, dRoom, -dRoom, dRoom, -dRoom - tWall, -dRoom, concreteFloorColor);
+            AddBoxFacets(backFacets, frontFacets, cam, -dRoom - tWall, dRoom + tWall, -dRoom - tWall, dRoom + tWall, zFloor - tWall, zFloor, concreteFloorColor);
 
-            // 4. Camera-Adaptive Cutaway Concrete Walls:
-            // Background walls (behind the scene relative to camera) are rendered in solid/translucent facets.
-            // Foreground walls (between camera and scene) are cut away so interior is fully visible from any orbit angle.
+            // 4. Camera-Adaptive Cutaway Concrete Walls (spanning [zFloor, zCeiling]):
             Vector3 toCam = cam.CameraPos - cam.CameraTarget;
             var wallColor = Color.FromArgb(32, 120, 113, 108);
 
-            // West Wall (-X): Center at (-dRoom, 0, 0). Visible when camera is in positive X
+            // West Wall (-X): Visible when camera is in positive X
             if (toCam.X > -0.05f * dRoom)
             {
-                AddBoxFacets(backFacets, frontFacets, cam, -dRoom - tWall, -dRoom, -dRoom, dRoom, -dRoom, dRoom, wallColor);
+                AddBoxFacets(backFacets, frontFacets, cam, -dRoom - tWall, -dRoom, -dRoom, dRoom, zFloor, zCeiling, wallColor);
             }
 
-            // East Wall (+X): Center at (+dRoom, 0, 0). Visible when camera is in negative X
+            // East Wall (+X): Visible when camera is in negative X
             if (toCam.X < 0.05f * dRoom)
             {
-                AddBoxFacets(backFacets, frontFacets, cam, dRoom, dRoom + tWall, -dRoom, dRoom, -dRoom, dRoom, wallColor);
+                AddBoxFacets(backFacets, frontFacets, cam, dRoom, dRoom + tWall, -dRoom, dRoom, zFloor, zCeiling, wallColor);
             }
 
-            // South Wall (-Y): Center at (0, -dRoom, 0). Visible when camera is in positive Y
+            // South Wall (-Y): Visible when camera is in positive Y
             if (toCam.Y > -0.05f * dRoom)
             {
-                AddBoxFacets(backFacets, frontFacets, cam, -dRoom - tWall, dRoom + tWall, -dRoom - tWall, -dRoom, -dRoom, dRoom, wallColor);
+                AddBoxFacets(backFacets, frontFacets, cam, -dRoom - tWall, dRoom + tWall, -dRoom - tWall, -dRoom, zFloor, zCeiling, wallColor);
             }
 
-            // North Wall (+Y): Center at (0, +dRoom, 0). Visible when camera is in negative Y
+            // North Wall (+Y): Visible when camera is in negative Y
             if (toCam.Y < 0.05f * dRoom)
             {
-                AddBoxFacets(backFacets, frontFacets, cam, -dRoom - tWall, dRoom + tWall, dRoom, dRoom + tWall, -dRoom, dRoom, wallColor);
+                AddBoxFacets(backFacets, frontFacets, cam, -dRoom - tWall, dRoom + tWall, dRoom, dRoom + tWall, zFloor, zCeiling, wallColor);
             }
         }
 
         private void DrawCountingRoomWireframe(
             DrawingContext context,
             CameraProjection cam,
-            MainViewModel vm,
-            float zDetBot)
+            Environment3DBounds env)
         {
-            float tTable = (float)Math.Max(5.0, vm.EnvironmentTableThicknessMm);
-            float wTable = (float)Math.Max(200.0, vm.EnvironmentTableWidthMm);
-
-            float thetaDet = (float)(vm.DetectorTiltThetaDeg * Math.PI / 180.0);
-            bool isLyingDown = Math.Abs(thetaDet - Math.PI / 2.0) < 0.25f;
-
-            float xTableMin, xTableMax, yTableMin, yTableMax, zTableTop, zTableBot;
-
-            if (vm.IsShieldEnclosure)
-            {
-                float totalRadius = (float)vm.CrystalBoundingRadiusMm;
-                float rCav = (float)Math.Max(totalRadius + 15.0, vm.EnvironmentCavityRadiusMm);
-                float zCavBot = Math.Min(-150.0f, zDetBot - 25.0f);
-                float tCu = (float)Math.Max(0.0, vm.EnvironmentCopperThicknessMm);
-                float tSn = (float)Math.Max(0.0, vm.EnvironmentTinThicknessMm);
-                float tPb = (float)Math.Max(0.0, vm.EnvironmentLeadThicknessMm);
-                float visCu = tCu > 0 ? Math.Max(tCu, 2.5f) : 0.0f;
-                float visSn = tSn > 0 ? Math.Max(tSn, 3.0f) : 0.0f;
-                float rPbOut = rCav + visCu + visSn + tPb;
-                float zPbBot = zCavBot - visCu - visSn - tPb;
-
-                zTableTop = zPbBot - 1.0f;
-                zTableBot = zTableTop - tTable;
-                float lTable = Math.Max(wTable, rPbOut * 2.0f + 100.0f);
-                xTableMin = -lTable / 2.0f;
-                xTableMax = lTable / 2.0f;
-                yTableMin = -lTable / 2.0f;
-                yTableMax = lTable / 2.0f;
-            }
-            else if (isLyingDown)
-            {
-                float rDetMax = (float)(vm.CrystalBoundingRadiusMm + vm.ReflectorThicknessMm + vm.CasingThicknessMm);
-                if (vm.IsCoaxial) rDetMax = (float)(vm.CrystalBoundingRadiusMm + 2.0 + vm.CasingThicknessMm);
-                zTableTop = -rDetMax - 2.0f;
-                zTableBot = zTableTop - tTable;
-
-                float standoff = (float)Math.Max(0.0, vm.StandoffDistanceMm);
-                float lDet = (float)vm.CrystalAxialLengthMm;
-                float xCenter = (float)(lDet * 0.25 + standoff * 0.5);
-                float xLength = Math.Max(wTable, lDet + standoff + 300.0f);
-                xTableMin = xCenter - xLength / 2.0f;
-                xTableMax = xCenter + xLength / 2.0f;
-                yTableMin = -wTable / 2.0f;
-                yTableMax = wTable / 2.0f;
-            }
-            else
-            {
-                zTableTop = zDetBot - 2.0f;
-                zTableBot = zTableTop - tTable;
-                xTableMin = -wTable / 2.0f;
-                xTableMax = wTable / 2.0f;
-                yTableMin = -wTable / 2.0f;
-                yTableMax = wTable / 2.0f;
-            }
-
-            float dRoom = (float)Math.Max(1000.0, vm.EnvironmentRoomDistanceM * 1000.0);
-            float tWall = (float)Math.Max(50.0, vm.EnvironmentWallThicknessMm);
+            float dRoom = env.DRoom;
+            float tWall = env.TWall;
+            float zFloor = env.ZFloor;
+            float zCeiling = env.ZCeiling;
 
             // 1. Tabletop Wireframe
             var tablePen = new Pen(PaletteBrush(Color.FromArgb(160, 148, 163, 184)), 1.2);
-            DrawBoxWireframe(context, cam, xTableMin, xTableMax, yTableMin, yTableMax, zTableBot, zTableTop, tablePen);
+            DrawBoxWireframe(context, cam, env.XTableMin, env.XTableMax, env.YTableMin, env.YTableMax, env.ZTableBot, env.ZTableTop, tablePen);
 
-            // 2. 4 Table Legs Wireframe (connecting tabletop to floor at -dRoom)
-            float legSize = 32.0f;
-            var legPen = new Pen(PaletteBrush(Color.FromArgb(120, 148, 163, 184)), 1.0);
+            // 2. 4 Table Legs Wireframe (connecting tabletop to floor at zFloor)
+            if (env.ZTableBot > zFloor + 1.0f)
+            {
+                float legSize = 32.0f;
+                var legPen = new Pen(PaletteBrush(Color.FromArgb(120, 148, 163, 184)), 1.0);
 
-            DrawBoxWireframe(context, cam, xTableMin + 20.0f, xTableMin + 20.0f + legSize, yTableMin + 20.0f, yTableMin + 20.0f + legSize, -dRoom, zTableBot, legPen);
-            DrawBoxWireframe(context, cam, xTableMax - 20.0f - legSize, xTableMax - 20.0f, yTableMin + 20.0f, yTableMin + 20.0f + legSize, -dRoom, zTableBot, legPen);
-            DrawBoxWireframe(context, cam, xTableMin + 20.0f, xTableMin + 20.0f + legSize, yTableMax - 20.0f - legSize, yTableMax - 20.0f, -dRoom, zTableBot, legPen);
-            DrawBoxWireframe(context, cam, xTableMax - 20.0f - legSize, xTableMax - 20.0f, yTableMax - 20.0f - legSize, yTableMax - 20.0f, -dRoom, zTableBot, legPen);
+                DrawBoxWireframe(context, cam, env.XTableMin + 20.0f, env.XTableMin + 20.0f + legSize, env.YTableMin + 20.0f, env.YTableMin + 20.0f + legSize, zFloor, env.ZTableBot, legPen);
+                DrawBoxWireframe(context, cam, env.XTableMax - 20.0f - legSize, env.XTableMax - 20.0f, env.YTableMin + 20.0f, env.YTableMin + 20.0f + legSize, zFloor, env.ZTableBot, legPen);
+                DrawBoxWireframe(context, cam, env.XTableMin + 20.0f, env.XTableMin + 20.0f + legSize, env.YTableMax - 20.0f - legSize, env.YTableMax - 20.0f, zFloor, env.ZTableBot, legPen);
+                DrawBoxWireframe(context, cam, env.XTableMax - 20.0f - legSize, env.XTableMax - 20.0f, env.YTableMax - 20.0f - legSize, env.YTableMax - 20.0f, zFloor, env.ZTableBot, legPen);
+            }
 
             // 3. Concrete Floor Slab Wireframe
             var floorPen = new Pen(PaletteBrush(Color.FromArgb(140, 168, 162, 158)), 1.2);
-            DrawBoxWireframe(context, cam, -dRoom, dRoom, -dRoom, dRoom, -dRoom - tWall, -dRoom, floorPen);
+            DrawBoxWireframe(context, cam, -dRoom - tWall, dRoom + tWall, -dRoom - tWall, dRoom + tWall, zFloor - tWall, zFloor, floorPen);
 
-            // 4. Floor Expansion Grid Seams (subtle grid every 600 mm on floor surface)
-            var seamPen = new Pen(PaletteBrush(Color.FromArgb(45, 168, 162, 158)), 1.0, dashStyle: DashStyle.Dash);
-            for (float g = -dRoom + 600.0f; g < dRoom; g += 600.0f)
+            // 4. Floor Expansion Grid Seams (adapts step for very large rooms to stay responsive)
+            float seamStep = 600.0f;
+            while ((2.0f * dRoom) / seamStep > 20.0f)
             {
-                if (cam.Project(new Vector3(g, -dRoom, -dRoom), out Point pX1, out _) &&
-                    cam.Project(new Vector3(g, dRoom, -dRoom), out Point pX2, out _))
+                seamStep *= 2.0f;
+            }
+            var seamPen = new Pen(PaletteBrush(Color.FromArgb(45, 168, 162, 158)), 1.0, dashStyle: DashStyle.Dash);
+            for (float g = -dRoom + seamStep; g < dRoom; g += seamStep)
+            {
+                if (cam.ProjectSegment(new Vector3(g, -dRoom, zFloor), new Vector3(g, dRoom, zFloor), out Point pX1, out Point pX2))
                 {
                     context.DrawLine(seamPen, pX1, pX2);
                 }
 
-                if (cam.Project(new Vector3(-dRoom, g, -dRoom), out Point pY1, out _) &&
-                    cam.Project(new Vector3(dRoom, g, -dRoom), out Point pY2, out _))
+                if (cam.ProjectSegment(new Vector3(-dRoom, g, zFloor), new Vector3(dRoom, g, zFloor), out Point pY1, out Point pY2))
                 {
                     context.DrawLine(seamPen, pY1, pY2);
                 }
             }
 
-            // 5. Room Structural Framing (4 vertical corner columns & ceiling cornice)
+            // 5. Room Structural Framing (4 vertical corner columns & ceiling cornice at [zFloor, zCeiling])
             var framePen = new Pen(PaletteBrush(Color.FromArgb(75, 148, 163, 184)), 1.0, dashStyle: DashStyle.Dash);
 
-            Vector3 cSW_bot = new Vector3(-dRoom, -dRoom, -dRoom);
-            Vector3 cSW_top = new Vector3(-dRoom, -dRoom, dRoom);
-            Vector3 cSE_bot = new Vector3(dRoom, -dRoom, -dRoom);
-            Vector3 cSE_top = new Vector3(dRoom, -dRoom, dRoom);
-            Vector3 cNE_bot = new Vector3(dRoom, dRoom, -dRoom);
-            Vector3 cNE_top = new Vector3(dRoom, dRoom, dRoom);
-            Vector3 cNW_bot = new Vector3(-dRoom, dRoom, -dRoom);
-            Vector3 cNW_top = new Vector3(-dRoom, dRoom, dRoom);
+            Vector3 cSW_bot = new Vector3(-dRoom, -dRoom, zFloor);
+            Vector3 cSW_top = new Vector3(-dRoom, -dRoom, zCeiling);
+            Vector3 cSE_bot = new Vector3(dRoom, -dRoom, zFloor);
+            Vector3 cSE_top = new Vector3(dRoom, -dRoom, zCeiling);
+            Vector3 cNE_bot = new Vector3(dRoom, dRoom, zFloor);
+            Vector3 cNE_top = new Vector3(dRoom, dRoom, zCeiling);
+            Vector3 cNW_bot = new Vector3(-dRoom, dRoom, zFloor);
+            Vector3 cNW_top = new Vector3(-dRoom, dRoom, zCeiling);
 
             void DrawLine3D(Vector3 v1, Vector3 v2, Pen p)
             {
-                if (cam.Project(v1, out Point p1, out _) && cam.Project(v2, out Point p2, out _))
+                if (cam.ProjectSegment(v1, v2, out Point p1, out Point p2))
                     context.DrawLine(p, p1, p2);
             }
 

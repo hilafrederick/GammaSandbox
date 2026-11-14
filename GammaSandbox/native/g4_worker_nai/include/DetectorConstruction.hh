@@ -79,6 +79,30 @@ private:
     void ConstructMarinelliGeometry(G4LogicalVolume* logicWorld);
     void ConstructEncapsulatedSourceGeometry(G4LogicalVolume* logicWorld);
 
+    struct EnvironmentBounds {
+        G4double rDetMax = 0.0;
+        G4double rCav = 0.0;
+        G4double zDetBot = 0.0;
+        G4double zSourceTop = 0.0;
+        G4double zCavBot = 0.0;
+        G4double zCavTop = 0.0;
+        G4double rShieldOuter = 0.0;
+        G4double zShieldBot = 0.0;
+        G4double zShieldTop = 0.0;
+        G4double zTableTop = 0.0;
+        G4double xTableCenter = 0.0;
+        G4double lTableX = 0.0;
+        G4double wTableY = 0.0;
+        G4double zFloor = 0.0;
+        G4double zCeiling = 0.0;
+        G4double dRoom = 0.0;
+        G4double tWall = 0.0;
+        G4double xyMax = 0.0;
+        G4double zMin = 0.0;
+        G4double zMax = 0.0;
+    };
+
+    EnvironmentBounds ComputeEnvironmentBounds() const;
     void ConstructEnvironmentGeometry(G4LogicalVolume* logicWorld);
     void ConstructLeadShieldGeometry(G4LogicalVolume* logicWorld);
     void ConstructCountingRoomGeometry(G4LogicalVolume* logicWorld);

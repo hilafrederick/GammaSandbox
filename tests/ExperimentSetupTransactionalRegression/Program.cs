@@ -196,8 +196,8 @@ internal static class Program
         // 8. Test Environment Geometry Customization & Reset
         Console.WriteLine("Test 7: Environment Geometry Customization & Reset...");
         var envVm = new MainViewModel();
-        // Select Counting Room preset (index 3)
-        envVm.SelectedEnvironmentPresetIndex = 3;
+        // Select Counting Room preset (index 2)
+        envVm.SelectedEnvironmentPresetIndex = 2;
         Require(envVm.EnvironmentPresetId == "counting_room", "Active preset must be counting_room");
         Require(!envVm.IsEnvironmentEdited, "IsEnvironmentEdited must initially be false for counting_room");
         Require(!envVm.IsCustomEnvironment, "IsCustomEnvironment must initially be false for counting_room");
@@ -262,7 +262,7 @@ internal static class Program
         // 10. Test Dialog Reset Buttons via Event Handlers
         Console.WriteLine("Test 9: Dialog Reset Buttons via Event Handlers...");
         var dialog3 = new ExperimentSetupDialog(liveVm, initialTabIndex: 2); // Environment tab
-        dialog3.WorkingViewModel.SelectedEnvironmentPresetIndex = 3; // Counting room
+        dialog3.WorkingViewModel.SelectedEnvironmentPresetIndex = 2; // Counting room
         dialog3.WorkingViewModel.EnvironmentTableThicknessMm = 60.0;
         Require(dialog3.WorkingViewModel.IsEnvironmentEdited, "Working copy environment must be edited");
 
@@ -466,6 +466,7 @@ internal static class Program
         DarkThemeRegression.Run();
         CoaxialSourceRegression.Run();
         EfficiencyReportingRegression.Run();
+        EnvironmentZoomAndSettingsRegression.Run();
 
         Console.ForegroundColor = ConsoleColor.Green;
         Console.WriteLine("All ExperimentSetupTransactionalRegression tests passed successfully!");

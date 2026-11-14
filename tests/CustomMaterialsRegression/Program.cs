@@ -372,6 +372,79 @@ internal static class Program
             Require(auditOutput != null, "GEOMETRY_AUDIT output must be emitted");
             Require(auditOutput!.Contains("\"overlap\":false"), $"Geometry audit must show no overlap when castle and room bench are both placed! Output: {auditOutput}");
             Console.WriteLine($"  ✓ Decoupled castle + counting room simulation passed with zero geometry overlaps! Counts = {envSpectrum.RawCounts.Sum()}");
+
+            static (double minX, double maxX, double minZ, double maxZ) GetVolumeWorldExtents(JsonDocument doc, string pvName)
+            {
+                foreach (var v in doc.RootElement.GetProperty("volumes").EnumerateArray())
+                {
+                    if (v.GetProperty("name").GetString() == pvName)
+                    {
+                        var b = v.GetProperty("bounds_mm");
+                        var p = v.GetProperty("position_mm");
+                        return (
+                            p[0].GetDouble() + b[0].GetDouble(),
+                            p[0].GetDouble() + b[1].GetDouble(),
+                            p[2].GetDouble() + b[4].GetDouble(),
+                            p[2].GetDouble() + b[5].GetDouble());
+                    }
+                }
+                throw new Exception($"Volume '{pvName}' not found in GEOMETRY_AUDIT.");
+            }
+
+            static JsonDocument ParseAuditDoc(string line)
+            {
+                const string marker = "GEOMETRY_AUDIT ";
+                int idx = line.IndexOf(marker, StringComparison.Ordinal);
+                if (idx < 0) throw new Exception($"Missing GEOMETRY_AUDIT prefix: {line}");
+                return JsonDocument.Parse(line[(idx + marker.Length)..]);
+            }
+
+            // Sub-test 11b: Verify CavityHeightMm, TableHeightMm, and CeilingHeightM rebuild resident C++ geometry cleanly
+            envVm.EnvironmentCavityHeightMm = 240.0;
+            envVm.EnvironmentTableHeightMm = 750.0;
+            envVm.EnvironmentCeilingHeightM = 3.6;
+            envVm.EnvironmentRoomDistanceM = 2.0;
+
+            auditOutput = null;
+            using var ctsA = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var specA = simService.RunSimulationAsync(envVm.CreateSimulationConfig(778, 200), ctsA.Token).GetAwaiter().GetResult();
+            Require(specA != null && auditOutput != null, "Run 11b-A must rebuild geometry and emit GEOMETRY_AUDIT");
+            using (var docA = ParseAuditDoc(auditOutput!))
+            {
+                Require(!docA.RootElement.GetProperty("overlap").GetBoolean(), "Run 11b-A must have zero overlaps");
+                var leadA = GetVolumeWorldExtents(docA, "LeadShield_Barrel_Phys");
+                var tableA = GetVolumeWorldExtents(docA, "Table_Phys");
+                var floorA = GetVolumeWorldExtents(docA, "RoomFloor_Phys");
+                var ceilA = GetVolumeWorldExtents(docA, "RoomCeiling_Phys");
+                var wallEA = GetVolumeWorldExtents(docA, "RoomWallE_Phys");
+                Require(Math.Abs((leadA.maxZ - leadA.minZ) - 240.0) < 0.1, $"Expected 240 mm cavity barrel height, got {leadA.maxZ - leadA.minZ}");
+                Require(Math.Abs((tableA.maxZ - floorA.maxZ) - 750.0) < 0.1, $"Expected 750 mm table height above floor, got {tableA.maxZ - floorA.maxZ}");
+                Require(Math.Abs((ceilA.minZ - floorA.maxZ) - 3600.0) < 0.1, $"Expected 3600 mm floor-to-ceiling height, got {ceilA.minZ - floorA.maxZ}");
+                Require(Math.Abs(wallEA.minX - 2000.0) < 0.1, $"Expected 2000 mm wall inner face, got {wallEA.minX}");
+            }
+
+            envVm.EnvironmentCavityHeightMm = 620.0;
+            envVm.EnvironmentTableHeightMm = 1250.0;
+            envVm.EnvironmentCeilingHeightM = 6.2;
+
+            auditOutput = null;
+            using var ctsB = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var specB = simService.RunSimulationAsync(envVm.CreateSimulationConfig(779, 200), ctsB.Token).GetAwaiter().GetResult();
+            Require(specB != null && auditOutput != null, "Run 11b-B must detect CavityHeight/TableHeight/CeilingHeight changes and rebuild geometry");
+            using (var docB = ParseAuditDoc(auditOutput!))
+            {
+                Require(!docB.RootElement.GetProperty("overlap").GetBoolean(), "Run 11b-B must have zero overlaps");
+                var leadB = GetVolumeWorldExtents(docB, "LeadShield_Barrel_Phys");
+                var tableB = GetVolumeWorldExtents(docB, "Table_Phys");
+                var floorB = GetVolumeWorldExtents(docB, "RoomFloor_Phys");
+                var ceilB = GetVolumeWorldExtents(docB, "RoomCeiling_Phys");
+                var wallEB = GetVolumeWorldExtents(docB, "RoomWallE_Phys");
+                Require(Math.Abs((leadB.maxZ - leadB.minZ) - 620.0) < 0.1, $"Expected 620 mm cavity barrel height, got {leadB.maxZ - leadB.minZ}");
+                Require(Math.Abs((tableB.maxZ - floorB.maxZ) - 1250.0) < 0.1, $"Expected 1250 mm table height above floor, got {tableB.maxZ - floorB.maxZ}");
+                Require(Math.Abs((ceilB.minZ - floorB.maxZ) - 6200.0) < 0.1, $"Expected 6200 mm floor-to-ceiling height, got {ceilB.minZ - floorB.maxZ}");
+                Require(Math.Abs(wallEB.minX - 2000.0) < 0.1, $"Wall inner face must stay 2000 mm when table/ceiling heights change, got {wallEB.minX}");
+            }
+            Console.WriteLine("  ✓ CavityHeightMm (240 vs 620 mm), TableHeightMm (750 vs 1250 mm), and CeilingHeightM (3.6 vs 6.2 m) physically verified in Geant4 with zero overlaps!");
         }
         finally
         {

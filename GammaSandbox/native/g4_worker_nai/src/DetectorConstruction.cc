@@ -558,13 +558,14 @@ G4VPhysicalVolume* DetectorConstruction::ConstructGeometry()
         std::abs(fSourceConfig.y_mm) * mm,
         std::abs(fSourceConfig.z_mm + fSourceConfig.standoff_distance_mm) * mm
     });
+    EnvironmentBounds envBounds = ComputeEnvironmentBounds();
     G4double worldHalfXYZ = std::max(25.0 * cm, maxOffset + 25.0 * cm);
     if (fEnvConfig.IsCountingRoom()) {
-        G4double dRoom = std::max(1.0 * m, fEnvConfig.room_distance_m * m);
-        G4double tWall = std::max(50.0 * mm, fEnvConfig.wall_thickness_mm * mm);
-        worldHalfXYZ = std::max(worldHalfXYZ, dRoom + tWall + 50.0 * cm);
+        G4double envMaxAbsZ = std::max(std::abs(envBounds.zMin), std::abs(envBounds.zMax));
+        worldHalfXYZ = std::max(worldHalfXYZ, std::max(envBounds.xyMax, envMaxAbsZ) + 50.0 * cm);
     } else if (fEnvConfig.IsShieldEnclosure()) {
-        worldHalfXYZ = std::max(worldHalfXYZ, 60.0 * cm);
+        G4double envMaxAbsZ = std::max(std::abs(envBounds.zMin), std::abs(envBounds.zMax));
+        worldHalfXYZ = std::max({worldHalfXYZ, 60.0 * cm, std::max(envBounds.xyMax, envMaxAbsZ) + 50.0 * cm});
     }
 
     auto solidWorld = new G4Box("World_Solid", worldHalfXYZ, worldHalfXYZ, worldHalfXYZ);
@@ -1272,6 +1273,133 @@ void DetectorConstruction::ConstructMarinelliGeometry(G4LogicalVolume* logicWorl
     fMatrixBounds.v_total = fMatrixBounds.v_ann + fMatrixBounds.v_top;
 }
 
+DetectorConstruction::EnvironmentBounds DetectorConstruction::ComputeEnvironmentBounds() const
+{
+    EnvironmentBounds b;
+
+    G4double rDetMax = fCrystalRadius + fReflectorThickness + fAlThickness;
+    if (fConfig.topology == "coaxial") {
+        G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
+        rDetMax = fCrystalRadius + tOdl + 0.8 * mm + 6.2 * mm + fAlThickness;
+    }
+    b.rDetMax = rDetMax;
+
+    G4double rContentMax = rDetMax;
+    if (fSourceConfig.geometry == "marinelli") {
+        G4double rMar = std::max(rDetMax + 10.0 * mm, fSourceConfig.marinelli.outer_radius_mm * mm);
+        rContentMax = std::max(rContentMax, rMar);
+    } else if (fSourceConfig.geometry == "cylinder_vial") {
+        rContentMax = std::max(rContentMax, fSourceConfig.vial.outer_radius_mm * mm);
+    }
+
+    G4double zDetBot = 0.0;
+    if (fConfig.topology == "coaxial") {
+        G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
+        G4double tHook = (fConfig.coaxial.copper_cup_bottom_mm > 0.001) ? (fConfig.coaxial.copper_cup_bottom_mm * mm) : (3.0 * mm);
+        G4double lCup = (fConfig.coaxial.copper_cup_length_mm > 0.001) ? (fConfig.coaxial.copper_cup_length_mm * mm) : std::max(fCrystalHeight + 35.0 * mm, 105.0 * mm);
+        G4double tSideCf = std::max(0.1 * mm, fAlThickness);
+        zDetBot = (fCrystalHeight / 2.0) + tOdl - lCup - tHook - 25.0 * mm - tSideCf;
+    } else {
+        G4double tOptWin = std::max(0.0, fConfig.scintillator.optical_window_thickness_mm) * mm;
+        if (tOptWin <= 0.001 * mm && fLightGuideThickness > 0.001 * mm) tOptWin = fLightGuideThickness;
+        if (tOptWin <= 0.001 * mm) tOptWin = 3.0 * mm;
+        bool enablePmt = fConfig.scintillator.enable_pmt_backscatter;
+        G4double lPmt = (enablePmt ? std::max(0.0, fConfig.scintillator.pmt_length_mm) : 0.0) * mm;
+        if (enablePmt && lPmt <= 0.001 * mm) lPmt = 20.0 * mm;
+        zDetBot = std::min(-fCrystalHeight / 2.0 - tOptWin - lPmt - fAlThickness,
+                           -fCrystalHeight / 2.0 - fReflectorThickness - fAlThickness);
+    }
+
+    G4double standoff = std::max(0.0, fSourceConfig.standoff_distance_mm) * mm;
+    G4double zFrontWin = GetFrontWindowZ();
+    G4double zSrcBase = zFrontWin + standoff + (fSourceConfig.z_mm * mm);
+    G4double zSourcePhysTop = zSrcBase;
+    if (fSourceConfig.geometry == "cylinder_vial") {
+        G4double dWell = std::min(fCrystalHeight - 5.0 * mm, std::max(2.0 * mm, fConfig.well.depth_mm * mm));
+        bool inWell = (fConfig.topology == "well_type") && fSourceConfig.in_well;
+        G4double zVialBot = inWell ? (zFrontWin - dWell + standoff + fSourceConfig.z_mm * mm) : zSrcBase;
+        zSourcePhysTop = zVialBot + (fSourceConfig.vial.height_mm * mm);
+        zDetBot = std::min(zDetBot, zVialBot);
+    } else if (fSourceConfig.geometry == "marinelli") {
+        G4double dWell = std::max(10.0 * mm, fSourceConfig.marinelli.well_depth_mm * mm);
+        G4double hTotal = std::max(dWell + 15.0 * mm, fSourceConfig.marinelli.total_height_mm * mm);
+        G4double zMarBot = zSrcBase - dWell;
+        zSourcePhysTop = zMarBot + hTotal;
+        zDetBot = std::min(zDetBot, zMarBot);
+    } else if (fSourceConfig.encapsulation.enabled) {
+        G4double tEncBody = std::max(0.5 * mm, fSourceConfig.encapsulation.body_thickness_mm * mm);
+        G4double zEncTop = GetSourceZPosition(standoff, fSourceConfig.in_well) + tEncBody;
+        zSourcePhysTop = std::max(zSourcePhysTop, zEncTop);
+    }
+    b.zDetBot = zDetBot;
+    b.zSourceTop = zSourcePhysTop;
+
+    // Minimal non-overlap clearance floor only; UI validation enforces the same clearance
+    // instead of silently inflating small cavities to an unrelated cushion height.
+    constexpr G4double kMinClearance = 1.0 * mm;
+    b.rCav = std::max(rContentMax + kMinClearance, fEnvConfig.cavity_radius_mm * mm);
+    G4double hCavMin = std::max(2.0 * mm, (zSourcePhysTop - zDetBot) + 2.0 * kMinClearance);
+    G4double hCavTarget = std::max(2.0 * mm, fEnvConfig.cavity_height_mm * mm);
+    G4double hCav = std::max(hCavMin, hCavTarget);
+    G4double zMidPhys = 0.5 * (zDetBot + zSourcePhysTop);
+    b.zCavBot = zMidPhys - 0.5 * hCav;
+    b.zCavTop = zMidPhys + 0.5 * hCav;
+
+    G4double tCu = std::max(0.0, fEnvConfig.copper_thickness_mm) * mm;
+    G4double tSn = std::max(0.0, fEnvConfig.tin_thickness_mm) * mm;
+    G4double tPb = std::max(0.0, fEnvConfig.lead_thickness_mm) * mm;
+    G4double tShellTotal = tCu + tSn + tPb;
+    b.rShieldOuter = b.rCav + tShellTotal;
+    b.zShieldBot = b.zCavBot - tShellTotal;
+    b.zShieldTop = b.zCavTop + tShellTotal;
+
+    if (fEnvConfig.IsShieldEnclosure()) {
+        b.xyMax = std::max(b.xyMax, b.rShieldOuter);
+        b.zMin = std::min(b.zMin, b.zShieldBot);
+        b.zMax = std::max(b.zMax, b.zShieldTop);
+    }
+
+    if (fEnvConfig.IsCountingRoom()) {
+        G4double tTable = std::max(5.0 * mm, fEnvConfig.table_thickness_mm * mm);
+        G4double wTable = std::max(200.0 * mm, fEnvConfig.table_width_mm * mm);
+        G4double tableHeight = std::max(tTable + 20.0 * mm, fEnvConfig.table_height_mm * mm);
+        bool isLyingDown = std::abs(fConfig.theta_deg - 90.0) < 45.0;
+
+        b.xTableCenter = 0.0;
+        b.lTableX = wTable;
+        b.wTableY = wTable;
+        G4double zContentTop = std::max(b.zSourceTop, isLyingDown ? b.rDetMax : zFrontWin);
+
+        if (fEnvConfig.IsShieldEnclosure()) {
+            b.zTableTop = b.zShieldBot - 1.0 * mm;
+            b.lTableX = std::max(wTable, 2.0 * b.rShieldOuter + 100.0 * mm);
+            b.wTableY = std::max(wTable, 2.0 * b.rShieldOuter + 100.0 * mm);
+            zContentTop = std::max(zContentTop, b.zShieldTop);
+        } else if (isLyingDown) {
+            b.zTableTop = -b.rDetMax - 2.0 * mm;
+            b.xTableCenter = (fCrystalHeight * 0.25 + standoff * 0.5);
+            b.lTableX = std::max(wTable, fCrystalHeight + standoff + 300.0 * mm);
+        } else {
+            b.zTableTop = b.zDetBot - 2.0 * mm;
+        }
+
+        b.zFloor = b.zTableTop - tableHeight;
+        G4double ceilingHeight = std::max(0.5 * m, fEnvConfig.ceiling_height_m * m);
+        b.zCeiling = std::max(b.zFloor + ceilingHeight, zContentTop + 20.0 * mm);
+
+        G4double minHalfX = std::abs(b.xTableCenter) + b.lTableX / 2.0 + 20.0 * mm;
+        G4double minHalfY = b.wTableY / 2.0 + 20.0 * mm;
+        b.dRoom = std::max(std::max(0.5 * m, fEnvConfig.room_distance_m * m), std::max(minHalfX, minHalfY));
+        b.tWall = std::max(50.0 * mm, fEnvConfig.wall_thickness_mm * mm);
+
+        b.xyMax = std::max(b.xyMax, b.dRoom + b.tWall);
+        b.zMin = std::min(b.zMin, b.zFloor - b.tWall);
+        b.zMax = std::max(b.zMax, b.zCeiling + b.tWall);
+    }
+
+    return b;
+}
+
 void DetectorConstruction::ConstructEnvironmentGeometry(G4LogicalVolume* logicWorld)
 {
     if (fEnvConfig.IsCountingRoom()) {
@@ -1284,37 +1412,7 @@ void DetectorConstruction::ConstructEnvironmentGeometry(G4LogicalVolume* logicWo
 
 void DetectorConstruction::ConstructLeadShieldGeometry(G4LogicalVolume* logicWorld)
 {
-    G4double rDetMax = fCrystalRadius + fReflectorThickness + fAlThickness;
-    if (fConfig.topology == "coaxial") {
-        G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
-        rDetMax = fCrystalRadius + tOdl + 0.8 * mm + 6.2 * mm + fAlThickness;
-    }
-    if (fSourceConfig.geometry == "marinelli") {
-        G4double rMar = std::max(rDetMax + 10.0 * mm, fSourceConfig.marinelli.outer_radius_mm * mm);
-        rDetMax = std::max(rDetMax, rMar);
-    } else if (fSourceConfig.geometry == "cylinder_vial") {
-        rDetMax = std::max(rDetMax, fSourceConfig.vial.outer_radius_mm * mm);
-    }
-    G4double rCav = std::max(rDetMax + 15.0 * mm, fEnvConfig.cavity_radius_mm * mm);
-
-    G4double zDetBot = -fCrystalHeight / 2.0 - fReflectorThickness - fAlThickness;
-    if (fConfig.topology == "coaxial") {
-        G4double lCup = (fConfig.coaxial.copper_cup_length_mm > 0.001) ? (fConfig.coaxial.copper_cup_length_mm * mm) : std::max(fCrystalHeight + 35.0 * mm, 105.0 * mm);
-        zDetBot = (fCrystalHeight / 2.0) - lCup - 3.0 * mm - 25.0 * mm;
-    }
-    G4double zSourceTop = GetFrontWindowZ() + (fSourceConfig.standoff_distance_mm * mm) + 20.0 * mm;
-    if (fSourceConfig.geometry == "cylinder_vial") {
-        zSourceTop = GetFrontWindowZ() + (fSourceConfig.standoff_distance_mm * mm) + (fSourceConfig.vial.height_mm * mm);
-    } else if (fSourceConfig.geometry == "marinelli") {
-        zSourceTop = GetFrontWindowZ() + (fSourceConfig.standoff_distance_mm * mm) + (fSourceConfig.marinelli.total_height_mm * mm);
-        G4double zMarBot = (GetFrontWindowZ() + fSourceConfig.standoff_distance_mm * mm) - (fSourceConfig.marinelli.well_depth_mm * mm);
-        zDetBot = std::min(zDetBot, zMarBot - 10.0 * mm);
-    }
-
-    G4double zCavBot = std::min(-150.0 * mm, zDetBot - 25.0 * mm);
-    G4double zCavTop = std::max(180.0 * mm, zSourceTop + 40.0 * mm);
-    G4double hCav = zCavTop - zCavBot;
-    G4double zCavMid = (zCavBot + zCavTop) / 2.0;
+    EnvironmentBounds b = ComputeEnvironmentBounds();
 
     G4double tCu = std::max(0.0, fEnvConfig.copper_thickness_mm) * mm;
     G4double tSn = std::max(0.0, fEnvConfig.tin_thickness_mm) * mm;
@@ -1324,200 +1422,102 @@ void DetectorConstruction::ConstructLeadShieldGeometry(G4LogicalVolume* logicWor
     G4Material* snMat = ResolveShieldMaterial(fEnvConfig.tin_liner_material, fSnMaterial);
     G4Material* shieldMat = ResolveShieldMaterial(fEnvConfig.shield_material, fPbMaterial);
 
-    G4double curR = rCav;
-    G4double curZBot = zCavBot;
-    G4double curZTop = zCavTop;
-    G4double curH = hCav;
-    G4double curZMid = zCavMid;
+    G4double curR = b.rCav;
+    G4double curZBot = b.zCavBot;
+    G4double curZTop = b.zCavTop;
+
+    auto placeCylShell = [&](const std::string& prefix, G4Material* mat, G4double thickness) {
+        if (thickness <= 0.001 * mm || !mat) return;
+        G4double curH = curZTop - curZBot;
+        G4double curZMid = 0.5 * (curZBot + curZTop);
+
+        auto sBarrel = new G4Tubs(prefix + "_Barrel_Solid", curR, curR + thickness, curH / 2.0, 0.0, 360.0 * deg);
+        auto lBarrel = new G4LogicalVolume(sBarrel, mat, prefix + "_Barrel_Log");
+        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZMid), lBarrel, prefix + "_Barrel_Phys",
+                          logicWorld, false, 0, false);
+
+        auto sBot = new G4Tubs(prefix + "_Bot_Solid", 0.0, curR + thickness, thickness / 2.0, 0.0, 360.0 * deg);
+        auto lBot = new G4LogicalVolume(sBot, mat, prefix + "_Bot_Log");
+        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZBot - thickness / 2.0), lBot, prefix + "_Bot_Phys",
+                          logicWorld, false, 0, false);
+
+        auto sTop = new G4Tubs(prefix + "_Top_Solid", 0.0, curR + thickness, thickness / 2.0, 0.0, 360.0 * deg);
+        auto lTop = new G4LogicalVolume(sTop, mat, prefix + "_Top_Log");
+        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZTop + thickness / 2.0), lTop, prefix + "_Top_Phys",
+                          logicWorld, false, 0, false);
+
+        curR += thickness;
+        curZBot -= thickness;
+        curZTop += thickness;
+    };
 
     // 1. Innermost Liner: Copper (Cu) to absorb intermediate X-rays
-    if (tCu > 0.001 * mm && cuMat) {
-        auto sCuBarrel = new G4Tubs("CuLiner_Barrel_Solid", curR, curR + tCu, curH / 2.0, 0.0, 360.0 * deg);
-        auto lCuBarrel = new G4LogicalVolume(sCuBarrel, cuMat, "CuLiner_Barrel_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZMid), lCuBarrel, "CuLiner_Barrel_Phys",
-                          logicWorld, false, 0, false);
-
-        auto sCuBot = new G4Tubs("CuLiner_Bot_Solid", 0.0, curR + tCu, tCu / 2.0, 0.0, 360.0 * deg);
-        auto lCuBot = new G4LogicalVolume(sCuBot, cuMat, "CuLiner_Bot_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZBot - tCu / 2.0), lCuBot, "CuLiner_Bot_Phys",
-                          logicWorld, false, 0, false);
-
-        auto sCuTop = new G4Tubs("CuLiner_Top_Solid", 0.0, curR + tCu, tCu / 2.0, 0.0, 360.0 * deg);
-        auto lCuTop = new G4LogicalVolume(sCuTop, cuMat, "CuLiner_Top_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZTop + tCu / 2.0), lCuTop, "CuLiner_Top_Phys",
-                          logicWorld, false, 0, false);
-
-        curR += tCu;
-        curZBot -= tCu;
-        curZTop += tCu;
-        curH = curZTop - curZBot;
-        curZMid = (curZBot + curZTop) / 2.0;
-    }
-
+    placeCylShell("CuLiner", cuMat, tCu);
     // 2. Intermediate Liner: Tin (Sn) to absorb lead K X-rays
-    if (tSn > 0.001 * mm && snMat) {
-        auto sSnBarrel = new G4Tubs("SnLiner_Barrel_Solid", curR, curR + tSn, curH / 2.0, 0.0, 360.0 * deg);
-        auto lSnBarrel = new G4LogicalVolume(sSnBarrel, snMat, "SnLiner_Barrel_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZMid), lSnBarrel, "SnLiner_Barrel_Phys",
-                          logicWorld, false, 0, false);
-
-        auto sSnBot = new G4Tubs("SnLiner_Bot_Solid", 0.0, curR + tSn, tSn / 2.0, 0.0, 360.0 * deg);
-        auto lSnBot = new G4LogicalVolume(sSnBot, snMat, "SnLiner_Bot_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZBot - tSn / 2.0), lSnBot, "SnLiner_Bot_Phys",
-                          logicWorld, false, 0, false);
-
-        auto sSnTop = new G4Tubs("SnLiner_Top_Solid", 0.0, curR + tSn, tSn / 2.0, 0.0, 360.0 * deg);
-        auto lSnTop = new G4LogicalVolume(sSnTop, snMat, "SnLiner_Top_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZTop + tSn / 2.0), lSnTop, "SnLiner_Top_Phys",
-                          logicWorld, false, 0, false);
-
-        curR += tSn;
-        curZBot -= tSn;
-        curZTop += tSn;
-        curH = curZTop - curZBot;
-        curZMid = (curZBot + curZTop) / 2.0;
-    }
-
+    placeCylShell("SnLiner", snMat, tSn);
     // 3. Outermost Shell: Virgin Lead (Pb)
-    if (tPb > 0.001 * mm && shieldMat) {
-        auto sPbBarrel = new G4Tubs("LeadShield_Barrel_Solid", curR, curR + tPb, curH / 2.0, 0.0, 360.0 * deg);
-        auto lPbBarrel = new G4LogicalVolume(sPbBarrel, shieldMat, "LeadShield_Barrel_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZMid), lPbBarrel, "LeadShield_Barrel_Phys",
-                          logicWorld, false, 0, false);
-
-        auto sPbBot = new G4Tubs("LeadShield_Bot_Solid", 0.0, curR + tPb, tPb / 2.0, 0.0, 360.0 * deg);
-        auto lPbBot = new G4LogicalVolume(sPbBot, shieldMat, "LeadShield_Bot_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZBot - tPb / 2.0), lPbBot, "LeadShield_Bot_Phys",
-                          logicWorld, false, 0, false);
-
-        auto sPbTop = new G4Tubs("LeadShield_Top_Solid", 0.0, curR + tPb, tPb / 2.0, 0.0, 360.0 * deg);
-        auto lPbTop = new G4LogicalVolume(sPbTop, shieldMat, "LeadShield_Top_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, curZTop + tPb / 2.0), lPbTop, "LeadShield_Top_Phys",
-                          logicWorld, false, 0, false);
-    }
+    placeCylShell("LeadShield", shieldMat, tPb);
 }
 
 void DetectorConstruction::ConstructCountingRoomGeometry(G4LogicalVolume* logicWorld)
 {
+    EnvironmentBounds b = ComputeEnvironmentBounds();
+
     // 1. Table support under detector / shield:
     G4double tTable = std::max(5.0 * mm, fEnvConfig.table_thickness_mm * mm);
-    G4double wTable = std::max(200.0 * mm, fEnvConfig.table_width_mm * mm);
-
-    bool isLyingDown = std::abs(fConfig.theta_deg - 90.0) < 45.0;
-    G4double zTableTop = 0.0;
-    G4double xTableCenter = 0.0;
-    G4double lTableX = wTable;
-    G4double wTableY = wTable;
-
-    if (fEnvConfig.IsShieldEnclosure()) {
-        // When shield enclosure is active, the shield sits directly on top of the counting bench.
-        G4double rDetMax = fCrystalRadius + fReflectorThickness + fAlThickness;
-        if (fConfig.topology == "coaxial") {
-            G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
-            rDetMax = fCrystalRadius + tOdl + 0.8 * mm + 6.2 * mm + fAlThickness;
-        }
-        if (fSourceConfig.geometry == "marinelli") {
-            G4double rMar = std::max(rDetMax + 10.0 * mm, fSourceConfig.marinelli.outer_radius_mm * mm);
-            rDetMax = std::max(rDetMax, rMar);
-        } else if (fSourceConfig.geometry == "cylinder_vial") {
-            rDetMax = std::max(rDetMax, fSourceConfig.vial.outer_radius_mm * mm);
-        }
-        G4double rCav = std::max(rDetMax + 15.0 * mm, fEnvConfig.cavity_radius_mm * mm);
-
-        G4double zDetBot = -fCrystalHeight / 2.0 - fReflectorThickness - fAlThickness;
-        if (fConfig.topology == "coaxial") {
-            G4double lCup = (fConfig.coaxial.copper_cup_length_mm > 0.001) ? (fConfig.coaxial.copper_cup_length_mm * mm) : std::max(fCrystalHeight + 35.0 * mm, 105.0 * mm);
-            zDetBot = (fCrystalHeight / 2.0) - lCup - 3.0 * mm - 25.0 * mm;
-        }
-        if (fSourceConfig.geometry == "marinelli") {
-            G4double zMarBot = (GetFrontWindowZ() + fSourceConfig.standoff_distance_mm * mm) - (fSourceConfig.marinelli.well_depth_mm * mm);
-            zDetBot = std::min(zDetBot, zMarBot - 10.0 * mm);
-        }
-
-        G4double zCavBot = std::min(-150.0 * mm, zDetBot - 25.0 * mm);
-        G4double tCu = std::max(0.0, fEnvConfig.copper_thickness_mm) * mm;
-        G4double tSn = std::max(0.0, fEnvConfig.tin_thickness_mm) * mm;
-        G4double tPb = std::max(0.0, fEnvConfig.lead_thickness_mm) * mm;
-        G4double rShieldOuter = rCav + tCu + tSn + tPb;
-        G4double zShieldBot = zCavBot - (tCu + tSn + tPb);
-
-        // Position counting table 1 mm below shield bottom to strictly avoid geometry overlap
-        zTableTop = zShieldBot - 1.0 * mm;
-        xTableCenter = 0.0;
-        lTableX = std::max(wTable, 2.0 * rShieldOuter + 100.0 * mm);
-        wTableY = std::max(wTable, 2.0 * rShieldOuter + 100.0 * mm);
-    } else {
-        if (isLyingDown) {
-            G4double rDetMax = fCrystalRadius + fReflectorThickness + fAlThickness;
-            if (fConfig.topology == "coaxial") {
-                G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
-                rDetMax = fCrystalRadius + tOdl + 0.8 * mm + 6.2 * mm + fAlThickness;
-            }
-            zTableTop = -rDetMax - 2.0 * mm;
-
-            G4double standoff = std::max(0.0, fSourceConfig.standoff_distance_mm) * mm;
-            xTableCenter = (fCrystalHeight * 0.25 + standoff * 0.5);
-            lTableX = std::max(wTable, fCrystalHeight + standoff + 300.0 * mm);
-        } else {
-            G4double zDetBot = -fCrystalHeight / 2.0 - fReflectorThickness - fAlThickness;
-            if (fConfig.topology == "coaxial") {
-                G4double lCup = (fConfig.coaxial.copper_cup_length_mm > 0.001) ? (fConfig.coaxial.copper_cup_length_mm * mm) : std::max(fCrystalHeight + 35.0 * mm, 105.0 * mm);
-                zDetBot = (fCrystalHeight / 2.0) - lCup - 3.0 * mm - 25.0 * mm;
-            }
-            zTableTop = zDetBot - 2.0 * mm;
-        }
-    }
-    G4double zTableCenter = zTableTop - tTable / 2.0;
+    G4double zTableCenter = b.zTableTop - tTable / 2.0;
 
     G4Material* tableMat = ResolveShieldMaterial(fEnvConfig.table_material, fAlMaterial);
     G4Material* wallMat = ResolveShieldMaterial(fEnvConfig.wall_material, fConcreteMaterial);
 
     if (tableMat) {
-        auto sTable = new G4Box("Table_Solid", lTableX / 2.0, wTableY / 2.0, tTable / 2.0);
+        auto sTable = new G4Box("Table_Solid", b.lTableX / 2.0, b.wTableY / 2.0, tTable / 2.0);
         auto lTable = new G4LogicalVolume(sTable, tableMat, "Table_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(xTableCenter, 0, zTableCenter), lTable, "Table_Phys",
+        new G4PVPlacement(nullptr, G4ThreeVector(b.xTableCenter, 0, zTableCenter), lTable, "Table_Phys",
                           logicWorld, false, 0, false);
     }
 
-    // 2. Concrete Counting Room (Walls, Floor, Ceiling):
-    G4double dRoom = std::max(1.0 * m, fEnvConfig.room_distance_m * m);
-    G4double tWall = std::max(50.0 * mm, fEnvConfig.wall_thickness_mm * mm);
+    // 2. Concrete Counting Room (Walls, Floor at zFloor, Ceiling at zCeiling):
+    G4double dRoom = b.dRoom;
+    G4double tWall = b.tWall;
+    G4double roomHeight = b.zCeiling - b.zFloor;
+    G4double zRoomMid = 0.5 * (b.zFloor + b.zCeiling);
 
     if (wallMat) {
-        // Floor at -dRoom
-        auto sFloor = new G4Box("RoomFloor_Solid", dRoom, dRoom, tWall / 2.0);
+        // Floor below zFloor
+        auto sFloor = new G4Box("RoomFloor_Solid", dRoom + tWall, dRoom + tWall, tWall / 2.0);
         auto lFloor = new G4LogicalVolume(sFloor, wallMat, "RoomFloor_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, -dRoom - tWall / 2.0), lFloor, "RoomFloor_Phys",
+        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, b.zFloor - tWall / 2.0), lFloor, "RoomFloor_Phys",
                           logicWorld, false, 0, false);
 
-        // Ceiling at +dRoom
+        // Ceiling above zCeiling
         auto sCeil = new G4Box("RoomCeiling_Solid", dRoom + tWall, dRoom + tWall, tWall / 2.0);
         auto lCeil = new G4LogicalVolume(sCeil, wallMat, "RoomCeiling_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, +dRoom + tWall / 2.0), lCeil, "RoomCeiling_Phys",
+        new G4PVPlacement(nullptr, G4ThreeVector(0, 0, b.zCeiling + tWall / 2.0), lCeil, "RoomCeiling_Phys",
                           logicWorld, false, 0, false);
 
         // Side Wall -X (West)
-        auto sWallW = new G4Box("RoomWallW_Solid", tWall / 2.0, dRoom, dRoom);
+        auto sWallW = new G4Box("RoomWallW_Solid", tWall / 2.0, dRoom, roomHeight / 2.0);
         auto lWallW = new G4LogicalVolume(sWallW, wallMat, "RoomWallW_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(-dRoom - tWall / 2.0, 0, 0), lWallW, "RoomWallW_Phys",
+        new G4PVPlacement(nullptr, G4ThreeVector(-dRoom - tWall / 2.0, 0, zRoomMid), lWallW, "RoomWallW_Phys",
                           logicWorld, false, 0, false);
 
         // Side Wall +X (East)
-        auto sWallE = new G4Box("RoomWallE_Solid", tWall / 2.0, dRoom, dRoom);
+        auto sWallE = new G4Box("RoomWallE_Solid", tWall / 2.0, dRoom, roomHeight / 2.0);
         auto lWallE = new G4LogicalVolume(sWallE, wallMat, "RoomWallE_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(+dRoom + tWall / 2.0, 0, 0), lWallE, "RoomWallE_Phys",
+        new G4PVPlacement(nullptr, G4ThreeVector(+dRoom + tWall / 2.0, 0, zRoomMid), lWallE, "RoomWallE_Phys",
                           logicWorld, false, 0, false);
 
         // Side Wall -Y (South)
-        auto sWallS = new G4Box("RoomWallS_Solid", dRoom + tWall, tWall / 2.0, dRoom);
+        auto sWallS = new G4Box("RoomWallS_Solid", dRoom + tWall, tWall / 2.0, roomHeight / 2.0);
         auto lWallS = new G4LogicalVolume(sWallS, wallMat, "RoomWallS_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, -dRoom - tWall / 2.0, 0), lWallS, "RoomWallS_Phys",
+        new G4PVPlacement(nullptr, G4ThreeVector(0, -dRoom - tWall / 2.0, zRoomMid), lWallS, "RoomWallS_Phys",
                           logicWorld, false, 0, false);
 
         // Side Wall +Y (North)
-        auto sWallN = new G4Box("RoomWallN_Solid", dRoom + tWall, tWall / 2.0, dRoom);
+        auto sWallN = new G4Box("RoomWallN_Solid", dRoom + tWall, tWall / 2.0, roomHeight / 2.0);
         auto lWallN = new G4LogicalVolume(sWallN, wallMat, "RoomWallN_Log");
-        new G4PVPlacement(nullptr, G4ThreeVector(0, +dRoom + tWall / 2.0, 0), lWallN, "RoomWallN_Phys",
+        new G4PVPlacement(nullptr, G4ThreeVector(0, +dRoom + tWall / 2.0, zRoomMid), lWallN, "RoomWallN_Phys",
                           logicWorld, false, 0, false);
     }
 }

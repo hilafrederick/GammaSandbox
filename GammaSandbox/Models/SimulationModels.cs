@@ -463,7 +463,9 @@ namespace GammaSandbox.Models
         public double CavityHeightMm { get; set; } = 350.0;
         public double TableThicknessMm { get; set; } = 25.0;
         public double TableWidthMm { get; set; } = 800.0;
+        public double TableHeightMm { get; set; } = 750.0;
         public double RoomDistanceM { get; set; } = 1.8;
+        public double CeilingHeightM { get; set; } = 3.6;
         public double WallThicknessMm { get; set; } = 150.0;
         public string Provenance { get; set; } = "preset";
 
@@ -503,7 +505,9 @@ namespace GammaSandbox.Models
         public string Atmosphere { get; set; } = "air"; // "air" or "vacuum"
         public double TableThicknessMm { get; set; } = 25.0;
         public double TableWidthMm { get; set; } = 800.0;
+        public double TableHeightMm { get; set; } = 750.0;
         public double RoomDistanceM { get; set; } = 1.8;
+        public double CeilingHeightM { get; set; } = 3.6;
         public double WallThicknessMm { get; set; } = 150.0;
         public string TableMaterial { get; set; } = "G4_Al";
         public string WallMaterial { get; set; } = "G4_CONCRETE";
@@ -568,11 +572,13 @@ namespace GammaSandbox.Models
             {
                 Id = "counting_room",
                 Name = "Counting Room & Bench",
-                Description = "Aluminum counting table plate supporting setup inside a 3.6 m concrete room.",
+                Description = "Aluminum counting table supporting setup inside a concrete counting room with adjustable table height, wall distance, and ceiling height.",
                 Atmosphere = "air",
                 TableThicknessMm = 25.0,
                 TableWidthMm = 800.0,
+                TableHeightMm = 750.0,
                 RoomDistanceM = 1.8,
+                CeilingHeightM = 3.6,
                 WallThicknessMm = 150.0
             }
         };
@@ -591,7 +597,9 @@ namespace GammaSandbox.Models
         public double CavityHeightMm { get; set; } = 350.0;
         public double TableThicknessMm { get; set; } = 25.0;
         public double TableWidthMm { get; set; } = 800.0;
+        public double TableHeightMm { get; set; } = 750.0;
         public double RoomDistanceM { get; set; } = 1.8;
+        public double CeilingHeightM { get; set; } = 3.6;
         public double WallThicknessMm { get; set; } = 150.0;
         public string Provenance { get; set; } = "preset";
         public double DefaultDetectorTiltDeg { get; set; } = 0.0;
@@ -599,7 +607,7 @@ namespace GammaSandbox.Models
         public string BadgeText => Id switch
         {
             "bare" => "Bare",
-            "lead_shield" => "100mm Pb",
+            "lead_shield" => "Pb/Sn/Cu",
             "graded_shield" => "Pb/Sn/Cu",
             "counting_room" => "Room",
             "custom" => "Custom",
@@ -625,21 +633,9 @@ namespace GammaSandbox.Models
             new EnvironmentPreset
             {
                 Id = "lead_shield",
-                Name = "Standard Lead Castle (100 mm Pb)",
-                Description = "100 mm virgin lead cylinder enclosing detector and source cavity.",
-                PhysicsNote = "Lead characteristic X-rays prominent at 74.9 & 84.9 keV (Kα, Kβ). Strong 180° backscatter peak (Knoll ~184–214 keV).",
-                LeadThicknessMm = 100.0,
-                TinThicknessMm = 0.0,
-                CopperThicknessMm = 0.0,
-                CavityRadiusMm = 100.0,
-                CavityHeightMm = 350.0
-            },
-            new EnvironmentPreset
-            {
-                Id = "graded_shield",
-                Name = "Graded Shielding (Pb / Sn / Cu)",
-                Description = "Low-background cave: 100 mm virgin Pb outer shell + 1.5 mm Sn + 1.0 mm Cu inner liners.",
-                PhysicsNote = "Graded Z-stack (Pb → Sn → Cu): Tin absorbs 75–85 keV lead X-rays (29.2 keV edge); Copper absorbs 25 keV tin X-rays (8.98 keV edge), completely suppressing lead fluorescence in the spectrum.",
+                Name = "Lead Shield Castle (Graded Pb / Sn / Cu)",
+                Description = "Heavy cylindrical virgin lead castle with graded Sn + Cu Z-liners enabled by default (toggle off or set liner thicknesses to 0 for pure Pb) and configurable cavity dimensions.",
+                PhysicsNote = "Graded Z-liner (100 mm Pb outer + 1.5 mm Sn intermediate + 1.0 mm Cu inner) suppresses 74.9/84.9 keV Pb K X-rays and lowers 180° backscatter. Toggle off Graded Shielding or set Sn/Cu to 0 for ungraded pure Pb.",
                 LeadThicknessMm = 100.0,
                 TinThicknessMm = 1.5,
                 CopperThicknessMm = 1.0,
@@ -650,13 +646,17 @@ namespace GammaSandbox.Models
             {
                 Id = "counting_room",
                 Name = "Counting Room on Table (Concrete + Al Bench)",
-                Description = "25 mm aluminum counting table supporting detector inside 3.6 m concrete room (15 cm walls/floor).",
-                PhysicsNote = "Table plate produces immediate backscatter continuum under detector; 1.8 m concrete walls/floor contribute room return scatter.",
+                Description = "Aluminum counting bench supporting detector inside a concrete counting room (adjustable wall distance, ceiling height, and bench height).",
+                PhysicsNote = "Tabletop produces immediate backscatter under detector; concrete floor, walls, and ceiling contribute room return scatter.",
                 LeadThicknessMm = 0.0,
                 TinThicknessMm = 0.0,
                 CopperThicknessMm = 0.0,
                 TableThicknessMm = 25.0,
+                TableWidthMm = 800.0,
+                TableHeightMm = 750.0,
                 RoomDistanceM = 1.8,
+                CeilingHeightM = 3.6,
+                WallThicknessMm = 150.0,
                 DefaultDetectorTiltDeg = 90.0
             }
         };

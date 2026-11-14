@@ -260,7 +260,9 @@ struct EnvironmentConfig {
     double cavity_height_mm = 350.0;
     double table_thickness_mm = 25.0;
     double table_width_mm = 800.0;
+    double table_height_mm = 750.0;
     double room_distance_m = 1.8;
+    double ceiling_height_m = 3.6;
     double wall_thickness_mm = 150.0;
 
     void ApplyPresetDefaults() {
@@ -278,7 +280,9 @@ struct EnvironmentConfig {
 
         if (surroundings == "counting_room" || surroundings == "lab_bench") {
             if (table_thickness_mm <= 0.0) table_thickness_mm = 25.0;
+            if (table_height_mm <= 0.0) table_height_mm = 750.0;
             if (room_distance_m <= 0.0) room_distance_m = 1.8;
+            if (ceiling_height_m <= 0.0) ceiling_height_m = 3.6;
             if (wall_thickness_mm <= 0.0) wall_thickness_mm = 150.0;
         } else if (surroundings == "vacuum_chamber") {
             atmosphere = "vacuum";
@@ -306,7 +310,9 @@ struct EnvironmentConfig {
                 tin_thickness_mm = 0.0;
                 copper_thickness_mm = 0.0;
                 if (table_thickness_mm <= 0.0) table_thickness_mm = 25.0;
+                if (table_height_mm <= 0.0) table_height_mm = 750.0;
                 if (room_distance_m <= 0.0) room_distance_m = 1.8;
+                if (ceiling_height_m <= 0.0) ceiling_height_m = 3.6;
                 if (wall_thickness_mm <= 0.0) wall_thickness_mm = 150.0;
             }
         }
@@ -437,6 +443,8 @@ struct SimConfig {
             return false;
         }
         if (environment.preset != o.environment.preset ||
+            environment.shield_enclosure != o.environment.shield_enclosure ||
+            environment.surroundings != o.environment.surroundings ||
             !NearVal(environment.lead_thickness_mm, o.environment.lead_thickness_mm) ||
             !NearVal(environment.tin_thickness_mm, o.environment.tin_thickness_mm) ||
             !NearVal(environment.copper_thickness_mm, o.environment.copper_thickness_mm) ||
@@ -444,7 +452,9 @@ struct SimConfig {
             !NearVal(environment.cavity_height_mm, o.environment.cavity_height_mm) ||
             !NearVal(environment.table_thickness_mm, o.environment.table_thickness_mm) ||
             !NearVal(environment.table_width_mm, o.environment.table_width_mm) ||
+            !NearVal(environment.table_height_mm, o.environment.table_height_mm) ||
             !NearVal(environment.room_distance_m, o.environment.room_distance_m) ||
+            !NearVal(environment.ceiling_height_m, o.environment.ceiling_height_m) ||
             !NearVal(environment.wall_thickness_mm, o.environment.wall_thickness_mm)) {
             return false;
         }
@@ -895,7 +905,9 @@ struct SimConfig {
                 if (env.has("cavity_height_mm")) environment.cavity_height_mm = env["cavity_height_mm"].get_double(environment.cavity_height_mm);
                 if (env.has("table_thickness_mm")) environment.table_thickness_mm = env["table_thickness_mm"].get_double(environment.table_thickness_mm);
                 if (env.has("table_width_mm")) environment.table_width_mm = env["table_width_mm"].get_double(environment.table_width_mm);
+                if (env.has("table_height_mm")) environment.table_height_mm = env["table_height_mm"].get_double(environment.table_height_mm);
                 if (env.has("room_distance_m")) environment.room_distance_m = env["room_distance_m"].get_double(environment.room_distance_m);
+                if (env.has("ceiling_height_m")) environment.ceiling_height_m = env["ceiling_height_m"].get_double(environment.ceiling_height_m);
                 if (env.has("wall_thickness_mm")) environment.wall_thickness_mm = env["wall_thickness_mm"].get_double(environment.wall_thickness_mm);
                 if (env.has("shield_material")) environment.shield_material = env["shield_material"].get_string(environment.shield_material);
                 if (env.has("tin_liner_material")) environment.tin_liner_material = env["tin_liner_material"].get_string(environment.tin_liner_material);

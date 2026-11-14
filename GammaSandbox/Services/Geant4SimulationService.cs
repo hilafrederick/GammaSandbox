@@ -321,6 +321,30 @@ namespace GammaSandbox.Services
             return payload;
         }
 
+        private static object EnvironmentPayload(SimulationConfig config) => new
+        {
+            preset = config.Environment.Preset,
+            shield_enclosure = config.Environment.ShieldEnclosure,
+            surroundings = config.Environment.Surroundings,
+            atmosphere = config.Environment.Atmosphere,
+            shield_material = config.Environment.ShieldMaterial,
+            tin_liner_material = config.Environment.TinLinerMaterial,
+            copper_liner_material = config.Environment.CopperLinerMaterial,
+            table_material = config.Environment.TableMaterial,
+            wall_material = config.Environment.WallMaterial,
+            lead_thickness_mm = config.Environment.LeadThicknessMm,
+            tin_thickness_mm = config.Environment.TinThicknessMm,
+            copper_thickness_mm = config.Environment.CopperThicknessMm,
+            cavity_radius_mm = config.Environment.CavityRadiusMm,
+            cavity_height_mm = config.Environment.CavityHeightMm,
+            table_thickness_mm = config.Environment.TableThicknessMm,
+            table_width_mm = config.Environment.TableWidthMm,
+            table_height_mm = config.Environment.TableHeightMm,
+            room_distance_m = config.Environment.RoomDistanceM,
+            ceiling_height_m = config.Environment.CeilingHeightM,
+            wall_thickness_mm = config.Environment.WallThicknessMm
+        };
+
         public async Task<McaSpectrum> RunSimulationAsync(SimulationConfig config, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(config);
@@ -650,27 +674,7 @@ namespace GammaSandbox.Services
                 },
                 detector = DetectorPayload(config),
                 source = sourceObj,
-                environment = new
-                {
-                    preset = config.Environment.Preset,
-                    shield_enclosure = config.Environment.ShieldEnclosure,
-                    surroundings = config.Environment.Surroundings,
-                    atmosphere = config.Environment.Atmosphere,
-                    shield_material = config.Environment.ShieldMaterial,
-                    tin_liner_material = config.Environment.TinLinerMaterial,
-                    copper_liner_material = config.Environment.CopperLinerMaterial,
-                    table_material = config.Environment.TableMaterial,
-                    wall_material = config.Environment.WallMaterial,
-                    lead_thickness_mm = config.Environment.LeadThicknessMm,
-                    tin_thickness_mm = config.Environment.TinThicknessMm,
-                    copper_thickness_mm = config.Environment.CopperThicknessMm,
-                    cavity_radius_mm = config.Environment.CavityRadiusMm,
-                    cavity_height_mm = config.Environment.CavityHeightMm,
-                    table_thickness_mm = config.Environment.TableThicknessMm,
-                    table_width_mm = config.Environment.TableWidthMm,
-                    room_distance_m = config.Environment.RoomDistanceM,
-                    wall_thickness_mm = config.Environment.WallThicknessMm
-                },
+                environment = EnvironmentPayload(config),
                 custom_materials = config.CustomMaterials?.Select(m => new
                 {
                     id = m.Id,
@@ -1253,27 +1257,7 @@ namespace GammaSandbox.Services
                     },
                     detector = DetectorPayload(config),
                 source = sourceObj,
-                    environment = new
-                    {
-                        preset = config.Environment.Preset,
-                        shield_enclosure = config.Environment.ShieldEnclosure,
-                        surroundings = config.Environment.Surroundings,
-                        atmosphere = config.Environment.Atmosphere,
-                        shield_material = config.Environment.ShieldMaterial,
-                        tin_liner_material = config.Environment.TinLinerMaterial,
-                        copper_liner_material = config.Environment.CopperLinerMaterial,
-                        table_material = config.Environment.TableMaterial,
-                        wall_material = config.Environment.WallMaterial,
-                        lead_thickness_mm = config.Environment.LeadThicknessMm,
-                        tin_thickness_mm = config.Environment.TinThicknessMm,
-                        copper_thickness_mm = config.Environment.CopperThicknessMm,
-                        cavity_radius_mm = config.Environment.CavityRadiusMm,
-                        cavity_height_mm = config.Environment.CavityHeightMm,
-                        table_thickness_mm = config.Environment.TableThicknessMm,
-                        table_width_mm = config.Environment.TableWidthMm,
-                        room_distance_m = config.Environment.RoomDistanceM,
-                        wall_thickness_mm = config.Environment.WallThicknessMm
-                    },
+                    environment = EnvironmentPayload(config),
                     custom_materials = config.CustomMaterials?.Select(m => new
                     {
                         id = m.Id,

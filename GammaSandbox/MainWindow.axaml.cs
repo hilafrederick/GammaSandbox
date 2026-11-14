@@ -1853,7 +1853,28 @@ namespace GammaSandbox
             {
                 string tagStr = item.Tag.ToString() ?? "";
 
-                // 1. Match by EnvironmentPreset.Id (e.g. "bare", "lead_shield", "graded_shield", "counting_room", "custom")
+                // 0. Backward-compatible shortcut for legacy "graded_shield" menu/test tags
+                if (string.Equals(tagStr, "graded_shield", StringComparison.OrdinalIgnoreCase))
+                {
+                    int leadIdx = -1;
+                    for (int i = 0; i < _viewModel.EnvironmentPresets.Count; i++)
+                    {
+                        if (string.Equals(_viewModel.EnvironmentPresets[i].Id, "lead_shield", StringComparison.OrdinalIgnoreCase))
+                        {
+                            leadIdx = i;
+                            break;
+                        }
+                    }
+                    if (leadIdx >= 0)
+                    {
+                        _viewModel.SelectedEnvironmentPresetIndex = leadIdx;
+                        _viewModel.IsGradedShieldEnabled = true;
+                        _viewModel.StatusText = $"Applied Environment Preset: {_viewModel.EnvironmentPresets[leadIdx].Name} (Graded Z-Liner Enabled)";
+                        return;
+                    }
+                }
+
+                // 1. Match by EnvironmentPreset.Id (e.g. "bare", "lead_shield", "counting_room", "custom")
                 for (int i = 0; i < _viewModel.EnvironmentPresets.Count; i++)
                 {
                     if (string.Equals(_viewModel.EnvironmentPresets[i].Id, tagStr, StringComparison.OrdinalIgnoreCase))

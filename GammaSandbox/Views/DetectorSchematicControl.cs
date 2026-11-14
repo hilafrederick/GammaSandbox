@@ -22,13 +22,53 @@ namespace GammaSandbox.Views
         private double _lastCx;
         private double _lastCy;
         private double _lastScale;
+        private double _lastBaseScale;
         private bool _hasProjection;
         public const double MinimumZoom = 0.04;
         public const double MaximumZoom = 5000;
         public double ZoomFactor => _zoomFactor;
-        public string ZoomReadout => _zoomFactor <= 2
-            ? $"Zoom: {(_zoomFactor * 100).ToString("0", CultureInfo.InvariantCulture)}%"
-            : $"Zoom: {_zoomFactor.ToString(_zoomFactor < 100 ? "0.0" : "0", CultureInfo.InvariantCulture)}x";
+        public string ZoomReadout => _zoomFactor > 2.0
+            ? $"Zoom: {_zoomFactor.ToString(_zoomFactor < 100 ? "0.0" : "0", CultureInfo.InvariantCulture)}x"
+            : _zoomFactor >= 0.01
+                ? $"Zoom: {(_zoomFactor * 100).ToString("0", CultureInfo.InvariantCulture)}%"
+                : $"Zoom: {(_zoomFactor * 100).ToString("0.##", CultureInfo.InvariantCulture)}%";
+
+        /// <summary>Computes the minimum zoom factor allowed for the current geometry envelope.</summary>
+        public double GetEffectiveMinimumZoom()
+        {
+            var vm = _viewModel ?? DataContext as MainViewModel;
+            if (vm == null || (!vm.IsCountingRoom && !vm.IsShieldEnclosure))
+                return MinimumZoom;
+
+            double envSpanMm = 0.0;
+            if (vm.IsShieldEnclosure)
+            {
+                double tShell = Math.Max(0.0, vm.EnvironmentLeadThicknessMm)
+                    + Math.Max(0.0, vm.EnvironmentTinThicknessMm)
+                    + Math.Max(0.0, vm.EnvironmentCopperThicknessMm);
+                double rOuter = Math.Max(50.0, vm.EnvironmentCavityRadiusMm) + tShell;
+                double hOuter = Math.Max(100.0, vm.EnvironmentCavityHeightMm) + 2.0 * tShell;
+                envSpanMm = Math.Max(envSpanMm, Math.Max(rOuter * 2.4, hOuter * 1.15));
+            }
+            if (vm.IsCountingRoom)
+            {
+                double dRoomMm = Math.Max(500.0, vm.EnvironmentRoomDistanceM * 1000.0);
+                double tWallMm = Math.Max(50.0, vm.EnvironmentWallThicknessMm);
+                double roomWidthMm = 2.0 * (dRoomMm + tWallMm);
+                double roomHeightMm = Math.Max(500.0, vm.EnvironmentCeilingHeightM * 1000.0) + 2.0 * tWallMm;
+                envSpanMm = Math.Max(envSpanMm, Math.Max(roomWidthMm, roomHeightMm) * 1.15);
+            }
+
+            if (envSpanMm <= 0.0) return MinimumZoom;
+
+            double availW = Bounds.Width > 0 ? Math.Max(100.0, Bounds.Width - 160.0) : 700.0;
+            double availH = Bounds.Height > 0 ? Math.Max(100.0, Bounds.Height - 120.0) : 500.0;
+            double minPx = Math.Min(availW, availH);
+            double baseScale = _lastBaseScale > 0.0 ? _lastBaseScale : Math.Clamp(minPx / 600.0, 0.01, 4.5);
+            double minScaleToFit = (minPx / envSpanMm) * 0.5;
+            double dynamicMin = minScaleToFit / baseScale;
+            return Math.Clamp(dynamicMin, 1e-6, MinimumZoom);
+        }
 
         public DetectorSchematicControl()
         {
@@ -126,7 +166,7 @@ namespace GammaSandbox.Views
         public void ZoomAt(Point position, double zoomFactor)
         {
             if (!double.IsFinite(position.X) || !double.IsFinite(position.Y) || !double.IsFinite(zoomFactor)) return;
-            double next = Math.Clamp(zoomFactor, MinimumZoom, MaximumZoom);
+            double next = Math.Clamp(zoomFactor, GetEffectiveMinimumZoom(), MaximumZoom);
             double ratio = next / _zoomFactor;
             double cx = _hasProjection ? _lastCx : Bounds.Width / 2 + _panOffset.X;
             double cy = _hasProjection ? _lastCy : Bounds.Height / 2 + _panOffset.Y;
@@ -310,22 +350,24 @@ namespace GammaSandbox.Views
             frontWindowZ = sourceDimensions.FrontWindowZ;
             double sourceSpan = inWell ? 0.0 : (standoff + containerSpanH);
 
-            // Surrounding Environmental Enclosure calculations
+            // Surrounding Environmental Enclosure calculations (shared bounds solver; never silently inflate overlaps)
+            var envBounds = vm.ComputeEnvironmentGeometryBounds();
             bool isShield = vm.IsShieldEnclosure;
             bool isRoom = vm.IsCountingRoom;
-            double tPb = isShield ? Math.Max(0.0, vm.EnvironmentLeadThicknessMm) : 0.0;
-            double tSn = isShield ? Math.Max(0.0, vm.EnvironmentTinThicknessMm) : 0.0;
-            double tCu = isShield ? Math.Max(0.0, vm.EnvironmentCopperThicknessMm) : 0.0;
-            double rCav = isShield ? Math.Max(totalRadius + 15.0, vm.EnvironmentCavityRadiusMm) : 0.0;
+            double tPb = envBounds.LeadThicknessMm;
+            double tSn = envBounds.LinerSnMm;
+            double tCu = envBounds.LinerCuMm;
+            double rCav = Math.Max(5.0, envBounds.RequestedCavityRadiusMm);
 
-            double zSourceTop = frontWindowZ + standoff + (containerGeom == "cylinder_vial" ? vialHeight : (containerGeom == "marinelli" ? marHeight : 20.0));
+            double zSourceTop = envBounds.ContentZMaxMm;
+            double zEffDetBot = envBounds.ContentZMinMm;
 
-            double zCavBot = Math.Min(-150.0, zDetBot - 25.0);
-            double zCavTop = Math.Max(180.0, zSourceTop + 40.0);
+            double zCavBot = envBounds.CavityZBotMm;
+            double zCavTop = envBounds.CavityZTopMm;
 
-            double rShieldOuter = rCav + tCu + tSn + tPb;
-            double zShieldBot = zCavBot - (tCu + tSn + tPb);
-            double zShieldTop = zCavTop + (tCu + tSn + tPb);
+            double rShieldOuter = envBounds.ShieldOuterRadiusMm;
+            double zShieldBot = envBounds.ShieldZBotMm;
+            double zShieldTop = envBounds.ShieldZTopMm;
 
             double sceneWidthMm = totalRadius * 2.8;
             double sceneHeightMm = totalLength + sourceSpan + 25.0;
@@ -338,7 +380,7 @@ namespace GammaSandbox.Views
             if (isRoom)
             {
                 double tTable = Math.Max(5.0, vm.EnvironmentTableThicknessMm);
-                sceneWidthMm = Math.Max(sceneWidthMm, isShield ? Math.Max(rShieldOuter * 2.3, vm.EnvironmentTableWidthMm * 0.9) : totalRadius * 3.4);
+                sceneWidthMm = Math.Max(sceneWidthMm, isShield ? Math.Max(rShieldOuter * 2.3, envBounds.TableLengthXMm * 0.9) : totalRadius * 3.4);
                 sceneHeightMm += tTable + 40.0;
             }
 
@@ -350,6 +392,7 @@ namespace GammaSandbox.Views
 
             double baseScale = Math.Min(availW / sceneWidthMm, availH / sceneHeightMm);
             baseScale = Math.Max(0.01, Math.Min(vm.IsRectangular ? 12.0 : 4.5, baseScale));
+            _lastBaseScale = baseScale;
             double scale = baseScale * _zoomFactor;
 
             // Origin: center of crystal (Z=0, R=0) in screen coordinates
@@ -395,16 +438,14 @@ namespace GammaSandbox.Views
             // 1b. Draw Surrounding Environment Enclosure (Lead castle, Graded liners, and/or Table)
             if (isRoom)
             {
-                double detThetaRad = vm.DetectorTiltThetaDeg * Math.PI / 180.0;
-                DrawCountingRoomEnvironment(context, ToScreen, totalRadius, lCryst, zDetBot,
-                    vm.EnvironmentTableThicknessMm, vm.EnvironmentTableWidthMm,
-                    vm.EnvironmentRoomDistanceM, vm.EnvironmentWallThicknessMm,
-                    standoff, detThetaRad, isShield, zShieldBot, rShieldOuter, isLight);
+                DrawCountingRoomEnvironment(context, ToScreen, envBounds,
+                    vm.EnvironmentTableThicknessMm, vm.EnvironmentTableHeightMm,
+                    isLight);
             }
 
             if (isShield)
             {
-                DrawLeadShield(context, ToScreen, scale, rCav, zCavBot, zCavTop, tPb, tSn, tCu, vm.ColorSettings, isLight);
+                DrawLeadShield(context, ToScreen, rCav, zCavBot, zCavTop, tPb, tSn, tCu, envBounds, vm.ColorSettings, isLight);
             }
 
             // 2. Draw Master Envelope 2D Transform (X, Z, Theta)
@@ -1843,13 +1884,13 @@ namespace GammaSandbox.Views
         private void DrawLeadShield(
             DrawingContext context,
             Func<double, double, Point> toScreen,
-            double scale,
             double rCav,
             double zCavBot,
             double zCavTop,
             double tPb,
             double tSn,
             double tCu,
+            GammaSandbox.ViewModels.EnvironmentGeometryBounds envBounds,
             EventDisplayColorSettings colors,
             bool isLight = false)
         {
@@ -1929,118 +1970,106 @@ namespace GammaSandbox.Views
             var pCavBotRight = toScreen(rCav, zCavBot);
             var cavRect = new Rect(pCavTopLeft, pCavBotRight);
             var cavBg = PaletteBrush(colors.BackgroundColor);
-            var cavBorder = new Pen(PaletteBrush(isLight ? Color.Parse("#CBD5E1") : Color.Parse("#1E293B")), 1.0,
-                dashStyle: DashStyle.Dash);
+            bool hasOverlap = envBounds.HasShieldOverlap;
+            var cavBorder = hasOverlap
+                ? new Pen(PaletteBrush(Color.Parse("#EF4444")), 1.6, dashStyle: DashStyle.Dash)
+                : new Pen(PaletteBrush(isLight ? Color.Parse("#CBD5E1") : Color.Parse("#1E293B")), 1.0, dashStyle: DashStyle.Dash);
             context.FillRectangle(cavBg, cavRect, 1);
             context.DrawRectangle(cavBorder, cavRect, 1);
 
-            // Cavity dimension note
+            // Cavity dimension note (shows exact requested cavity; highlights red if overlapping)
             var pCavCall = toScreen(-rCav, (zCavTop + zCavBot) / 2.0);
-            DrawText(context, $"Cavity R={rCav:F0} mm", new Point(pCavCall.X + 6, pCavCall.Y - 6), 9.5,
-                PaletteBrush(isLight ? Color.Parse("#475569") : Color.Parse("#64748B")));
+            string cavText = hasOverlap
+                ? $"OVERLAP Cavity R={rCav:F0} × H={(zCavTop - zCavBot):F0} mm (min R={envBounds.MinCavityRadiusMm:F0}, H={envBounds.MinCavityHeightMm:F0})"
+                : $"Cavity R={rCav:F0} × H={(zCavTop - zCavBot):F0} mm";
+            var cavTextBrush = hasOverlap
+                ? PaletteBrush(isLight ? Color.Parse("#DC2626") : Color.Parse("#F87171"))
+                : PaletteBrush(isLight ? Color.Parse("#475569") : Color.Parse("#64748B"));
+            DrawText(context, cavText, new Point(pCavCall.X + 6, pCavCall.Y - 6), 9.5, cavTextBrush);
         }
 
         private void DrawCountingRoomEnvironment(
             DrawingContext context,
             Func<double, double, Point> toScreen,
-            double totalRadius,
-            double lCryst,
-            double zDetBot,
+            GammaSandbox.ViewModels.EnvironmentGeometryBounds envBounds,
             double tableThicknessMm,
-            double tableWidthMm,
-            double roomDistanceM,
-            double wallThicknessMm,
-            double standoffMm,
-            double detThetaRad = 0.0,
-            bool hasShield = false,
-            double zShieldBot = 0.0,
-            double rShieldOuter = 0.0,
+            double tableHeightMm,
             bool isLight = false)
         {
-            double tTable = Math.Max(5.0, tableThicknessMm);
-            double wTable = Math.Max(200.0, tableWidthMm);
-            double dRoom = Math.Max(1000.0, roomDistanceM * 1000.0);
-            double tWall = Math.Max(50.0, wallThicknessMm);
-            bool isLyingDown = Math.Abs(detThetaRad - Math.PI / 2.0) < 0.25;
+            double tTable = Math.Max(1.0, tableThicknessMm);
+            double tableHeight = Math.Max(1.0, tableHeightMm);
+            double tWall = Math.Max(5.0, envBounds.RoomWallThicknessMm);
 
-            double zTableTop;
-            double xTableMin, xTableMax;
-
-            if (hasShield)
-            {
-                zTableTop = zShieldBot - 1.0;
-                double lTableX = Math.Max(wTable, rShieldOuter * 2.0 + 100.0);
-                xTableMin = -lTableX / 2.0;
-                xTableMax = lTableX / 2.0;
-            }
-            else if (isLyingDown)
-            {
-                zTableTop = -totalRadius - 2.0;
-                double xCenter = (lCryst * 0.25 + standoffMm * 0.5);
-                double lTableX = Math.Max(wTable, lCryst + standoffMm + 300.0);
-                xTableMin = xCenter - lTableX / 2.0;
-                xTableMax = xCenter + lTableX / 2.0;
-            }
-            else
-            {
-                zTableTop = zDetBot - 2.0;
-                xTableMin = -wTable / 2.0;
-                xTableMax = wTable / 2.0;
-            }
-            double zTableBot = zTableTop - tTable;
+            double zTableTop = envBounds.TableZTopMm;
+            double xTableMin = envBounds.TableCenterXMm - envBounds.TableLengthXMm / 2.0;
+            double xTableMax = envBounds.TableCenterXMm + envBounds.TableLengthXMm / 2.0;
+            double zTableBot = envBounds.TableZBotMm;
+            double zFloor = envBounds.RoomFloorZMm;
+            double zCeiling = envBounds.RoomCeilingZMm;
+            double zRoomMid = 0.5 * (zFloor + zCeiling);
+            double dRoom = Math.Max(50.0, envBounds.RoomWallDistanceMm);
+            bool wallOverlap = envBounds.HasRoomWallOverlap;
+            bool ceilingOverlap = envBounds.HasRoomCeilingOverlap;
+            bool tableOverlap = envBounds.HasTableHeightOverlap || envBounds.HasTableWidthOverlap;
 
             // 1. Concrete Room Cavity (Interior air space)
             var roomCavityBrush = PaletteBrush(isLight ? Color.Parse("#F8FAFC") : Color.Parse("#090D16"));
-            var roomCavityPen = new Pen(PaletteBrush(isLight ? Color.Parse("#CBD5E1") : Color.Parse("#1E293B")), 1.0, dashStyle: DashStyle.Dash);
-            var pCavTL = toScreen(-dRoom, dRoom);
-            var pCavBR = toScreen(dRoom, -dRoom);
+            var roomCavityPen = new Pen(PaletteBrush((wallOverlap || ceilingOverlap)
+                ? Color.Parse("#EF4444")
+                : (isLight ? Color.Parse("#CBD5E1") : Color.Parse("#1E293B"))), (wallOverlap || ceilingOverlap) ? 1.5 : 1.0, dashStyle: DashStyle.Dash);
+            var pCavTL = toScreen(-dRoom, zCeiling);
+            var pCavBR = toScreen(dRoom, zFloor);
             var cavRect = new Rect(pCavTL, pCavBR);
             context.FillRectangle(roomCavityBrush, cavRect);
             context.DrawRectangle(roomCavityPen, cavRect);
 
-            // 2. Concrete Enclosure (Floor, Ceiling, West Wall, East Wall)
+            // 2. Concrete Enclosure (Floor at zFloor, Ceiling at zCeiling, West/East Walls)
             var concreteBrush = PaletteBrush(isLight ? Color.Parse("#E2E8F0") : Color.Parse("#1E293B")); // Stone slate
             var concretePen = new Pen(PaletteBrush(isLight ? Color.Parse("#94A3B8") : Color.Parse("#64748B")), 1.2);
+            var overlapWallPen = new Pen(PaletteBrush(Color.Parse("#EF4444")), 1.5);
             var concreteHatch = new Pen(PaletteBrush(isLight ? Color.Parse("#CBD5E1") : Color.Parse("#334155")), 1.0);
 
-            // Floor: Z from -dRoom down to -dRoom - tWall; X from -dRoom - tWall to +dRoom + tWall
-            var pFloorTL = toScreen(-dRoom - tWall, -dRoom);
-            var pFloorBR = toScreen(dRoom + tWall, -dRoom - tWall);
+            // Floor: Z from zFloor down to zFloor - tWall; X from -dRoom - tWall to +dRoom + tWall
+            var pFloorTL = toScreen(-dRoom - tWall, zFloor);
+            var pFloorBR = toScreen(dRoom + tWall, zFloor - tWall);
             DrawHatchedRect(context, new Rect(pFloorTL, pFloorBR), concreteBrush, concretePen, concreteHatch, 14.0);
 
-            // Ceiling: Z from +dRoom + tWall down to +dRoom; X from -dRoom - tWall to +dRoom + tWall
-            var pCeilTL = toScreen(-dRoom - tWall, dRoom + tWall);
-            var pCeilBR = toScreen(dRoom + tWall, dRoom);
-            DrawHatchedRect(context, new Rect(pCeilTL, pCeilBR), concreteBrush, concretePen, concreteHatch, 14.0);
+            // Ceiling: Z from zCeiling + tWall down to zCeiling; X from -dRoom - tWall to +dRoom + tWall
+            var pCeilTL = toScreen(-dRoom - tWall, zCeiling + tWall);
+            var pCeilBR = toScreen(dRoom + tWall, zCeiling);
+            DrawHatchedRect(context, new Rect(pCeilTL, pCeilBR), concreteBrush, ceilingOverlap ? overlapWallPen : concretePen, concreteHatch, 14.0);
 
-            // West Wall (-X): X from -dRoom - tWall to -dRoom; Z from +dRoom down to -dRoom
-            var pWallWTL = toScreen(-dRoom - tWall, dRoom);
-            var pWallWBR = toScreen(-dRoom, -dRoom);
-            DrawHatchedRect(context, new Rect(pWallWTL, pWallWBR), concreteBrush, concretePen, concreteHatch, 14.0);
+            // West Wall (-X): X from -dRoom - tWall to -dRoom; Z from zCeiling down to zFloor
+            var pWallWTL = toScreen(-dRoom - tWall, zCeiling);
+            var pWallWBR = toScreen(-dRoom, zFloor);
+            DrawHatchedRect(context, new Rect(pWallWTL, pWallWBR), concreteBrush, wallOverlap ? overlapWallPen : concretePen, concreteHatch, 14.0);
 
-            // East Wall (+X): X from +dRoom to +dRoom + tWall; Z from +dRoom down to -dRoom
-            var pWallETL = toScreen(dRoom, dRoom);
-            var pWallEBR = toScreen(dRoom + tWall, -dRoom);
-            DrawHatchedRect(context, new Rect(pWallETL, pWallEBR), concreteBrush, concretePen, concreteHatch, 14.0);
+            // East Wall (+X): X from +dRoom to +dRoom + tWall; Z from zCeiling down to zFloor
+            var pWallETL = toScreen(dRoom, zCeiling);
+            var pWallEBR = toScreen(dRoom + tWall, zFloor);
+            DrawHatchedRect(context, new Rect(pWallETL, pWallEBR), concreteBrush, wallOverlap ? overlapWallPen : concretePen, concreteHatch, 14.0);
 
-            // 3. Table Support Legs (from table underside down to concrete floor at -dRoom)
-            double legWidth = 35.0;
-            var legBrush = PaletteBrush(isLight ? Color.Parse("#94A3B8") : Color.Parse("#1E293B"));
-            var legPen = new Pen(PaletteBrush(isLight ? Color.Parse("#64748B") : Color.Parse("#475569")), 1.2);
+            // 3. Table Support Legs (from table underside down to concrete floor at zFloor)
+            if (zTableBot > zFloor + 1.0)
+            {
+                double legWidth = 35.0;
+                var legBrush = PaletteBrush(isLight ? Color.Parse("#94A3B8") : Color.Parse("#1E293B"));
+                var legPen = new Pen(PaletteBrush(isLight ? Color.Parse("#64748B") : Color.Parse("#475569")), 1.2);
 
-            var pLeg1TL = toScreen(xTableMin + 25.0, zTableBot);
-            var pLeg1BR = toScreen(xTableMin + 25.0 + legWidth, -dRoom);
-            context.FillRectangle(legBrush, new Rect(pLeg1TL, pLeg1BR));
-            context.DrawRectangle(legPen, new Rect(pLeg1TL, pLeg1BR));
+                var pLeg1TL = toScreen(xTableMin + 25.0, zTableBot);
+                var pLeg1BR = toScreen(xTableMin + 25.0 + legWidth, zFloor);
+                context.FillRectangle(legBrush, new Rect(pLeg1TL, pLeg1BR));
+                context.DrawRectangle(legPen, new Rect(pLeg1TL, pLeg1BR));
 
-            var pLeg2TL = toScreen(xTableMax - 25.0 - legWidth, zTableBot);
-            var pLeg2BR = toScreen(xTableMax - 25.0, -dRoom);
-            context.FillRectangle(legBrush, new Rect(pLeg2TL, pLeg2BR));
-            context.DrawRectangle(legPen, new Rect(pLeg2TL, pLeg2BR));
+                var pLeg2TL = toScreen(xTableMax - 25.0 - legWidth, zTableBot);
+                var pLeg2BR = toScreen(xTableMax - 25.0, zFloor);
+                context.FillRectangle(legBrush, new Rect(pLeg2TL, pLeg2BR));
+                context.DrawRectangle(legPen, new Rect(pLeg2TL, pLeg2BR));
+            }
 
             // 4. Aluminum Tabletop
             var tableBrush = PaletteBrush(isLight ? Color.Parse("#CBD5E1") : Color.Parse("#334155"));
-            var tablePen = new Pen(PaletteBrush(isLight ? Color.Parse("#475569") : Color.Parse("#94A3B8")), 1.2);
+            var tablePen = new Pen(PaletteBrush(tableOverlap ? Color.Parse("#EF4444") : (isLight ? Color.Parse("#475569") : Color.Parse("#94A3B8"))), tableOverlap ? 1.5 : 1.2);
             var tableHatch = new Pen(PaletteBrush(isLight ? Color.Parse("#94A3B8") : Color.Parse("#475569")), 1.0);
             var pTableTL = toScreen(xTableMin, zTableTop);
             var pTableBR = toScreen(xTableMax, zTableBot);
@@ -2048,21 +2077,26 @@ namespace GammaSandbox.Views
             DrawHatchedRect(context, tableRect, tableBrush, tablePen, tableHatch, 8.0);
 
             // 5. Annotations and Labels
-            DrawText(context, $"Al Counting Bench ({tTable:F0} mm)", new Point(tableRect.X + 8, tableRect.Y + 4), 10.0,
-                PaletteBrush(isLight ? Color.Parse("#1E293B") : Color.Parse("#94A3B8")));
+            var alertBrush = PaletteBrush(isLight ? Color.Parse("#DC2626") : Color.Parse("#F87171"));
+            DrawText(context, $"Al Counting Bench ({tTable:F0} mm, H={tableHeight:F0} mm)" + (tableOverlap ? " — OVERLAP" : ""),
+                new Point(tableRect.X + 8, tableRect.Y + 4), 10.0,
+                tableOverlap ? alertBrush : PaletteBrush(isLight ? Color.Parse("#1E293B") : Color.Parse("#94A3B8")));
 
             var dimTextBrush = PaletteBrush(isLight ? Color.Parse("#334155") : Color.Parse("#64748B"));
-            Point pFloorLabel = toScreen(0, -dRoom - tWall / 2.0);
-            DrawTextCentered(context, $"Concrete Floor ({tWall:F0} mm, at Z = -{roomDistanceM:F1} m)", pFloorLabel.X, pFloorLabel.Y - 6, 10.0, dimTextBrush);
+            Point pFloorLabel = toScreen(0, zFloor - tWall / 2.0);
+            DrawTextCentered(context, $"Concrete Floor ({tWall:F0} mm, bench H={tableHeight:F0} mm)", pFloorLabel.X, pFloorLabel.Y - 6, 10.0, dimTextBrush);
 
-            Point pCeilLabel = toScreen(0, dRoom + tWall / 2.0);
-            DrawTextCentered(context, $"Concrete Ceiling ({tWall:F0} mm, at Z = +{roomDistanceM:F1} m)", pCeilLabel.X, pCeilLabel.Y - 6, 10.0, dimTextBrush);
+            Point pCeilLabel = toScreen(0, zCeiling + tWall / 2.0);
+            DrawTextCentered(context, $"Concrete Ceiling ({tWall:F0} mm, H={(zCeiling - zFloor) / 1000.0:F2} m)" + (ceilingOverlap ? " — OVERLAP" : ""),
+                pCeilLabel.X, pCeilLabel.Y - 6, 10.0, ceilingOverlap ? alertBrush : dimTextBrush);
 
-            Point pWallELabel = toScreen(dRoom + tWall / 2.0, 0);
-            DrawText(context, $"Concrete Wall ({tWall:F0} mm, {roomDistanceM:F1} m)", new Point(pWallELabel.X + 8, pWallELabel.Y - 6), 10.0, dimTextBrush);
+            Point pWallELabel = toScreen(dRoom + tWall / 2.0, zRoomMid);
+            DrawText(context, $"Concrete Wall ({tWall:F0} mm, +{dRoom / 1000.0:F2} m)" + (wallOverlap ? " — OVERLAP" : ""),
+                new Point(pWallELabel.X + 8, pWallELabel.Y - 6), 10.0, wallOverlap ? alertBrush : dimTextBrush);
 
-            Point pWallWLabel = toScreen(-dRoom - tWall / 2.0, 0);
-            DrawText(context, $"Concrete Wall ({tWall:F0} mm, {roomDistanceM:F1} m)", new Point(pWallWLabel.X - 165, pWallWLabel.Y - 6), 10.0, dimTextBrush);
+            Point pWallWLabel = toScreen(-dRoom - tWall / 2.0, zRoomMid);
+            DrawText(context, $"Concrete Wall ({tWall:F0} mm, -{dRoom / 1000.0:F2} m)" + (wallOverlap ? " — OVERLAP" : ""),
+                new Point(pWallWLabel.X - 185, pWallWLabel.Y - 6), 10.0, wallOverlap ? alertBrush : dimTextBrush);
         }
 
         private void DrawHatchedRect(

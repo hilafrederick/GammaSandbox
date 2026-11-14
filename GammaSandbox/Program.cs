@@ -803,7 +803,7 @@ namespace GammaSandbox
                 decoupledVm.HistoriesToTrace = 5;
                 decoupledVm.RunTrajectorySimulationAsync(append: false).GetAwaiter().GetResult();
                 if (!decoupledVm.HasTrajectories) throw new Exception("Expected trajectories to be populated before environment test!");
-                decoupledVm.SelectedEnvironmentPresetIndex = 3; // Counting Room
+                decoupledVm.SelectedEnvironmentPresetIndex = 2; // Counting Room
                 if (decoupledVm.HasTrajectories || decoupledVm.Trajectories.Count > 0)
                 {
                     throw new Exception("Changing environment preset MUST clear obsolete trajectories!");
@@ -934,30 +934,35 @@ namespace GammaSandbox
                 envVm.RunSimulationAsync(isContinue: false).GetAwaiter().GetResult();
                 if (!envVm.HasSpectrum) throw new Exception("Expected fresh spectrum to be generated!");
 
-                // Switch preset to Standard Lead Castle (index 1)
+                // Switch preset to Lead Shield Castle (index 1, graded Pb/Sn/Cu by default)
                 Console.WriteLine($"   * Initial Environment: {envVm.SelectedEnvironmentPreset.Name} (IsShield={envVm.IsShieldEnclosure}, HasSpectrum={envVm.HasSpectrum})");
-                envVm.SelectedEnvironmentPresetIndex = 1; // Standard Lead Castle
+                envVm.SelectedEnvironmentPresetIndex = 1; // Lead Shield Castle (Graded Pb / Sn / Cu)
                 if (envVm.HasSpectrum) throw new Exception("Changing environment preset must auto-clear current spectrum (HasSpectrum == false)!");
                 if (!envVm.IsShieldEnclosure) throw new Exception("Lead Castle should have IsShieldEnclosure == true!");
-                if (envVm.HasLinerLayers) throw new Exception("Standard Lead Castle should have HasLinerLayers == false!");
-                Console.WriteLine($"   * Switched to Preset 1 (Lead Castle): IsShield={envVm.IsShieldEnclosure}, HasLiners={envVm.HasLinerLayers}, HasSpectrum={envVm.HasSpectrum}");
+                if (!envVm.IsGradedShieldEnabled || !envVm.HasLinerLayers) throw new Exception("Lead Shield Castle must enable Graded Shielding by default!");
+                if (Math.Abs(envVm.EnvironmentTinThicknessMm - 1.5) > 1e-4 || Math.Abs(envVm.EnvironmentCopperThicknessMm - 1.0) > 1e-4)
+                    throw new Exception("Lead Shield Castle default graded liners must be 1.5 mm Sn and 1.0 mm Cu!");
+                Console.WriteLine($"   * Switched to Preset 1 (Lead Castle Graded Default): IsShield={envVm.IsShieldEnclosure}, HasLiners={envVm.HasLinerLayers}, HasSpectrum={envVm.HasSpectrum}");
 
-                // Switch preset to Graded Shielding (index 2)
-                envVm.SelectedEnvironmentPresetIndex = 2; // Graded Shielding
+                // Toggle Graded Shielding off -> pure Pb, then back on -> restores Sn + Cu
+                envVm.IsGradedShieldEnabled = false;
+                if (!envVm.IsShieldEnclosure || envVm.HasLinerLayers || envVm.EnvironmentTinThicknessMm != 0.0 || envVm.EnvironmentCopperThicknessMm != 0.0)
+                    throw new Exception("Disabling graded shield toggle should preserve Pb enclosure while clearing Sn/Cu liners!");
+                envVm.IsGradedShieldEnabled = true;
                 if (!envVm.IsShieldEnclosure || !envVm.HasLinerLayers) throw new Exception("Graded shield should have IsShieldEnclosure == true and HasLinerLayers == true!");
-                Console.WriteLine($"   * Switched to Preset 2 (Graded Shielding): IsShield={envVm.IsShieldEnclosure}, HasLiners={envVm.HasLinerLayers}, PhysicsNote='{envVm.EnvironmentPhysicsNote.Substring(0, Math.Min(45, envVm.EnvironmentPhysicsNote.Length))}...'");
+                Console.WriteLine($"   * Re-enabled Graded Shield on Preset 1: IsShield={envVm.IsShieldEnclosure}, HasLiners={envVm.HasLinerLayers}, PhysicsNote='{envVm.EnvironmentPhysicsNote.Substring(0, Math.Min(45, envVm.EnvironmentPhysicsNote.Length))}...'");
 
-                // Switch preset to Counting Room (index 3)
-                envVm.SelectedEnvironmentPresetIndex = 3; // Counting Room on Table
+                // Switch preset to Counting Room (index 2)
+                envVm.SelectedEnvironmentPresetIndex = 2; // Counting Room on Table
                 if (!envVm.IsCountingRoom || envVm.IsShieldEnclosure) throw new Exception("Counting Room should have IsCountingRoom == true and IsShieldEnclosure == false!");
-                Console.WriteLine($"   * Switched to Preset 3 (Counting Room): IsCountingRoom={envVm.IsCountingRoom}, TableTop={envVm.EnvironmentTableThicknessMm}mm, RoomDist={envVm.EnvironmentRoomDistanceM}m");
+                Console.WriteLine($"   * Switched to Preset 2 (Counting Room): IsCountingRoom={envVm.IsCountingRoom}, TableTop={envVm.EnvironmentTableThicknessMm}mm, TableHeight={envVm.EnvironmentTableHeightMm}mm, RoomDist={envVm.EnvironmentRoomDistanceM}m, Ceiling={envVm.EnvironmentCeilingHeightM}m");
 
-                // In-place customization on Standard Lead Castle (index 1)
+                // In-place customization on Lead Castle (index 1)
                 envVm.SelectedEnvironmentPresetIndex = 1;
                 envVm.EnvironmentLeadThicknessMm = 50.0;
                 envVm.EnvironmentTinThicknessMm = 2.0;
                 envVm.EnvironmentCopperThicknessMm = 1.5;
-                if (!envVm.IsShieldEnclosure || !envVm.HasLinerLayers) throw new Exception("Customized shield with thickness > 0 should be shield enclosure with liners!");
+                if (!envVm.IsShieldEnclosure || !envVm.HasLinerLayers || !envVm.IsGradedShieldEnabled) throw new Exception("Customized shield with thickness > 0 should be shield enclosure with graded liners enabled!");
                 // Switch preset back to Bare / Floating (index 0)
                 envVm.SelectedEnvironmentPresetIndex = 0;
                 if (envVm.IsShieldEnclosure || envVm.IsCountingRoom || envVm.EnvironmentLeadThicknessMm != 0.0)

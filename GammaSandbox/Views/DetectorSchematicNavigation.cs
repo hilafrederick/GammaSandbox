@@ -26,7 +26,9 @@ public partial class DetectorSchematicControl
     private void DrawMetricGrid(DrawingContext context, double width, double height,
         double cx, double cy, double scale, Color color)
     {
+        if (!double.IsFinite(scale) || scale <= 0) return;
         double step = NiceMetricLength(48 / scale) * scale;
+        if (!double.IsFinite(step) || step < 4.0) return;
         var pen = new Pen(PaletteBrush(color), 0.7);
         // Positive modulo keeps the physical origin stable while panning offscreen.
         for (double x = (cx % step + step) % step; x < width; x += step)

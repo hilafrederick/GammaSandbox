@@ -111,15 +111,40 @@ public partial class MainViewModel
             if (EncapsulationActiveDiameterMm > EncapsulationBodyDiameterMm || EncapsulationWellDiameterMm > EncapsulationBodyDiameterMm || EncapsulationActiveThicknessMm > EncapsulationBodyThicknessMm)
                 issues.Add(new(SetupSection.Source, nameof(EncapsulationBodyDiameterMm), "Encapsulation contents must fit inside its body."));
         }
-        if (ShieldEnclosureMode != "none")
+        var envBounds = ComputeEnvironmentGeometryBounds();
+        if (IsShieldEnclosure || ShieldEnclosureMode != "none")
         {
             Numbers(SetupSection.Environment, "EnvironmentLeadThicknessMm EnvironmentTinThicknessMm EnvironmentCopperThicknessMm");
             Numbers(SetupSection.Environment, "EnvironmentCavityRadiusMm EnvironmentCavityHeightMm", true);
+            if (IsShieldEnclosure)
+            {
+                if (double.IsFinite(EnvironmentCavityRadiusMm) && EnvironmentCavityRadiusMm > 0 && envBounds.HasCavityRadiusOverlap)
+                    issues.Add(new(SetupSection.Environment, nameof(EnvironmentCavityRadiusMm),
+                        $"Cavity radius ({EnvironmentCavityRadiusMm:F1} mm) overlaps the detector/source assembly (minimum {envBounds.MinCavityRadiusMm:F1} mm required)."));
+                if (double.IsFinite(EnvironmentCavityHeightMm) && EnvironmentCavityHeightMm > 0 && envBounds.HasCavityHeightOverlap)
+                    issues.Add(new(SetupSection.Environment, nameof(EnvironmentCavityHeightMm),
+                        $"Cavity height ({EnvironmentCavityHeightMm:F1} mm) overlaps the detector/source assembly (minimum {envBounds.MinCavityHeightMm:F1} mm required)."));
+            }
         }
         if (SurroundingsMode != "open_atmosphere")
-            Numbers(SetupSection.Environment, "EnvironmentTableThicknessMm EnvironmentTableWidthMm", true);
-        if (SurroundingsMode == "counting_room")
-            Numbers(SetupSection.Environment, "EnvironmentRoomDistanceM EnvironmentWallThicknessMm", true);
+        {
+            Numbers(SetupSection.Environment, "EnvironmentTableThicknessMm EnvironmentTableWidthMm EnvironmentTableHeightMm", true);
+            if (envBounds.HasTableHeightOverlap)
+                issues.Add(new(SetupSection.Environment, nameof(EnvironmentTableHeightMm), "Table height must exceed the benchtop thickness."));
+            if (IsCountingRoom && double.IsFinite(EnvironmentTableWidthMm) && EnvironmentTableWidthMm > 0 && envBounds.HasTableWidthOverlap)
+                issues.Add(new(SetupSection.Environment, nameof(EnvironmentTableWidthMm),
+                    $"Table width ({EnvironmentTableWidthMm:F1} mm) is narrower than the setup footprint (minimum {envBounds.MinTableWidthMm:F1} mm required)."));
+        }
+        if (IsCountingRoom)
+        {
+            Numbers(SetupSection.Environment, "EnvironmentRoomDistanceM EnvironmentCeilingHeightM EnvironmentWallThicknessMm", true);
+            if (double.IsFinite(EnvironmentRoomDistanceM) && EnvironmentRoomDistanceM > 0 && envBounds.HasRoomWallOverlap)
+                issues.Add(new(SetupSection.Environment, nameof(EnvironmentRoomDistanceM),
+                    $"Wall distance ({EnvironmentRoomDistanceM:F2} m) overlaps the bench or assembly (minimum {envBounds.MinRoomWallDistanceMm / 1000.0:F2} m required)."));
+            if (double.IsFinite(EnvironmentCeilingHeightM) && EnvironmentCeilingHeightM > 0 && envBounds.HasRoomCeilingOverlap)
+                issues.Add(new(SetupSection.Environment, nameof(EnvironmentCeilingHeightM),
+                    $"Ceiling height ({EnvironmentCeilingHeightM:F2} m) overlaps the bench, shield, or detector (minimum {envBounds.MinCeilingHeightMm / 1000.0:F2} m required)."));
+        }
 
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var material in CustomMaterials)
