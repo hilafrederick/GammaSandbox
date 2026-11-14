@@ -142,12 +142,33 @@
     </Window.Styles>
 
     <DockPanel Margin="0" Background="{DynamicResource SystemChromeLowColor}">
-        <!-- Top Dialog Header -->
-        <Border DockPanel.Dock="Top" Background="{DynamicResource SystemChromeLowColor}" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="20,12">
-            <StackPanel Spacing="3">
-                <TextBlock Text="&#x1F6E0;&#xFE0F; Experiment Setup &amp; Hardware Configuration" FontSize="18" FontWeight="Bold"/>
-                <TextBlock Text="Configure radiation source emissions, detector crystals, environmental shielding, and Monte Carlo acquisition parameters."
-                           FontSize="11.5" Opacity="0.75"/>
+        <!-- Top Dialog Header & User Templates Bar -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource SystemChromeLowColor}" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="20,10">
+            <StackPanel Spacing="8">
+                <StackPanel Spacing="2">
+                    <TextBlock Text="&#x1F6E0;&#xFE0F; Experiment Setup &amp; Hardware Configuration" FontSize="18" FontWeight="Bold"/>
+                    <TextBlock Text="Configure radiation source emissions, detector crystals, environmental shielding, and Monte Carlo acquisition parameters."
+                               FontSize="11.5" Opacity="0.75"/>
+                </StackPanel>
+                <Border x:Name="UserTemplatesBar" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6" Padding="10,6" IsEnabled="{Binding CanEditParameters}">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <TextBlock Text="User Templates" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="UserTemplatesScopeText" Text="(Full Setup + Source)" FontSize="11" Opacity="0.7" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <ComboBox x:Name="UserTemplatesComboBox"
+                                  Grid.Column="1"
+                                  MinWidth="220"
+                                  HorizontalAlignment="Stretch"
+                                  PlaceholderText="No saved templates for this scope"
+                                  SelectionChanged="OnUserTemplateSelectionChanged"
+                                  VerticalAlignment="Center"/>
+                        <Button x:Name="ApplyUserTemplateButton" Grid.Column="2" Content="Apply" Click="OnApplyUserTemplateClicked" VerticalAlignment="Center"/>
+                        <Button x:Name="SaveUserTemplateButton" Grid.Column="3" Content="Save Current as Template…" Click="OnSaveCurrentAsTemplateClicked" VerticalAlignment="Center"/>
+                        <Button x:Name="RenameUserTemplateButton" Grid.Column="4" Content="Rename" Click="OnRenameUserTemplateClicked" VerticalAlignment="Center"/>
+                        <Button x:Name="DeleteUserTemplateButton" Grid.Column="5" Content="Delete" Click="OnDeleteUserTemplateClicked" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
             </StackPanel>
         </Border>
 
@@ -166,11 +187,22 @@
 
         <!-- Central Configuration Subsystems & Live Geometry Visualizer -->
         <Grid ColumnDefinitions="*,6,460" Margin="16,10,16,8">
-            <TabControl x:Name="SetupTabControl" Grid.Column="0" Margin="0">
+            <TabControl x:Name="SetupTabControl" Grid.Column="0" Margin="0" SelectionChanged="OnSetupTabSelectionChanged">
             <!-- Tab 1: Source & Nuclides -->
             <TabItem x:Name="SourceTab" Header="☢️ Source">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,10,0">
                     <StackPanel Spacing="14" Margin="4,8,4,8" IsEnabled="{Binding CanEditParameters}">
+                        <!-- Scoped Source Templates -->
+                        <Border Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,8">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                    <TextBlock Text="Source Configuration Templates" FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource SystemAccentColor}"/>
+                                    <TextBlock Text="Save or load isolated source emission, sample container, matrix, and pose settings." FontSize="11" Opacity="0.72" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <Button x:Name="SaveSourceTemplateButton" Grid.Column="1" Content="Save Source Template…" Click="OnSaveSourceTemplateClicked" VerticalAlignment="Center"/>
+                                <Button x:Name="LoadSourceTemplateButton" Grid.Column="2" Content="Load Source Template…" Click="OnLoadSourceTemplateClicked" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
                         <!-- Emission Mode Tabs -->
                         <Border x:Name="SourceEmissionSection" Classes="settings-section collapsible-source" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="10">
@@ -830,11 +862,13 @@
                         <Border x:Name="DetectorPresetSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Detector Model Preset &amp; Topology" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button x:Name="SaveDetectorButton" Content="Save detector…" Click="OnSaveDetectorClicked"/>
-                                    <Button Content="Load detector…" Click="OnLoadDetectorClicked"/>
-                                    <Button Content="Reset to Default" Click="OnResetDetectorPresetClicked"/>
-                                </StackPanel>
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="SaveDetectorButton" Content="Save detector…" Click="OnSaveDetectorClicked" Margin="0,0,8,6"/>
+                                    <Button x:Name="LoadDetectorButton" Content="Load detector…" Click="OnLoadDetectorClicked" Margin="0,0,8,6"/>
+                                    <Button x:Name="SaveDetectorTemplateButton" Content="Save Detector Template…" Click="OnSaveDetectorTemplateClicked" Margin="0,0,8,6"/>
+                                    <Button x:Name="LoadDetectorTemplateButton" Content="Load Detector Template…" Click="OnLoadDetectorTemplateClicked" Margin="0,0,8,6"/>
+                                    <Button Content="Reset to Default" Click="OnResetDetectorPresetClicked" Margin="0,0,8,6"/>
+                                </WrapPanel>
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="Detector family:" FontSize="11.5" Opacity="0.8"/>
                                     <ComboBox x:Name="DetectorFamilyComboBox" Tag="DetectorCategory" ItemsSource="{Binding DetectorCategories}" SelectedItem="{Binding DetectorCategory}" HorizontalAlignment="Stretch"/>
@@ -1119,9 +1153,11 @@
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Shielding Castle &amp; Surrounding Medium" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
 
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button Content="Reset to Default" Click="OnResetEnvironmentPresetClicked"/>
-                                </StackPanel>
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="SaveEnvironmentTemplateButton" Content="Save Environment Template…" Click="OnSaveEnvironmentTemplateClicked" Margin="0,0,8,6"/>
+                                    <Button x:Name="LoadEnvironmentTemplateButton" Content="Load Environment Template…" Click="OnLoadEnvironmentTemplateClicked" Margin="0,0,8,6"/>
+                                    <Button Content="Reset to Default" Click="OnResetEnvironmentPresetClicked" Margin="0,0,8,6"/>
+                                </WrapPanel>
 
                                 <Grid ColumnDefinitions="*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
@@ -1260,6 +1296,339 @@
                                         </StackPanel>
                                     </Grid>
                                 </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Custom 3D Environment Primitives Editor -->
+                        <Border x:Name="CustomObjectsSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                            <StackPanel Spacing="10">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <TextBlock Text="Custom 3D Objects" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
+                                        <Border Classes="status-badge" VerticalAlignment="Center">
+                                            <TextBlock x:Name="CustomObjectsCountBadge" Text="{Binding CustomObjectsCountText}"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="Simulated in Geant4 + 2D/3D views" FontSize="10.5" Opacity="0.68" VerticalAlignment="Center"/>
+                                </Grid>
+
+                                <!-- Toolbar: Add Primitives, Duplicate, Delete -->
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="AddCylinderButton" Content="+ Cylinder" Click="OnAddCustomCylinderClicked" Margin="0,0,6,6" Padding="8,4" FontSize="11.5"/>
+                                    <Button x:Name="AddTubeButton" Content="+ Tube" Click="OnAddCustomTubeClicked" Margin="0,0,6,6" Padding="8,4" FontSize="11.5"/>
+                                    <Button x:Name="AddConeButton" Content="+ Cone" Click="OnAddCustomConeClicked" Margin="0,0,6,6" Padding="8,4" FontSize="11.5"/>
+                                    <Button x:Name="AddSphereButton" Content="+ Sphere" Click="OnAddCustomSphereClicked" Margin="0,0,6,6" Padding="8,4" FontSize="11.5"/>
+                                    <Button x:Name="AddBoxButton" Content="+ Box" Click="OnAddCustomBoxClicked" Margin="0,0,6,6" Padding="8,4" FontSize="11.5"/>
+                                    <Button x:Name="AddHollowBoxButton" Content="+ Hollow Box" Click="OnAddCustomHollowBoxClicked" Margin="0,0,10,6" Padding="8,4" FontSize="11.5"/>
+                                    <Button x:Name="DuplicateCustomObjectButton" Content="Duplicate" Click="OnDuplicateCustomObjectClicked" IsEnabled="{Binding HasSelectedCustomObject}" Margin="0,0,6,6" Padding="8,4" FontSize="11.5"/>
+                                    <Button x:Name="DeleteCustomObjectButton" Content="Delete" Click="OnDeleteCustomObjectClicked" IsEnabled="{Binding HasSelectedCustomObject}" Margin="0,0,0,6" Padding="8,4" FontSize="11.5"/>
+                                </WrapPanel>
+
+                                <!-- Validation Alert Banner for any Custom Object issue (including overlaps / unselected objects) -->
+                                <Border x:Name="CustomObjectsValidationBanner"
+                                        Tag="EnvironmentCustomObjects"
+                                        IsVisible="False"
+                                        Background="#FEF2F2"
+                                        BorderBrush="#DC2626"
+                                        BorderThickness="1"
+                                        CornerRadius="5"
+                                        Padding="10,7">
+                                    <TextBlock x:Name="CustomObjectsValidationText" Foreground="#991B1B" FontSize="11" TextWrapping="Wrap"/>
+                                </Border>
+
+                                <!-- Object List -->
+                                <Border Background="{DynamicResource SystemChromeLowColor}" CornerRadius="6" Padding="4" MinHeight="52">
+                                    <Grid>
+                                        <ListBox x:Name="CustomObjectsList"
+                                                 ItemsSource="{Binding EnvironmentCustomObjects}"
+                                                 SelectedItem="{Binding SelectedCustomObject, Mode=TwoWay}"
+                                                 IsVisible="{Binding HasCustomObjects}"
+                                                 MaxHeight="170"
+                                                 Background="Transparent"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate x:DataType="models:EnvironmentCustomObject">
+                                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="2,2">
+                                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                                                  VerticalAlignment="Center" ToolTip.Tip="Include object in Geant4 transport &amp; views"/>
+                                                        <Border Grid.Column="1" Width="14" Height="14" CornerRadius="3"
+                                                                Background="{Binding SafeColorHex}"
+                                                                BorderBrush="#64748B" BorderThickness="1"
+                                                                Margin="6,0,8,0" VerticalAlignment="Center"/>
+                                                        <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+                                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                <TextBlock Text="{Binding Shape}" FontSize="10" Opacity="0.72"/>
+                                                                <TextBlock Text="·" FontSize="10" Opacity="0.5"/>
+                                                                <TextBlock Text="{Binding XMm, StringFormat='X {0:0.#}'}" FontSize="10" Opacity="0.72"/>
+                                                                <TextBlock Text="{Binding YMm, StringFormat='Y {0:0.#}'}" FontSize="10" Opacity="0.72"/>
+                                                                <TextBlock Text="{Binding ZMm, StringFormat='Z {0:0.#}'}" FontSize="10" Opacity="0.72"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <Border Grid.Column="3" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center" Margin="6,0,0,0">
+                                                            <TextBlock Text="{Binding MaterialId}" FontSize="10" Opacity="0.88"/>
+                                                        </Border>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                        <TextBlock x:Name="EmptyCustomObjectsText"
+                                                   IsVisible="{Binding !HasCustomObjects}"
+                                                   Text="No custom 3D primitives added. Add cylinders, tubes, cones, spheres, boxes, or hollow boxes above."
+                                                   FontSize="11" Opacity="0.65" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   TextWrapping="Wrap" Margin="8"/>
+                                    </Grid>
+                                </Border>
+
+                                <!-- Selected Object Inspector -->
+                                <Border x:Name="CustomObjectInspector"
+                                        IsVisible="{Binding HasSelectedCustomObject}"
+                                        Background="{DynamicResource SystemChromeLowColor}"
+                                        CornerRadius="6"
+                                        Padding="10,9">
+                                    <StackPanel Spacing="9">
+                                        <!-- Identity & Color -->
+                                        <Grid ColumnDefinitions="*,Auto,Auto">
+                                            <StackPanel Grid.Column="0" Margin="0,0,8,0" Spacing="2">
+                                                <TextBlock Text="Name:" FontSize="11" Opacity="0.8"/>
+                                                <TextBox x:Name="CustomObjectNameBox" Tag="SelectedCustomObject.Name"
+                                                         Text="{Binding SelectedCustomObject.Name, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Margin="0,0,8,0" Spacing="2" VerticalAlignment="Bottom">
+                                                <TextBlock Text="Active:" FontSize="11" Opacity="0.8"/>
+                                                <CheckBox x:Name="CustomObjectEnabledCheckBox" Tag="SelectedCustomObject.IsEnabled"
+                                                          Content="Enabled" IsChecked="{Binding SelectedCustomObject.IsEnabled, Mode=TwoWay}"
+                                                          VerticalAlignment="Center" MinHeight="30"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Spacing="2">
+                                                <TextBlock Text="Display Color:" FontSize="11" Opacity="0.8"/>
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <Button x:Name="CustomObjectColorButton"
+                                                            Width="32" Height="30" CornerRadius="5"
+                                                            BorderBrush="#64748B" BorderThickness="1"
+                                                            Background="{Binding SelectedCustomObjectSwatchColorHex}"
+                                                            Click="OnPickCustomObjectColorClicked"
+                                                            ToolTip.Tip="Pick display color (2D/3D viewport only)"/>
+                                                    <TextBlock Text="{Binding SelectedCustomObject.ColorHex}"
+                                                               FontSize="10.5" Opacity="0.75" VerticalAlignment="Center" Width="62"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- Shape & Material -->
+                                        <Grid ColumnDefinitions="200,*">
+                                            <StackPanel Grid.Column="0" Margin="0,0,8,0" Spacing="2">
+                                                <TextBlock Text="Shape Primitive:" FontSize="11" Opacity="0.8"/>
+                                                <ComboBox x:Name="CustomObjectShapeComboBox"
+                                                          Tag="SelectedCustomObjectShapeOption"
+                                                          ItemsSource="{Binding CustomObjectShapeOptions}"
+                                                          SelectedItem="{Binding SelectedCustomObjectShapeOption, Mode=TwoWay}"
+                                                          HorizontalAlignment="Stretch">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:CustomObjectShapeOption">
+                                                            <TextBlock Text="{Binding Label}"/>
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                <TextBlock Text="Material (NIST Built-in or Custom Alloy):" FontSize="11" Opacity="0.8"/>
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <ComboBox x:Name="CustomObjectMaterialComboBox"
+                                                              Grid.Column="0"
+                                                              Tag="SelectedCustomObjectMaterialItem"
+                                                              Classes="material-picker"
+                                                              ItemsSource="{Binding AvailableCustomObjectMaterialOptions}"
+                                                              SelectedItem="{Binding SelectedCustomObjectMaterialItem, Mode=TwoWay}"
+                                                              ItemTemplate="{StaticResource MaterialDropdownItemTemplate}"
+                                                              PlaceholderText="Unresolved — pick material…"
+                                                              HorizontalAlignment="Stretch"/>
+                                                    <Button Grid.Column="1" Content="🧪"
+                                                            ToolTip.Tip="Manage Materials &amp; Media"
+                                                            Click="OnNavigateToMaterialsClicked"
+                                                            Padding="6,4" Margin="4,0,0,0"/>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- Unresolved Custom Material Warning -->
+                                        <Border x:Name="UnresolvedCustomObjectMaterialBanner"
+                                                IsVisible="{Binding HasUnresolvedCustomObjectMaterial}"
+                                                Background="#FEF3C7" BorderBrush="#D97706" BorderThickness="1"
+                                                CornerRadius="4" Padding="8,5">
+                                            <TextBlock Text="{Binding SelectedCustomObjectUnresolvedMaterialText}"
+                                                       Foreground="#92400E" FontSize="11" TextWrapping="Wrap"/>
+                                        </Border>
+
+                                        <!-- Shape-Specific Dimensions -->
+                                        <!-- 1. Cylinder -->
+                                        <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsCustomCylinderSelected}">
+                                            <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="2">
+                                                <TextBlock Text="Radius (mm):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.RadiusMm" Text="{Binding SelectedCustomObject.RadiusMm, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="2">
+                                                <TextBlock Text="Height (mm):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.HeightMm" Text="{Binding SelectedCustomObject.HeightMm, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- 2. Tube / Annulus -->
+                                        <Grid ColumnDefinitions="*,*,*" IsVisible="{Binding IsCustomTubeSelected}">
+                                            <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="2">
+                                                <TextBlock Text="Inner Radius (mm):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.InnerRadiusMm" Text="{Binding SelectedCustomObject.InnerRadiusMm, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Margin="3,0,3,0" Spacing="2">
+                                                <TextBlock Text="Outer Radius (mm):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.OuterRadiusMm" Text="{Binding SelectedCustomObject.OuterRadiusMm, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Margin="6,0,0,0" Spacing="2">
+                                                <TextBlock Text="Height (mm):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.HeightMm" Text="{Binding SelectedCustomObject.HeightMm, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- 3. Cone / Frustum -->
+                                        <StackPanel Spacing="6" IsVisible="{Binding IsCustomConeSelected}">
+                                            <Grid ColumnDefinitions="*,*,*">
+                                                <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="2">
+                                                    <TextBlock Text="Bot Inner R (mm):" FontSize="11" Opacity="0.8"/>
+                                                    <TextBox Tag="SelectedCustomObject.InnerRadiusBottomMm" Text="{Binding SelectedCustomObject.InnerRadiusBottomMm, Mode=TwoWay}"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Margin="3,0,3,0" Spacing="2">
+                                                    <TextBlock Text="Bot Outer R (mm):" FontSize="11" Opacity="0.8"/>
+                                                    <TextBox Tag="SelectedCustomObject.OuterRadiusBottomMm" Text="{Binding SelectedCustomObject.OuterRadiusBottomMm, Mode=TwoWay}"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Margin="6,0,0,0" Spacing="2">
+                                                    <TextBlock Text="Height (mm):" FontSize="11" Opacity="0.8"/>
+                                                    <TextBox Tag="SelectedCustomObject.HeightMm" Text="{Binding SelectedCustomObject.HeightMm, Mode=TwoWay}"/>
+                                                </StackPanel>
+                                            </Grid>
+                                            <Grid ColumnDefinitions="*,*">
+                                                <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="2">
+                                                    <TextBlock Text="Top Inner R (mm):" FontSize="11" Opacity="0.8"/>
+                                                    <TextBox Tag="SelectedCustomObject.InnerRadiusTopMm" Text="{Binding SelectedCustomObject.InnerRadiusTopMm, Mode=TwoWay}"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="2">
+                                                    <TextBlock Text="Top Outer R (mm):" FontSize="11" Opacity="0.8"/>
+                                                    <TextBox Tag="SelectedCustomObject.OuterRadiusTopMm" Text="{Binding SelectedCustomObject.OuterRadiusTopMm, Mode=TwoWay}"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <!-- 4. Sphere / Shell -->
+                                        <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsCustomSphereSelected}">
+                                            <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="2">
+                                                <TextBlock Text="Inner Radius (mm):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.InnerRadiusMm" Text="{Binding SelectedCustomObject.InnerRadiusMm, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="2">
+                                                <TextBlock Text="Outer Radius (mm):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.OuterRadiusMm" Text="{Binding SelectedCustomObject.OuterRadiusMm, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- Phi Sector Angles (Cylinder, Tube, Cone, Sphere) -->
+                                        <Grid ColumnDefinitions="*,*" IsVisible="{Binding IsCustomPhiSectorSupported}">
+                                            <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="2">
+                                                <TextBlock Text="Start Phi (°):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.StartPhiDeg" Text="{Binding SelectedCustomObject.StartPhiDeg, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Margin="6,0,0,0" Spacing="2">
+                                                <TextBlock Text="Delta Phi (°):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.DeltaPhiDeg" Text="{Binding SelectedCustomObject.DeltaPhiDeg, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- 5. Solid Box -->
+                                        <Grid ColumnDefinitions="*,*,*" IsVisible="{Binding IsCustomBoxSelected}">
+                                            <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="2">
+                                                <TextBlock Text="Size X (mm):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.SizeXMm" Text="{Binding SelectedCustomObject.SizeXMm, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Margin="3,0,3,0" Spacing="2">
+                                                <TextBlock Text="Size Y (mm):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.SizeYMm" Text="{Binding SelectedCustomObject.SizeYMm, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Margin="6,0,0,0" Spacing="2">
+                                                <TextBlock Text="Size Z (mm):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.SizeZMm" Text="{Binding SelectedCustomObject.SizeZMm, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- 6. Hollow Box -->
+                                        <StackPanel Spacing="6" IsVisible="{Binding IsCustomHollowBoxSelected}">
+                                            <Grid ColumnDefinitions="*,*,*">
+                                                <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="2">
+                                                    <TextBlock Text="Outer X (mm):" FontSize="11" Opacity="0.8"/>
+                                                    <TextBox Tag="SelectedCustomObject.OuterSizeXMm" Text="{Binding SelectedCustomObject.OuterSizeXMm, Mode=TwoWay}"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Margin="3,0,3,0" Spacing="2">
+                                                    <TextBlock Text="Outer Y (mm):" FontSize="11" Opacity="0.8"/>
+                                                    <TextBox Tag="SelectedCustomObject.OuterSizeYMm" Text="{Binding SelectedCustomObject.OuterSizeYMm, Mode=TwoWay}"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Margin="6,0,0,0" Spacing="2">
+                                                    <TextBlock Text="Outer Z (mm):" FontSize="11" Opacity="0.8"/>
+                                                    <TextBox Tag="SelectedCustomObject.OuterSizeZMm" Text="{Binding SelectedCustomObject.OuterSizeZMm, Mode=TwoWay}"/>
+                                                </StackPanel>
+                                            </Grid>
+                                            <Grid ColumnDefinitions="160,*">
+                                                <StackPanel Grid.Column="0" Margin="0,0,8,0" Spacing="2">
+                                                    <TextBlock Text="Wall Thickness (mm):" FontSize="11" Opacity="0.8"/>
+                                                    <TextBox Tag="SelectedCustomObject.WallThicknessMm" Text="{Binding SelectedCustomObject.WallThicknessMm, Mode=TwoWay}"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Spacing="2">
+                                                    <TextBlock Text="Open Ends:" FontSize="11" Opacity="0.8"/>
+                                                    <ComboBox x:Name="CustomObjectOpenEndsComboBox"
+                                                              Tag="SelectedCustomObjectOpenEndOption"
+                                                              ItemsSource="{Binding CustomObjectOpenEndOptions}"
+                                                              SelectedItem="{Binding SelectedCustomObjectOpenEndOption, Mode=TwoWay}"
+                                                              HorizontalAlignment="Stretch">
+                                                        <ComboBox.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:CustomObjectOpenEndOption">
+                                                                <TextBlock Text="{Binding Label}"/>
+                                                            </DataTemplate>
+                                                        </ComboBox.ItemTemplate>
+                                                    </ComboBox>
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <!-- World Transform -->
+                                        <Grid ColumnDefinitions="*,*,*">
+                                            <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="2">
+                                                <TextBlock Text="Center X (mm):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.XMm" Text="{Binding SelectedCustomObject.XMm, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Margin="3,0,3,0" Spacing="2">
+                                                <TextBlock Text="Center Y (mm):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.YMm" Text="{Binding SelectedCustomObject.YMm, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Margin="6,0,0,0" Spacing="2">
+                                                <TextBlock Text="Center Z (mm):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.ZMm" Text="{Binding SelectedCustomObject.ZMm, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid ColumnDefinitions="*,*,*">
+                                            <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="2">
+                                                <TextBlock Text="Rot X (°):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.RotXDeg" Text="{Binding SelectedCustomObject.RotXDeg, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Margin="3,0,3,0" Spacing="2">
+                                                <TextBlock Text="Rot Y (°):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.RotYDeg" Text="{Binding SelectedCustomObject.RotYDeg, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Margin="6,0,0,0" Spacing="2">
+                                                <TextBlock Text="Rot Z (°):" FontSize="11" Opacity="0.8"/>
+                                                <TextBox Tag="SelectedCustomObject.RotZDeg" Text="{Binding SelectedCustomObject.RotZDeg, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <TextBlock Text="{Binding SelectedCustomObjectSummaryText}" FontSize="10.5" Opacity="0.72" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </Border>
                     </StackPanel>

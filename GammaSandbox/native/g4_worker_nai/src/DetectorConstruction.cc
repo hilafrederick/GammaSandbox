@@ -4,6 +4,7 @@
 #include "G4NistManager.hh"
 #include "G4Box.hh"
 #include "G4Tubs.hh"
+#include "G4Cons.hh"
 #include "G4Polycone.hh"
 #include "G4Sphere.hh"
 #include "G4UnionSolid.hh"
@@ -14,6 +15,7 @@
 #include "G4SystemOfUnits.hh"
 #include "G4PhysicalConstants.hh"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -43,6 +45,7 @@ void DetectorConstruction::UpdateGeometryConfig(const DetectorConfig& config,
     sourceConfig.encapsulation.ValidateFoils();
     fSourceConfig = sourceConfig;
     fEnvConfig = envConfig;
+    fEnvConfig.ValidateCustomObjects();
     fCustomMaterials = customMaterials;
     fCrystalRadius = (config.shape == "rectangular" ? std::hypot(config.width_mm,config.height_mm)/2 : config.radius_mm) * mm;
     fCrystalHeight = (config.shape == "rectangular" ? config.thickness_mm : config.length_mm) * mm;
@@ -481,6 +484,83 @@ G4Material* DetectorConstruction::ResolveShieldMaterial(const std::string& matNa
     return defaultMat;
 }
 
+G4Material* DetectorConstruction::ResolveCustomObjectMaterial(const std::string& matName) const
+{
+    if (matName.empty()) {
+        throw std::invalid_argument("Custom environment object material must not be empty.");
+    }
+    if (auto existing = G4Material::GetMaterial(matName, false)) {
+        return existing;
+    }
+    for (const auto& cm : fCustomMaterials) {
+        if (cm.id == matName || cm.name == matName) {
+            if (!cm.id.empty()) {
+                if (auto mat = G4Material::GetMaterial(cm.id, false)) return mat;
+            }
+            if (!cm.name.empty()) {
+                if (auto mat = G4Material::GetMaterial(cm.name, false)) return mat;
+            }
+            throw std::invalid_argument("Custom material '" + matName + "' was declared but could not be constructed in Geant4.");
+        }
+    }
+
+    auto nist = G4NistManager::Instance();
+    if (auto nistMat = nist->FindOrBuildMaterial(matName)) {
+        return nistMat;
+    }
+
+    auto tryAlias = [&](const std::string& targetName, G4Material* cached = nullptr) -> G4Material* {
+        if (cached) return cached;
+        if (auto mat = G4Material::GetMaterial(targetName, false)) return mat;
+        return nist->FindOrBuildMaterial(targetName);
+    };
+
+    if (matName == "Be" || matName == "Beryllium" || matName == "beryllium") {
+        if (auto m = tryAlias("G4_Be", fBeMaterial)) return m;
+    } else if (matName == "Carbon" || matName == "carbon" || matName == "CarbonComposite") {
+        if (auto m = tryAlias("G4_GRAPHITE", fCarbonMaterial)) return m;
+    } else if (matName == "Plastic" || matName == "plastic" || matName == "PE" || matName == "Polyethylene") {
+        if (auto m = tryAlias("G4_POLYETHYLENE")) return m;
+    } else if (matName == "PMMA" || matName == "Acrylic" || matName == "acrylic" || matName == "Plexiglas") {
+        if (auto m = tryAlias("G4_PLEXIGLASS")) return m;
+    } else if (matName == "Pyrex" || matName == "pyrex" || matName == "Borosilicate" || matName == "borosilicate" || matName == "Glass" || matName == "glass") {
+        if (auto m = tryAlias("G4_Pyrex_Glass", fGlassMaterial)) return m;
+    } else if (matName == "Teflon" || matName == "teflon" || matName == "PTFE" || matName == "ptfe") {
+        if (auto m = tryAlias("G4_TEFLON")) return m;
+    } else if (matName == "Mylar" || matName == "mylar" || matName == "Aluminized Mylar" || matName == "AluminizedMylar") {
+        if (auto m = tryAlias("G4_MYLAR")) return m;
+    } else if (matName == "Kapton" || matName == "kapton") {
+        if (auto m = tryAlias("G4_KAPTON")) return m;
+    } else if (matName == "Stainless Steel" || matName == "StainlessSteel" || matName == "SS" || matName == "SS304" || matName == "Steel" || matName == "steel") {
+        if (auto m = tryAlias("G4_STAINLESS-STEEL")) return m;
+    } else if (matName == "Pt" || matName == "Platinum" || matName == "platinum") {
+        if (auto m = tryAlias("G4_Pt")) return m;
+    } else if (matName == "Epoxy" || matName == "epoxy") {
+        if (auto m = G4Material::GetMaterial("Epoxy", false)) return m;
+    } else if (matName == "FilterPaper" || matName == "Filter Paper" || matName == "filter_paper" || matName == "Filter_Paper" || matName == "Cellulose" || matName == "cellulose" || matName == "Paper" || matName == "paper") {
+        if (auto m = G4Material::GetMaterial("FilterPaper", false)) return m;
+    } else if (matName == "Air" || matName == "air") {
+        if (auto m = tryAlias("G4_AIR")) return m;
+    } else if (matName == "Vacuum" || matName == "vacuum" || matName == "Void" || matName == "void") {
+        if (fVacuumMaterial) return fVacuumMaterial;
+        if (auto m = tryAlias("G4_Galactic")) return m;
+    } else if (matName == "Al" || matName == "Aluminum" || matName == "aluminum" || matName == "Aluminium" || matName == "aluminium") {
+        if (auto m = tryAlias("G4_Al", fAlMaterial)) return m;
+    } else if (matName == "Pb" || matName == "Lead" || matName == "lead") {
+        if (auto m = tryAlias("G4_Pb", fPbMaterial)) return m;
+    } else if (matName == "Cu" || matName == "Copper" || matName == "copper") {
+        if (auto m = tryAlias("G4_Cu", fCuMaterial)) return m;
+    } else if (matName == "Sn" || matName == "Tin" || matName == "tin") {
+        if (auto m = tryAlias("G4_Sn", fSnMaterial)) return m;
+    } else if (matName == "W" || matName == "Tungsten" || matName == "tungsten") {
+        if (auto m = tryAlias("G4_W")) return m;
+    } else if (matName == "Concrete" || matName == "concrete") {
+        if (auto m = tryAlias("G4_CONCRETE", fConcreteMaterial)) return m;
+    }
+
+    throw std::invalid_argument("Unknown custom environment object material: '" + matName + "'");
+}
+
 G4double DetectorConstruction::GetFrontWindowZ() const
 {
     if (fConfig.topology == "coaxial") {
@@ -566,6 +646,12 @@ G4VPhysicalVolume* DetectorConstruction::ConstructGeometry()
     } else if (fEnvConfig.IsShieldEnclosure()) {
         G4double envMaxAbsZ = std::max(std::abs(envBounds.zMin), std::abs(envBounds.zMax));
         worldHalfXYZ = std::max({worldHalfXYZ, 60.0 * cm, std::max(envBounds.xyMax, envMaxAbsZ) + 50.0 * cm});
+    }
+    for (const auto* obj : fEnvConfig.EnabledCustomObjects()) {
+        const G4double maxCoordMm =
+            std::max({std::abs(obj->x_mm), std::abs(obj->y_mm), std::abs(obj->z_mm)}) +
+            obj->MaxBoundingRadiusMm();
+        worldHalfXYZ = std::max(worldHalfXYZ, maxCoordMm * mm + 50.0 * cm);
     }
 
     auto solidWorld = new G4Box("World_Solid", worldHalfXYZ, worldHalfXYZ, worldHalfXYZ);
@@ -1407,6 +1493,88 @@ void DetectorConstruction::ConstructEnvironmentGeometry(G4LogicalVolume* logicWo
     }
     if (fEnvConfig.IsShieldEnclosure()) {
         ConstructLeadShieldGeometry(logicWorld);
+    }
+    ConstructCustomObjectsGeometry(logicWorld);
+}
+
+void DetectorConstruction::ConstructCustomObjectsGeometry(G4LogicalVolume* logicWorld)
+{
+    const auto activeObjects = fEnvConfig.EnabledCustomObjects();
+    if (activeObjects.empty()) {
+        return;
+    }
+
+    auto sanitizeName = [](const std::string& raw, size_t index) {
+        std::string out;
+        out.reserve(raw.size());
+        for (unsigned char c : raw) {
+            if (std::isalnum(c) || c == '_' || c == '-') {
+                out.push_back(static_cast<char>(c));
+            } else if (!out.empty() && out.back() != '_') {
+                out.push_back('_');
+            }
+        }
+        if (out.empty()) {
+            out = "Obj" + std::to_string(index);
+        }
+        return out;
+    };
+
+    for (size_t i = 0; i < activeObjects.size(); ++i) {
+        const auto& obj = *activeObjects[i];
+        obj.Validate();
+        G4Material* mat = ResolveCustomObjectMaterial(obj.material);
+        if (!mat) {
+            throw std::invalid_argument("Resolved null material for custom object '" + obj.material + "'");
+        }
+
+        const std::string key = obj.id.empty() ? obj.name : obj.id;
+        const std::string baseName = "CustomEnv_" + std::to_string(i) + "_" + sanitizeName(key, i);
+        const std::string solidName = baseName + "_Solid";
+        const std::string shape = obj.NormalizedShape();
+        const G4double startPhi = obj.start_phi_deg * deg;
+        const G4double deltaPhi = obj.delta_phi_deg >= 360.0 - 1e-9 ? twopi : (obj.delta_phi_deg * deg);
+
+        G4VSolid* solid = nullptr;
+        if (shape == "cylinder") {
+            solid = new G4Tubs(solidName, 0.0, obj.radius_mm * mm, 0.5 * obj.height_mm * mm, startPhi, deltaPhi);
+        } else if (shape == "tube") {
+            solid = new G4Tubs(solidName, obj.inner_radius_mm * mm, obj.outer_radius_mm * mm, 0.5 * obj.height_mm * mm, startPhi, deltaPhi);
+        } else if (shape == "cone") {
+            solid = new G4Cons(solidName,
+                               obj.inner_radius_bottom_mm * mm, obj.outer_radius_bottom_mm * mm,
+                               obj.inner_radius_top_mm * mm, obj.outer_radius_top_mm * mm,
+                               0.5 * obj.height_mm * mm, startPhi, deltaPhi);
+        } else if (shape == "sphere") {
+            solid = new G4Sphere(solidName,
+                                 obj.inner_radius_mm * mm, obj.EffectiveSphereOuterRadiusMm() * mm,
+                                 startPhi, deltaPhi, 0.0, pi);
+        } else if (shape == "box") {
+            solid = new G4Box(solidName, 0.5 * obj.size_x_mm * mm, 0.5 * obj.size_y_mm * mm, 0.5 * obj.size_z_mm * mm);
+        } else if (shape == "hollow_box") {
+            const G4double hx = 0.5 * obj.outer_size_x_mm * mm;
+            const G4double hy = 0.5 * obj.outer_size_y_mm * mm;
+            const G4double hz = 0.5 * obj.outer_size_z_mm * mm;
+            const G4double t = obj.wall_thickness_mm * mm;
+            const std::string oe = obj.NormalizedOpenEnds();
+            auto outerBox = new G4Box(solidName + "_Outer", hx, hy, hz);
+            // Extend subtracted inner solid past Z ends for z_ends to prevent coplanar boolean faces.
+            const G4double cutHz = (oe == "z_ends") ? (hz + 1.0 * mm) : (hz - t);
+            auto innerBox = new G4Box(solidName + "_Inner", hx - t, hy - t, cutHz);
+            solid = new G4SubtractionSolid(solidName, outerBox, innerBox);
+        } else {
+            throw std::invalid_argument("Unsupported custom object shape: " + obj.shape);
+        }
+
+        auto logicVol = new G4LogicalVolume(solid, mat, baseName + "_Log");
+        G4RotationMatrix rot;
+        // Intrinsic Z-Y-X Euler (Rz * Ry * Rx) matching C# FromIntrinsicZYXDeg.
+        if (!CustomEnvironmentObjectConfig::NearVal(obj.rot_x_deg, 0.0, 1e-9)) rot.rotateX(obj.rot_x_deg * deg);
+        if (!CustomEnvironmentObjectConfig::NearVal(obj.rot_y_deg, 0.0, 1e-9)) rot.rotateY(obj.rot_y_deg * deg);
+        if (!CustomEnvironmentObjectConfig::NearVal(obj.rot_z_deg, 0.0, 1e-9)) rot.rotateZ(obj.rot_z_deg * deg);
+        const G4ThreeVector worldPos(obj.x_mm * mm, obj.y_mm * mm, obj.z_mm * mm);
+        new G4PVPlacement(G4Transform3D(rot, worldPos), logicVol, baseName + "_Phys",
+                          logicWorld, false, static_cast<G4int>(i), false);
     }
 }
 

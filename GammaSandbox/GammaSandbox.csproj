@@ -29,6 +29,11 @@
 
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ExperimentSetupTransactionalRegression" />
+    <InternalsVisibleTo Include="EnvironmentCustomObjectsRegression" />
+  </ItemGroup>
+
+  <ItemGroup>
     <AvaloniaResource Include="Assets\**" Exclude="Assets\gammasandbox_logo.png" />
     <None Update="data\radionuclides.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

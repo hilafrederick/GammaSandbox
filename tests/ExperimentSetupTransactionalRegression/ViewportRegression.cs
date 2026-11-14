@@ -21,8 +21,11 @@ internal static class ViewportRegression
         CheckCamera();
         CheckPalette();
         CheckSourceDimensions();
+        CheckCustomObjects3DAnd2D();
         Console.WriteLine("Viewport regression: axial cameras, orbit sweep, CAD pan, palette context, color rollback and physical dimensions passed.");
     }
+
+    private static void CheckCustomObjects3DAnd2D() => CustomObjectViewportRegression.Run();
 
     private static void CheckCamera()
     {

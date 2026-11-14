@@ -40,4 +40,9 @@ if(BUILD_TESTING)
   target_link_libraries(foil_disk_geometry_test PRIVATE ${Geant4_LIBRARIES})
   add_test(NAME foil_disk_geometry_and_sampling COMMAND foil_disk_geometry_test
     "${PROJECT_SOURCE_DIR}/../../../tests/fixtures/type-m-foil.json")
+  add_executable(custom_env_geometry_test tests/CustomEnvGeometryTest.cc
+    src/DetectorConstruction.cc src/ExpandedDetectorGeometry.cc)
+  target_include_directories(custom_env_geometry_test PRIVATE "${PROJECT_SOURCE_DIR}/include" ${Geant4_INCLUDE_DIRS})
+  target_link_libraries(custom_env_geometry_test PRIVATE ${Geant4_LIBRARIES})
+  add_test(NAME custom_env_geometry_and_materials COMMAND custom_env_geometry_test)
 endif()

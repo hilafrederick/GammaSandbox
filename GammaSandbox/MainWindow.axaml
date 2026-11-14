@@ -196,6 +196,9 @@
             <Menu>
                 <!-- File Menu -->
                 <MenuItem Header="_File">
+                    <MenuItem x:Name="SaveSetupTemplateMenuItem" Header="Save Setup Template…" Click="OnSaveSetupTemplateClicked"/>
+                    <MenuItem x:Name="LoadSetupTemplateMenuItem" Header="Load Setup Template…" Click="OnLoadSetupTemplateClicked" IsEnabled="{Binding CanEditParameters}"/>
+                    <Separator/>
                     <MenuItem Header="Save Spectrum (.csv)" Click="OnExportButtonClicked" InputGesture="Ctrl+S" IsEnabled="{Binding HasSpectrum}"/>
                     <MenuItem Header="Save Spectrum (.json)" Click="OnSaveSpectrumJsonClicked" InputGesture="Ctrl+Shift+S" IsEnabled="{Binding HasSpectrum}"/>
                     <MenuItem Header="Export Plot (.png)" Click="OnExportPlotPngClicked" InputGesture="Ctrl+P" IsEnabled="{Binding HasSpectrum}"/>

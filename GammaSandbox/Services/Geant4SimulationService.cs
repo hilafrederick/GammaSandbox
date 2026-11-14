@@ -342,8 +342,45 @@ namespace GammaSandbox.Services
             table_height_mm = config.Environment.TableHeightMm,
             room_distance_m = config.Environment.RoomDistanceM,
             ceiling_height_m = config.Environment.CeilingHeightM,
-            wall_thickness_mm = config.Environment.WallThicknessMm
+            wall_thickness_mm = config.Environment.WallThicknessMm,
+            custom_objects = (config.Environment.CustomObjects ?? new List<EnvironmentCustomObject>())
+                .Where(o => o != null)
+                .Select(o => new
+                {
+                    id = o.Id ?? string.Empty,
+                    name = o.Name ?? string.Empty,
+                    enabled = o.IsEnabled,
+                    shape = EnvironmentObjectShapes.Normalize(o.Shape),
+                    material = o.MaterialId ?? string.Empty,
+                    radius_mm = o.RadiusMm,
+                    inner_radius_mm = o.InnerRadiusMm,
+                    outer_radius_mm = o.OuterRadiusMm,
+                    height_mm = o.HeightMm,
+                    start_phi_deg = o.StartPhiDeg,
+                    delta_phi_deg = o.DeltaPhiDeg,
+                    inner_radius_bottom_mm = o.InnerRadiusBottomMm,
+                    outer_radius_bottom_mm = o.OuterRadiusBottomMm,
+                    inner_radius_top_mm = o.InnerRadiusTopMm,
+                    outer_radius_top_mm = o.OuterRadiusTopMm,
+                    size_x_mm = o.SizeXMm,
+                    size_y_mm = o.SizeYMm,
+                    size_z_mm = o.SizeZMm,
+                    outer_size_x_mm = o.OuterSizeXMm,
+                    outer_size_y_mm = o.OuterSizeYMm,
+                    outer_size_z_mm = o.OuterSizeZMm,
+                    wall_thickness_mm = o.WallThicknessMm,
+                    open_ends = EnvironmentObjectOpenEnds.Normalize(o.OpenEnds),
+                    x_mm = o.XMm,
+                    y_mm = o.YMm,
+                    z_mm = o.ZMm,
+                    rot_x_deg = o.RotXDeg,
+                    rot_y_deg = o.RotYDeg,
+                    rot_z_deg = o.RotZDeg
+                })
+                .ToList()
         };
+
+        internal static object BuildEnvironmentPayload(SimulationConfig config) => EnvironmentPayload(config);
 
         public async Task<McaSpectrum> RunSimulationAsync(SimulationConfig config, CancellationToken cancellationToken = default)
         {

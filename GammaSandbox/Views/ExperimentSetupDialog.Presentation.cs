@@ -254,8 +254,12 @@ public partial class ExperimentSetupDialog
         _settingsIssues.Clear();
         var controls = SetupTabControl.GetLogicalDescendants().OfType<Control>().Distinct().ToArray();
         foreach (var issue in _workingViewModel.ValidateConfiguration(allowMaterialNormalization: true))
-            _settingsIssues.Add((issue, issue.MaterialId != null && issue.MaterialId != _workingViewModel.SelectedCustomMaterial?.Id
-                ? null : FindIssueField(issue, controls)));
+        {
+            bool hiddenNestedIssue =
+                (issue.MaterialId != null && issue.MaterialId != _workingViewModel.SelectedCustomMaterial?.Id) ||
+                (issue.CustomObjectId != null && !string.Equals(issue.CustomObjectId, _workingViewModel.SelectedCustomObject?.Id, StringComparison.OrdinalIgnoreCase));
+            _settingsIssues.Add((issue, hiddenNestedIssue ? null : FindIssueField(issue, controls)));
+        }
         foreach (var control in controls.Where(c => c is TextBox or NumericUpDown or ComboBox))
         {
             if (!IsApplicable(control) || control is TextBox { IsReadOnly: true }) continue;
@@ -294,6 +298,30 @@ public partial class ExperimentSetupDialog
         ShowErrorsButton.IsVisible = _settingsIssues.Count > 0;
         ValidationStatus.Text = _settingsIssues.Count == 0 ? "Changes are buffered. Save commits; Cancel discards." : $"{_settingsIssues.Count} problem(s). " + _settingsIssues[0].Issue.Message;
         ValidationStatus.Foreground = _settingsIssues.Count == 0 ? Brushes.DimGray : Brushes.Firebrick;
+        if (CustomObjectsValidationBanner != null && CustomObjectsValidationText != null)
+        {
+            var customIssues = _settingsIssues
+                .Where(i => i.Issue.Section == SetupSection.Environment &&
+                            (i.Issue.CustomObjectId != null ||
+                             i.Issue.Property == nameof(MainViewModel.EnvironmentCustomObjects) ||
+                             i.Issue.Property.StartsWith("SelectedCustomObject", StringComparison.Ordinal)))
+                .Select(i => i.Issue.Message)
+                .Distinct()
+                .ToList();
+            if (customIssues.Count > 0)
+            {
+                CustomObjectsValidationBanner.IsVisible = true;
+                var shown = customIssues.Take(4).Select(m => "• " + m).ToList();
+                if (customIssues.Count > 4)
+                    shown.Add($"• (+{customIssues.Count - 4} more; click 'Show errors' below)");
+                CustomObjectsValidationText.Text = string.Join(Environment.NewLine, shown);
+            }
+            else
+            {
+                CustomObjectsValidationBanner.IsVisible = false;
+                CustomObjectsValidationText.Text = string.Empty;
+            }
+        }
         foreach (var (panel, summary, section) in _settingsPanels)
         {
             var fields = panel.GetLogicalDescendants().OfType<Control>().Distinct().Where(c => c.Tag is string && IsApplicable(c)).ToArray();

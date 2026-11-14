@@ -5,7 +5,7 @@ using GammaSandbox.Models;
 
 namespace GammaSandbox.ViewModels;
 
-public sealed record ConfigurationIssue(SetupSection Section, string Property, string Message, string? MaterialId = null);
+public sealed record ConfigurationIssue(SetupSection Section, string Property, string Message, string? MaterialId = null, string? CustomObjectId = null);
 
 public partial class MainViewModel
 {
@@ -180,6 +180,35 @@ public partial class MainViewModel
         {
             if (active && !knownMaterials.Contains((string)GetType().GetProperty(name)!.GetValue(this)!))
                 issues.Add(new(section, field, "Select an existing material: " + name));
+        }
+
+        if (EnvironmentCustomObjects != null && EnvironmentCustomObjects.Count > 0)
+        {
+            foreach (var obj in EnvironmentCustomObjects)
+            {
+                if (obj == null)
+                {
+                    issues.Add(new(SetupSection.Environment, nameof(EnvironmentCustomObjects), "Environment custom object entry cannot be null."));
+                    continue;
+                }
+
+                foreach (var objErr in obj.ValidateParameters(knownMaterials))
+                {
+                    string fieldProp = objErr.PropertyName switch
+                    {
+                        nameof(EnvironmentCustomObject.MaterialId) => nameof(SelectedCustomObjectMaterialItem),
+                        nameof(EnvironmentCustomObject.Shape) => nameof(SelectedCustomObjectShapeOption),
+                        nameof(EnvironmentCustomObject.OpenEnds) => nameof(SelectedCustomObjectOpenEndOption),
+                        _ => $"SelectedCustomObject.{objErr.PropertyName}"
+                    };
+                    issues.Add(new(SetupSection.Environment, fieldProp, objErr.Message, CustomObjectId: obj.Id));
+                }
+            }
+
+            foreach (var overlapIssue in EnvironmentObjectGeometry.FindOverlaps(this, envBounds))
+            {
+                issues.Add(overlapIssue);
+            }
         }
         return issues;
     }

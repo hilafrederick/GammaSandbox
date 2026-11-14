@@ -35,6 +35,7 @@ namespace GammaSandbox.Views
         public bool ShowSource { get; set; } = true;
         public bool ShowGridFloor { get; set; } = true;
         public bool ShowShieldEnclosure { get; set; } = true;
+        public bool ShowCustomEnvironmentObjects { get; set; } = true;
         public bool ShowGammas { get; set; } = true;
         public bool ShowElectrons { get; set; } = true;
         public bool ShowPositrons { get; set; } = true;
@@ -146,11 +147,18 @@ namespace GammaSandbox.Views
                 _cameraDistance = vm != null && vm.SelectedDetectorPresetId is not ("nai-3x3" or "hpge-bulletized")
                     ? (float)Math.Clamp(3.2 * Math.Max(2 * vm.CrystalBoundingRadiusMm, vm.CrystalAxialLengthMm) + vm.StandoffDistanceMm, 65, 1500) : 320.0f;
                 if (vm?.UsesExpandedCoaxial == true) _cameraDistance = (float)(3.0 * (vm.DetectorLengthMm + 65 + vm.StandoffDistanceMm));
-                if (vm?.IsShieldEnclosure == true && vm != null)
+                if (vm != null && (vm.IsShieldEnclosure || HasEnabledCustomObjects(vm)))
                 {
                     var env = ComputeEnvironment3DBounds(vm);
-                    float shieldSpan = Math.Max(env.RShieldOuter * 2.0f, env.ZShieldTop - env.ZShieldBot);
-                    _cameraDistance = Math.Max(650.0f, Math.Max(_cameraDistance, shieldSpan * 1.35f));
+                    if (vm.IsShieldEnclosure)
+                    {
+                        float shieldSpan = Math.Max(env.RShieldOuter * 2.0f, env.ZShieldTop - env.ZShieldBot);
+                        _cameraDistance = Math.Max(650.0f, Math.Max(_cameraDistance, shieldSpan * 1.35f));
+                    }
+                    if (HasEnabledCustomObjects(vm))
+                    {
+                        _cameraDistance = Math.Clamp(Math.Max(_cameraDistance, env.SceneRadiusMm * 2.8f), 65.0f, GetMaxCameraDistance());
+                    }
                 }
             }
             _panOffset = Vector3.Zero;
@@ -269,7 +277,7 @@ namespace GammaSandbox.Views
         public float GetMaxCameraDistance()
         {
             var vm = _viewModel ?? (DataContext as MainViewModel);
-            if (vm == null || (!vm.IsCountingRoom && !vm.IsShieldEnclosure))
+            if (vm == null || (!vm.IsCountingRoom && !vm.IsShieldEnclosure && !HasEnabledCustomObjects(vm)))
                 return 12000.0f;
             var env = ComputeEnvironment3DBounds(vm);
             return Math.Max(12000.0f, env.SceneRadiusMm * 6.0f);
@@ -942,6 +950,10 @@ namespace GammaSandbox.Views
                     AddCountingRoomFacets(backFacets, frontFacets, cam, env);
                 }
             }
+            if (showShield && vm != null && ShowCustomEnvironmentObjects && HasEnabledCustomObjects(vm))
+            {
+                AddCustomEnvironmentObjectsFacets(backFacets, frontFacets, cam, vm);
+            }
 
             // 4. Painter's Algorithm Phase 1: Draw BACK-FACING Facets (Farthest first)
             backFacets.Sort((a, b) => b.Depth.CompareTo(a.Depth));
@@ -1107,6 +1119,10 @@ namespace GammaSandbox.Views
                 {
                     DrawCountingRoomWireframe(context, cam, env);
                 }
+            }
+            if (showShield && vm != null && ShowCustomEnvironmentObjects && HasEnabledCustomObjects(vm))
+            {
+                DrawCustomEnvironmentObjectsWireframes(context, cam, vm);
             }
 
             if (ShowSource && vm != null)
@@ -1463,7 +1479,7 @@ namespace GammaSandbox.Views
             foreach (var (localCorners, localNormal) in faces)
             {
                 var corners = transform.HasValue ? localCorners.Select(v => Vector3.Transform(v,transform.Value)).ToArray() : localCorners;
-                var normal = transform.HasValue ? Vector3.TransformNormal(localNormal,transform.Value) : localNormal;
+                var normal = transform.HasValue ? Vector3.Normalize(Vector3.TransformNormal(localNormal,transform.Value)) : localNormal;
                 Vector3 centroid = (corners[0] + corners[1] + corners[2] + corners[3]) * 0.25f;
                 Vector3 toCam = cam.CameraPos - centroid;
                 bool isFront = Vector3.Dot(normal, toCam) > 0.0f;
@@ -1513,7 +1529,8 @@ namespace GammaSandbox.Views
             float minX, float maxX,
             float minY, float maxY,
             float minZ, float maxZ,
-            Pen pen)
+            Pen pen,
+            Matrix4x4? transform = null)
         {
             Vector3[] v = new[]
             {
@@ -1527,6 +1544,14 @@ namespace GammaSandbox.Views
                 new Vector3(minX, maxY, maxZ)  // 7
             };
 
+            if (transform.HasValue)
+            {
+                for (int i = 0; i < v.Length; i++)
+                {
+                    v[i] = Vector3.Transform(v[i], transform.Value);
+                }
+            }
+
             (int, int)[] edges = new[]
             {
                 (0, 1), (1, 2), (2, 3), (3, 0), // bottom
@@ -1536,12 +1561,936 @@ namespace GammaSandbox.Views
 
             foreach (var (i1, i2) in edges)
             {
-                if (cam.Project(v[i1], out Point p1, out _) && cam.Project(v[i2], out Point p2, out _))
+                if (cam.ProjectSegment(v[i1], v[i2], out Point p1, out Point p2))
                 {
                     context.DrawLine(pen, p1, p2);
                 }
             }
         }
+
+        #region Custom Environment Objects (Stage 5)
+
+        internal static bool HasEnabledCustomObjects(MainViewModel? vm)
+            => vm?.EnvironmentCustomObjects != null && vm.EnvironmentCustomObjects.Any(o => o != null && o.IsEnabled);
+
+        /// <summary>
+        /// Single shared local-to-world matrix helper matching Stage 3/4 canonical transform:
+        /// intrinsic Euler Z-Y-X rotation R = Rz(RotZDeg) * Ry(RotYDeg) * Rx(RotXDeg), then translation (XMm, YMm, ZMm).
+        /// </summary>
+        internal static Matrix4x4 BuildCustomObjectTransformMatrix(EnvironmentCustomObject obj)
+        {
+            var r = EnvironmentObjectGeometry.Mat3.FromIntrinsicZYXDeg(obj.RotXDeg, obj.RotYDeg, obj.RotZDeg);
+            return new Matrix4x4(
+                (float)r.M00, (float)r.M10, (float)r.M20, 0.0f,
+                (float)r.M01, (float)r.M11, (float)r.M21, 0.0f,
+                (float)r.M02, (float)r.M12, (float)r.M22, 0.0f,
+                (float)obj.XMm, (float)obj.YMm, (float)obj.ZMm, 1.0f);
+        }
+
+        internal static bool HasRenderableShape(EnvironmentCustomObject? obj, out string normalizedShape)
+        {
+            normalizedShape = string.Empty;
+            if (obj == null) return false;
+            if (!double.IsFinite(obj.XMm) || !double.IsFinite(obj.YMm) || !double.IsFinite(obj.ZMm) ||
+                !double.IsFinite(obj.RotXDeg) || !double.IsFinite(obj.RotYDeg) || !double.IsFinite(obj.RotZDeg) ||
+                !double.IsFinite(obj.StartPhiDeg) || !double.IsFinite(obj.DeltaPhiDeg) ||
+                obj.DeltaPhiDeg <= 0.0 || obj.DeltaPhiDeg > 360.0)
+            {
+                return false;
+            }
+
+            normalizedShape = EnvironmentObjectShapes.Normalize(obj.Shape);
+            switch (normalizedShape)
+            {
+                case EnvironmentObjectShapes.Cylinder:
+                    return double.IsFinite(obj.RadiusMm) && obj.RadiusMm > 0.0 &&
+                           double.IsFinite(obj.HeightMm) && obj.HeightMm > 0.0;
+                case EnvironmentObjectShapes.Tube:
+                    return double.IsFinite(obj.InnerRadiusMm) && obj.InnerRadiusMm >= 0.0 &&
+                           double.IsFinite(obj.OuterRadiusMm) && obj.OuterRadiusMm > obj.InnerRadiusMm &&
+                           double.IsFinite(obj.HeightMm) && obj.HeightMm > 0.0;
+                case EnvironmentObjectShapes.Cone:
+                    return double.IsFinite(obj.InnerRadiusBottomMm) && obj.InnerRadiusBottomMm >= 0.0 &&
+                           double.IsFinite(obj.OuterRadiusBottomMm) && obj.OuterRadiusBottomMm >= 0.0 &&
+                           double.IsFinite(obj.InnerRadiusTopMm) && obj.InnerRadiusTopMm >= 0.0 &&
+                           double.IsFinite(obj.OuterRadiusTopMm) && obj.OuterRadiusTopMm >= 0.0 &&
+                           double.IsFinite(obj.HeightMm) && obj.HeightMm > 0.0 &&
+                           (obj.OuterRadiusBottomMm > 0.0 || obj.OuterRadiusTopMm > 0.0) &&
+                           (obj.OuterRadiusBottomMm == 0.0 ? obj.InnerRadiusBottomMm == 0.0 : obj.InnerRadiusBottomMm < obj.OuterRadiusBottomMm) &&
+                           (obj.OuterRadiusTopMm == 0.0 ? obj.InnerRadiusTopMm == 0.0 : obj.InnerRadiusTopMm < obj.OuterRadiusTopMm);
+                case EnvironmentObjectShapes.Sphere:
+                    var (sIn, sOut) = obj.ResolveEffectiveSphereRadii();
+                    return double.IsFinite(sIn) && sIn >= 0.0 && double.IsFinite(sOut) && sOut > sIn;
+                case EnvironmentObjectShapes.Box:
+                    return double.IsFinite(obj.SizeXMm) && obj.SizeXMm > 0.0 &&
+                           double.IsFinite(obj.SizeYMm) && obj.SizeYMm > 0.0 &&
+                           double.IsFinite(obj.SizeZMm) && obj.SizeZMm > 0.0;
+                case EnvironmentObjectShapes.HollowBox:
+                    double minHalf = 0.5 * Math.Min(obj.OuterSizeXMm, Math.Min(obj.OuterSizeYMm, obj.OuterSizeZMm));
+                    return double.IsFinite(obj.OuterSizeXMm) && obj.OuterSizeXMm > 0.0 &&
+                           double.IsFinite(obj.OuterSizeYMm) && obj.OuterSizeYMm > 0.0 &&
+                           double.IsFinite(obj.OuterSizeZMm) && obj.OuterSizeZMm > 0.0 &&
+                           double.IsFinite(obj.WallThicknessMm) && obj.WallThicknessMm > 0.0 &&
+                           obj.WallThicknessMm < minHalf &&
+                           EnvironmentObjectOpenEnds.IsKnown(obj.OpenEnds);
+                default:
+                    return false;
+            }
+        }
+
+        private static (double MinP, double MaxP) ComputePhiArcProjectionRange(double ax, double ay, double startPhiDeg, double deltaPhiDeg)
+        {
+            double rho = Math.Sqrt(ax * ax + ay * ay);
+            if (rho <= 1e-12) return (0.0, 0.0);
+            if (deltaPhiDeg >= 360.0 - 1e-6) return (-rho, rho);
+
+            const double DegToRad = Math.PI / 180.0;
+            const double TwoPi = 2.0 * Math.PI;
+            double s = startPhiDeg * DegToRad;
+            double d = deltaPhiDeg * DegToRad;
+            double e = s + d;
+
+            double Eval(double phi) => ax * Math.Cos(phi) + ay * Math.Sin(phi);
+            double minVal = Math.Min(Eval(s), Eval(e));
+            double maxVal = Math.Max(Eval(s), Eval(e));
+
+            void CheckCritical(double phiCrit)
+            {
+                double k = Math.Ceiling((s - phiCrit) / TwoPi);
+                double cand = phiCrit + k * TwoPi;
+                if (cand >= s - 1e-12 && cand <= e + 1e-12)
+                {
+                    double v = Eval(cand);
+                    if (v < minVal) minVal = v;
+                    if (v > maxVal) maxVal = v;
+                }
+            }
+
+            double phiPos = Math.Atan2(ay, ax);
+            CheckCritical(phiPos);
+            CheckCritical(phiPos + Math.PI);
+            return (minVal, maxVal);
+        }
+
+        private static (double MinV, double MaxV) ComputeAnnularDiskAxisRange(
+            double ax, double ay, double rIn, double rOut, double startPhiDeg, double deltaPhiDeg)
+        {
+            var (minP, maxP) = ComputePhiArcProjectionRange(ax, ay, startPhiDeg, deltaPhiDeg);
+            double v0 = rIn * minP;
+            double v1 = rIn * maxP;
+            double v2 = rOut * minP;
+            double v3 = rOut * maxP;
+            return (Math.Min(Math.Min(v0, v1), Math.Min(v2, v3)),
+                    Math.Max(Math.Max(v0, v1), Math.Max(v2, v3)));
+        }
+
+        private static (double MinV, double MaxV) ComputeConicalSectorAxisRange(
+            double ax, double ay, double az,
+            double rInBot, double rOutBot, double rInTop, double rOutTop,
+            double halfH, double startPhiDeg, double deltaPhiDeg)
+        {
+            var (bMin, bMax) = ComputeAnnularDiskAxisRange(ax, ay, rInBot, rOutBot, startPhiDeg, deltaPhiDeg);
+            var (tMin, tMax) = ComputeAnnularDiskAxisRange(ax, ay, rInTop, rOutTop, startPhiDeg, deltaPhiDeg);
+            double zBotOff = -halfH * az;
+            double zTopOff = +halfH * az;
+            return (Math.Min(bMin + zBotOff, tMin + zTopOff),
+                    Math.Max(bMax + zBotOff, tMax + zTopOff));
+        }
+
+        private static (double MinV, double MaxV) ComputeSphereSectorAxisRange(
+            double ax, double ay, double az,
+            double rIn, double rOut, double startPhiDeg, double deltaPhiDeg)
+        {
+            if (deltaPhiDeg >= 360.0 - 1e-6)
+                return (-rOut, rOut);
+
+            var (minP, maxP) = ComputePhiArcProjectionRange(ax, ay, startPhiDeg, deltaPhiDeg);
+            double absAz = Math.Abs(az);
+            double qMax = maxP >= 0.0 ? Math.Sqrt(maxP * maxP + az * az) : absAz;
+            double qMin = minP <= 0.0 ? -Math.Sqrt(minP * minP + az * az) : -absAz;
+            double v0 = rIn * qMin;
+            double v1 = rIn * qMax;
+            double v2 = rOut * qMin;
+            double v3 = rOut * qMax;
+            return (Math.Min(Math.Min(v0, v1), Math.Min(v2, v3)),
+                    Math.Max(Math.Max(v0, v1), Math.Max(v2, v3)));
+        }
+
+        internal static bool TryComputeCustomObjectWorldAabb(EnvironmentCustomObject? obj, out Vector3 min, out Vector3 max)
+        {
+            min = Vector3.Zero;
+            max = Vector3.Zero;
+            if (!HasRenderableShape(obj, out string shape)) return false;
+
+            var r = EnvironmentObjectGeometry.Mat3.FromIntrinsicZYXDeg(obj!.RotXDeg, obj.RotYDeg, obj.RotZDeg);
+
+            (double MinV, double MaxV) AxisRange(double ax, double ay, double az)
+            {
+                switch (shape)
+                {
+                    case EnvironmentObjectShapes.Cylinder:
+                        return ComputeConicalSectorAxisRange(ax, ay, az,
+                            0.0, obj.RadiusMm, 0.0, obj.RadiusMm,
+                            0.5 * obj.HeightMm, obj.StartPhiDeg, obj.DeltaPhiDeg);
+                    case EnvironmentObjectShapes.Tube:
+                        return ComputeConicalSectorAxisRange(ax, ay, az,
+                            obj.InnerRadiusMm, obj.OuterRadiusMm, obj.InnerRadiusMm, obj.OuterRadiusMm,
+                            0.5 * obj.HeightMm, obj.StartPhiDeg, obj.DeltaPhiDeg);
+                    case EnvironmentObjectShapes.Cone:
+                        return ComputeConicalSectorAxisRange(ax, ay, az,
+                            obj.InnerRadiusBottomMm, obj.OuterRadiusBottomMm,
+                            obj.InnerRadiusTopMm, obj.OuterRadiusTopMm,
+                            0.5 * obj.HeightMm, obj.StartPhiDeg, obj.DeltaPhiDeg);
+                    case EnvironmentObjectShapes.Sphere:
+                        var (sIn, sOut) = obj.ResolveEffectiveSphereRadii();
+                        return ComputeSphereSectorAxisRange(ax, ay, az, sIn, sOut, obj.StartPhiDeg, obj.DeltaPhiDeg);
+                    case EnvironmentObjectShapes.Box:
+                    {
+                        double delta = 0.5 * (Math.Abs(ax) * obj.SizeXMm + Math.Abs(ay) * obj.SizeYMm + Math.Abs(az) * obj.SizeZMm);
+                        return (-delta, delta);
+                    }
+                    case EnvironmentObjectShapes.HollowBox:
+                    {
+                        double delta = 0.5 * (Math.Abs(ax) * obj.OuterSizeXMm + Math.Abs(ay) * obj.OuterSizeYMm + Math.Abs(az) * obj.OuterSizeZMm);
+                        return (-delta, delta);
+                    }
+                    default:
+                        return (0.0, 0.0);
+                }
+            }
+
+            var (rxMin, rxMax) = AxisRange(r.M00, r.M01, r.M02);
+            var (ryMin, ryMax) = AxisRange(r.M10, r.M11, r.M12);
+            var (rzMin, rzMax) = AxisRange(r.M20, r.M21, r.M22);
+
+            min = new Vector3((float)(obj.XMm + rxMin), (float)(obj.YMm + ryMin), (float)(obj.ZMm + rzMin));
+            max = new Vector3((float)(obj.XMm + rxMax), (float)(obj.YMm + ryMax), (float)(obj.ZMm + rzMax));
+            return true;
+        }
+
+        internal static Color ResolveCustomObjectBaseColor(EnvironmentCustomObject obj)
+        {
+            if (!string.IsNullOrWhiteSpace(obj.ColorHex) && Color.TryParse(obj.ColorHex.Trim(), out Color parsed))
+            {
+                return parsed;
+            }
+
+            string mat = (obj.MaterialId ?? string.Empty).ToUpperInvariant();
+            if (mat.Contains("CU") || mat.Contains("COPPER")) return Color.Parse("#D97706");
+            if (mat.Contains("SN") || mat.Contains("TIN")) return Color.Parse("#CBD5E1");
+            if (mat.Contains("PB") || mat.Contains("LEAD") || mat.Contains("BI")) return Color.Parse("#475569");
+            if (mat.Contains("W") || mat.Contains("TUNGSTEN")) return Color.Parse("#52525B");
+            if (mat.Contains("AL") || mat.Contains("ALUMIN")) return Color.Parse("#94A3B8");
+            if (mat.Contains("STEEL") || mat.Contains("FE") || mat.Contains("IRON")) return Color.Parse("#64748B");
+            if (mat.Contains("AU") || mat.Contains("GOLD") || mat.Contains("BRASS")) return Color.Parse("#CA8A04");
+            if (mat.Contains("POLY") || mat.Contains("PLEXI") || mat.Contains("ACRYL") || mat.Contains("TEFLON") ||
+                mat.Contains("WATER") || mat.Contains("MYLAR") || mat.Contains("KAPTON"))
+                return Color.Parse("#38BDF8");
+            if (mat.Contains("CONCRETE")) return Color.Parse("#78716C");
+            return Color.Parse("#64748B");
+        }
+
+        private void EmitFacetPolygon(
+            List<RenderFacet> backFacets,
+            List<RenderFacet> frontFacets,
+            CameraProjection cam,
+            Vector3 viewDir,
+            Vector3 lightDir,
+            Vector3[] localVertices,
+            Vector3 localCentroid,
+            Vector3 localNormal,
+            Color baseColor,
+            IPen? edgePen,
+            Matrix4x4 transform,
+            float frontAmbient = 0.75f,
+            float frontDiffuse = 0.35f)
+        {
+            var pts = new Point[localVertices.Length];
+            for (int i = 0; i < localVertices.Length; i++)
+            {
+                var wp = Vector3.Transform(localVertices[i], transform);
+                if (!cam.Project(wp, out pts[i], out _))
+                    return;
+            }
+
+            Vector3 worldCentroid = Vector3.Transform(localCentroid, transform);
+            Vector3 worldNormal = Vector3.Normalize(Vector3.TransformNormal(localNormal, transform));
+            bool isFront = Vector3.Dot(worldNormal, cam.CameraPos - worldCentroid) > 0.0f;
+            float depth = Vector3.Dot(worldCentroid - cam.CameraPos, viewDir);
+
+            float dotL = Math.Max(0.0f, Vector3.Dot(isFront ? worldNormal : -worldNormal, lightDir));
+            float shade = isFront ? (frontAmbient + frontDiffuse * dotL) : (0.60f + 0.25f * dotL);
+            byte r = (byte)Math.Clamp((int)(baseColor.R * shade), 0, 255);
+            byte g = (byte)Math.Clamp((int)(baseColor.G * shade), 0, 255);
+            byte b = (byte)Math.Clamp((int)(baseColor.B * shade), 0, 255);
+
+            var facet = new RenderFacet
+            {
+                ScreenPoints = pts,
+                Centroid = worldCentroid,
+                Normal = worldNormal,
+                Depth = depth,
+                IsFrontFacing = isFront,
+                FillBrush = PaletteBrush(Color.FromArgb(baseColor.A, r, g, b)),
+                EdgePen = edgePen,
+                IsValid = true
+            };
+
+            if (isFront) frontFacets.Add(facet);
+            else backFacets.Add(facet);
+        }
+
+        private void AddCustomEnvironmentObjectsFacets(
+            List<RenderFacet> backFacets,
+            List<RenderFacet> frontFacets,
+            CameraProjection cam,
+            MainViewModel vm)
+        {
+            foreach (var obj in vm.EnvironmentCustomObjects)
+            {
+                if (obj == null || !obj.IsEnabled || !HasRenderableShape(obj, out string shape)) continue;
+
+                Matrix4x4 transform = BuildCustomObjectTransformMatrix(obj);
+                Color raw = ResolveCustomObjectBaseColor(obj);
+                byte fillAlpha = raw.A < 255 ? raw.A : (byte)85;
+                Color fillColor = Color.FromArgb(fillAlpha, raw.R, raw.G, raw.B);
+
+                switch (shape)
+                {
+                    case EnvironmentObjectShapes.Cylinder:
+                        AddConicalShellFacets(backFacets, frontFacets, cam,
+                            0.0f, (float)obj.RadiusMm, 0.0f, (float)obj.RadiusMm,
+                            -(float)(0.5 * obj.HeightMm), (float)(0.5 * obj.HeightMm),
+                            obj.StartPhiDeg, obj.DeltaPhiDeg, fillColor, transform);
+                        break;
+
+                    case EnvironmentObjectShapes.Tube:
+                        AddConicalShellFacets(backFacets, frontFacets, cam,
+                            (float)obj.InnerRadiusMm, (float)obj.OuterRadiusMm,
+                            (float)obj.InnerRadiusMm, (float)obj.OuterRadiusMm,
+                            -(float)(0.5 * obj.HeightMm), (float)(0.5 * obj.HeightMm),
+                            obj.StartPhiDeg, obj.DeltaPhiDeg, fillColor, transform);
+                        break;
+
+                    case EnvironmentObjectShapes.Cone:
+                        AddConicalShellFacets(backFacets, frontFacets, cam,
+                            (float)obj.InnerRadiusBottomMm, (float)obj.OuterRadiusBottomMm,
+                            (float)obj.InnerRadiusTopMm, (float)obj.OuterRadiusTopMm,
+                            -(float)(0.5 * obj.HeightMm), (float)(0.5 * obj.HeightMm),
+                            obj.StartPhiDeg, obj.DeltaPhiDeg, fillColor, transform);
+                        break;
+
+                    case EnvironmentObjectShapes.Sphere:
+                        var (sIn, sOut) = obj.ResolveEffectiveSphereRadii();
+                        AddSphereShellFacets(backFacets, frontFacets, cam,
+                            (float)sIn, (float)sOut, obj.StartPhiDeg, obj.DeltaPhiDeg, fillColor, transform);
+                        break;
+
+                    case EnvironmentObjectShapes.Box:
+                    {
+                        float hx = (float)(0.5 * obj.SizeXMm);
+                        float hy = (float)(0.5 * obj.SizeYMm);
+                        float hz = (float)(0.5 * obj.SizeZMm);
+                        AddBoxFacets(backFacets, frontFacets, cam, -hx, hx, -hy, hy, -hz, hz, fillColor, null, transform);
+                        break;
+                    }
+
+                    case EnvironmentObjectShapes.HollowBox:
+                        AddHollowBoxFacets(backFacets, frontFacets, cam, obj, fillColor, transform);
+                        break;
+                }
+            }
+        }
+
+        private void AddConicalShellFacets(
+            List<RenderFacet> backFacets,
+            List<RenderFacet> frontFacets,
+            CameraProjection cam,
+            float rInBot, float rOutBot,
+            float rInTop, float rOutTop,
+            float zBot, float zTop,
+            double startPhiDeg, double deltaPhiDeg,
+            Color baseColor,
+            Matrix4x4 transform)
+        {
+            Vector3 viewDir = Vector3.Normalize(cam.CameraTarget - cam.CameraPos);
+            Vector3 lightDir = Vector3.Normalize(new Vector3(-0.6f, -0.7f, 0.9f));
+
+            bool isFullPhi = deltaPhiDeg >= 360.0 - 1e-4;
+            int segments = isFullPhi ? 32 : Math.Max(4, (int)Math.Ceiling(32.0 * deltaPhiDeg / 360.0));
+            const double DegToRad = Math.PI / 180.0;
+            double sPhi = isFullPhi ? 0.0 : startPhiDeg * DegToRad;
+            double dPhi = isFullPhi ? 2.0 * Math.PI : deltaPhiDeg * DegToRad;
+
+            float dz = zTop - zBot;
+            float drOut = rOutTop - rOutBot;
+            float slantOut = MathF.Sqrt(drOut * drOut + dz * dz);
+            float nOutR = slantOut > 1e-4f ? dz / slantOut : 1.0f;
+            float nOutZ = slantOut > 1e-4f ? -drOut / slantOut : 0.0f;
+
+            float drIn = rInTop - rInBot;
+            float slantIn = MathF.Sqrt(drIn * drIn + dz * dz);
+            float nInR = slantIn > 1e-4f ? -dz / slantIn : -1.0f;
+            float nInZ = slantIn > 1e-4f ? drIn / slantIn : 0.0f;
+
+            Color innerColor = Color.FromArgb((byte)Math.Max(28, baseColor.A * 2 / 3), baseColor.R, baseColor.G, baseColor.B);
+
+            for (int i = 0; i < segments; i++)
+            {
+                double a1 = sPhi + (dPhi * i) / segments;
+                double a2 = sPhi + (dPhi * (i + 1)) / segments;
+                double aMid = 0.5 * (a1 + a2);
+                float c1 = (float)Math.Cos(a1), s1 = (float)Math.Sin(a1);
+                float c2 = (float)Math.Cos(a2), s2 = (float)Math.Sin(a2);
+                float cMid = (float)Math.Cos(aMid), sMid = (float)Math.Sin(aMid);
+
+                // 1. Outer lateral strip
+                if (rOutBot > 1e-4f && rOutTop > 1e-4f)
+                {
+                    var verts = new[]
+                    {
+                        new Vector3(rOutBot * c1, rOutBot * s1, zBot),
+                        new Vector3(rOutBot * c2, rOutBot * s2, zBot),
+                        new Vector3(rOutTop * c2, rOutTop * s2, zTop),
+                        new Vector3(rOutTop * c1, rOutTop * s1, zTop)
+                    };
+                    var centroid = new Vector3(0.5f * (rOutBot + rOutTop) * cMid, 0.5f * (rOutBot + rOutTop) * sMid, 0.5f * (zBot + zTop));
+                    EmitFacetPolygon(backFacets, frontFacets, cam, viewDir, lightDir, verts, centroid,
+                        new Vector3(cMid * nOutR, sMid * nOutR, nOutZ), baseColor, null, transform);
+                }
+                else if (rOutBot > 1e-4f)
+                {
+                    var verts = new[]
+                    {
+                        new Vector3(rOutBot * c1, rOutBot * s1, zBot),
+                        new Vector3(rOutBot * c2, rOutBot * s2, zBot),
+                        new Vector3(0.0f, 0.0f, zTop)
+                    };
+                    var centroid = new Vector3((2.0f / 3.0f) * rOutBot * cMid, (2.0f / 3.0f) * rOutBot * sMid, zBot + dz / 3.0f);
+                    EmitFacetPolygon(backFacets, frontFacets, cam, viewDir, lightDir, verts, centroid,
+                        new Vector3(cMid * nOutR, sMid * nOutR, nOutZ), baseColor, null, transform);
+                }
+                else if (rOutTop > 1e-4f)
+                {
+                    var verts = new[]
+                    {
+                        new Vector3(0.0f, 0.0f, zBot),
+                        new Vector3(rOutTop * c2, rOutTop * s2, zTop),
+                        new Vector3(rOutTop * c1, rOutTop * s1, zTop)
+                    };
+                    var centroid = new Vector3((2.0f / 3.0f) * rOutTop * cMid, (2.0f / 3.0f) * rOutTop * sMid, zBot + (2.0f * dz) / 3.0f);
+                    EmitFacetPolygon(backFacets, frontFacets, cam, viewDir, lightDir, verts, centroid,
+                        new Vector3(cMid * nOutR, sMid * nOutR, nOutZ), baseColor, null, transform);
+                }
+
+                // 2. Inner cavity wall (pointing inward)
+                if (rInBot > 1e-4f && rInTop > 1e-4f)
+                {
+                    var verts = new[]
+                    {
+                        new Vector3(rInBot * c2, rInBot * s2, zBot),
+                        new Vector3(rInBot * c1, rInBot * s1, zBot),
+                        new Vector3(rInTop * c1, rInTop * s1, zTop),
+                        new Vector3(rInTop * c2, rInTop * s2, zTop)
+                    };
+                    var centroid = new Vector3(0.5f * (rInBot + rInTop) * cMid, 0.5f * (rInBot + rInTop) * sMid, 0.5f * (zBot + zTop));
+                    EmitFacetPolygon(backFacets, frontFacets, cam, viewDir, lightDir, verts, centroid,
+                        new Vector3(cMid * nInR, sMid * nInR, nInZ), innerColor, null, transform);
+                }
+                else if (rInBot > 1e-4f)
+                {
+                    var verts = new[]
+                    {
+                        new Vector3(rInBot * c2, rInBot * s2, zBot),
+                        new Vector3(rInBot * c1, rInBot * s1, zBot),
+                        new Vector3(0.0f, 0.0f, zTop)
+                    };
+                    var centroid = new Vector3((2.0f / 3.0f) * rInBot * cMid, (2.0f / 3.0f) * rInBot * sMid, zBot + dz / 3.0f);
+                    EmitFacetPolygon(backFacets, frontFacets, cam, viewDir, lightDir, verts, centroid,
+                        new Vector3(cMid * nInR, sMid * nInR, nInZ), innerColor, null, transform);
+                }
+                else if (rInTop > 1e-4f)
+                {
+                    var verts = new[]
+                    {
+                        new Vector3(0.0f, 0.0f, zBot),
+                        new Vector3(rInTop * c1, rInTop * s1, zTop),
+                        new Vector3(rInTop * c2, rInTop * s2, zTop)
+                    };
+                    var centroid = new Vector3((2.0f / 3.0f) * rInTop * cMid, (2.0f / 3.0f) * rInTop * sMid, zBot + (2.0f * dz) / 3.0f);
+                    EmitFacetPolygon(backFacets, frontFacets, cam, viewDir, lightDir, verts, centroid,
+                        new Vector3(cMid * nInR, sMid * nInR, nInZ), innerColor, null, transform);
+                }
+
+                // 3. Top and Bottom Annular Caps
+                if (rOutTop > rInTop + 1e-4f)
+                {
+                    Vector3[] topVerts = rInTop > 1e-4f
+                        ? new[]
+                        {
+                            new Vector3(rInTop * c1, rInTop * s1, zTop),
+                            new Vector3(rOutTop * c1, rOutTop * s1, zTop),
+                            new Vector3(rOutTop * c2, rOutTop * s2, zTop),
+                            new Vector3(rInTop * c2, rInTop * s2, zTop)
+                        }
+                        : new[]
+                        {
+                            new Vector3(0.0f, 0.0f, zTop),
+                            new Vector3(rOutTop * c1, rOutTop * s1, zTop),
+                            new Vector3(rOutTop * c2, rOutTop * s2, zTop)
+                        };
+                    float rTopMid = 0.5f * (rInTop + rOutTop);
+                    EmitFacetPolygon(backFacets, frontFacets, cam, viewDir, lightDir, topVerts,
+                        new Vector3(rTopMid * cMid, rTopMid * sMid, zTop), Vector3.UnitZ, baseColor, null, transform, 0.85f, 0.25f);
+                }
+
+                if (rOutBot > rInBot + 1e-4f)
+                {
+                    Vector3[] botVerts = rInBot > 1e-4f
+                        ? new[]
+                        {
+                            new Vector3(rInBot * c2, rInBot * s2, zBot),
+                            new Vector3(rOutBot * c2, rOutBot * s2, zBot),
+                            new Vector3(rOutBot * c1, rOutBot * s1, zBot),
+                            new Vector3(rInBot * c1, rInBot * s1, zBot)
+                        }
+                        : new[]
+                        {
+                            new Vector3(0.0f, 0.0f, zBot),
+                            new Vector3(rOutBot * c2, rOutBot * s2, zBot),
+                            new Vector3(rOutBot * c1, rOutBot * s1, zBot)
+                        };
+                    float rBotMid = 0.5f * (rInBot + rOutBot);
+                    EmitFacetPolygon(backFacets, frontFacets, cam, viewDir, lightDir, botVerts,
+                        new Vector3(rBotMid * cMid, rBotMid * sMid, zBot), -Vector3.UnitZ, baseColor, null, transform, 0.80f, 0.20f);
+                }
+            }
+
+            // 4. Sector meridional cut end faces when DeltaPhiDeg < 360
+            if (!isFullPhi)
+            {
+                void EmitSectorWall(double phi, float normalSign)
+                {
+                    float cp = (float)Math.Cos(phi);
+                    float sp = (float)Math.Sin(phi);
+                    var rawVerts = new[]
+                    {
+                        new Vector3(rInBot * cp, rInBot * sp, zBot),
+                        new Vector3(rOutBot * cp, rOutBot * sp, zBot),
+                        new Vector3(rOutTop * cp, rOutTop * sp, zTop),
+                        new Vector3(rInTop * cp, rInTop * sp, zTop)
+                    };
+                    var unique = new List<Vector3>(4);
+                    foreach (var v in rawVerts)
+                    {
+                        if (unique.Count == 0 || Vector3.DistanceSquared(unique[^1], v) > 1e-6f)
+                            unique.Add(v);
+                    }
+                    if (unique.Count > 2 && Vector3.DistanceSquared(unique[0], unique[^1]) <= 1e-6f)
+                        unique.RemoveAt(unique.Count - 1);
+                    if (unique.Count < 3) return;
+
+                    Vector3 c = Vector3.Zero;
+                    foreach (var v in unique) c += v;
+                    c /= unique.Count;
+                    Vector3 norm = new Vector3(-sp * normalSign, cp * normalSign, 0.0f);
+                    EmitFacetPolygon(backFacets, frontFacets, cam, viewDir, lightDir, unique.ToArray(), c, norm, baseColor, null, transform);
+                }
+
+                EmitSectorWall(sPhi, -1.0f);
+                EmitSectorWall(sPhi + dPhi, +1.0f);
+            }
+        }
+
+        private void AddSphereShellFacets(
+            List<RenderFacet> backFacets,
+            List<RenderFacet> frontFacets,
+            CameraProjection cam,
+            float rIn, float rOut,
+            double startPhiDeg, double deltaPhiDeg,
+            Color baseColor,
+            Matrix4x4 transform)
+        {
+            Vector3 viewDir = Vector3.Normalize(cam.CameraTarget - cam.CameraPos);
+            Vector3 lightDir = Vector3.Normalize(new Vector3(-0.6f, -0.7f, 0.9f));
+
+            bool isFullPhi = deltaPhiDeg >= 360.0 - 1e-4;
+            int latSteps = 12;
+            int lonSteps = isFullPhi ? 24 : Math.Max(4, (int)Math.Ceiling(24.0 * deltaPhiDeg / 360.0));
+            const double DegToRad = Math.PI / 180.0;
+            double sPhi = isFullPhi ? 0.0 : startPhiDeg * DegToRad;
+            double dPhi = isFullPhi ? 2.0 * Math.PI : deltaPhiDeg * DegToRad;
+
+            void AddShell(float radius, bool inwardNormal, Color color)
+            {
+                for (int i = 0; i < latSteps; i++)
+                {
+                    double t1 = (Math.PI * i) / latSteps;
+                    double t2 = (Math.PI * (i + 1)) / latSteps;
+                    double tMid = 0.5 * (t1 + t2);
+                    float sin1 = (float)Math.Sin(t1), cos1 = (float)Math.Cos(t1);
+                    float sin2 = (float)Math.Sin(t2), cos2 = (float)Math.Cos(t2);
+                    float sinM = (float)Math.Sin(tMid), cosM = (float)Math.Cos(tMid);
+
+                    for (int j = 0; j < lonSteps; j++)
+                    {
+                        double p1 = sPhi + (dPhi * j) / lonSteps;
+                        double p2 = sPhi + (dPhi * (j + 1)) / lonSteps;
+                        double pMid = 0.5 * (p1 + p2);
+                        float c1 = (float)Math.Cos(p1), s1 = (float)Math.Sin(p1);
+                        float c2 = (float)Math.Cos(p2), s2 = (float)Math.Sin(p2);
+                        float cM = (float)Math.Cos(pMid), sM = (float)Math.Sin(pMid);
+
+                        var nMid = new Vector3(sinM * cM, sinM * sM, cosM);
+                        if (inwardNormal) nMid = -nMid;
+
+                        Vector3[] verts = i == 0
+                            ? new[]
+                            {
+                                new Vector3(0.0f, 0.0f, radius),
+                                new Vector3(radius * sin2 * c1, radius * sin2 * s1, radius * cos2),
+                                new Vector3(radius * sin2 * c2, radius * sin2 * s2, radius * cos2)
+                            }
+                            : i == latSteps - 1
+                                ? new[]
+                                {
+                                    new Vector3(radius * sin1 * c1, radius * sin1 * s1, radius * cos1),
+                                    new Vector3(0.0f, 0.0f, -radius),
+                                    new Vector3(radius * sin1 * c2, radius * sin1 * s2, radius * cos1)
+                                }
+                                : new[]
+                                {
+                                    new Vector3(radius * sin1 * c1, radius * sin1 * s1, radius * cos1),
+                                    new Vector3(radius * sin2 * c1, radius * sin2 * s1, radius * cos2),
+                                    new Vector3(radius * sin2 * c2, radius * sin2 * s2, radius * cos2),
+                                    new Vector3(radius * sin1 * c2, radius * sin1 * s2, radius * cos1)
+                                };
+
+                        Vector3 centroid = Vector3.Zero;
+                        foreach (var v in verts) centroid += v;
+                        centroid /= verts.Length;
+
+                        EmitFacetPolygon(backFacets, frontFacets, cam, viewDir, lightDir, verts, centroid, nMid, color, null, transform);
+                    }
+                }
+            }
+
+            AddShell(rOut, false, baseColor);
+            if (rIn > 1e-4f)
+            {
+                Color innerColor = Color.FromArgb((byte)Math.Max(28, baseColor.A * 2 / 3), baseColor.R, baseColor.G, baseColor.B);
+                AddShell(rIn, true, innerColor);
+            }
+
+            if (!isFullPhi)
+            {
+                void AddMeridionalCut(double phi, float normalSign)
+                {
+                    float cp = (float)Math.Cos(phi);
+                    float sp = (float)Math.Sin(phi);
+                    Vector3 norm = new Vector3(-sp * normalSign, cp * normalSign, 0.0f);
+                    for (int i = 0; i < latSteps; i++)
+                    {
+                        double t1 = (Math.PI * i) / latSteps;
+                        double t2 = (Math.PI * (i + 1)) / latSteps;
+                        float sin1 = (float)Math.Sin(t1), cos1 = (float)Math.Cos(t1);
+                        float sin2 = (float)Math.Sin(t2), cos2 = (float)Math.Cos(t2);
+                        Vector3 o1 = new Vector3(rOut * sin1 * cp, rOut * sin1 * sp, rOut * cos1);
+                        Vector3 o2 = new Vector3(rOut * sin2 * cp, rOut * sin2 * sp, rOut * cos2);
+                        Vector3[] verts = rIn > 1e-4f
+                            ? new[]
+                            {
+                                new Vector3(rIn * sin1 * cp, rIn * sin1 * sp, rIn * cos1),
+                                o1, o2,
+                                new Vector3(rIn * sin2 * cp, rIn * sin2 * sp, rIn * cos2)
+                            }
+                            : new[] { Vector3.Zero, o1, o2 };
+                        Vector3 centroid = Vector3.Zero;
+                        foreach (var v in verts) centroid += v;
+                        centroid /= verts.Length;
+                        EmitFacetPolygon(backFacets, frontFacets, cam, viewDir, lightDir, verts, centroid, norm, baseColor, null, transform);
+                    }
+                }
+
+                AddMeridionalCut(sPhi, -1.0f);
+                AddMeridionalCut(sPhi + dPhi, +1.0f);
+            }
+        }
+
+        private void AddHollowBoxFacets(
+            List<RenderFacet> backFacets,
+            List<RenderFacet> frontFacets,
+            CameraProjection cam,
+            EnvironmentCustomObject obj,
+            Color baseColor,
+            Matrix4x4 transform)
+        {
+            Vector3 viewDir = Vector3.Normalize(cam.CameraTarget - cam.CameraPos);
+            Vector3 lightDir = Vector3.Normalize(new Vector3(-0.6f, -0.7f, 0.9f));
+
+            float hx = (float)(0.5 * obj.OuterSizeXMm);
+            float hy = (float)(0.5 * obj.OuterSizeYMm);
+            float hz = (float)(0.5 * obj.OuterSizeZMm);
+            float t = (float)obj.WallThicknessMm;
+            float ihx = hx - t;
+            float ihy = hy - t;
+            bool openZ = EnvironmentObjectOpenEnds.Normalize(obj.OpenEnds) == EnvironmentObjectOpenEnds.ZEnds;
+            float ihz = openZ ? hz : hz - t;
+
+            void EmitQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 norm, Color col)
+            {
+                Vector3 centroid = 0.25f * (a + b + c + d);
+                EmitFacetPolygon(backFacets, frontFacets, cam, viewDir, lightDir,
+                    new[] { a, b, c, d }, centroid, norm, col, null, transform);
+            }
+
+            // Outer 4 side walls
+            EmitQuad(new(-hx, hy, -hz), new(-hx, -hy, -hz), new(-hx, -hy, hz), new(-hx, hy, hz), -Vector3.UnitX, baseColor);
+            EmitQuad(new(hx, -hy, -hz), new(hx, hy, -hz), new(hx, hy, hz), new(hx, -hy, hz), Vector3.UnitX, baseColor);
+            EmitQuad(new(-hx, -hy, -hz), new(hx, -hy, -hz), new(hx, -hy, hz), new(-hx, -hy, hz), -Vector3.UnitY, baseColor);
+            EmitQuad(new(hx, hy, -hz), new(-hx, hy, -hz), new(-hx, hy, hz), new(hx, hy, hz), Vector3.UnitY, baseColor);
+
+            // Inner 4 cavity walls (inward normals)
+            Color innerColor = Color.FromArgb((byte)Math.Max(28, baseColor.A * 2 / 3), baseColor.R, baseColor.G, baseColor.B);
+            EmitQuad(new(-ihx, -ihy, -ihz), new(-ihx, ihy, -ihz), new(-ihx, ihy, ihz), new(-ihx, -ihy, ihz), Vector3.UnitX, innerColor);
+            EmitQuad(new(ihx, ihy, -ihz), new(ihx, -ihy, -ihz), new(ihx, -ihy, ihz), new(ihx, ihy, ihz), -Vector3.UnitX, innerColor);
+            EmitQuad(new(ihx, -ihy, -ihz), new(-ihx, -ihy, -ihz), new(-ihx, -ihy, ihz), new(ihx, -ihy, ihz), Vector3.UnitY, innerColor);
+            EmitQuad(new(-ihx, ihy, -ihz), new(ihx, ihy, -ihz), new(ihx, ihy, ihz), new(-ihx, ihy, ihz), -Vector3.UnitY, innerColor);
+
+            if (openZ)
+            {
+                // Top and bottom annular rectangular end frames (z = +/-hz)
+                void EmitEndFrame(float zVal, Vector3 norm)
+                {
+                    EmitQuad(new(-hx, -hy, zVal), new(-ihx, -hy, zVal), new(-ihx, hy, zVal), new(-hx, hy, zVal), norm, baseColor);
+                    EmitQuad(new(ihx, -hy, zVal), new(hx, -hy, zVal), new(hx, hy, zVal), new(ihx, hy, zVal), norm, baseColor);
+                    EmitQuad(new(-ihx, -hy, zVal), new(ihx, -hy, zVal), new(ihx, -ihy, zVal), new(-ihx, -ihy, zVal), norm, baseColor);
+                    EmitQuad(new(-ihx, ihy, zVal), new(ihx, ihy, zVal), new(ihx, hy, zVal), new(-ihx, hy, zVal), norm, baseColor);
+                }
+                EmitEndFrame(+hz, Vector3.UnitZ);
+                EmitEndFrame(-hz, -Vector3.UnitZ);
+            }
+            else
+            {
+                // Closed outer Z caps + inner cavity Z caps
+                EmitQuad(new(-hx, -hy, hz), new(hx, -hy, hz), new(hx, hy, hz), new(-hx, hy, hz), Vector3.UnitZ, baseColor);
+                EmitQuad(new(-hx, hy, -hz), new(hx, hy, -hz), new(hx, -hy, -hz), new(-hx, -hy, -hz), -Vector3.UnitZ, baseColor);
+                EmitQuad(new(-ihx, ihy, ihz), new(ihx, ihy, ihz), new(ihx, -ihy, ihz), new(-ihx, -ihy, ihz), -Vector3.UnitZ, innerColor);
+                EmitQuad(new(-ihx, -ihy, -ihz), new(ihx, -ihy, -ihz), new(ihx, ihy, -ihz), new(-ihx, ihy, -ihz), Vector3.UnitZ, innerColor);
+            }
+        }
+
+        private void DrawCustomEnvironmentObjectsWireframes(DrawingContext context, CameraProjection cam, MainViewModel vm)
+        {
+            foreach (var obj in vm.EnvironmentCustomObjects)
+            {
+                if (obj == null || !obj.IsEnabled || !HasRenderableShape(obj, out string shape)) continue;
+
+                Matrix4x4 transform = BuildCustomObjectTransformMatrix(obj);
+                Color raw = ResolveCustomObjectBaseColor(obj);
+                var edgePen = new Pen(PaletteBrush(Color.FromArgb(205, raw.R, raw.G, raw.B)), 1.3);
+                var innerPen = new Pen(PaletteBrush(Color.FromArgb(145, raw.R, raw.G, raw.B)), 1.0, dashStyle: DashStyle.Dash);
+
+                switch (shape)
+                {
+                    case EnvironmentObjectShapes.Cylinder:
+                        DrawConicalShellContours(context, cam,
+                            0.0f, (float)obj.RadiusMm, 0.0f, (float)obj.RadiusMm,
+                            -(float)(0.5 * obj.HeightMm), (float)(0.5 * obj.HeightMm),
+                            obj.StartPhiDeg, obj.DeltaPhiDeg, edgePen, innerPen, transform);
+                        break;
+
+                    case EnvironmentObjectShapes.Tube:
+                        DrawConicalShellContours(context, cam,
+                            (float)obj.InnerRadiusMm, (float)obj.OuterRadiusMm,
+                            (float)obj.InnerRadiusMm, (float)obj.OuterRadiusMm,
+                            -(float)(0.5 * obj.HeightMm), (float)(0.5 * obj.HeightMm),
+                            obj.StartPhiDeg, obj.DeltaPhiDeg, edgePen, innerPen, transform);
+                        break;
+
+                    case EnvironmentObjectShapes.Cone:
+                        DrawConicalShellContours(context, cam,
+                            (float)obj.InnerRadiusBottomMm, (float)obj.OuterRadiusBottomMm,
+                            (float)obj.InnerRadiusTopMm, (float)obj.OuterRadiusTopMm,
+                            -(float)(0.5 * obj.HeightMm), (float)(0.5 * obj.HeightMm),
+                            obj.StartPhiDeg, obj.DeltaPhiDeg, edgePen, innerPen, transform);
+                        break;
+
+                    case EnvironmentObjectShapes.Sphere:
+                        var (sIn, sOut) = obj.ResolveEffectiveSphereRadii();
+                        DrawSphereShellContours(context, cam, (float)sIn, (float)sOut,
+                            obj.StartPhiDeg, obj.DeltaPhiDeg, edgePen, innerPen, transform);
+                        break;
+
+                    case EnvironmentObjectShapes.Box:
+                    {
+                        float hx = (float)(0.5 * obj.SizeXMm);
+                        float hy = (float)(0.5 * obj.SizeYMm);
+                        float hz = (float)(0.5 * obj.SizeZMm);
+                        DrawBoxWireframe(context, cam, -hx, hx, -hy, hy, -hz, hz, edgePen, transform);
+                        break;
+                    }
+
+                    case EnvironmentObjectShapes.HollowBox:
+                    {
+                        float hx = (float)(0.5 * obj.OuterSizeXMm);
+                        float hy = (float)(0.5 * obj.OuterSizeYMm);
+                        float hz = (float)(0.5 * obj.OuterSizeZMm);
+                        float t = (float)obj.WallThicknessMm;
+                        bool openZ = EnvironmentObjectOpenEnds.Normalize(obj.OpenEnds) == EnvironmentObjectOpenEnds.ZEnds;
+                        float ihz = openZ ? hz : hz - t;
+                        DrawBoxWireframe(context, cam, -hx, hx, -hy, hy, -hz, hz, edgePen, transform);
+                        DrawBoxWireframe(context, cam, -(hx - t), hx - t, -(hy - t), hy - t, -ihz, ihz, openZ ? edgePen : innerPen, transform);
+                        break;
+                    }
+                }
+            }
+        }
+
+        private void Draw3DArc(
+            DrawingContext context,
+            CameraProjection cam,
+            Vector3 center,
+            float radius,
+            double startPhiRad,
+            double deltaPhiRad,
+            Pen pen,
+            int segments,
+            Matrix4x4 transform)
+        {
+            if (radius <= 1e-4f) return;
+            Vector3? prev = null;
+            for (int i = 0; i <= segments; i++)
+            {
+                double a = startPhiRad + (deltaPhiRad * i) / segments;
+                var curr = Vector3.Transform(new Vector3(center.X + radius * (float)Math.Cos(a),
+                    center.Y + radius * (float)Math.Sin(a), center.Z), transform);
+                if (prev.HasValue && cam.ProjectSegment(prev.Value, curr, out Point p1, out Point p2))
+                {
+                    context.DrawLine(pen, p1, p2);
+                }
+                prev = curr;
+            }
+        }
+
+        private void DrawConicalShellContours(
+            DrawingContext context,
+            CameraProjection cam,
+            float rInBot, float rOutBot,
+            float rInTop, float rOutTop,
+            float zBot, float zTop,
+            double startPhiDeg, double deltaPhiDeg,
+            Pen edgePen, Pen innerPen,
+            Matrix4x4 transform)
+        {
+            bool isFullPhi = deltaPhiDeg >= 360.0 - 1e-4;
+            int segments = isFullPhi ? 36 : Math.Max(6, (int)Math.Ceiling(36.0 * deltaPhiDeg / 360.0));
+            const double DegToRad = Math.PI / 180.0;
+            double sPhi = isFullPhi ? 0.0 : startPhiDeg * DegToRad;
+            double dPhi = isFullPhi ? 2.0 * Math.PI : deltaPhiDeg * DegToRad;
+
+            Draw3DArc(context, cam, new Vector3(0, 0, zTop), rOutTop, sPhi, dPhi, edgePen, segments, transform);
+            Draw3DArc(context, cam, new Vector3(0, 0, zBot), rOutBot, sPhi, dPhi, edgePen, segments, transform);
+            Draw3DArc(context, cam, new Vector3(0, 0, zTop), rInTop, sPhi, dPhi, innerPen, segments, transform);
+            Draw3DArc(context, cam, new Vector3(0, 0, zBot), rInBot, sPhi, dPhi, innerPen, segments, transform);
+
+            void DrawWorldSeg(Vector3 l1, Vector3 l2, Pen p)
+            {
+                if (cam.ProjectSegment(Vector3.Transform(l1, transform), Vector3.Transform(l2, transform), out Point p1, out Point p2))
+                    context.DrawLine(p, p1, p2);
+            }
+
+            if (isFullPhi)
+            {
+                Vector3 localCam = cam.CameraPos;
+                if (Matrix4x4.Invert(transform, out var inv))
+                    localCam = Vector3.Transform(cam.CameraPos, inv);
+                float distXY = MathF.Sqrt(localCam.X * localCam.X + localCam.Y * localCam.Y);
+                if (distXY > 0.001f)
+                {
+                    float tx = -localCam.Y / distXY;
+                    float ty = localCam.X / distXY;
+                    DrawWorldSeg(new(-tx * rOutBot, -ty * rOutBot, zBot), new(-tx * rOutTop, -ty * rOutTop, zTop), edgePen);
+                    DrawWorldSeg(new(tx * rOutBot, ty * rOutBot, zBot), new(tx * rOutTop, ty * rOutTop, zTop), edgePen);
+                }
+            }
+            else
+            {
+                void DrawCutBoundary(double phi)
+                {
+                    float c = (float)Math.Cos(phi);
+                    float s = (float)Math.Sin(phi);
+                    DrawWorldSeg(new(rOutBot * c, rOutBot * s, zBot), new(rOutTop * c, rOutTop * s, zTop), edgePen);
+                    if (rOutTop > rInTop + 1e-4f)
+                        DrawWorldSeg(new(rInTop * c, rInTop * s, zTop), new(rOutTop * c, rOutTop * s, zTop), edgePen);
+                    if (rOutBot > rInBot + 1e-4f)
+                        DrawWorldSeg(new(rInBot * c, rInBot * s, zBot), new(rOutBot * c, rOutBot * s, zBot), edgePen);
+                    if (rInBot > 1e-4f || rInTop > 1e-4f)
+                        DrawWorldSeg(new(rInBot * c, rInBot * s, zBot), new(rInTop * c, rInTop * s, zTop), innerPen);
+                }
+                DrawCutBoundary(sPhi);
+                DrawCutBoundary(sPhi + dPhi);
+            }
+        }
+
+        private void DrawSphereShellContours(
+            DrawingContext context,
+            CameraProjection cam,
+            float rIn, float rOut,
+            double startPhiDeg, double deltaPhiDeg,
+            Pen edgePen, Pen innerPen,
+            Matrix4x4 transform)
+        {
+            bool isFullPhi = deltaPhiDeg >= 360.0 - 1e-4;
+            int segments = isFullPhi ? 36 : Math.Max(6, (int)Math.Ceiling(36.0 * deltaPhiDeg / 360.0));
+            const double DegToRad = Math.PI / 180.0;
+            double sPhi = isFullPhi ? 0.0 : startPhiDeg * DegToRad;
+            double dPhi = isFullPhi ? 2.0 * Math.PI : deltaPhiDeg * DegToRad;
+
+            Draw3DArc(context, cam, Vector3.Zero, rOut, sPhi, dPhi, edgePen, segments, transform);
+
+            void DrawMeridianArc(float r, double phi, Pen p)
+            {
+                if (r <= 1e-4f) return;
+                float cp = (float)Math.Cos(phi), sp = (float)Math.Sin(phi);
+                Vector3? prev = null;
+                for (int i = 0; i <= 18; i++)
+                {
+                    double t = (Math.PI * i) / 18;
+                    float sinT = (float)Math.Sin(t), cosT = (float)Math.Cos(t);
+                    var curr = Vector3.Transform(new Vector3(r * sinT * cp, r * sinT * sp, r * cosT), transform);
+                    if (prev.HasValue && cam.ProjectSegment(prev.Value, curr, out Point p1, out Point p2))
+                        context.DrawLine(p, p1, p2);
+                    prev = curr;
+                }
+            }
+
+            if (isFullPhi)
+            {
+                Matrix4x4 rx90 = Matrix4x4.CreateRotationX(MathF.PI * 0.5f) * transform;
+                Matrix4x4 ry90 = Matrix4x4.CreateRotationY(MathF.PI * 0.5f) * transform;
+                Draw3DArc(context, cam, Vector3.Zero, rOut, 0.0, 2.0 * Math.PI, edgePen, 36, rx90);
+                Draw3DArc(context, cam, Vector3.Zero, rOut, 0.0, 2.0 * Math.PI, edgePen, 36, ry90);
+                if (rIn > 1e-4f)
+                {
+                    Draw3DArc(context, cam, Vector3.Zero, rIn, 0.0, 2.0 * Math.PI, innerPen, 28, transform);
+                    Draw3DArc(context, cam, Vector3.Zero, rIn, 0.0, 2.0 * Math.PI, innerPen, 28, rx90);
+                }
+            }
+            else
+            {
+                DrawMeridianArc(rOut, sPhi, edgePen);
+                DrawMeridianArc(rOut, sPhi + dPhi, edgePen);
+                if (rIn > 1e-4f)
+                {
+                    Draw3DArc(context, cam, Vector3.Zero, rIn, sPhi, dPhi, innerPen, segments, transform);
+                    DrawMeridianArc(rIn, sPhi, innerPen);
+                    DrawMeridianArc(rIn, sPhi + dPhi, innerPen);
+                }
+            }
+        }
+
+        #endregion
 
         private readonly record struct Environment3DBounds(
             float RCav,
@@ -1609,6 +2558,19 @@ namespace GammaSandbox.Views
                 float maxRoomXY = dRoom + tWall;
                 float cornerDist = MathF.Sqrt(2.0f * maxRoomXY * maxRoomXY + maxRoomZ * maxRoomZ);
                 sceneRadius = Math.Max(sceneRadius, cornerDist);
+            }
+            if (HasEnabledCustomObjects(vm))
+            {
+                foreach (var customObj in vm.EnvironmentCustomObjects)
+                {
+                    if (customObj == null || !customObj.IsEnabled) continue;
+                    if (!TryComputeCustomObjectWorldAabb(customObj, out var bMin, out var bMax)) continue;
+                    float maxAbsX = Math.Max(Math.Abs(bMin.X), Math.Abs(bMax.X));
+                    float maxAbsY = Math.Max(Math.Abs(bMin.Y), Math.Abs(bMax.Y));
+                    float maxAbsZ = Math.Max(Math.Abs(bMin.Z), Math.Abs(bMax.Z));
+                    float cornerDist = MathF.Sqrt(maxAbsX * maxAbsX + maxAbsY * maxAbsY + maxAbsZ * maxAbsZ);
+                    sceneRadius = Math.Max(sceneRadius, cornerDist);
+                }
             }
 
             return new Environment3DBounds(
@@ -1783,9 +2745,14 @@ namespace GammaSandbox.Views
             Draw3DCircle(context, cam, new Vector3(0, 0, zTop), radius, pen, segments, transform);
             Draw3DCircle(context, cam, new Vector3(0, 0, zBottom), radius, pen, segments, transform);
 
-            // 2. Silhouette generator lines
-            float dx = cam.CameraPos.X;
-            float dy = cam.CameraPos.Y;
+            // 2. Silhouette generator lines evaluated in solid local space
+            Vector3 localCam = cam.CameraPos;
+            if (transform.HasValue && Matrix4x4.Invert(transform.Value, out var inv))
+            {
+                localCam = Vector3.Transform(cam.CameraPos, inv);
+            }
+            float dx = localCam.X;
+            float dy = localCam.Y;
             float distXY = (float)Math.Sqrt(dx * dx + dy * dy);
             if (distXY > 0.001f)
             {
@@ -1805,12 +2772,12 @@ namespace GammaSandbox.Views
                     pR2 = Vector3.Transform(pR2, transform.Value);
                 }
 
-                if (cam.Project(pL1, out Point sL1, out _) && cam.Project(pL2, out Point sL2, out _))
+                if (cam.ProjectSegment(pL1, pL2, out Point sL1, out Point sL2))
                 {
                     context.DrawLine(pen, sL1, sL2);
                 }
 
-                if (cam.Project(pR1, out Point sR1, out _) && cam.Project(pR2, out Point sR2, out _))
+                if (cam.ProjectSegment(pR1, pR2, out Point sR1, out Point sR2))
                 {
                     context.DrawLine(pen, sR1, sR2);
                 }

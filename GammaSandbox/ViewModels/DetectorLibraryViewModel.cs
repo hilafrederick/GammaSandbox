@@ -127,7 +127,7 @@ public partial class MainViewModel
             current.Coaxial.CopperCupBottomMm=CoaxialCopperCupBottomMm;
             current.Assumptions=$"Edited from {p.Id}; inspect the current dimensions and passive layers. Original preset assumptions may no longer apply.";
             current.ResolutionProvenance="User-edited configuration; original preset reference is not a calibration of these edits.";
-            return current.TechnicalSummary.Replace(" Range:", " Resolution model reference:");
+            return current.BuildTechnicalSummary(CurrentDetectorMaterialInfo?.Label).Replace(" Range:", " Resolution model reference:");
         }
     }
     private void DetectorGeometryEdited() { InvalidateDetectorSpectrum(); GeometryChanged?.Invoke(); }

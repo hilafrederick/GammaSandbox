@@ -33,8 +33,12 @@ public sealed class ExperimentSetupSnapshot
     public int SelectedCocktailPresetIndex { get; init; }
     public string? SelectedCocktailPresetId { get; init; }
     public int SelectedAddNuclideIndex { get; init; }
+    public string? SelectedAddNuclideId { get; init; }
     public int SelectedNuclideIndex { get; init; }
+    public string? SelectedNuclideId { get; init; }
+    public double? ActivityKBq { get; init; }
     public double CoolingTimeMinutes { get; init; }
+    public double? LiveTimeSeconds { get; init; }
     // Missing fields identify historical snapshots, whose timing semantics must remain legacy.
     public DecayTimingMode DecayTimingMode { get; init; } = DecayTimingMode.LegacyDelayedResponse;
     public double CoincidenceWindowMicroseconds { get; init; } = 10;
@@ -179,6 +183,7 @@ public sealed class ExperimentSetupSnapshot
     public string EnvironmentCopperLinerMaterial { get; init; } = "G4_Cu";
     public string EnvironmentTableMaterial { get; init; } = "G4_Al";
     public string EnvironmentWallMaterial { get; init; } = "G4_CONCRETE";
+    public List<EnvironmentCustomObject> EnvironmentCustomObjects { get; init; } = new();
 
     // Custom Materials
     public List<CustomMaterialDefinition> CustomMaterials { get; init; } = new();
@@ -309,7 +314,49 @@ public sealed class ExperimentSetupSnapshot
             return true;
         }
 
+        if (HaveEnabledCustomObjectsPhysicsChanges(EnvironmentCustomObjects, other.EnvironmentCustomObjects))
+        {
+            return true;
+        }
+
         return false;
+    }
+
+    private static bool HaveEnabledCustomObjectsPhysicsChanges(
+        IReadOnlyList<EnvironmentCustomObject>? left,
+        IReadOnlyList<EnvironmentCustomObject>? right)
+    {
+        var enabledLeft = (left ?? Array.Empty<EnvironmentCustomObject>()).Where(o => o != null && o.IsEnabled).ToList();
+        var enabledRight = (right ?? Array.Empty<EnvironmentCustomObject>()).Where(o => o != null && o.IsEnabled).ToList();
+        if (enabledLeft.Count != enabledRight.Count)
+            return true;
+
+        for (int i = 0; i < enabledLeft.Count; i++)
+        {
+            if (!enabledLeft[i].GeometryAndMaterialEquals(enabledRight[i]))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool HaveSameFullCustomObjects(
+        IReadOnlyList<EnvironmentCustomObject>? left,
+        IReadOnlyList<EnvironmentCustomObject>? right)
+    {
+        var listA = left ?? Array.Empty<EnvironmentCustomObject>();
+        var listB = right ?? Array.Empty<EnvironmentCustomObject>();
+        if (listA.Count != listB.Count)
+            return false;
+
+        for (int i = 0; i < listA.Count; i++)
+        {
+            var a = listA[i];
+            var b = listB[i];
+            if (a is null && b is null) continue;
+            if (a is null || !a.FullEquals(b))
+                return false;
+        }
+        return true;
     }
 
     public bool HasSpectrumAffectingChanges(ExperimentSetupSnapshot other)
@@ -428,6 +475,11 @@ public sealed class ExperimentSetupSnapshot
         if (EnvironmentEdited != other.EnvironmentEdited) return true;
         if (DiscreteLinesTextInput != other.DiscreteLinesTextInput) return true;
         if (SpectrumBinsTextInput != other.SpectrumBinsTextInput) return true;
+        if (SelectedAddNuclideIndex != other.SelectedAddNuclideIndex) return true;
+        if (SelectedNuclideIndex != other.SelectedNuclideIndex) return true;
+        if (ActivityKBq != other.ActivityKBq) return true;
+        if (LiveTimeSeconds != other.LiveTimeSeconds) return true;
+        if (!HaveSameFullCustomObjects(EnvironmentCustomObjects, other.EnvironmentCustomObjects)) return true;
         return false;
     }
 }
@@ -447,8 +499,14 @@ public partial class MainViewModel
             SelectedCocktailPresetId = _selectedCocktailPresetIndex >= 0 && _selectedCocktailPresetIndex < CocktailPresets.Count
                 ? CocktailPresets[_selectedCocktailPresetIndex].Id : null,
             SelectedAddNuclideIndex = _selectedAddNuclideIndex,
+            SelectedAddNuclideId = _selectedAddNuclideIndex >= 0 && _selectedAddNuclideIndex < Nuclides.Count
+                ? Nuclides[_selectedAddNuclideIndex].Id : null,
             SelectedNuclideIndex = _selectedNuclideIndex,
+            SelectedNuclideId = _selectedNuclideIndex >= 0 && _selectedNuclideIndex < Nuclides.Count
+                ? Nuclides[_selectedNuclideIndex].Id : null,
+            ActivityKBq = _activityKBq,
             CoolingTimeMinutes = _coolingTimeMinutes,
+            LiveTimeSeconds = _liveTimeSeconds,
             DecayTimingMode = _decayTimingMode,
             CoincidenceWindowMicroseconds = _coincidenceWindowMicroseconds,
             ActiveNuclides = ActiveNuclides.Select(n => new SourceNuclideItemSnapshot(
@@ -606,6 +664,7 @@ public partial class MainViewModel
             EnvironmentCopperLinerMaterial = _environmentCopperLinerMaterial,
             EnvironmentTableMaterial = _environmentTableMaterial,
             EnvironmentWallMaterial = _environmentWallMaterial,
+            EnvironmentCustomObjects = _environmentCustomObjects.Select(o => o.Clone()).ToList(),
             CustomMaterials = CustomMaterials.Select(m => m.Clone()).ToList(),
 
             // 7. Acquisition & MCA
@@ -635,9 +694,13 @@ public partial class MainViewModel
         else if ((_selectedCocktailPresetIndex == 2 || _selectedCocktailPresetIndex == 3) &&
                  snapshot.ActiveNuclides.All(n => n.Support == null))
             _selectedCocktailPresetIndex = -1; // Historical mixtures retain their original independent activities.
-        _selectedAddNuclideIndex = snapshot.SelectedAddNuclideIndex;
-        _selectedNuclideIndex = snapshot.SelectedNuclideIndex;
+        _selectedAddNuclideIndex = ResolveNuclideIndex(snapshot.SelectedAddNuclideId, snapshot.SelectedAddNuclideIndex);
+        _selectedNuclideIndex = ResolveNuclideIndex(snapshot.SelectedNuclideId, snapshot.SelectedNuclideIndex);
+        if (snapshot.ActivityKBq.HasValue)
+            _activityKBq = snapshot.ActivityKBq.Value;
         _coolingTimeMinutes = snapshot.CoolingTimeMinutes;
+        if (snapshot.LiveTimeSeconds.HasValue)
+            _liveTimeSeconds = snapshot.LiveTimeSeconds.Value;
         _decayTimingMode = snapshot.DecayTimingMode;
         _coincidenceWindowMicroseconds = snapshot.CoincidenceWindowMicroseconds;
 
@@ -802,14 +865,43 @@ public partial class MainViewModel
         _environmentTableMaterial = snapshot.EnvironmentTableMaterial;
         _environmentWallMaterial = snapshot.EnvironmentWallMaterial;
 
-        string? selectedMaterialId = SelectedCustomMaterial?.Id;
-        CustomMaterials.Clear();
-        foreach (var cm in snapshot.CustomMaterials)
+        string? selectedCustomObjectId = SelectedCustomObject?.Id;
+        _suppressEnvironmentCustomObjectsEvents = true;
+        try
         {
-            CustomMaterials.Add(cm.Clone());
-            if (!_isWorkingCopy) DetectorLibrary.RegisterCustomMaterial(cm);
+            DetachAllEnvironmentCustomObjectHandlers();
+            _environmentCustomObjects.Clear();
+            foreach (var customObj in snapshot.EnvironmentCustomObjects ?? Enumerable.Empty<EnvironmentCustomObject>())
+            {
+                if (customObj == null) continue;
+                var clone = customObj.Clone();
+                _environmentCustomObjects.Add(clone);
+                AttachEnvironmentCustomObjectHandlers(new[] { clone });
+            }
+        }
+        finally
+        {
+            _suppressEnvironmentCustomObjectsEvents = false;
+        }
+
+        string? selectedMaterialId = SelectedCustomMaterial?.Id;
+        _suppressMaterialCollectionRefresh = true;
+        try
+        {
+            CustomMaterials.Clear();
+            foreach (var cm in snapshot.CustomMaterials)
+            {
+                CustomMaterials.Add(cm.Clone());
+                if (!_isWorkingCopy) DetectorLibrary.RegisterCustomMaterial(cm);
+            }
+        }
+        finally
+        {
+            _suppressMaterialCollectionRefresh = false;
         }
         SelectedCustomMaterial = CustomMaterials.FirstOrDefault(m => m.Id == selectedMaterialId) ?? CustomMaterials.FirstOrDefault();
+        SelectedCustomObject = _environmentCustomObjects.FirstOrDefault(o => string.Equals(o?.Id, selectedCustomObjectId, StringComparison.OrdinalIgnoreCase))
+            ?? _environmentCustomObjects.FirstOrDefault();
 
         _batchIncrementUsesTime = snapshot.BatchIncrementUsesTime;
         _requestedBatchTime = snapshot.RequestedBatchTime;
@@ -824,7 +916,15 @@ public partial class MainViewModel
 
         _physics = snapshot.Physics;
 
-        NotifyCalculatedConfigurationProperties();
+        _materialDropdownWritebackSuppressDepth++;
+        try
+        {
+            NotifyCalculatedConfigurationProperties();
+        }
+        finally
+        {
+            _materialDropdownWritebackSuppressDepth--;
+        }
     }
 
     public MainViewModel CreateConfigurationWorkingCopy()
@@ -924,10 +1024,32 @@ public partial class MainViewModel
         StatusText = "Experiment configuration committed.";
     }
 
+    private int ResolveNuclideIndex(string? nuclideId, int fallbackIndex)
+    {
+        if (!string.IsNullOrWhiteSpace(nuclideId))
+        {
+            for (int i = 0; i < Nuclides.Count; i++)
+            {
+                if (string.Equals(Nuclides[i].Id, nuclideId, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            }
+        }
+
+        if (Nuclides.Count == 0)
+            return 0;
+
+        return Math.Clamp(fallbackIndex, 0, Nuclides.Count - 1);
+    }
+
+    internal void NotifyGeometryChanged() => GeometryChanged?.Invoke();
+
     private void NotifyCalculatedConfigurationProperties()
     {
         NotifyDetectorBrowser();
         NotifyNuclideBrowser();
+        RefreshAllMaterialDropdowns();
+        RefreshMaterialLibrary();
+        NotifyMaterialLibrarySelection();
         NotifyPhysicsSettings();
         NotifyCocktailMetrics();
         NotifyBatchIncrement();
@@ -1095,6 +1217,9 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(EnvironmentRoomDistanceM));
         OnPropertyChanged(nameof(EnvironmentCeilingHeightM));
         OnPropertyChanged(nameof(EnvironmentWallThicknessMm));
+        OnPropertyChanged(nameof(EnvironmentCustomObjects));
+        NotifyEnvironmentCustomObjectsListChanged();
+        NotifySelectedCustomObjectChanged();
         OnPropertyChanged(nameof(BatchIncrementModeIndex));
         OnPropertyChanged(nameof(BatchIncrementValue));
         OnPropertyChanged(nameof(EffectiveEmissionRate));

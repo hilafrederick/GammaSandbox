@@ -25,6 +25,8 @@ namespace GammaSandbox.Views
             InitializeDetectorBrowserSynchronization();
             DataContext = _workingViewModel;
             InitializeSettingsPresentation();
+            InitializeTemplateSupport();
+            InitializeCustomObjectSupport();
         }
 
         public ExperimentSetupDialog(MainViewModel viewModel, int initialTabIndex = 0)
@@ -39,6 +41,8 @@ namespace GammaSandbox.Views
                 SetupTabControl.SelectedIndex = initialTabIndex;
             }
             InitializeSettingsPresentation();
+            InitializeTemplateSupport();
+            InitializeCustomObjectSupport();
         }
 
         public ExperimentSetupDialog(MainViewModel viewModel, SetupSection section) : this(viewModel)
@@ -261,6 +265,124 @@ namespace GammaSandbox.Views
             {
                 ViewModel?.RemoveElementFromCustomMaterial(el);
             }
+        }
+
+        private void InitializeCustomObjectSupport()
+        {
+            _workingViewModel.GeometryChanged += OnWorkingGeometryChanged;
+            _workingViewModel.PropertyChanged += OnWorkingCustomObjectViewModelChanged;
+            Closed += (_, _) =>
+            {
+                _workingViewModel.GeometryChanged -= OnWorkingGeometryChanged;
+                _workingViewModel.PropertyChanged -= OnWorkingCustomObjectViewModelChanged;
+            };
+        }
+
+        private void OnWorkingGeometryChanged()
+        {
+            DialogSchematicPreview?.InvalidateVisual();
+            Dialog3DPreview?.InvalidateVisual();
+            if (!_presentationClosed)
+            {
+                RefreshValidation();
+            }
+        }
+
+        private void OnWorkingCustomObjectViewModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (_presentationClosed) return;
+            if (e.PropertyName is nameof(MainViewModel.SelectedCustomObject) or
+                nameof(MainViewModel.SelectedCustomObjectShapeOption) or
+                nameof(MainViewModel.SelectedCustomObjectMaterialItem) or
+                nameof(MainViewModel.HasUnresolvedCustomObjectMaterial) or
+                nameof(MainViewModel.AvailableCustomObjectMaterialOptions))
+            {
+                RefreshValidation();
+                DialogSchematicPreview?.InvalidateVisual();
+                Dialog3DPreview?.InvalidateVisual();
+            }
+        }
+
+        private void RefreshAfterCustomObjectAction()
+        {
+            RefreshValidation();
+            DialogSchematicPreview?.InvalidateVisual();
+            Dialog3DPreview?.InvalidateVisual();
+        }
+
+        private void OnAddCustomCylinderClicked(object? sender, RoutedEventArgs e)
+        {
+            ViewModel?.AddCustomObject(EnvironmentObjectShapes.Cylinder);
+            RefreshAfterCustomObjectAction();
+        }
+
+        private void OnAddCustomTubeClicked(object? sender, RoutedEventArgs e)
+        {
+            ViewModel?.AddCustomObject(EnvironmentObjectShapes.Tube);
+            RefreshAfterCustomObjectAction();
+        }
+
+        private void OnAddCustomConeClicked(object? sender, RoutedEventArgs e)
+        {
+            ViewModel?.AddCustomObject(EnvironmentObjectShapes.Cone);
+            RefreshAfterCustomObjectAction();
+        }
+
+        private void OnAddCustomSphereClicked(object? sender, RoutedEventArgs e)
+        {
+            ViewModel?.AddCustomObject(EnvironmentObjectShapes.Sphere);
+            RefreshAfterCustomObjectAction();
+        }
+
+        private void OnAddCustomBoxClicked(object? sender, RoutedEventArgs e)
+        {
+            ViewModel?.AddCustomObject(EnvironmentObjectShapes.Box);
+            RefreshAfterCustomObjectAction();
+        }
+
+        private void OnAddCustomHollowBoxClicked(object? sender, RoutedEventArgs e)
+        {
+            ViewModel?.AddCustomObject(EnvironmentObjectShapes.HollowBox);
+            RefreshAfterCustomObjectAction();
+        }
+
+        private void OnDuplicateCustomObjectClicked(object? sender, RoutedEventArgs e)
+        {
+            ViewModel?.DuplicateSelectedCustomObject();
+            RefreshAfterCustomObjectAction();
+        }
+
+        private void OnDeleteCustomObjectClicked(object? sender, RoutedEventArgs e)
+        {
+            ViewModel?.DeleteSelectedCustomObject();
+            RefreshAfterCustomObjectAction();
+        }
+
+        private async void OnPickCustomObjectColorClicked(object? sender, RoutedEventArgs e)
+        {
+            var vm = ViewModel;
+            var target = vm?.SelectedCustomObject;
+            if (vm == null || target == null || !vm.CanEditParameters) return;
+
+            string originalHex = target.SafeColorHex;
+            string displayName = string.IsNullOrWhiteSpace(target.Name) ? "Custom Object" : target.Name;
+            var dialog = new ColorPickerDialog(displayName, originalHex, hex =>
+            {
+                vm.SetSelectedCustomObjectColor(hex);
+                DialogSchematicPreview?.InvalidateVisual();
+                Dialog3DPreview?.InvalidateVisual();
+            });
+
+            await dialog.ShowDialog(this);
+            if (dialog.IsApplied && !string.IsNullOrWhiteSpace(dialog.ResultHex))
+            {
+                vm.SetSelectedCustomObjectColor(dialog.ResultHex);
+            }
+            else
+            {
+                vm.SetSelectedCustomObjectColor(originalHex);
+            }
+            RefreshAfterCustomObjectAction();
         }
 
     }

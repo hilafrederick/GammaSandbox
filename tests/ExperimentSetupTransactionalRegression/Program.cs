@@ -467,6 +467,9 @@ internal static class Program
         CoaxialSourceRegression.Run();
         EfficiencyReportingRegression.Run();
         EnvironmentZoomAndSettingsRegression.Run();
+        SetupTemplateUiRegression.Run();
+        CustomObjectViewportRegression.Run();
+        CustomObjectUiAndE2ERegression.RunAsync().GetAwaiter().GetResult();
 
         Console.ForegroundColor = ConsoleColor.Green;
         Console.WriteLine("All ExperimentSetupTransactionalRegression tests passed successfully!");

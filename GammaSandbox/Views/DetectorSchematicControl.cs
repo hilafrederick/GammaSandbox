@@ -26,6 +26,7 @@ namespace GammaSandbox.Views
         private bool _hasProjection;
         public const double MinimumZoom = 0.04;
         public const double MaximumZoom = 5000;
+        public bool ShowCustomEnvironmentObjects { get; set; } = true;
         public double ZoomFactor => _zoomFactor;
         public string ZoomReadout => _zoomFactor > 2.0
             ? $"Zoom: {_zoomFactor.ToString(_zoomFactor < 100 ? "0.0" : "0", CultureInfo.InvariantCulture)}x"
@@ -37,7 +38,8 @@ namespace GammaSandbox.Views
         public double GetEffectiveMinimumZoom()
         {
             var vm = _viewModel ?? DataContext as MainViewModel;
-            if (vm == null || (!vm.IsCountingRoom && !vm.IsShieldEnclosure))
+            bool hasCustom = EventDisplay3DControl.HasEnabledCustomObjects(vm);
+            if (vm == null || (!vm.IsCountingRoom && !vm.IsShieldEnclosure && !hasCustom))
                 return MinimumZoom;
 
             double envSpanMm = 0.0;
@@ -57,6 +59,14 @@ namespace GammaSandbox.Views
                 double roomWidthMm = 2.0 * (dRoomMm + tWallMm);
                 double roomHeightMm = Math.Max(500.0, vm.EnvironmentCeilingHeightM * 1000.0) + 2.0 * tWallMm;
                 envSpanMm = Math.Max(envSpanMm, Math.Max(roomWidthMm, roomHeightMm) * 1.15);
+            }
+            if (hasCustom && TryGetCustomObjectsXZBounds(vm!, out double cMinX, out double cMaxX, out double cMinZ, out double cMaxZ))
+            {
+                double maxAbsX = Math.Max(Math.Abs(cMinX), Math.Abs(cMaxX));
+                double maxAbsZ = Math.Max(Math.Abs(cMinZ), Math.Abs(cMaxZ));
+                double spanX = Math.Max(maxAbsX * 2.3, cMaxX - cMinX + 40.0);
+                double spanZ = Math.Max(maxAbsZ * 2.3, cMaxZ - cMinZ + 40.0);
+                envSpanMm = Math.Max(envSpanMm, Math.Max(spanX, spanZ) * 1.15);
             }
 
             if (envSpanMm <= 0.0) return MinimumZoom;
@@ -384,6 +394,22 @@ namespace GammaSandbox.Views
                 sceneHeightMm += tTable + 40.0;
             }
 
+            bool hasCustom = TryGetCustomObjectsXZBounds(vm, out double customMinX, out double customMaxX, out double customMinZ, out double customMaxZ);
+            double combinedZMin = isRoom
+                ? (envBounds.RoomFloorZMm - envBounds.RoomWallThicknessMm)
+                : (isShield ? zShieldBot : zEffDetBot);
+            double combinedZMax = isRoom
+                ? (envBounds.RoomCeilingZMm + envBounds.RoomWallThicknessMm)
+                : (isShield ? zShieldTop : Math.Max(zSourceTop, frontWindowZ));
+            if (hasCustom)
+            {
+                combinedZMin = Math.Min(combinedZMin, customMinZ);
+                combinedZMax = Math.Max(combinedZMax, customMaxZ);
+                double customMaxAbsX = Math.Max(Math.Abs(customMinX), Math.Abs(customMaxX));
+                sceneWidthMm = Math.Max(sceneWidthMm, Math.Max(customMaxAbsX * 2.3, (customMaxX - customMinX) * 1.25 + 40.0));
+                sceneHeightMm = Math.Max(sceneHeightMm, (combinedZMax - combinedZMin) * 1.15 + 40.0);
+            }
+
             // Available drawing rect leaving margin for legends and labels
             double marginX = 80;
             double marginY = 60;
@@ -391,14 +417,20 @@ namespace GammaSandbox.Views
             double availH = Math.Max(100, h - marginY * 2);
 
             double baseScale = Math.Min(availW / sceneWidthMm, availH / sceneHeightMm);
-            baseScale = Math.Max(0.01, Math.Min(vm.IsRectangular ? 12.0 : 4.5, baseScale));
+            double minBaseScale = hasCustom ? 1e-4 : 0.01;
+            baseScale = Math.Max(minBaseScale, Math.Min(vm.IsRectangular ? 12.0 : 4.5, baseScale));
             _lastBaseScale = baseScale;
             double scale = baseScale * _zoomFactor;
 
             // Origin: center of crystal (Z=0, R=0) in screen coordinates
             double cx = (w / 2.0) + _panOffset.X;
             double cy = (h / 2.0) + _panOffset.Y;
-            if (isShield)
+            if (hasCustom)
+            {
+                double zCombinedMid = 0.5 * (combinedZMin + combinedZMax);
+                cy += zCombinedMid * baseScale;
+            }
+            else if (isShield)
             {
                 double zCavMid = (zShieldBot + zShieldTop) / 2.0;
                 cy += (zCavMid * baseScale * 0.35);
@@ -446,6 +478,12 @@ namespace GammaSandbox.Views
             if (isShield)
             {
                 DrawLeadShield(context, ToScreen, rCav, zCavBot, zCavTop, tPb, tSn, tCu, envBounds, vm.ColorSettings, isLight);
+            }
+
+            bool showCustomObjects = vm.ShowShieldEnclosure && ShowCustomEnvironmentObjects && hasCustom;
+            if (showCustomObjects)
+            {
+                DrawCustomEnvironmentObjects(context, ToScreen, vm, isLight, projectedPass: false);
             }
 
             // 2. Draw Master Envelope 2D Transform (X, Z, Theta)
@@ -523,6 +561,11 @@ namespace GammaSandbox.Views
             {
                 DrawSource(context, ToScreen, scale, vm, sourceDimensions,
                     rCryst, lCryst, rWell, dWell, inWell, isLight, ShowOverlays && _zoomFactor <= 10);
+            }
+
+            if (showCustomObjects)
+            {
+                DrawCustomEnvironmentObjects(context, ToScreen, vm, isLight, projectedPass: true);
             }
 
             // Macro annotations leave the viewport at high magnification. Keep
@@ -2097,6 +2140,503 @@ namespace GammaSandbox.Views
             Point pWallWLabel = toScreen(-dRoom - tWall / 2.0, zRoomMid);
             DrawText(context, $"Concrete Wall ({tWall:F0} mm, -{dRoom / 1000.0:F2} m)" + (wallOverlap ? " — OVERLAP" : ""),
                 new Point(pWallWLabel.X - 185, pWallWLabel.Y - 6), 10.0, wallOverlap ? alertBrush : dimTextBrush);
+        }
+
+        private static bool TryGetCustomObjectsXZBounds(
+            MainViewModel? vm,
+            out double minX, out double maxX,
+            out double minZ, out double maxZ)
+        {
+            minX = double.PositiveInfinity;
+            maxX = double.NegativeInfinity;
+            minZ = double.PositiveInfinity;
+            maxZ = double.NegativeInfinity;
+            bool any = false;
+
+            if (vm?.EnvironmentCustomObjects == null) return false;
+            foreach (var obj in vm.EnvironmentCustomObjects)
+            {
+                if (obj == null || !obj.IsEnabled) continue;
+                if (!EventDisplay3DControl.TryComputeCustomObjectWorldAabb(obj, out var bMin, out var bMax)) continue;
+                minX = Math.Min(minX, bMin.X);
+                maxX = Math.Max(maxX, bMax.X);
+                minZ = Math.Min(minZ, bMin.Z);
+                maxZ = Math.Max(maxZ, bMax.Z);
+                any = true;
+            }
+            return any;
+        }
+
+        private static bool IsAngleInSectorDeg(double angleDeg, double startPhiDeg, double deltaPhiDeg)
+        {
+            if (deltaPhiDeg >= 360.0 - 1e-4) return true;
+            double diff = ((angleDeg - startPhiDeg) % 360.0 + 360.0) % 360.0;
+            return diff <= deltaPhiDeg + 1e-4 || Math.Abs(diff - 360.0) <= 1e-4;
+        }
+
+        internal static bool IsAlignedInXZPlane(
+            EnvironmentCustomObject obj,
+            string shape,
+            out bool coverRightHalf,
+            out bool coverLeftHalf)
+        {
+            coverRightHalf = true;
+            coverLeftHalf = true;
+            if (Math.Abs(obj.YMm) > 1e-4 || Math.Abs(obj.RotXDeg) > 1e-4) return false;
+
+            bool isBoxType = shape is EnvironmentObjectShapes.Box or EnvironmentObjectShapes.HollowBox;
+            bool isPartialPhi = obj.DeltaPhiDeg < 360.0 - 1e-4;
+            if ((isBoxType || isPartialPhi) && Math.Abs(obj.RotZDeg) > 1e-4) return false;
+
+            if (isPartialPhi)
+            {
+                coverRightHalf = IsAngleInSectorDeg(0.0, obj.StartPhiDeg, obj.DeltaPhiDeg);
+                coverLeftHalf = IsAngleInSectorDeg(180.0, obj.StartPhiDeg, obj.DeltaPhiDeg);
+                if (!coverRightHalf && !coverLeftHalf) return false;
+            }
+            return true;
+        }
+
+        private void DrawWallPolygon(
+            DrawingContext context,
+            Point[] screenPts,
+            IBrush? fillBrush,
+            IPen? strokePen,
+            IPen? hatchPen,
+            double hatchSpacing = 11.0)
+        {
+            if (screenPts.Length < 3) return;
+            var geom = new StreamGeometry();
+            using (var ctx = geom.Open())
+            {
+                ctx.BeginFigure(screenPts[0], isFilled: true);
+                for (int i = 1; i < screenPts.Length; i++) ctx.LineTo(screenPts[i]);
+                ctx.EndFigure(isClosed: true);
+            }
+            context.DrawGeometry(fillBrush, strokePen, geom);
+
+            if (hatchPen != null)
+            {
+                double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
+                double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+                foreach (var p in screenPts)
+                {
+                    if (p.X < minX) minX = p.X;
+                    if (p.X > maxX) maxX = p.X;
+                    if (p.Y < minY) minY = p.Y;
+                    if (p.Y > maxY) maxY = p.Y;
+                }
+                var boundsRect = new Rect(minX, minY, Math.Max(0, maxX - minX), Math.Max(0, maxY - minY));
+                var visible = boundsRect.Intersect(new Rect(Bounds.Size));
+                if (visible.Width > 0 && visible.Height > 0)
+                {
+                    using (context.PushGeometryClip(geom))
+                    {
+                        double phase = (boundsRect.X - boundsRect.Y) % hatchSpacing;
+                        double start = Math.Floor((visible.Left - visible.Bottom - phase) / hatchSpacing) * hatchSpacing + phase;
+                        for (double diagonal = start; diagonal <= visible.Right - visible.Top; diagonal += hatchSpacing)
+                        {
+                            context.DrawLine(hatchPen,
+                                new Point(diagonal + visible.Top, visible.Top),
+                                new Point(diagonal + visible.Bottom, visible.Bottom));
+                        }
+                    }
+                }
+            }
+        }
+
+        private static Point[] ComputeConvexHull2D(IReadOnlyList<Point> points)
+        {
+            var sorted = new List<Point>(points.Count);
+            for (int i = 0; i < points.Count; i++)
+                sorted.Add(points[i]);
+            sorted.Sort(static (a, b) =>
+            {
+                int cmp = a.X.CompareTo(b.X);
+                return cmp != 0 ? cmp : a.Y.CompareTo(b.Y);
+            });
+            // Deduplicate coincident points so degenerate hulls don't collapse below 1 vertex
+            var unique = new List<Point>(sorted.Count);
+            for (int i = 0; i < sorted.Count; i++)
+            {
+                if (unique.Count == 0 ||
+                    Math.Abs(unique[^1].X - sorted[i].X) > 1e-6 ||
+                    Math.Abs(unique[^1].Y - sorted[i].Y) > 1e-6)
+                {
+                    unique.Add(sorted[i]);
+                }
+            }
+            if (unique.Count <= 2) return unique.ToArray();
+
+            static double Cross(Point o, Point a, Point b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+
+            var lower = new List<Point>(unique.Count);
+            foreach (var p in unique)
+            {
+                while (lower.Count >= 2 && Cross(lower[^2], lower[^1], p) <= 0)
+                    lower.RemoveAt(lower.Count - 1);
+                lower.Add(p);
+            }
+            var upper = new List<Point>(unique.Count);
+            for (int i = unique.Count - 1; i >= 0; i--)
+            {
+                var p = unique[i];
+                while (upper.Count >= 2 && Cross(upper[^2], upper[^1], p) <= 0)
+                    upper.RemoveAt(upper.Count - 1);
+                upper.Add(p);
+            }
+            lower.RemoveAt(lower.Count - 1);
+            upper.RemoveAt(upper.Count - 1);
+            lower.AddRange(upper);
+            return lower.ToArray();
+        }
+
+        private void DrawCustomEnvironmentObjects(
+            DrawingContext context,
+            Func<double, double, Point> toScreen,
+            MainViewModel vm,
+            bool isLight,
+            bool projectedPass)
+        {
+            foreach (var obj in vm.EnvironmentCustomObjects)
+            {
+                if (obj == null || !obj.IsEnabled || !EventDisplay3DControl.HasRenderableShape(obj, out string shape))
+                    continue;
+
+                bool isInPlane = IsAlignedInXZPlane(obj, shape, out bool coverRight, out bool coverLeft);
+                if (projectedPass == isInPlane) continue;
+
+                System.Numerics.Matrix4x4 worldMtx = EventDisplay3DControl.BuildCustomObjectTransformMatrix(obj);
+                Point ToWorldScreen(double lx, double ly, double lz)
+                {
+                    var wp = System.Numerics.Vector3.Transform(
+                        new System.Numerics.Vector3((float)lx, (float)ly, (float)lz), worldMtx);
+                    return toScreen(wp.X, wp.Z);
+                }
+
+                Color raw = EventDisplay3DControl.ResolveCustomObjectBaseColor(obj);
+                if (!projectedPass)
+                {
+                    var wallFill = PaletteBrush(Color.FromArgb(48, raw.R, raw.G, raw.B));
+                    var wallStroke = new Pen(PaletteBrush(Color.FromArgb(215, raw.R, raw.G, raw.B)), 1.4);
+                    var wallHatch = new Pen(PaletteBrush(Color.FromArgb(95, raw.R, raw.G, raw.B)), 0.9);
+                    var boreGuide = new Pen(PaletteBrush(Color.FromArgb(120, raw.R, raw.G, raw.B)), 1.0,
+                        new DashStyle(new double[] { 4, 3 }, 0));
+
+                    void DrawXZQuad(double x0, double z0, double x1, double z1, double x2, double z2, double x3, double z3)
+                        => DrawWallPolygon(context, new[]
+                        {
+                            ToWorldScreen(x0, 0, z0), ToWorldScreen(x1, 0, z1),
+                            ToWorldScreen(x2, 0, z2), ToWorldScreen(x3, 0, z3)
+                        }, wallFill, wallStroke, wallHatch);
+
+                    switch (shape)
+                    {
+                        case EnvironmentObjectShapes.Cylinder:
+                        {
+                            double hh = 0.5 * obj.HeightMm;
+                            if (coverLeft && coverRight)
+                            {
+                                DrawXZQuad(-obj.RadiusMm, -hh, obj.RadiusMm, -hh, obj.RadiusMm, hh, -obj.RadiusMm, hh);
+                            }
+                            else if (coverRight)
+                            {
+                                DrawXZQuad(0, -hh, obj.RadiusMm, -hh, obj.RadiusMm, hh, 0, hh);
+                            }
+                            else if (coverLeft)
+                            {
+                                DrawXZQuad(-obj.RadiusMm, -hh, 0, -hh, 0, hh, -obj.RadiusMm, hh);
+                            }
+                            break;
+                        }
+
+                        case EnvironmentObjectShapes.Tube:
+                        {
+                            double hh = 0.5 * obj.HeightMm;
+                            double rIn = obj.InnerRadiusMm;
+                            double rOut = obj.OuterRadiusMm;
+                            if (coverLeft)
+                                DrawXZQuad(-rOut, -hh, -rIn, -hh, -rIn, hh, -rOut, hh);
+                            if (coverRight)
+                                DrawXZQuad(rIn, -hh, rOut, -hh, rOut, hh, rIn, hh);
+                            if (coverLeft && coverRight && rIn > 0.05)
+                            {
+                                context.DrawLine(boreGuide, ToWorldScreen(-rIn, 0, hh), ToWorldScreen(rIn, 0, hh));
+                                context.DrawLine(boreGuide, ToWorldScreen(-rIn, 0, -hh), ToWorldScreen(rIn, 0, -hh));
+                            }
+                            break;
+                        }
+
+                        case EnvironmentObjectShapes.Cone:
+                        {
+                            double hh = 0.5 * obj.HeightMm;
+                            double rInB = obj.InnerRadiusBottomMm, rOutB = obj.OuterRadiusBottomMm;
+                            double rInT = obj.InnerRadiusTopMm, rOutT = obj.OuterRadiusTopMm;
+                            bool hasHollow = rInB > 1e-4 || rInT > 1e-4;
+                            if (!hasHollow && coverLeft && coverRight)
+                            {
+                                DrawXZQuad(-rOutB, -hh, rOutB, -hh, rOutT, hh, -rOutT, hh);
+                            }
+                            else
+                            {
+                                if (coverLeft)
+                                    DrawXZQuad(-rOutB, -hh, -rInB, -hh, -rInT, hh, -rOutT, hh);
+                                if (coverRight)
+                                    DrawXZQuad(rInB, -hh, rOutB, -hh, rOutT, hh, rInT, hh);
+                                if (coverLeft && coverRight)
+                                {
+                                    if (rInT > 0.05)
+                                        context.DrawLine(boreGuide, ToWorldScreen(-rInT, 0, hh), ToWorldScreen(rInT, 0, hh));
+                                    if (rInB > 0.05)
+                                        context.DrawLine(boreGuide, ToWorldScreen(-rInB, 0, -hh), ToWorldScreen(rInB, 0, -hh));
+                                }
+                            }
+                            break;
+                        }
+
+                        case EnvironmentObjectShapes.Box:
+                        {
+                            double hx = 0.5 * obj.SizeXMm;
+                            double hz = 0.5 * obj.SizeZMm;
+                            DrawXZQuad(-hx, -hz, hx, -hz, hx, hz, -hx, hz);
+                            break;
+                        }
+
+                        case EnvironmentObjectShapes.HollowBox:
+                        {
+                            double hx = 0.5 * obj.OuterSizeXMm;
+                            double hz = 0.5 * obj.OuterSizeZMm;
+                            double t = obj.WallThicknessMm;
+                            double ihx = hx - t;
+                            double ihz = hz - t;
+                            DrawXZQuad(-hx, -hz, -ihx, -hz, -ihx, hz, -hx, hz);
+                            DrawXZQuad(ihx, -hz, hx, -hz, hx, hz, ihx, hz);
+                            if (EnvironmentObjectOpenEnds.Normalize(obj.OpenEnds) == EnvironmentObjectOpenEnds.None)
+                            {
+                                DrawXZQuad(-ihx, hz - t, ihx, hz - t, ihx, hz, -ihx, hz);
+                                DrawXZQuad(-ihx, -hz, ihx, -hz, ihx, -hz + t, -ihx, -hz + t);
+                            }
+                            else
+                            {
+                                context.DrawLine(boreGuide, ToWorldScreen(-ihx, 0, hz), ToWorldScreen(ihx, 0, hz));
+                                context.DrawLine(boreGuide, ToWorldScreen(-ihx, 0, -hz), ToWorldScreen(ihx, 0, -hz));
+                            }
+                            break;
+                        }
+
+                        case EnvironmentObjectShapes.Sphere:
+                        {
+                            var (sIn, sOut) = obj.ResolveEffectiveSphereRadii();
+                            const int arcSegs = 24;
+                            void DrawSemiAnnulus(double signX)
+                            {
+                                var pts = new List<Point>(arcSegs * 2 + 2);
+                                for (int i = 0; i <= arcSegs; i++)
+                                {
+                                    double t = (Math.PI * i) / arcSegs;
+                                    pts.Add(ToWorldScreen(signX * sOut * Math.Sin(t), 0, sOut * Math.Cos(t)));
+                                }
+                                if (sIn > 1e-4)
+                                {
+                                    for (int i = arcSegs; i >= 0; i--)
+                                    {
+                                        double t = (Math.PI * i) / arcSegs;
+                                        pts.Add(ToWorldScreen(signX * sIn * Math.Sin(t), 0, sIn * Math.Cos(t)));
+                                    }
+                                }
+                                DrawWallPolygon(context, pts.ToArray(), wallFill, sIn > 1e-4 ? null : wallStroke, wallHatch);
+                            }
+
+                            if (sIn <= 1e-4 && coverLeft && coverRight)
+                            {
+                                var circlePts = new Point[48];
+                                for (int i = 0; i < 48; i++)
+                                {
+                                    double a = (2.0 * Math.PI * i) / 48;
+                                    circlePts[i] = ToWorldScreen(sOut * Math.Cos(a), 0, sOut * Math.Sin(a));
+                                }
+                                DrawWallPolygon(context, circlePts, wallFill, wallStroke, wallHatch);
+                            }
+                            else
+                            {
+                                if (coverRight) DrawSemiAnnulus(+1.0);
+                                if (coverLeft) DrawSemiAnnulus(-1.0);
+                                if (sIn > 1e-4 && (coverLeft || coverRight))
+                                {
+                                    void StrokeCircle(double radius)
+                                    {
+                                        int steps = (coverLeft && coverRight) ? 48 : arcSegs;
+                                        double startT = 0.0;
+                                        double endT = (coverLeft && coverRight) ? 2.0 * Math.PI : Math.PI;
+                                        double sx = coverRight ? 1.0 : -1.0;
+                                        var g = new StreamGeometry();
+                                        using (var ctx = g.Open())
+                                        {
+                                            Point p0 = (coverLeft && coverRight)
+                                                ? ToWorldScreen(radius, 0, 0)
+                                                : ToWorldScreen(0, 0, radius);
+                                            ctx.BeginFigure(p0, isFilled: false);
+                                            for (int i = 1; i <= steps; i++)
+                                            {
+                                                double t = startT + (endT * i) / steps;
+                                                Point pt = (coverLeft && coverRight)
+                                                    ? ToWorldScreen(radius * Math.Cos(t), 0, radius * Math.Sin(t))
+                                                    : ToWorldScreen(sx * radius * Math.Sin(t), 0, radius * Math.Cos(t));
+                                                ctx.LineTo(pt);
+                                            }
+                                            ctx.EndFigure(isClosed: coverLeft && coverRight);
+                                        }
+                                        context.DrawGeometry(null, wallStroke, g);
+                                    }
+                                    StrokeCircle(sOut);
+                                    StrokeCircle(sIn);
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    // Off-axis (|Y| > 0) or out-of-plane 3D-rotated projected silhouette
+                    var outerSamples = new List<Point>(72);
+                    var innerSamples = new List<Point>(48);
+
+                    void AddRingSamples(List<Point> dst, double r, double zLocal, double sPhiDeg, double dPhiDeg, int steps = 32)
+                    {
+                        bool full = dPhiDeg >= 360.0 - 1e-4;
+                        double sPhi = (full ? 0.0 : sPhiDeg) * Math.PI / 180.0;
+                        double dPhi = (full ? 360.0 : dPhiDeg) * Math.PI / 180.0;
+                        for (int i = 0; i <= steps; i++)
+                        {
+                            double p = sPhi + (dPhi * i) / steps;
+                            dst.Add(ToWorldScreen(r * Math.Cos(p), r * Math.Sin(p), zLocal));
+                        }
+                        if (!full) dst.Add(ToWorldScreen(0, 0, zLocal));
+                    }
+
+                    switch (shape)
+                    {
+                        case EnvironmentObjectShapes.Cylinder:
+                            AddRingSamples(outerSamples, obj.RadiusMm, -0.5 * obj.HeightMm, obj.StartPhiDeg, obj.DeltaPhiDeg);
+                            AddRingSamples(outerSamples, obj.RadiusMm, +0.5 * obj.HeightMm, obj.StartPhiDeg, obj.DeltaPhiDeg);
+                            break;
+
+                        case EnvironmentObjectShapes.Tube:
+                            AddRingSamples(outerSamples, obj.OuterRadiusMm, -0.5 * obj.HeightMm, obj.StartPhiDeg, obj.DeltaPhiDeg);
+                            AddRingSamples(outerSamples, obj.OuterRadiusMm, +0.5 * obj.HeightMm, obj.StartPhiDeg, obj.DeltaPhiDeg);
+                            if (obj.InnerRadiusMm > 1e-4)
+                            {
+                                AddRingSamples(innerSamples, obj.InnerRadiusMm, -0.5 * obj.HeightMm, obj.StartPhiDeg, obj.DeltaPhiDeg, 24);
+                                AddRingSamples(innerSamples, obj.InnerRadiusMm, +0.5 * obj.HeightMm, obj.StartPhiDeg, obj.DeltaPhiDeg, 24);
+                            }
+                            break;
+
+                        case EnvironmentObjectShapes.Cone:
+                            AddRingSamples(outerSamples, obj.OuterRadiusBottomMm, -0.5 * obj.HeightMm, obj.StartPhiDeg, obj.DeltaPhiDeg);
+                            AddRingSamples(outerSamples, obj.OuterRadiusTopMm, +0.5 * obj.HeightMm, obj.StartPhiDeg, obj.DeltaPhiDeg);
+                            if (obj.InnerRadiusBottomMm > 1e-4 || obj.InnerRadiusTopMm > 1e-4)
+                            {
+                                AddRingSamples(innerSamples, obj.InnerRadiusBottomMm, -0.5 * obj.HeightMm, obj.StartPhiDeg, obj.DeltaPhiDeg, 24);
+                                AddRingSamples(innerSamples, obj.InnerRadiusTopMm, +0.5 * obj.HeightMm, obj.StartPhiDeg, obj.DeltaPhiDeg, 24);
+                            }
+                            break;
+
+                        case EnvironmentObjectShapes.Sphere:
+                        {
+                            var (sIn, sOut) = obj.ResolveEffectiveSphereRadii();
+                            bool full = obj.DeltaPhiDeg >= 360.0 - 1e-4;
+                            double sPhi = (full ? 0.0 : obj.StartPhiDeg) * Math.PI / 180.0;
+                            double dPhi = (full ? 360.0 : obj.DeltaPhiDeg) * Math.PI / 180.0;
+                            for (int it = 0; it <= 12; it++)
+                            {
+                                double th = (Math.PI * it) / 12;
+                                double sinT = Math.Sin(th), cosT = Math.Cos(th);
+                                for (int ip = 0; ip <= 18; ip++)
+                                {
+                                    double ph = sPhi + (dPhi * ip) / 18;
+                                    outerSamples.Add(ToWorldScreen(sOut * sinT * Math.Cos(ph), sOut * sinT * Math.Sin(ph), sOut * cosT));
+                                    if (sIn > 1e-4)
+                                        innerSamples.Add(ToWorldScreen(sIn * sinT * Math.Cos(ph), sIn * sinT * Math.Sin(ph), sIn * cosT));
+                                }
+                            }
+                            if (!full)
+                            {
+                                outerSamples.Add(ToWorldScreen(0, 0, -sOut));
+                                outerSamples.Add(ToWorldScreen(0, 0, +sOut));
+                            }
+                            break;
+                        }
+
+                        case EnvironmentObjectShapes.Box:
+                        case EnvironmentObjectShapes.HollowBox:
+                        {
+                            bool isHollow = shape == EnvironmentObjectShapes.HollowBox;
+                            double hx = 0.5 * (isHollow ? obj.OuterSizeXMm : obj.SizeXMm);
+                            double hy = 0.5 * (isHollow ? obj.OuterSizeYMm : obj.SizeYMm);
+                            double hz = 0.5 * (isHollow ? obj.OuterSizeZMm : obj.SizeZMm);
+                            foreach (double sx in new[] { -hx, hx })
+                            foreach (double sy in new[] { -hy, hy })
+                            foreach (double sz in new[] { -hz, hz })
+                                outerSamples.Add(ToWorldScreen(sx, sy, sz));
+
+                            if (isHollow)
+                            {
+                                double t = obj.WallThicknessMm;
+                                double ihx = hx - t;
+                                double ihy = hy - t;
+                                double ihz = EnvironmentObjectOpenEnds.Normalize(obj.OpenEnds) == EnvironmentObjectOpenEnds.ZEnds ? hz : hz - t;
+                                foreach (double sx in new[] { -ihx, ihx })
+                                foreach (double sy in new[] { -ihy, ihy })
+                                foreach (double sz in new[] { -ihz, ihz })
+                                    innerSamples.Add(ToWorldScreen(sx, sy, sz));
+                            }
+                            break;
+                        }
+                    }
+
+                    var outerHull = ComputeConvexHull2D(outerSamples);
+                    var projFill = PaletteBrush(Color.FromArgb(26, raw.R, raw.G, raw.B));
+                    var projPen = new Pen(PaletteBrush(Color.FromArgb(205, raw.R, raw.G, raw.B)), 1.4,
+                        new DashStyle(new double[] { 5, 4 }, 0));
+                    DrawWallPolygon(context, outerHull, projFill, projPen, null);
+
+                    if (innerSamples.Count >= 3)
+                    {
+                        var innerHull = ComputeConvexHull2D(innerSamples);
+                        var innerPen = new Pen(PaletteBrush(Color.FromArgb(135, raw.R, raw.G, raw.B)), 1.0,
+                            new DashStyle(new double[] { 2, 3 }, 0));
+                        DrawWallPolygon(context, innerHull, null, innerPen, null);
+                    }
+
+                    if (_zoomFactor <= 10.0 && ShowOverlays && outerHull.Length >= 3)
+                    {
+                        double minY = outerHull[0].Y;
+                        double minX = outerHull[0].X;
+                        double maxX = outerHull[0].X;
+                        for (int i = 1; i < outerHull.Length; i++)
+                        {
+                            if (outerHull[i].Y < minY) minY = outerHull[i].Y;
+                            if (outerHull[i].X < minX) minX = outerHull[i].X;
+                            if (outerHull[i].X > maxX) maxX = outerHull[i].X;
+                        }
+                        if (maxX - minX >= 14.0 && minY > 22.0 && minY < Bounds.Height - 40.0)
+                        {
+                            string tag = BuildCustomObject2DProjectionTag(obj);
+                            var badgeBrush = PaletteBrush(Color.FromArgb(215, raw.R, raw.G, raw.B));
+                            DrawTextCentered(context, tag, 0.5 * (minX + maxX), minY - 15.0, 9.5, badgeBrush);
+                        }
+                    }
+                }
+            }
+        }
+
+        internal static string BuildCustomObject2DProjectionTag(EnvironmentCustomObject obj)
+        {
+            string title = string.IsNullOrWhiteSpace(obj.Name) ? string.Empty : obj.Name.Trim() + " ";
+            if (Math.Abs(obj.YMm) > 1e-4)
+                return $"{title}[proj · Y={obj.YMm.ToString("G3", CultureInfo.InvariantCulture)} mm]";
+            return $"{title}[3D proj]";
         }
 
         private void DrawHatchedRect(

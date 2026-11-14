@@ -320,6 +320,10 @@ namespace GammaSandbox.ViewModels
         private bool _isApplyingEnvironmentPreset = false;
         private bool _environmentEdited = false;
         private bool _showShieldEnclosure = true;
+        private readonly ObservableCollection<EnvironmentCustomObject> _environmentCustomObjects = new();
+        private readonly HashSet<EnvironmentCustomObject> _trackedEnvironmentCustomObjects = new(ReferenceEqualityComparer.Instance);
+        private bool _suppressEnvironmentCustomObjectsEvents;
+        public ObservableCollection<EnvironmentCustomObject> EnvironmentCustomObjects => _environmentCustomObjects;
         
         // Empirical resolution coefficients: FWHM(E_MeV) = a + b * sqrt(max(0, E + c * E^2))
         private double _coeffA = 0.0;
@@ -748,6 +752,7 @@ namespace GammaSandbox.ViewModels
             }
 
             InitializeCustomMaterials();
+            InitializeEnvironmentCustomObjects();
             ApplyPreset(0);
             ApplyContainerPreset(0);
             SyncActiveNuclides();
@@ -3216,8 +3221,91 @@ namespace GammaSandbox.ViewModels
             TinLinerMaterial = EnvironmentTinLinerMaterial,
             CopperLinerMaterial = EnvironmentCopperLinerMaterial,
             TableMaterial = EnvironmentTableMaterial,
-            WallMaterial = EnvironmentWallMaterial
+            WallMaterial = EnvironmentWallMaterial,
+            CustomObjects = _environmentCustomObjects.Select(o => o.Clone()).ToList()
         };
+
+        private void InitializeEnvironmentCustomObjects()
+        {
+            _environmentCustomObjects.CollectionChanged += OnEnvironmentCustomObjectsCollectionChanged;
+        }
+
+        private void AttachEnvironmentCustomObjectHandlers(IEnumerable<EnvironmentCustomObject> items)
+        {
+            foreach (var item in items)
+            {
+                if (item != null && _trackedEnvironmentCustomObjects.Add(item))
+                {
+                    item.PropertyChanged += OnEnvironmentCustomObjectPropertyChanged;
+                }
+            }
+        }
+
+        private void DetachAllEnvironmentCustomObjectHandlers()
+        {
+            foreach (var item in _trackedEnvironmentCustomObjects)
+            {
+                item.PropertyChanged -= OnEnvironmentCustomObjectPropertyChanged;
+            }
+            _trackedEnvironmentCustomObjects.Clear();
+        }
+
+        private void OnEnvironmentCustomObjectsCollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
+            {
+                DetachAllEnvironmentCustomObjectHandlers();
+                AttachEnvironmentCustomObjectHandlers(_environmentCustomObjects);
+            }
+            else
+            {
+                if (e.OldItems != null)
+                {
+                    foreach (EnvironmentCustomObject oldItem in e.OldItems)
+                    {
+                        if (_trackedEnvironmentCustomObjects.Remove(oldItem))
+                        {
+                            oldItem.PropertyChanged -= OnEnvironmentCustomObjectPropertyChanged;
+                        }
+                    }
+                }
+                if (e.NewItems != null)
+                {
+                    AttachEnvironmentCustomObjectHandlers(e.NewItems.OfType<EnvironmentCustomObject>());
+                }
+            }
+
+            if (_suppressEnvironmentCustomObjectsEvents) return;
+
+            bool affectsActivePhysics = (e.NewItems?.OfType<EnvironmentCustomObject>().Any(o => o.IsEnabled) ?? false) ||
+                                        (e.OldItems?.OfType<EnvironmentCustomObject>().Any(o => o.IsEnabled) ?? false) ||
+                                        e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset ||
+                                        e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Move;
+            if (affectsActivePhysics)
+            {
+                _environmentEdited = true;
+                OnPropertyChanged(nameof(IsEnvironmentEdited));
+                OnPropertyChanged(nameof(EnvironmentProvenance));
+            }
+            NotifyEnvironmentCustomObjectsListChanged();
+            GeometryChanged?.Invoke();
+        }
+
+        private void OnEnvironmentCustomObjectPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (_suppressEnvironmentCustomObjectsEvents) return;
+
+            bool affectsEnabledPhysics = !EnvironmentCustomObject.IsCosmeticPropertyName(e.PropertyName) &&
+                                         ((sender is EnvironmentCustomObject obj && obj.IsEnabled) ||
+                                          e.PropertyName == nameof(EnvironmentCustomObject.IsEnabled));
+            if (affectsEnabledPhysics)
+            {
+                _environmentEdited = true;
+                OnPropertyChanged(nameof(IsEnvironmentEdited));
+                OnPropertyChanged(nameof(EnvironmentProvenance));
+            }
+            GeometryChanged?.Invoke();
+        }
 
         // Radionuclide Library Properties
         public int SelectedNuclideIndex

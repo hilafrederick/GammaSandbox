@@ -1912,7 +1912,103 @@ namespace GammaSandbox
             }
         }
 
+        private readonly SetupTemplateService _setupTemplateService = new();
         private Views.ExperimentSetupDialog? _setupDialog;
+
+        private async void OnSaveSetupTemplateClicked(object? sender, RoutedEventArgs e)
+        {
+            var topLevel = TopLevel.GetTopLevel(this);
+            if (topLevel == null) return;
+
+            string suggestedName = $"{_viewModel.SourceSummaryBadge} - {_viewModel.DetectorSummaryBadge}";
+            var metadata = await Views.TemplatePromptDialogs.ShowSaveTemplateMetadataDialogAsync(
+                this,
+                defaultScope: SetupTemplateScope.FullSetup,
+                allowScopeSelection: true,
+                title: "Save Setup Template",
+                initialName: suggestedName);
+            if (metadata == null) return;
+
+            try
+            {
+                SetupTemplateDocument doc = _viewModel.ExportSetupTemplate(
+                    metadata.Scope,
+                    metadata.Name,
+                    metadata.Description);
+                string json = _setupTemplateService.Serialize(doc);
+
+                var file = await topLevel.StorageProvider.SaveFilePickerAsync(
+                    Views.TemplatePromptDialogs.BuildSaveTemplatePickerOptions("Save Setup Template", metadata.Name));
+                if (file == null) return;
+
+                await Views.TemplatePromptDialogs.WriteStorageFileUtf8Async(file, json);
+                _viewModel.StatusText =
+                    $"Saved {Views.TemplatePromptDialogs.FormatScopeLabel(doc.Scope)} template \"{doc.Name}\" to: {file.Name}";
+            }
+            catch (Exception ex)
+            {
+                await Views.TemplatePromptDialogs.ShowMessageDialogAsync(
+                    this,
+                    "Save Setup Template Failed",
+                    "Could not save setup template",
+                    ex.Message,
+                    isError: true);
+            }
+        }
+
+        private async void OnLoadSetupTemplateClicked(object? sender, RoutedEventArgs e)
+        {
+            if (!_viewModel.CanEditParameters) return;
+            var topLevel = TopLevel.GetTopLevel(this);
+            if (topLevel == null) return;
+
+            try
+            {
+                var files = await topLevel.StorageProvider.OpenFilePickerAsync(
+                    Views.TemplatePromptDialogs.BuildOpenTemplatePickerOptions("Load Setup Template"));
+                if (files.Count == 0) return;
+
+                SetupTemplateDocument doc;
+                try
+                {
+                    string json = await Views.TemplatePromptDialogs.ReadStorageFileUtf8Async(files[0]);
+                    doc = _setupTemplateService.Deserialize(json, allowLegacyDetectorJson: true);
+                }
+                catch (Exception parseEx)
+                {
+                    await Views.TemplatePromptDialogs.ShowMessageDialogAsync(
+                        this,
+                        "Invalid Setup Template",
+                        $"Could not read \"{files[0].Name}\"",
+                        parseEx.Message,
+                        isError: true);
+                    return;
+                }
+
+                var outcome = await Views.TemplatePromptDialogs.ApplyTemplateInteractivelyAsync(
+                    this,
+                    _viewModel,
+                    doc,
+                    commitChanges: true);
+
+                if (outcome.Succeeded && outcome.ApplyResult != null)
+                {
+                    _viewModel.StatusText = Views.TemplatePromptDialogs.SummarizeApplyStatus(
+                        doc,
+                        outcome.ApplyResult,
+                        isWorkingCopy: false);
+                }
+            }
+            catch (Exception ex)
+            {
+                await Views.TemplatePromptDialogs.ShowMessageDialogAsync(
+                    this,
+                    "Load Setup Template Failed",
+                    "Could not load setup template",
+                    ex.Message,
+                    isError: true);
+            }
+        }
 
         private SetupSection _lastSetupSection = SetupSection.Source;
 

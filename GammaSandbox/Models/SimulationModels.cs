@@ -469,6 +469,16 @@ namespace GammaSandbox.Models
         public double WallThicknessMm { get; set; } = 150.0;
         public string Provenance { get; set; } = "preset";
 
+        [JsonPropertyName("custom_objects")]
+        public List<EnvironmentCustomObject> CustomObjects { get; set; } = new();
+
+        public EnvironmentConfig Clone()
+        {
+            var copy = (EnvironmentConfig)MemberwiseClone();
+            copy.CustomObjects = CustomObjects?.Select(o => o.Clone()).ToList() ?? new List<EnvironmentCustomObject>();
+            return copy;
+        }
+
         public bool IsShieldEnclosure => ShieldEnclosure is "lead_castle" or "graded_cave" or "lead_shield" or "graded_shield"
             || (ShieldEnclosure != "none" && ShieldEnclosure != "bare" && LeadThicknessMm > 0.0)
             || Preset == "lead_shield" || Preset == "graded_shield"
@@ -686,7 +696,16 @@ namespace GammaSandbox.Models
             ? $"Outer/inner inactive Ge: {Coaxial.OuterDeadLayerMm:G5}/{Coaxial.InnerDeadLayerMm:G5} mm; window {WindowThicknessMm:G5} mm {WindowMaterial}; housing {CasingThicknessMm:G5} mm; Cu cup {Coaxial.CopperCupLengthMm:G5} mm."
             : $"Front/side/rear inactive host: {FrontDeadLayerMm:G5}/{SideDeadLayerMm:G5}/{RearDeadLayerMm:G5} mm; reflector {ReflectorThicknessMm:G5} mm; Al housing {CasingThicknessMm:G5} mm; entrance {WindowThicknessMm:G5} mm {WindowMaterial}; rear interface {Scintillator.OpticalWindowThicknessMm:G5} mm; PMT mass {(Scintillator.EnablePmtBackscatter ? "enabled" : "disabled")}.";
         public string DimensionsLabel => Shape == "rectangular" ? $"{WidthMm:G5} × {HeightMm:G5} × {ThicknessMm:G5} mm" : Id == "hpge-large-coaxial" ? $"Ø{2*(RadiusMm+Coaxial.OuterDeadLayerMm):G5} × {LengthMm+Coaxial.OuterDeadLayerMm:G5} mm (outer Ge)" : $"Ø{2*RadiusMm:G5} × {LengthMm:G5} mm";
-        public string TechnicalSummary => $"{DetectorLibrary.GetMaterial(Material).Label} · {DensityGcm3:G5} g/cm³ · {DimensionsLabel} · {Shape}/{Topology}\n{CalculateFwhmKeV(ReferenceEnergyKeV):F3} keV FWHM ({CalculateResolutionPct(ReferenceEnergyKeV):F2}%) at {ReferenceEnergyKeV:G5} keV · {Provenance}\n{ResolutionProvenance} Range: {ResolutionMinKeV:G5}–{ResolutionMaxKeV:G5} keV.\n{PassiveSummary}\n{Assumptions}";
+        public string TechnicalSummary => BuildTechnicalSummary();
+        public string BuildTechnicalSummary(string? materialLabelOverride = null)
+        {
+            string materialLabel = !string.IsNullOrWhiteSpace(materialLabelOverride)
+                ? materialLabelOverride
+                : DetectorLibrary.TryGetMaterial(Material, out var info)
+                    ? info.Label
+                    : Material;
+            return $"{materialLabel} · {DensityGcm3:G5} g/cm³ · {DimensionsLabel} · {Shape}/{Topology}\n{CalculateFwhmKeV(ReferenceEnergyKeV):F3} keV FWHM ({CalculateResolutionPct(ReferenceEnergyKeV):F2}%) at {ReferenceEnergyKeV:G5} keV · {Provenance}\n{ResolutionProvenance} Range: {ResolutionMinKeV:G5}–{ResolutionMaxKeV:G5} keV.\n{PassiveSummary}\n{Assumptions}";
+        }
         public string Name { get; set; } = string.Empty;
         public string Topology { get; set; } = "solid_cylinder"; // "solid_cylinder", "well_type", "coaxial"
         public string Material { get; set; } = "G4_SODIUM_IODIDE";
@@ -708,7 +727,7 @@ namespace GammaSandbox.Models
         public double CoeffC { get; set; } = 0.289452;
 
         public bool IsCustom { get; set; } = false;
-        public string BadgeText => Topology == "coaxial" ? "HPGe" : Topology == "well_type" ? (Material == "G4_Ge" ? "HPGe Well" : "Well") : DetectorLibrary.GetMaterial(Material).Label;
+        public string BadgeText => Topology == "coaxial" ? "HPGe" : Topology == "well_type" ? (Material == "G4_Ge" ? "HPGe Well" : "Well") : (DetectorLibrary.TryGetMaterial(Material, out var info) ? info.Label : Material);
 
         public double CalculateFwhmKeV(double energyKeV = 661.657) => McaSpectrum.CalculateFwhmKeV(energyKeV, CoeffA, CoeffB, CoeffC);
         public double CalculateResolutionPct(double energyKeV = 661.657) => McaSpectrum.CalculateResolutionPct(energyKeV, CoeffA, CoeffB, CoeffC);
@@ -2898,7 +2917,7 @@ namespace GammaSandbox.Models
             copy.NuclideMixture=new(); copy.DiscreteLines=new(); copy.SpectrumBins=new();
             copy.CustomMaterials=CustomMaterials?.Select(m => m.Clone()).ToList() ?? new();
             copy.Well=DetectorLibrary.Clone(Well); copy.Coaxial=DetectorLibrary.Clone(Coaxial); copy.Scintillator=DetectorLibrary.Clone(Scintillator);
-            copy.Matrix=DetectorLibrary.Clone(Matrix); copy.Vial=DetectorLibrary.Clone(Vial); copy.Marinelli=DetectorLibrary.Clone(Marinelli); copy.Environment=DetectorLibrary.Clone(Environment);
+            copy.Matrix=DetectorLibrary.Clone(Matrix); copy.Vial=DetectorLibrary.Clone(Vial); copy.Marinelli=DetectorLibrary.Clone(Marinelli); copy.Environment=Environment?.Clone() ?? new EnvironmentConfig();
             return copy;
         }
     }

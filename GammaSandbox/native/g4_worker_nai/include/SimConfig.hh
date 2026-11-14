@@ -243,6 +243,214 @@ struct CustomMaterialConfig {
     std::vector<MaterialElementConfig> elements;
 };
 
+struct CustomEnvironmentObjectConfig {
+    std::string id = "";
+    std::string name = "";
+    bool enabled = true;
+    std::string shape = "cylinder";
+    std::string material = "G4_Pb";
+    double radius_mm = 0.0;
+    double inner_radius_mm = 0.0;
+    double outer_radius_mm = 0.0;
+    double height_mm = 0.0;
+    double start_phi_deg = 0.0;
+    double delta_phi_deg = 360.0;
+    double inner_radius_bottom_mm = 0.0;
+    double outer_radius_bottom_mm = 0.0;
+    double inner_radius_top_mm = 0.0;
+    double outer_radius_top_mm = 0.0;
+    double size_x_mm = 0.0;
+    double size_y_mm = 0.0;
+    double size_z_mm = 0.0;
+    double outer_size_x_mm = 0.0;
+    double outer_size_y_mm = 0.0;
+    double outer_size_z_mm = 0.0;
+    double wall_thickness_mm = 0.0;
+    std::string open_ends = "none";
+    double x_mm = 0.0;
+    double y_mm = 0.0;
+    double z_mm = 0.0;
+    double rot_x_deg = 0.0;
+    double rot_y_deg = 0.0;
+    double rot_z_deg = 0.0;
+
+    static bool NearVal(double a, double b, double eps = 1e-6) {
+        return std::abs(a - b) <= eps;
+    }
+
+    static std::string NormalizeToken(const std::string& raw) {
+        size_t start = 0;
+        while (start < raw.size() && std::isspace(static_cast<unsigned char>(raw[start]))) ++start;
+        size_t end = raw.size();
+        while (end > start && std::isspace(static_cast<unsigned char>(raw[end - 1]))) --end;
+        std::string out;
+        out.reserve(end - start);
+        for (size_t i = start; i < end; ++i) {
+            out += static_cast<char>(std::tolower(static_cast<unsigned char>(raw[i])));
+        }
+        return out;
+    }
+
+    std::string NormalizedShape() const { return NormalizeToken(shape); }
+    std::string NormalizedOpenEnds() const { return NormalizeToken(open_ends); }
+
+    double EffectiveSphereOuterRadiusMm() const {
+        return outer_radius_mm > 0.0 ? outer_radius_mm : radius_mm;
+    }
+
+    double MaxBoundingRadiusMm() const {
+        const std::string s = NormalizedShape();
+        if (s == "cylinder") {
+            return std::hypot(std::max(0.0, radius_mm), 0.5 * std::max(0.0, height_mm));
+        }
+        if (s == "tube") {
+            return std::hypot(std::max(0.0, outer_radius_mm), 0.5 * std::max(0.0, height_mm));
+        }
+        if (s == "cone") {
+            const double rMax = std::max({0.0, outer_radius_bottom_mm, outer_radius_top_mm});
+            return std::hypot(rMax, 0.5 * std::max(0.0, height_mm));
+        }
+        if (s == "sphere") {
+            return std::max(0.0, EffectiveSphereOuterRadiusMm());
+        }
+        if (s == "box") {
+            const double sx = std::max(0.0, size_x_mm);
+            const double sy = std::max(0.0, size_y_mm);
+            const double sz = std::max(0.0, size_z_mm);
+            return 0.5 * std::sqrt(sx * sx + sy * sy + sz * sz);
+        }
+        if (s == "hollow_box") {
+            const double sx = std::max(0.0, outer_size_x_mm);
+            const double sy = std::max(0.0, outer_size_y_mm);
+            const double sz = std::max(0.0, outer_size_z_mm);
+            return 0.5 * std::sqrt(sx * sx + sy * sy + sz * sz);
+        }
+        return 0.0;
+    }
+
+    void Validate() const {
+        auto label = [&]() -> std::string {
+            if (!name.empty()) return name;
+            if (!id.empty()) return id;
+            return "custom_object";
+        };
+        auto checkFinite = [&](double v, const char* field) {
+            if (!std::isfinite(v))
+                throw std::invalid_argument(label() + ": " + field + " must be finite");
+        };
+        auto checkPositive = [&](double v, const char* field) {
+            if (!std::isfinite(v) || v <= 0.0)
+                throw std::invalid_argument(label() + ": " + field + " must be finite and > 0");
+        };
+        auto checkNonNegative = [&](double v, const char* field) {
+            if (!std::isfinite(v) || v < 0.0)
+                throw std::invalid_argument(label() + ": " + field + " must be finite and >= 0");
+        };
+
+        checkFinite(x_mm, "x_mm");
+        checkFinite(y_mm, "y_mm");
+        checkFinite(z_mm, "z_mm");
+        checkFinite(rot_x_deg, "rot_x_deg");
+        checkFinite(rot_y_deg, "rot_y_deg");
+        checkFinite(rot_z_deg, "rot_z_deg");
+        checkFinite(start_phi_deg, "start_phi_deg");
+        if (!std::isfinite(delta_phi_deg) || delta_phi_deg <= 0.0 || delta_phi_deg > 360.0) {
+            throw std::invalid_argument(label() + ": delta_phi_deg must be finite and within (0, 360]");
+        }
+        if (material.empty()) {
+            throw std::invalid_argument(label() + ": material must not be empty");
+        }
+
+        const std::string s = NormalizedShape();
+        if (s == "cylinder") {
+            checkPositive(radius_mm, "radius_mm");
+            checkPositive(height_mm, "height_mm");
+        } else if (s == "tube") {
+            checkNonNegative(inner_radius_mm, "inner_radius_mm");
+            checkPositive(outer_radius_mm, "outer_radius_mm");
+            if (inner_radius_mm >= outer_radius_mm)
+                throw std::invalid_argument(label() + ": inner_radius_mm must be < outer_radius_mm");
+            checkPositive(height_mm, "height_mm");
+        } else if (s == "cone") {
+            checkNonNegative(inner_radius_bottom_mm, "inner_radius_bottom_mm");
+            checkNonNegative(outer_radius_bottom_mm, "outer_radius_bottom_mm");
+            checkNonNegative(inner_radius_top_mm, "inner_radius_top_mm");
+            checkNonNegative(outer_radius_top_mm, "outer_radius_top_mm");
+            checkPositive(height_mm, "height_mm");
+            if (outer_radius_bottom_mm <= 0.0 && outer_radius_top_mm <= 0.0)
+                throw std::invalid_argument(label() + ": cone must have positive outer radius on at least one end");
+            if (outer_radius_bottom_mm > 0.0 && inner_radius_bottom_mm >= outer_radius_bottom_mm)
+                throw std::invalid_argument(label() + ": inner_radius_bottom_mm must be < outer_radius_bottom_mm");
+            if (outer_radius_bottom_mm == 0.0 && inner_radius_bottom_mm > 0.0)
+                throw std::invalid_argument(label() + ": inner_radius_bottom_mm must be 0 when outer_radius_bottom_mm is 0");
+            if (outer_radius_top_mm > 0.0 && inner_radius_top_mm >= outer_radius_top_mm)
+                throw std::invalid_argument(label() + ": inner_radius_top_mm must be < outer_radius_top_mm");
+            if (outer_radius_top_mm == 0.0 && inner_radius_top_mm > 0.0)
+                throw std::invalid_argument(label() + ": inner_radius_top_mm must be 0 when outer_radius_top_mm is 0");
+        } else if (s == "sphere") {
+            checkNonNegative(inner_radius_mm, "inner_radius_mm");
+            checkNonNegative(outer_radius_mm, "outer_radius_mm");
+            checkNonNegative(radius_mm, "radius_mm");
+            const double effectiveOuter = EffectiveSphereOuterRadiusMm();
+            checkPositive(effectiveOuter, "outer_radius_mm");
+            if (inner_radius_mm >= effectiveOuter)
+                throw std::invalid_argument(label() + ": sphere inner_radius_mm must be < outer radius");
+        } else if (s == "box") {
+            checkPositive(size_x_mm, "size_x_mm");
+            checkPositive(size_y_mm, "size_y_mm");
+            checkPositive(size_z_mm, "size_z_mm");
+        } else if (s == "hollow_box") {
+            checkPositive(outer_size_x_mm, "outer_size_x_mm");
+            checkPositive(outer_size_y_mm, "outer_size_y_mm");
+            checkPositive(outer_size_z_mm, "outer_size_z_mm");
+            checkPositive(wall_thickness_mm, "wall_thickness_mm");
+            const std::string oe = NormalizedOpenEnds();
+            if (oe != "none" && oe != "z_ends")
+                throw std::invalid_argument(label() + ": open_ends must be 'none' or 'z_ends'");
+            const double minHalfSpan = 0.5 * std::min({outer_size_x_mm, outer_size_y_mm, outer_size_z_mm});
+            if (wall_thickness_mm >= minHalfSpan)
+                throw std::invalid_argument(label() + ": wall_thickness_mm must be < half of smallest outer size");
+        } else {
+            throw std::invalid_argument(label() + ": unsupported custom object shape '" + shape + "'");
+        }
+    }
+
+    // Geometry, dimensions, material, and transform comparison (explicitly excludes cosmetic id/name).
+    bool operator==(const CustomEnvironmentObjectConfig& o) const {
+        return enabled == o.enabled &&
+               NormalizedShape() == o.NormalizedShape() &&
+               material == o.material &&
+               NearVal(radius_mm, o.radius_mm) &&
+               NearVal(inner_radius_mm, o.inner_radius_mm) &&
+               NearVal(outer_radius_mm, o.outer_radius_mm) &&
+               NearVal(height_mm, o.height_mm) &&
+               NearVal(start_phi_deg, o.start_phi_deg) &&
+               NearVal(delta_phi_deg, o.delta_phi_deg) &&
+               NearVal(inner_radius_bottom_mm, o.inner_radius_bottom_mm) &&
+               NearVal(outer_radius_bottom_mm, o.outer_radius_bottom_mm) &&
+               NearVal(inner_radius_top_mm, o.inner_radius_top_mm) &&
+               NearVal(outer_radius_top_mm, o.outer_radius_top_mm) &&
+               NearVal(size_x_mm, o.size_x_mm) &&
+               NearVal(size_y_mm, o.size_y_mm) &&
+               NearVal(size_z_mm, o.size_z_mm) &&
+               NearVal(outer_size_x_mm, o.outer_size_x_mm) &&
+               NearVal(outer_size_y_mm, o.outer_size_y_mm) &&
+               NearVal(outer_size_z_mm, o.outer_size_z_mm) &&
+               NearVal(wall_thickness_mm, o.wall_thickness_mm) &&
+               NormalizedOpenEnds() == o.NormalizedOpenEnds() &&
+               NearVal(x_mm, o.x_mm) &&
+               NearVal(y_mm, o.y_mm) &&
+               NearVal(z_mm, o.z_mm) &&
+               NearVal(rot_x_deg, o.rot_x_deg) &&
+               NearVal(rot_y_deg, o.rot_y_deg) &&
+               NearVal(rot_z_deg, o.rot_z_deg);
+    }
+
+    bool operator!=(const CustomEnvironmentObjectConfig& o) const {
+        return !(*this == o);
+    }
+};
+
 struct EnvironmentConfig {
     std::string preset = "bare"; // Legacy fallback: "bare", "lead_shield", "graded_shield", "counting_room", "custom"
     std::string shield_enclosure = "none"; // "none", "lead_castle", "graded_cave" (or legacy "lead_shield", "graded_shield")
@@ -264,6 +472,7 @@ struct EnvironmentConfig {
     double room_distance_m = 1.8;
     double ceiling_height_m = 3.6;
     double wall_thickness_mm = 150.0;
+    std::vector<CustomEnvironmentObjectConfig> custom_objects;
 
     void ApplyPresetDefaults() {
         if (shield_enclosure == "lead_castle" || shield_enclosure == "lead_shield") {
@@ -334,6 +543,67 @@ struct EnvironmentConfig {
     bool IsCountingRoom() const {
         return surroundings == "counting_room" || surroundings == "lab_bench" || preset == "counting_room" || preset == "lab_bench";
     }
+
+    std::vector<const CustomEnvironmentObjectConfig*> EnabledCustomObjects() const {
+        std::vector<const CustomEnvironmentObjectConfig*> active;
+        for (const auto& obj : custom_objects) {
+            if (obj.enabled) active.push_back(&obj);
+        }
+        return active;
+    }
+
+    void ValidateCustomObjects() const {
+        for (const auto& obj : custom_objects) {
+            obj.Validate();
+        }
+    }
+
+    bool HasSameCustomObjectMaterials(const EnvironmentConfig& o) const {
+        auto a = EnabledCustomObjects();
+        auto b = o.EnabledCustomObjects();
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i) {
+            if (a[i]->material != b[i]->material) return false;
+        }
+        return true;
+    }
+
+    bool operator==(const EnvironmentConfig& o) const {
+        auto nearVal = [](double a, double b) { return CustomEnvironmentObjectConfig::NearVal(a, b); };
+        if (preset != o.preset ||
+            shield_enclosure != o.shield_enclosure ||
+            surroundings != o.surroundings ||
+            atmosphere != o.atmosphere ||
+            shield_material != o.shield_material ||
+            tin_liner_material != o.tin_liner_material ||
+            copper_liner_material != o.copper_liner_material ||
+            table_material != o.table_material ||
+            wall_material != o.wall_material ||
+            !nearVal(lead_thickness_mm, o.lead_thickness_mm) ||
+            !nearVal(tin_thickness_mm, o.tin_thickness_mm) ||
+            !nearVal(copper_thickness_mm, o.copper_thickness_mm) ||
+            !nearVal(cavity_radius_mm, o.cavity_radius_mm) ||
+            !nearVal(cavity_height_mm, o.cavity_height_mm) ||
+            !nearVal(table_thickness_mm, o.table_thickness_mm) ||
+            !nearVal(table_width_mm, o.table_width_mm) ||
+            !nearVal(table_height_mm, o.table_height_mm) ||
+            !nearVal(room_distance_m, o.room_distance_m) ||
+            !nearVal(ceiling_height_m, o.ceiling_height_m) ||
+            !nearVal(wall_thickness_mm, o.wall_thickness_mm)) {
+            return false;
+        }
+        auto a = EnabledCustomObjects();
+        auto b = o.EnabledCustomObjects();
+        if (a.size() != b.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i) {
+            if (!(*a[i] == *b[i])) return false;
+        }
+        return true;
+    }
+
+    bool operator!=(const EnvironmentConfig& o) const {
+        return !(*this == o);
+    }
 };
 
 struct SimConfig {
@@ -380,7 +650,11 @@ struct SimConfig {
     }
 
     bool HasSameMaterials(const SimConfig& o) const {
-        if (!HasSameCustomMaterials(o) || !source.encapsulation.SameMaterials(o.source.encapsulation)) return false;
+        if (!HasSameCustomMaterials(o) ||
+            !source.encapsulation.SameMaterials(o.source.encapsulation) ||
+            !environment.HasSameCustomObjectMaterials(o.environment)) {
+            return false;
+        }
         return detector.material == o.detector.material &&
                detector.scintillator.pmt_density_g_cm3 == o.detector.scintillator.pmt_density_g_cm3 &&
                detector.allow_density_override == o.detector.allow_density_override &&
@@ -442,20 +716,7 @@ struct SimConfig {
             !NearVal(detector.scintillator.pmt_density_g_cm3, o.detector.scintillator.pmt_density_g_cm3)) {
             return false;
         }
-        if (environment.preset != o.environment.preset ||
-            environment.shield_enclosure != o.environment.shield_enclosure ||
-            environment.surroundings != o.environment.surroundings ||
-            !NearVal(environment.lead_thickness_mm, o.environment.lead_thickness_mm) ||
-            !NearVal(environment.tin_thickness_mm, o.environment.tin_thickness_mm) ||
-            !NearVal(environment.copper_thickness_mm, o.environment.copper_thickness_mm) ||
-            !NearVal(environment.cavity_radius_mm, o.environment.cavity_radius_mm) ||
-            !NearVal(environment.cavity_height_mm, o.environment.cavity_height_mm) ||
-            !NearVal(environment.table_thickness_mm, o.environment.table_thickness_mm) ||
-            !NearVal(environment.table_width_mm, o.environment.table_width_mm) ||
-            !NearVal(environment.table_height_mm, o.environment.table_height_mm) ||
-            !NearVal(environment.room_distance_m, o.environment.room_distance_m) ||
-            !NearVal(environment.ceiling_height_m, o.environment.ceiling_height_m) ||
-            !NearVal(environment.wall_thickness_mm, o.environment.wall_thickness_mm)) {
+        if (environment != o.environment) {
             return false;
         }
         if (source.geometry != o.source.geometry ||
@@ -914,6 +1175,50 @@ struct SimConfig {
                 if (env.has("copper_liner_material")) environment.copper_liner_material = env["copper_liner_material"].get_string(environment.copper_liner_material);
                 if (env.has("table_material")) environment.table_material = env["table_material"].get_string(environment.table_material);
                 if (env.has("wall_material")) environment.wall_material = env["wall_material"].get_string(environment.wall_material);
+                if (env.has("custom_objects")) {
+                    auto objsArr = env["custom_objects"];
+                    if (!objsArr.is_array()) {
+                        throw std::invalid_argument("environment.custom_objects must be a JSON array");
+                    }
+                    environment.custom_objects.clear();
+                    for (size_t i = 0; i < objsArr.size(); ++i) {
+                        auto item = objsArr[i];
+                        if (!item.is_object()) {
+                            throw std::invalid_argument("environment.custom_objects[" + std::to_string(i) + "] must be a JSON object");
+                        }
+                        CustomEnvironmentObjectConfig obj;
+                        if (item.has("id")) obj.id = item["id"].get_string(obj.id);
+                        if (item.has("name")) obj.name = item["name"].get_string(obj.name);
+                        if (item.has("enabled")) obj.enabled = item["enabled"].get_bool(obj.enabled);
+                        if (item.has("shape")) obj.shape = item["shape"].get_string(obj.shape);
+                        if (item.has("material")) obj.material = item["material"].get_string(obj.material);
+                        if (item.has("radius_mm")) obj.radius_mm = item["radius_mm"].get_double(obj.radius_mm);
+                        if (item.has("inner_radius_mm")) obj.inner_radius_mm = item["inner_radius_mm"].get_double(obj.inner_radius_mm);
+                        if (item.has("outer_radius_mm")) obj.outer_radius_mm = item["outer_radius_mm"].get_double(obj.outer_radius_mm);
+                        if (item.has("height_mm")) obj.height_mm = item["height_mm"].get_double(obj.height_mm);
+                        if (item.has("start_phi_deg")) obj.start_phi_deg = item["start_phi_deg"].get_double(obj.start_phi_deg);
+                        if (item.has("delta_phi_deg")) obj.delta_phi_deg = item["delta_phi_deg"].get_double(obj.delta_phi_deg);
+                        if (item.has("inner_radius_bottom_mm")) obj.inner_radius_bottom_mm = item["inner_radius_bottom_mm"].get_double(obj.inner_radius_bottom_mm);
+                        if (item.has("outer_radius_bottom_mm")) obj.outer_radius_bottom_mm = item["outer_radius_bottom_mm"].get_double(obj.outer_radius_bottom_mm);
+                        if (item.has("inner_radius_top_mm")) obj.inner_radius_top_mm = item["inner_radius_top_mm"].get_double(obj.inner_radius_top_mm);
+                        if (item.has("outer_radius_top_mm")) obj.outer_radius_top_mm = item["outer_radius_top_mm"].get_double(obj.outer_radius_top_mm);
+                        if (item.has("size_x_mm")) obj.size_x_mm = item["size_x_mm"].get_double(obj.size_x_mm);
+                        if (item.has("size_y_mm")) obj.size_y_mm = item["size_y_mm"].get_double(obj.size_y_mm);
+                        if (item.has("size_z_mm")) obj.size_z_mm = item["size_z_mm"].get_double(obj.size_z_mm);
+                        if (item.has("outer_size_x_mm")) obj.outer_size_x_mm = item["outer_size_x_mm"].get_double(obj.outer_size_x_mm);
+                        if (item.has("outer_size_y_mm")) obj.outer_size_y_mm = item["outer_size_y_mm"].get_double(obj.outer_size_y_mm);
+                        if (item.has("outer_size_z_mm")) obj.outer_size_z_mm = item["outer_size_z_mm"].get_double(obj.outer_size_z_mm);
+                        if (item.has("wall_thickness_mm")) obj.wall_thickness_mm = item["wall_thickness_mm"].get_double(obj.wall_thickness_mm);
+                        if (item.has("open_ends")) obj.open_ends = item["open_ends"].get_string(obj.open_ends);
+                        if (item.has("x_mm")) obj.x_mm = item["x_mm"].get_double(obj.x_mm);
+                        if (item.has("y_mm")) obj.y_mm = item["y_mm"].get_double(obj.y_mm);
+                        if (item.has("z_mm")) obj.z_mm = item["z_mm"].get_double(obj.z_mm);
+                        if (item.has("rot_x_deg")) obj.rot_x_deg = item["rot_x_deg"].get_double(obj.rot_x_deg);
+                        if (item.has("rot_y_deg")) obj.rot_y_deg = item["rot_y_deg"].get_double(obj.rot_y_deg);
+                        if (item.has("rot_z_deg")) obj.rot_z_deg = item["rot_z_deg"].get_double(obj.rot_z_deg);
+                        environment.custom_objects.push_back(std::move(obj));
+                    }
+                }
             } else {
                 environment.ApplyPresetDefaults();
             }
@@ -992,6 +1297,7 @@ struct SimConfig {
                 }
             }
             detector.Validate();
+            environment.ValidateCustomObjects();
             g_TimeWindowSeconds.store(time_window_seconds, std::memory_order_release);
             return true;
         } catch (const std::exception& ex) {

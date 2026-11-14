@@ -160,6 +160,28 @@ namespace GammaSandbox.ViewModels
             }
         }
 
+        private bool _suppressMaterialCollectionRefresh;
+        private int _materialDropdownWritebackSuppressDepth;
+
+        private static readonly (string OptionsProperty, string SelectedProperty)[] MaterialDropdownPropertyPairs =
+        {
+            (nameof(AvailableDetectorMaterialOptions), nameof(SelectedDetectorMaterialItem)),
+            (nameof(AvailableWindowMaterialOptions), nameof(SelectedWindowMaterialItem)),
+            (nameof(AvailableWellLinerMaterialOptions), nameof(SelectedWellLinerMaterialItem)),
+            (nameof(AvailableShieldMaterialOptions), nameof(SelectedShieldMaterialItem)),
+            (nameof(AvailableTinLinerMaterialOptions), nameof(SelectedTinLinerMaterialItem)),
+            (nameof(AvailableCopperLinerMaterialOptions), nameof(SelectedCopperLinerMaterialItem)),
+            (nameof(AvailableTableMaterialOptions), nameof(SelectedTableMaterialItem)),
+            (nameof(AvailableWallMaterialOptions), nameof(SelectedWallMaterialItem)),
+            (nameof(AvailableMatrixMaterialOptions), nameof(SelectedMatrixMaterialItem)),
+            (nameof(AvailableContainerWallMaterialOptions), nameof(SelectedContainerWallMaterialItem)),
+            (nameof(AvailableEncapsulationBodyMaterialOptions), nameof(SelectedEncapsulationBodyMaterialItem)),
+            (nameof(AvailableEncapsulationWindowMaterialOptions), nameof(SelectedEncapsulationWindowMaterialItem)),
+            (nameof(AvailableEncapsulationPlugMaterialOptions), nameof(SelectedEncapsulationPlugMaterialItem)),
+            (nameof(AvailableEncapsulationBackingMaterialOptions), nameof(SelectedEncapsulationBackingMaterialItem)),
+            (nameof(AvailableCustomObjectMaterialOptions), nameof(SelectedCustomObjectMaterialItem)),
+        };
+
         private void OnCustomMaterialsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
         {
             if (e.NewItems != null)
@@ -169,6 +191,7 @@ namespace GammaSandbox.ViewModels
                     if (!_isWorkingCopy) DetectorLibrary.RegisterCustomMaterial(mat);
                 }
             }
+            if (_suppressMaterialCollectionRefresh) return;
             RefreshAllMaterialDropdowns();
             RefreshMaterialLibrary();
         }
@@ -293,36 +316,45 @@ namespace GammaSandbox.ViewModels
             OnPropertyChanged(nameof(IsSelectedCustomMaterialNormalized));
         }
 
+        private void ApplySelectedMaterialDropdownChoice(
+            MaterialDropdownItem? value,
+            Func<string> getter,
+            Action<string> setter,
+            string itemPropertyName,
+            Action<MaterialDropdownItem>? onApplied = null)
+        {
+            // Ignore transient writebacks from TwoWay ComboBox bindings while ItemsSource/snapshots refresh.
+            if (_materialDropdownWritebackSuppressDepth > 0 || value == null || value.IsHeader) return;
+            if (!string.Equals(getter(), value.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                setter(value.Id);
+                onApplied?.Invoke(value);
+                OnPropertyChanged(itemPropertyName);
+            }
+        }
+
         public void RefreshAllMaterialDropdowns()
         {
-            OnPropertyChanged(nameof(AvailableDetectorMaterialOptions));
-            OnPropertyChanged(nameof(SelectedDetectorMaterialItem));
-            OnPropertyChanged(nameof(AvailableWindowMaterialOptions));
-            OnPropertyChanged(nameof(SelectedWindowMaterialItem));
-            OnPropertyChanged(nameof(AvailableWellLinerMaterialOptions));
-            OnPropertyChanged(nameof(SelectedWellLinerMaterialItem));
-            OnPropertyChanged(nameof(AvailableShieldMaterialOptions));
-            OnPropertyChanged(nameof(SelectedShieldMaterialItem));
-            OnPropertyChanged(nameof(AvailableTinLinerMaterialOptions));
-            OnPropertyChanged(nameof(SelectedTinLinerMaterialItem));
-            OnPropertyChanged(nameof(AvailableCopperLinerMaterialOptions));
-            OnPropertyChanged(nameof(SelectedCopperLinerMaterialItem));
-            OnPropertyChanged(nameof(AvailableTableMaterialOptions));
-            OnPropertyChanged(nameof(SelectedTableMaterialItem));
-            OnPropertyChanged(nameof(AvailableWallMaterialOptions));
-            OnPropertyChanged(nameof(SelectedWallMaterialItem));
-            OnPropertyChanged(nameof(AvailableMatrixMaterialOptions));
-            OnPropertyChanged(nameof(SelectedMatrixMaterialItem));
-            OnPropertyChanged(nameof(AvailableContainerWallMaterialOptions));
-            OnPropertyChanged(nameof(SelectedContainerWallMaterialItem));
-            OnPropertyChanged(nameof(AvailableEncapsulationBodyMaterialOptions));
-            OnPropertyChanged(nameof(SelectedEncapsulationBodyMaterialItem));
-            OnPropertyChanged(nameof(AvailableEncapsulationWindowMaterialOptions));
-            OnPropertyChanged(nameof(SelectedEncapsulationWindowMaterialItem));
-            OnPropertyChanged(nameof(AvailableEncapsulationPlugMaterialOptions));
-            OnPropertyChanged(nameof(SelectedEncapsulationPlugMaterialItem));
-            OnPropertyChanged(nameof(AvailableEncapsulationBackingMaterialOptions));
-            OnPropertyChanged(nameof(SelectedEncapsulationBackingMaterialItem));
+            _materialDropdownWritebackSuppressDepth++;
+            try
+            {
+                foreach (var (optionsProperty, _) in MaterialDropdownPropertyPairs)
+                {
+                    OnPropertyChanged(optionsProperty);
+                }
+
+                foreach (var (_, selectedProperty) in MaterialDropdownPropertyPairs)
+                {
+                    OnPropertyChanged(selectedProperty);
+                }
+
+                OnPropertyChanged(nameof(HasUnresolvedCustomObjectMaterial));
+                OnPropertyChanged(nameof(SelectedCustomObjectUnresolvedMaterialText));
+            }
+            finally
+            {
+                _materialDropdownWritebackSuppressDepth--;
+            }
         }
 
         private readonly record struct BuiltinMaterialOption(string Id, string Name, double Density, string? Formula = null);
@@ -383,18 +415,18 @@ namespace GammaSandbox.ViewModels
         {
             get => AvailableDetectorMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, DetectorMaterial, StringComparison.OrdinalIgnoreCase))
                    ?? AvailableDetectorMaterialOptions.FirstOrDefault(x => !x.IsHeader);
-            set
-            {
-                if (value != null && !value.IsHeader && !string.Equals(DetectorMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
+            set => ApplySelectedMaterialDropdownChoice(
+                value,
+                () => DetectorMaterial,
+                id => DetectorMaterial = id,
+                nameof(SelectedDetectorMaterialItem),
+                v =>
                 {
-                    DetectorMaterial = value.Id;
-                    if (value.IsCustom && !_useMaterialDensityOverride)
+                    if (v.IsCustom && !_useMaterialDensityOverride)
                     {
-                        DetectorDensityGcm3 = value.DensityGcm3;
+                        DetectorDensityGcm3 = v.DensityGcm3;
                     }
-                    OnPropertyChanged(nameof(SelectedDetectorMaterialItem));
-                }
-            }
+                });
         }
 
         // 2. Window Material
@@ -411,14 +443,7 @@ namespace GammaSandbox.ViewModels
         {
             get => AvailableWindowMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, WindowMaterial, StringComparison.OrdinalIgnoreCase))
                    ?? AvailableWindowMaterialOptions.FirstOrDefault(x => !x.IsHeader);
-            set
-            {
-                if (value != null && !value.IsHeader && !string.Equals(WindowMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
-                {
-                    WindowMaterial = value.Id;
-                    OnPropertyChanged(nameof(SelectedWindowMaterialItem));
-                }
-            }
+            set => ApplySelectedMaterialDropdownChoice(value, () => WindowMaterial, id => WindowMaterial = id, nameof(SelectedWindowMaterialItem));
         }
 
         // 3. Well Liner Material
@@ -434,14 +459,7 @@ namespace GammaSandbox.ViewModels
         {
             get => AvailableWellLinerMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, WellLinerMaterial, StringComparison.OrdinalIgnoreCase))
                    ?? AvailableWellLinerMaterialOptions.FirstOrDefault(x => !x.IsHeader);
-            set
-            {
-                if (value != null && !value.IsHeader && !string.Equals(WellLinerMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
-                {
-                    WellLinerMaterial = value.Id;
-                    OnPropertyChanged(nameof(SelectedWellLinerMaterialItem));
-                }
-            }
+            set => ApplySelectedMaterialDropdownChoice(value, () => WellLinerMaterial, id => WellLinerMaterial = id, nameof(SelectedWellLinerMaterialItem));
         }
 
         // 4. Shield Enclosure Material
@@ -458,14 +476,7 @@ namespace GammaSandbox.ViewModels
         {
             get => AvailableShieldMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EnvironmentShieldMaterial, StringComparison.OrdinalIgnoreCase))
                    ?? AvailableShieldMaterialOptions.FirstOrDefault(x => !x.IsHeader);
-            set
-            {
-                if (value != null && !value.IsHeader && !string.Equals(EnvironmentShieldMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
-                {
-                    EnvironmentShieldMaterial = value.Id;
-                    OnPropertyChanged(nameof(SelectedShieldMaterialItem));
-                }
-            }
+            set => ApplySelectedMaterialDropdownChoice(value, () => EnvironmentShieldMaterial, id => EnvironmentShieldMaterial = id, nameof(SelectedShieldMaterialItem));
         }
 
         // 5. Graded Liner 1 (Intermediate - Sn)
@@ -480,14 +491,7 @@ namespace GammaSandbox.ViewModels
         {
             get => AvailableTinLinerMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EnvironmentTinLinerMaterial, StringComparison.OrdinalIgnoreCase))
                    ?? AvailableTinLinerMaterialOptions.FirstOrDefault(x => !x.IsHeader);
-            set
-            {
-                if (value != null && !value.IsHeader && !string.Equals(EnvironmentTinLinerMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
-                {
-                    EnvironmentTinLinerMaterial = value.Id;
-                    OnPropertyChanged(nameof(SelectedTinLinerMaterialItem));
-                }
-            }
+            set => ApplySelectedMaterialDropdownChoice(value, () => EnvironmentTinLinerMaterial, id => EnvironmentTinLinerMaterial = id, nameof(SelectedTinLinerMaterialItem));
         }
 
         // 6. Graded Liner 2 (Inner - Cu)
@@ -502,14 +506,7 @@ namespace GammaSandbox.ViewModels
         {
             get => AvailableCopperLinerMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EnvironmentCopperLinerMaterial, StringComparison.OrdinalIgnoreCase))
                    ?? AvailableCopperLinerMaterialOptions.FirstOrDefault(x => !x.IsHeader);
-            set
-            {
-                if (value != null && !value.IsHeader && !string.Equals(EnvironmentCopperLinerMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
-                {
-                    EnvironmentCopperLinerMaterial = value.Id;
-                    OnPropertyChanged(nameof(SelectedCopperLinerMaterialItem));
-                }
-            }
+            set => ApplySelectedMaterialDropdownChoice(value, () => EnvironmentCopperLinerMaterial, id => EnvironmentCopperLinerMaterial = id, nameof(SelectedCopperLinerMaterialItem));
         }
 
         // 7. Table / Bench Material
@@ -525,14 +522,7 @@ namespace GammaSandbox.ViewModels
         {
             get => AvailableTableMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EnvironmentTableMaterial, StringComparison.OrdinalIgnoreCase))
                    ?? AvailableTableMaterialOptions.FirstOrDefault(x => !x.IsHeader);
-            set
-            {
-                if (value != null && !value.IsHeader && !string.Equals(EnvironmentTableMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
-                {
-                    EnvironmentTableMaterial = value.Id;
-                    OnPropertyChanged(nameof(SelectedTableMaterialItem));
-                }
-            }
+            set => ApplySelectedMaterialDropdownChoice(value, () => EnvironmentTableMaterial, id => EnvironmentTableMaterial = id, nameof(SelectedTableMaterialItem));
         }
 
         // 8. Room Wall Material
@@ -547,14 +537,7 @@ namespace GammaSandbox.ViewModels
         {
             get => AvailableWallMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EnvironmentWallMaterial, StringComparison.OrdinalIgnoreCase))
                    ?? AvailableWallMaterialOptions.FirstOrDefault(x => !x.IsHeader);
-            set
-            {
-                if (value != null && !value.IsHeader && !string.Equals(EnvironmentWallMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
-                {
-                    EnvironmentWallMaterial = value.Id;
-                    OnPropertyChanged(nameof(SelectedWallMaterialItem));
-                }
-            }
+            set => ApplySelectedMaterialDropdownChoice(value, () => EnvironmentWallMaterial, id => EnvironmentWallMaterial = id, nameof(SelectedWallMaterialItem));
         }
 
         // 9. Sample Matrix Material
@@ -573,18 +556,18 @@ namespace GammaSandbox.ViewModels
         {
             get => AvailableMatrixMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, MatrixMaterial, StringComparison.OrdinalIgnoreCase))
                    ?? AvailableMatrixMaterialOptions.FirstOrDefault(x => !x.IsHeader);
-            set
-            {
-                if (value != null && !value.IsHeader && !string.Equals(MatrixMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
+            set => ApplySelectedMaterialDropdownChoice(
+                value,
+                () => MatrixMaterial,
+                id => MatrixMaterial = id,
+                nameof(SelectedMatrixMaterialItem),
+                v =>
                 {
-                    MatrixMaterial = value.Id;
-                    if (value.DensityGcm3 > 0)
+                    if (v.DensityGcm3 > 0)
                     {
-                        MatrixDensityGcm3 = value.DensityGcm3;
+                        MatrixDensityGcm3 = v.DensityGcm3;
                     }
-                    OnPropertyChanged(nameof(SelectedMatrixMaterialItem));
-                }
-            }
+                });
         }
 
         // 10. Container Wall Material (for Vials & Marinelli Beakers)
@@ -601,14 +584,7 @@ namespace GammaSandbox.ViewModels
         {
             get => AvailableContainerWallMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, ContainerWallMaterial, StringComparison.OrdinalIgnoreCase))
                    ?? AvailableContainerWallMaterialOptions.FirstOrDefault(x => !x.IsHeader);
-            set
-            {
-                if (value != null && !value.IsHeader && !string.Equals(ContainerWallMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
-                {
-                    ContainerWallMaterial = value.Id;
-                    OnPropertyChanged(nameof(SelectedContainerWallMaterialItem));
-                }
-            }
+            set => ApplySelectedMaterialDropdownChoice(value, () => ContainerWallMaterial, id => ContainerWallMaterial = id, nameof(SelectedContainerWallMaterialItem));
         }
 
         // 11. Encapsulation Mount: Body / Ring Material
@@ -625,14 +601,7 @@ namespace GammaSandbox.ViewModels
         {
             get => AvailableEncapsulationBodyMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EncapsulationBodyMaterial, StringComparison.OrdinalIgnoreCase))
                    ?? AvailableEncapsulationBodyMaterialOptions.FirstOrDefault(x => !x.IsHeader);
-            set
-            {
-                if (value != null && !value.IsHeader && !string.Equals(EncapsulationBodyMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
-                {
-                    EncapsulationBodyMaterial = value.Id;
-                    OnPropertyChanged(nameof(SelectedEncapsulationBodyMaterialItem));
-                }
-            }
+            set => ApplySelectedMaterialDropdownChoice(value, () => EncapsulationBodyMaterial, id => EncapsulationBodyMaterial = id, nameof(SelectedEncapsulationBodyMaterialItem));
         }
 
         // 12. Encapsulation Mount: Window / Cover Material
@@ -649,14 +618,7 @@ namespace GammaSandbox.ViewModels
         {
             get => AvailableEncapsulationWindowMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EncapsulationWindowMaterial, StringComparison.OrdinalIgnoreCase))
                    ?? AvailableEncapsulationWindowMaterialOptions.FirstOrDefault(x => !x.IsHeader);
-            set
-            {
-                if (value != null && !value.IsHeader && !string.Equals(EncapsulationWindowMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
-                {
-                    EncapsulationWindowMaterial = value.Id;
-                    OnPropertyChanged(nameof(SelectedEncapsulationWindowMaterialItem));
-                }
-            }
+            set => ApplySelectedMaterialDropdownChoice(value, () => EncapsulationWindowMaterial, id => EncapsulationWindowMaterial = id, nameof(SelectedEncapsulationWindowMaterialItem));
         }
 
         // 13. Encapsulation Mount: Plug / Core Matrix Material
@@ -672,14 +634,7 @@ namespace GammaSandbox.ViewModels
         {
             get => AvailableEncapsulationPlugMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EncapsulationPlugMaterial, StringComparison.OrdinalIgnoreCase))
                    ?? AvailableEncapsulationPlugMaterialOptions.FirstOrDefault(x => !x.IsHeader);
-            set
-            {
-                if (value != null && !value.IsHeader && !string.Equals(EncapsulationPlugMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
-                {
-                    EncapsulationPlugMaterial = value.Id;
-                    OnPropertyChanged(nameof(SelectedEncapsulationPlugMaterialItem));
-                }
-            }
+            set => ApplySelectedMaterialDropdownChoice(value, () => EncapsulationPlugMaterial, id => EncapsulationPlugMaterial = id, nameof(SelectedEncapsulationPlugMaterialItem));
         }
 
         // 14. Encapsulation Mount: Backing Substrate Material
@@ -697,14 +652,7 @@ namespace GammaSandbox.ViewModels
         {
             get => AvailableEncapsulationBackingMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, EncapsulationBackingMaterial, StringComparison.OrdinalIgnoreCase))
                    ?? AvailableEncapsulationBackingMaterialOptions.FirstOrDefault(x => !x.IsHeader);
-            set
-            {
-                if (value != null && !value.IsHeader && !string.Equals(EncapsulationBackingMaterial, value.Id, StringComparison.OrdinalIgnoreCase))
-                {
-                    EncapsulationBackingMaterial = value.Id;
-                    OnPropertyChanged(nameof(SelectedEncapsulationBackingMaterialItem));
-                }
-            }
+            set => ApplySelectedMaterialDropdownChoice(value, () => EncapsulationBackingMaterial, id => EncapsulationBackingMaterial = id, nameof(SelectedEncapsulationBackingMaterialItem));
         }
     }
 }

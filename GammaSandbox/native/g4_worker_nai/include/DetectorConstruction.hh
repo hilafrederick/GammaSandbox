@@ -67,6 +67,7 @@ private:
     void DefineMaterials();
     G4Material* ResolveStructuralMaterial(const std::string& matName) const;
     G4Material* ResolveShieldMaterial(const std::string& matName, G4Material* defaultMat) const;
+    G4Material* ResolveCustomObjectMaterial(const std::string& matName) const;
     G4VPhysicalVolume* ConstructGeometry();
     G4VPhysicalVolume* PlaceMasterEnvelope(G4LogicalVolume* envelopeLog, G4LogicalVolume* logicWorld, G4double zEnvMid);
 
@@ -106,6 +107,7 @@ private:
     void ConstructEnvironmentGeometry(G4LogicalVolume* logicWorld);
     void ConstructLeadShieldGeometry(G4LogicalVolume* logicWorld);
     void ConstructCountingRoomGeometry(G4LogicalVolume* logicWorld);
+    void ConstructCustomObjectsGeometry(G4LogicalVolume* logicWorld);
 
     DetectorConfig fConfig;
     SourceConfig fSourceConfig;
