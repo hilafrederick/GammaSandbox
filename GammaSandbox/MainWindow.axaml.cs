@@ -134,6 +134,7 @@ namespace GammaSandbox
         private ScottPlot.Plottables.Scatter? _broadenedPlottable = null;
         private ScottPlot.Plottables.VerticalLine? _markerPlottable = null;
         private readonly List<IPlottable> _roiPlottables = new();
+        private readonly List<IPlottable> _roiBackgroundPlottables = new();
         private readonly List<IPlottable> _gaussianFitPlottables = new();
         private readonly List<IPlottable> _expectedLinePlottables = new();
         private double[] _plotXs = Array.Empty<double>();
@@ -284,10 +285,12 @@ namespace GammaSandbox
             lock (PlotControl.Plot.Sync)
             {
                 PlotControl.Plot.Clear();
+                PlotControl.Plot.Legend.ManualItems.Clear();
                 _plotStructureValid = false;
                 _rawPlottable = null;
                 _broadenedPlottable = null;
                 _roiPlottables.Clear();
+                _roiBackgroundPlottables.Clear();
                 _gaussianFitPlottables.Clear();
                 _expectedLinePlottables.Clear();
                 RebuildExpectedLinePlottables();
@@ -344,6 +347,7 @@ namespace GammaSandbox
                 }
 
                 RebuildExpectedLinePlottables();
+                EnsurePlottableZOrder();
                 GuardAllPlottables();
             }
 
@@ -367,7 +371,8 @@ namespace GammaSandbox
             if (_rawPlottable != null)
             {
                 var rawAv = sc.IsMonochrome ? SpectrumColorSettings.Gray(sc.RawStrokeColor) : sc.RawStrokeColor;
-                _rawPlottable.Color = SpectrumColorSettings.ToScottPlot(rawAv, sc.IsMonochrome ? 0.88 : 0.78);
+                _rawPlottable.Color = SpectrumColorSettings.ToScottPlot(rawAv, sc.IsMonochrome ? 0.88 : 0.85);
+                _rawPlottable.LineStyle.IsVisible = sc.RawLineWidth > 0.01;
                 _rawPlottable.LineWidth = (float)sc.RawLineWidth;
             }
 
@@ -377,8 +382,88 @@ namespace GammaSandbox
                 var broadFillAv = sc.IsMonochrome ? SpectrumColorSettings.Gray(sc.BroadenedFillColor) : sc.BroadenedFillColor;
                 _broadenedPlottable.Color = SpectrumColorSettings.ToScottPlot(broadStrokeAv);
                 _broadenedPlottable.FillYColor = SpectrumColorSettings.ToScottPlot(broadFillAv, sc.BroadenedFillOpacity);
-                _broadenedPlottable.LineWidth = (float)sc.BroadenedLineWidth;
+
+                bool hasStroke = sc.BroadenedLineWidth > 0.01;
+                _broadenedPlottable.LineStyle.IsVisible = hasStroke;
+                _broadenedPlottable.LineWidth = hasStroke ? (float)sc.BroadenedLineWidth : 0f;
             }
+
+            SyncBroadenedLegendRepresentation(sc);
+        }
+
+        private void SyncBroadenedLegendRepresentation(SpectrumColorSettings sc)
+        {
+            var manualItems = PlotControl.Plot.Legend.ManualItems;
+            manualItems.Clear();
+            if (_broadenedPlottable == null) return;
+
+            if (sc.BroadenedLineWidth > 0.01)
+            {
+                _broadenedPlottable.LegendText = "Broadened Spectrum (MC Sampled)";
+                return;
+            }
+
+            // Borderless solid-fill mode disables the Scatter line stroke, so use a filled swatch in ManualItems.
+            _broadenedPlottable.LegendText = string.Empty;
+            if (!_broadenedPlottable.IsVisible) return;
+
+            var broadStrokeAv = sc.IsMonochrome ? SpectrumColorSettings.Gray(sc.BroadenedStrokeColor) : sc.BroadenedStrokeColor;
+            var broadFillAv = sc.IsMonochrome ? SpectrumColorSettings.Gray(sc.BroadenedFillColor) : sc.BroadenedFillColor;
+            bool hasFill = sc.BroadenedFillOpacity > 0.01;
+            manualItems.Add(new ScottPlot.LegendItem
+            {
+                LabelText = "Broadened Spectrum (MC Sampled)",
+                LineStyle = ScottPlot.LineStyle.None,
+                MarkerStyle = ScottPlot.MarkerStyle.None,
+                FillColor = hasFill
+                    ? SpectrumColorSettings.ToScottPlot(broadFillAv, Math.Max(0.35, sc.BroadenedFillOpacity))
+                    : SpectrumColorSettings.ToScottPlot(broadStrokeAv, 0.25),
+                OutlineColor = SpectrumColorSettings.ToScottPlot(hasFill ? broadFillAv : broadStrokeAv),
+                OutlineWidth = hasFill ? 0f : 1f
+            });
+        }
+
+        private void EnsurePlottableZOrder()
+        {
+            var list = PlotControl.Plot.PlottableList;
+            if (list.Count <= 1) return;
+
+            var ordered = new List<IPlottable>(list.Count);
+            var seen = new HashSet<IPlottable>();
+
+            void AppendIfPresent(IPlottable? p)
+            {
+                if (p != null && list.Contains(p) && seen.Add(p))
+                {
+                    ordered.Add(p);
+                }
+            }
+            void AppendRange(IEnumerable<IPlottable> items)
+            {
+                foreach (var p in items)
+                {
+                    AppendIfPresent(p);
+                }
+            }
+
+            AppendIfPresent(_broadenedPlottable);
+            AppendRange(_roiBackgroundPlottables);
+            AppendIfPresent(_rawPlottable);
+            AppendRange(_gaussianFitPlottables);
+            AppendRange(_roiPlottables);
+            AppendRange(_expectedLinePlottables);
+            AppendIfPresent(_markerPlottable);
+
+            foreach (var p in list)
+            {
+                if (seen.Add(p))
+                {
+                    ordered.Add(p);
+                }
+            }
+
+            list.Clear();
+            list.AddRange(ordered);
         }
 
         internal static void ApplySpectrumPlotThemeCore(Plot plot, SpectrumColorSettings sc)
@@ -455,15 +540,18 @@ namespace GammaSandbox
                 }
 
                 var fgPill = sc.EnsureContrast(sc.AxisTextColor, solidPill, 5.5);
+                var primarySeriesAv = sc.BroadenedLineWidth <= 0.01 && sc.BroadenedFillOpacity > 0.05
+                    ? sc.BroadenedFillColor
+                    : sc.BroadenedStrokeColor;
                 var checkedAccent = sc.IsMonochrome
                     ? (isLight ? Avalonia.Media.Color.FromRgb(24, 24, 27) : Avalonia.Media.Color.FromRgb(228, 228, 231))
-                    : sc.EnsureContrast(sc.BroadenedStrokeColor, solidPill, 3.2);
+                    : sc.EnsureContrast(primarySeriesAv, solidPill, 3.2);
                 var checkedFg = SpectrumColorSettings.IsLightColor(checkedAccent)
                     ? Avalonia.Media.Color.FromRgb(15, 23, 42)
                     : Avalonia.Media.Colors.White;
                 var swatchColor = sc.IsMonochrome
-                    ? SpectrumColorSettings.Gray(sc.BroadenedStrokeColor)
-                    : sc.BroadenedStrokeColor;
+                    ? SpectrumColorSettings.Gray(primarySeriesAv)
+                    : primarySeriesAv;
                 var swatchRing = isLight
                     ? Avalonia.Media.Color.FromRgb(100, 116, 139)
                     : Avalonia.Media.Color.FromRgb(203, 213, 225);
@@ -522,18 +610,16 @@ namespace GammaSandbox
                 }
 
                 var cursorDot = sc.EnsureContrast(sc.CursorColor, pillBg, 3.0);
-                McaCursorReadout.Background = new Avalonia.Media.SolidColorBrush(pillBg);
-                McaCursorReadout.BorderBrush = new Avalonia.Media.SolidColorBrush(pillBorder);
-                if (CursorSwatchDot != null) CursorSwatchDot.Background = new Avalonia.Media.SolidColorBrush(cursorDot);
-                if (CursorTitleLabel != null) CursorTitleLabel.Foreground = new Avalonia.Media.SolidColorBrush(titleFg);
-                if (CursorChannelTitle != null) CursorChannelTitle.Foreground = new Avalonia.Media.SolidColorBrush(mutedFg);
-                if (CursorChannelValue != null) CursorChannelValue.Foreground = new Avalonia.Media.SolidColorBrush(chFg);
-                if (CursorSep1 != null) CursorSep1.Foreground = new Avalonia.Media.SolidColorBrush(sepFg);
-                if (CursorEnergyTitle != null) CursorEnergyTitle.Foreground = new Avalonia.Media.SolidColorBrush(mutedFg);
-                if (CursorEnergyValue != null) CursorEnergyValue.Foreground = new Avalonia.Media.SolidColorBrush(energyFg);
-                if (CursorSep2 != null) CursorSep2.Foreground = new Avalonia.Media.SolidColorBrush(sepFg);
-                if (CursorCountsTitle != null) CursorCountsTitle.Foreground = new Avalonia.Media.SolidColorBrush(mutedFg);
-                if (CursorCountsValue != null) CursorCountsValue.Foreground = new Avalonia.Media.SolidColorBrush(countsFg);
+                var cursorRes = McaCursorReadout.Resources;
+                SetToolbarBrush(cursorRes, "McaCursorBgBrush", pillBg);
+                SetToolbarBrush(cursorRes, "McaCursorBorderBrush", pillBorder);
+                SetToolbarBrush(cursorRes, "McaCursorDotBrush", cursorDot);
+                SetToolbarBrush(cursorRes, "McaCursorTitleBrush", titleFg);
+                SetToolbarBrush(cursorRes, "McaCursorMutedBrush", mutedFg);
+                SetToolbarBrush(cursorRes, "McaCursorSepBrush", sepFg);
+                SetToolbarBrush(cursorRes, "McaCursorChannelBrush", chFg);
+                SetToolbarBrush(cursorRes, "McaCursorEnergyBrush", energyFg);
+                SetToolbarBrush(cursorRes, "McaCursorCountsBrush", countsFg);
             }
         }
 
@@ -595,10 +681,12 @@ namespace GammaSandbox
                         }
                         RebuildRoiAndFitPlottables(_viewModel.CurrentSpectrum, _viewModel.IsLogScale, maxBroadened, _viewModel.CurrentSpectrum.KeVPerChannel);
                         RebuildExpectedLinePlottables();
+                        EnsurePlottableZOrder();
                     }
                     else
                     {
                         RebuildExpectedLinePlottables();
+                        EnsurePlottableZOrder();
                     }
                 }
                 UpdateSeriesVisibility();
@@ -625,6 +713,7 @@ namespace GammaSandbox
                     p.IsVisible = _viewModel.ShowExpectedLines && _viewModel.HasSpectrum;
                 if (_markerPlottable != null)
                     _markerPlottable.IsVisible = _viewModel.ShowInteractiveMarker && _viewModel.HasSpectrum;
+                SyncBroadenedLegendRepresentation(_viewModel.SpectrumColors);
             }
             SafeRefreshPlot(force: true);
         }
@@ -637,6 +726,7 @@ namespace GammaSandbox
                 lock (PlotControl.Plot.Sync)
                 {
                     PlotControl.Plot.Clear();
+                    PlotControl.Plot.Legend.ManualItems.Clear();
                     ConfigureAxisRules();
                     PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
                     PlotControl.Plot.Axes.Left.Label.Text = "Counts";
@@ -647,6 +737,7 @@ namespace GammaSandbox
                     _broadenedPlottable = null;
                     _markerPlottable = null;
                     _roiPlottables.Clear();
+                    _roiBackgroundPlottables.Clear();
                     _gaussianFitPlottables.Clear();
                     _expectedLinePlottables.Clear();
                     RebuildExpectedLinePlottables();
@@ -757,8 +848,9 @@ namespace GammaSandbox
             if (_broadenedPlottable != null)
             {
                 _broadenedPlottable.IsVisible = _viewModel.ShowBroadenedSpectrum;
-                _broadenedPlottable.LegendText = "Broadened Spectrum (MC Sampled)";
             }
+
+            SyncBroadenedLegendRepresentation(_viewModel.SpectrumColors);
 
             PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
             string yLabelInPlace = "Counts";
@@ -775,6 +867,7 @@ namespace GammaSandbox
 
             UpdateMarkerPlottable();
 
+            EnsurePlottableZOrder();
             GuardAllPlottables();
         }
 
@@ -787,6 +880,7 @@ namespace GammaSandbox
             string topology)
         {
             PlotControl.Plot.Clear();
+            PlotControl.Plot.Legend.ManualItems.Clear();
 
             int ptCount = n + 1;
             if (_plotXs.Length != ptCount) _plotXs = new double[ptCount];
@@ -823,14 +917,7 @@ namespace GammaSandbox
             _plotYsSmeared[n] = 0.0;
             _plotYsRaw[n] = 0.0;
 
-            // 1. Raw deposition overlay (unbroadened physical energy deposition stepped histogram)
-            _rawPlottable = PlotControl.Plot.Add.ScatterLine(_plotXs, _plotYsRaw);
-            _rawPlottable.ConnectStyle = ScottPlot.ConnectStyle.StepHorizontal;
-            _rawPlottable.LegendText = "Raw Unbroadened Deposition";
-            _rawPlottable.IsVisible = _viewModel.ShowRawOverlay;
-            EnsurePlottableAxes(_rawPlottable);
-
-            // 2. MC Event-Sampled broadened pulse height stepped MCA histogram with translucent fill
+            // 1. MC Event-Sampled broadened pulse height stepped MCA histogram (bottom series layer so opaque fills never hide raw overlay)
             _broadenedPlottable = PlotControl.Plot.Add.ScatterLine(_plotXs, _plotYsSmeared);
             _broadenedPlottable.ConnectStyle = ScottPlot.ConnectStyle.StepHorizontal;
             _broadenedPlottable.FillY = true;
@@ -838,6 +925,13 @@ namespace GammaSandbox
             _broadenedPlottable.LegendText = "Broadened Spectrum (MC Sampled)";
             _broadenedPlottable.IsVisible = _viewModel.ShowBroadenedSpectrum;
             EnsurePlottableAxes(_broadenedPlottable);
+
+            // 2. Raw deposition overlay (rendered above broadened fill and ROI fills)
+            _rawPlottable = PlotControl.Plot.Add.ScatterLine(_plotXs, _plotYsRaw);
+            _rawPlottable.ConnectStyle = ScottPlot.ConnectStyle.StepHorizontal;
+            _rawPlottable.LegendText = "Raw Unbroadened Deposition";
+            _rawPlottable.IsVisible = _viewModel.ShowRawOverlay;
+            EnsurePlottableAxes(_rawPlottable);
 
             ApplyPrimarySeriesThemeCore(_viewModel.SpectrumColors);
 
@@ -862,6 +956,7 @@ namespace GammaSandbox
             UpdateMarkerPlottable();
 
             ApplySpectrumPlotThemeCore(PlotControl.Plot, _viewModel.SpectrumColors);
+            EnsurePlottableZOrder();
             GuardAllPlottables();
 
             _currentNuclideId = nuclideId;
@@ -879,6 +974,7 @@ namespace GammaSandbox
                 PlotControl.Plot.PlottableList.Remove(p);
             }
             _roiPlottables.Clear();
+            _roiBackgroundPlottables.Clear();
 
             foreach (var p in _gaussianFitPlottables)
             {
@@ -893,6 +989,39 @@ namespace GammaSandbox
             return Avalonia.Media.Color.TryParse(hex, out var parsed) ? parsed : fallback;
         }
 
+        private ScottPlot.Coordinates[] BuildRoiPeakPolygonCoordinates(RoiRecord roi, double deltaE)
+        {
+            int n = _plotYsSmeared.Length - 1;
+            if (n <= 0 || deltaE <= 0 || roi.UpperEnergyKeV <= roi.LowerEnergyKeV)
+                return Array.Empty<ScottPlot.Coordinates>();
+
+            double xMin = Math.Max(0.0, roi.LowerEnergyKeV);
+            double xMax = Math.Min(n * deltaE, roi.UpperEnergyKeV);
+            if (xMax <= xMin) return Array.Empty<ScottPlot.Coordinates>();
+
+            int startCh = Math.Clamp((int)Math.Floor(xMin / deltaE), 0, n - 1);
+            int endCh = Math.Clamp((int)Math.Ceiling(xMax / deltaE) - 1, startCh, n - 1);
+
+            var coords = new List<ScottPlot.Coordinates>((endCh - startCh + 1) * 2 + 2)
+            {
+                new ScottPlot.Coordinates(xMin, 0.0)
+            };
+
+            for (int ch = startCh; ch <= endCh; ch++)
+            {
+                double chLeft = Math.Max(xMin, ch * deltaE);
+                double chRight = Math.Min(xMax, (ch + 1) * deltaE);
+                if (chRight <= chLeft + 1e-9) continue;
+
+                double y = _plotYsSmeared[ch];
+                coords.Add(new ScottPlot.Coordinates(chLeft, y));
+                coords.Add(new ScottPlot.Coordinates(chRight, y));
+            }
+
+            coords.Add(new ScottPlot.Coordinates(xMax, 0.0));
+            return coords.Count >= 4 ? coords.ToArray() : Array.Empty<ScottPlot.Coordinates>();
+        }
+
         private void RebuildRoiAndFitPlottables(
             McaSpectrum spectrum,
             bool isLog,
@@ -902,25 +1031,33 @@ namespace GammaSandbox
             ClearRoiAndFitPlottables();
             var sc = _viewModel.SpectrumColors;
             var roiLabelAv = sc.EnsureContrast(sc.RoiLabelTextColor, sc.DataBackgroundColor, sc.OverlayMinContrast);
-            var roiLabelBgSc = SpectrumColorSettings.ToScottPlot(sc.DataBackgroundColor, 0.78);
             double spanOpacity = sc.RoiSpanFillOpacity;
             double fitOpacity = sc.GaussianFitOpacity;
             float fitWidth = (float)sc.GaussianFitLineWidth;
+            bool solidSpectrumStyle = sc.BroadenedFillOpacity >= 0.45;
+            bool highlightPeakBodyBase = _viewModel.ShowBroadenedSpectrum && _plotYsSmeared.Length > 1 && deltaE > 0 && (solidSpectrumStyle || sc.UseUniformRoiColor);
+            var roiLabelBgSc = SpectrumColorSettings.ToScottPlot(sc.DataBackgroundColor, highlightPeakBodyBase ? 0.88 : 0.78);
 
             foreach (var roi in _viewModel.Rois)
             {
-                var baseRoiAv = ParseAvaloniaColor(roi.ColorHex, sc.BroadenedStrokeColor);
+                var baseRoiAv = sc.UseUniformRoiColor
+                    ? sc.RoiPeakColor
+                    : ParseAvaloniaColor(roi.ColorHex, sc.BroadenedStrokeColor);
                 var roiAv = sc.EnsureReadableAgainstData(baseRoiAv);
                 var roiColor = SpectrumColorSettings.ToScottPlot(roiAv);
+                bool highlightPeakBody = highlightPeakBodyBase && roi.UpperEnergyKeV > roi.LowerEnergyKeV;
 
                 // A. Semi-transparent ROI energy range span
                 var span = PlotControl.Plot.Add.HorizontalSpan(roi.LowerEnergyKeV, roi.UpperEnergyKeV);
                 span.FillStyle.Color = SpectrumColorSettings.ToScottPlot(roiAv, spanOpacity);
-                span.LineStyle.Color = SpectrumColorSettings.ToScottPlot(roiAv, Math.Min(1.0, spanOpacity * 3.8 + 0.12));
-                span.LineStyle.Width = 1.0f;
+                span.LineStyle.Color = SpectrumColorSettings.ToScottPlot(
+                    roiAv,
+                    Math.Min(1.0, spanOpacity * 3.8 + (sc.UseUniformRoiColor || solidSpectrumStyle ? 0.25 : 0.12)));
+                span.LineStyle.Width = (sc.UseUniformRoiColor || solidSpectrumStyle) ? 1.3f : 1.0f;
                 span.IsVisible = _viewModel.ShowRoiWindows;
                 EnsurePlottableAxes(span);
                 _roiPlottables.Add(span);
+                _roiBackgroundPlottables.Add(span);
 
                 // Dotted bands show exactly which channels estimate the continuum.
                 foreach (var (start, end) in new[] {
@@ -936,6 +1073,29 @@ namespace GammaSandbox
                     backgroundSpan.IsVisible = _viewModel.ShowRoiWindows;
                     EnsurePlottableAxes(backgroundSpan);
                     _roiPlottables.Add(backgroundSpan);
+                    _roiBackgroundPlottables.Add(backgroundSpan);
+                }
+
+                // Prominent stepped peak fill over solid/uniform-ROI spectra so peaks stand out clearly
+                if (highlightPeakBody)
+                {
+                    var peakCoords = BuildRoiPeakPolygonCoordinates(roi, deltaE);
+                    if (peakCoords.Length >= 4)
+                    {
+                        var peakPoly = new ScottPlot.Plottables.Polygon(peakCoords);
+                        double peakFillAlpha = solidSpectrumStyle
+                            ? Math.Clamp(Math.Max(0.92, sc.BroadenedFillOpacity), 0.90, 1.0)
+                            : Math.Clamp(Math.Max(0.22, spanOpacity * 1.8), 0.18, 0.42);
+                        peakPoly.FillColor = SpectrumColorSettings.ToScottPlot(roiAv, peakFillAlpha);
+                        peakPoly.LineColor = ScottPlot.Colors.Transparent;
+                        peakPoly.LineStyle.IsVisible = false;
+                        peakPoly.LineWidth = 0f;
+                        peakPoly.IsVisible = _viewModel.ShowRoiWindows;
+                        PlotControl.Plot.Add.Plottable(peakPoly);
+                        EnsurePlottableAxes(peakPoly);
+                        _roiPlottables.Add(peakPoly);
+                        _roiBackgroundPlottables.Add(peakPoly);
+                    }
                 }
 
                 // B. Linear continuum. Zero is a valid background estimate.
@@ -957,25 +1117,31 @@ namespace GammaSandbox
                     new ScottPlot.Coordinates(roi.UpperEnergyKeV, 0.0)
                 };
                 var trapPoly = new ScottPlot.Plottables.Polygon(trapCoords);
-                trapPoly.FillColor = SpectrumColorSettings.ToScottPlot(roiAv, Math.Max(0.05, spanOpacity * 0.68));
+                trapPoly.FillColor = highlightPeakBody && solidSpectrumStyle
+                    ? SpectrumColorSettings.ToScottPlot(BlendRgb(roiAv, sc.DataBackgroundColor, 0.65), 0.78)
+                    : SpectrumColorSettings.ToScottPlot(roiAv, Math.Max(0.05, spanOpacity * 0.68));
                 trapPoly.LineColor = ScottPlot.Colors.Transparent;
                 trapPoly.LineWidth = 0f;
                 trapPoly.IsVisible = _viewModel.ShowRoiWindows;
                 PlotControl.Plot.Add.Plottable(trapPoly);
                 EnsurePlottableAxes(trapPoly);
                 _roiPlottables.Add(trapPoly);
+                _roiBackgroundPlottables.Add(trapPoly);
 
                 // Dashed continuum underneath the fixed integration window.
                 var baseLine = PlotControl.Plot.Add.ScatterLine(
                     new double[] { roi.LowerEnergyKeV, roi.UpperEnergyKeV },
                     new double[] { yL, yR }
                 );
-                baseLine.Color = roiColor.WithAlpha(0.85f);
+                baseLine.Color = highlightPeakBody && solidSpectrumStyle
+                    ? SpectrumColorSettings.ToScottPlot(BlendRgb(roiAv, sc.AxisTextColor, 0.55), 0.94)
+                    : roiColor.WithAlpha(0.85f);
                 baseLine.LinePattern = LinePattern.Dashed;
                 baseLine.LineWidth = 1.5f;
                 baseLine.IsVisible = _viewModel.ShowRoiWindows;
                 EnsurePlottableAxes(baseLine);
                 _roiPlottables.Add(baseLine);
+                _roiBackgroundPlottables.Add(baseLine);
 
                 // C. Photopeak Gaussian Fit Curve: y(E) = B(E) + A*exp(-0.5*((E - mu)/sigma)^2)
                 double fitAmp = roi.FitAmplitude;
@@ -1006,6 +1172,17 @@ namespace GammaSandbox
                         fitYs[p] = isLog ? (totalLin > 0 ? Math.Log10(totalLin) : 0.0) : totalLin;
                     }
 
+                    if (highlightPeakBody && solidSpectrumStyle)
+                    {
+                        var fitCasing = PlotControl.Plot.Add.ScatterLine(fitXs, fitYs);
+                        fitCasing.Color = SpectrumColorSettings.ToScottPlot(sc.DataBackgroundColor, 0.85);
+                        fitCasing.LineWidth = fitWidth + 2.0f;
+                        fitCasing.LegendText = string.Empty;
+                        fitCasing.IsVisible = _viewModel.ShowGaussianFits;
+                        EnsurePlottableAxes(fitCasing);
+                        _gaussianFitPlottables.Add(fitCasing);
+                    }
+
                     var fitLine = PlotControl.Plot.Add.ScatterLine(fitXs, fitYs);
                     fitLine.Color = SpectrumColorSettings.ToScottPlot(roiAv, fitOpacity);
                     fitLine.LineWidth = fitWidth;
@@ -1019,9 +1196,9 @@ namespace GammaSandbox
                 if (roi.CanShowPeakShape)
                 {
                     var centroidLine = PlotControl.Plot.Add.VerticalLine(roi.CentroidEnergyKeV);
-                    centroidLine.Color = roiColor.WithAlpha(0.88f);
+                    centroidLine.Color = roiColor.WithAlpha(highlightPeakBody ? 0.95f : 0.88f);
                     centroidLine.LinePattern = LinePattern.Dotted;
-                    centroidLine.LineWidth = 1.25f;
+                    centroidLine.LineWidth = (sc.UseUniformRoiColor || solidSpectrumStyle) ? 1.5f : 1.25f;
                     centroidLine.IsVisible = _viewModel.ShowRoiWindows;
                     EnsurePlottableAxes(centroidLine);
                     _roiPlottables.Add(centroidLine);
@@ -1036,8 +1213,8 @@ namespace GammaSandbox
                 roiTxt.LabelFontSize = 10f;
                 roiTxt.LabelFontColor = SpectrumColorSettings.ToScottPlot(roiLabelAv);
                 roiTxt.LabelBackgroundColor = roiLabelBgSc;
-                roiTxt.LabelBorderColor = roiColor.WithAlpha(0.60f);
-                roiTxt.LabelBorderWidth = 1f;
+                roiTxt.LabelBorderColor = roiColor.WithAlpha(highlightPeakBody ? 0.90f : 0.60f);
+                roiTxt.LabelBorderWidth = highlightPeakBody ? 1.2f : 1f;
                 roiTxt.LabelBorderRadius = 3f;
                 roiTxt.LabelPadding = 3f;
                 roiTxt.LabelBold = true;
@@ -2357,6 +2534,18 @@ namespace GammaSandbox
         }
 
         private void OnPhysicsSettingsClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(SetupSection.Physics);
+
+        private void OnSetAppearanceFollowSpectrumClicked(object? sender, RoutedEventArgs e) =>
+            _viewModel.AppearanceMode = AppAppearanceMode.FollowSpectrum;
+
+        private void OnSetAppearanceLightClicked(object? sender, RoutedEventArgs e) =>
+            _viewModel.AppearanceMode = AppAppearanceMode.Light;
+
+        private void OnSetAppearanceDarkClicked(object? sender, RoutedEventArgs e) =>
+            _viewModel.AppearanceMode = AppAppearanceMode.Dark;
+
+        private void OnSetAppearanceSystemClicked(object? sender, RoutedEventArgs e) =>
+            _viewModel.AppearanceMode = AppAppearanceMode.System;
 
         private async void OnAboutClicked(object? sender, RoutedEventArgs e)
         {

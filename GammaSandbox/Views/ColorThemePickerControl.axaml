@@ -27,7 +27,11 @@
             <Setter Property="BorderBrush" Value="{DynamicResource ViewportToolbarBorder}"/>
         </Style>
     </UserControl.Styles>
-    <Border Background="{DynamicResource ViewportToolbarBackground}" CornerRadius="8" Padding="16" Width="410" MaxHeight="600">
+    <Border Background="{DynamicResource ViewportToolbarBackground}"
+            BorderBrush="{DynamicResource ViewportToolbarBorder}"
+            BorderThickness="1"
+            TextElement.Foreground="{DynamicResource ViewportToolbarForeground}"
+            CornerRadius="8" Padding="16" Width="410" MaxHeight="600">
         <Grid RowDefinitions="Auto,Auto,*">
             <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
                 <TextBlock Text="Viewport appearance" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>

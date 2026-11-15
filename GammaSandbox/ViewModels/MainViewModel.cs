@@ -784,6 +784,7 @@ namespace GammaSandbox.ViewModels
             _spectrumColors.PropertyChanged += OnSpectrumColorsPropertyChanged;
             if (!isWorkingCopy)
             {
+                ApplyAppAppearance();
                 foreach (var diagnostic in PresetCatalogs.Diagnostics)
                     AppendLog($"[PresetCatalogs] {diagnostic}");
             }
@@ -5159,6 +5160,60 @@ namespace GammaSandbox.ViewModels
         }
 
         private SpectrumColorSettings _spectrumColors = new();
+        private AppAppearanceMode _appearanceMode = AppAppearanceMode.FollowSpectrum;
+
+        public IReadOnlyList<string> AppearanceModeOptions => SpectrumColorSettings.AppearanceModeOptions;
+
+        public AppAppearanceMode AppearanceMode
+        {
+            get => _appearanceMode;
+            set
+            {
+                if (!Enum.IsDefined(value)) return;
+                if (SetField(ref _appearanceMode, value))
+                {
+                    OnPropertyChanged(nameof(SelectedAppearanceModeIndex));
+                    OnPropertyChanged(nameof(IsAppearanceFollowSpectrum));
+                    OnPropertyChanged(nameof(IsAppearanceLight));
+                    OnPropertyChanged(nameof(IsAppearanceDark));
+                    OnPropertyChanged(nameof(IsAppearanceSystem));
+                    if (!IsWorkingCopy)
+                    {
+                        ApplyAppAppearance();
+                    }
+                }
+            }
+        }
+
+        public int SelectedAppearanceModeIndex
+        {
+            get => (int)_appearanceMode;
+            set
+            {
+                if (value >= 0 && value < SpectrumColorSettings.AppearanceModeOptions.Count && (int)_appearanceMode != value)
+                {
+                    AppearanceMode = (AppAppearanceMode)value;
+                }
+            }
+        }
+
+        public bool IsAppearanceFollowSpectrum => _appearanceMode == AppAppearanceMode.FollowSpectrum;
+        public bool IsAppearanceLight => _appearanceMode == AppAppearanceMode.Light;
+        public bool IsAppearanceDark => _appearanceMode == AppAppearanceMode.Dark;
+        public bool IsAppearanceSystem => _appearanceMode == AppAppearanceMode.System;
+
+        public Avalonia.Styling.ThemeVariant ResolveEffectiveThemeVariant() => _appearanceMode switch
+        {
+            AppAppearanceMode.Light => Avalonia.Styling.ThemeVariant.Light,
+            AppAppearanceMode.Dark => Avalonia.Styling.ThemeVariant.Dark,
+            AppAppearanceMode.System => Avalonia.Styling.ThemeVariant.Default,
+            _ => _spectrumColors.IsLightFigure ? Avalonia.Styling.ThemeVariant.Light : Avalonia.Styling.ThemeVariant.Dark
+        };
+
+        public void ApplyAppAppearance()
+        {
+            App.ApplyThemeVariant(ResolveEffectiveThemeVariant());
+        }
 
         public SpectrumColorSettings SpectrumColors
         {
@@ -5171,12 +5226,20 @@ namespace GammaSandbox.ViewModels
                 _spectrumColors = value;
                 _spectrumColors.PropertyChanged += OnSpectrumColorsPropertyChanged;
                 OnPropertyChanged();
+                if (!IsWorkingCopy)
+                {
+                    ApplyAppAppearance();
+                }
                 SpectrumThemeChanged?.Invoke();
             }
         }
 
         private void OnSpectrumColorsPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
+            if (!IsWorkingCopy)
+            {
+                ApplyAppAppearance();
+            }
             SpectrumThemeChanged?.Invoke();
         }
 

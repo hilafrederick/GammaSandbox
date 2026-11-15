@@ -8,14 +8,130 @@
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="AppWindowBackground">#FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppDialogBackground">#F1F5F9</SolidColorBrush>
+                    <SolidColorBrush x:Key="MenuBarBackground">#F8FAFC</SolidColorBrush>
+                    <SolidColorBrush x:Key="MenuBarBorderBrush">#E2E8F0</SolidColorBrush>
+                    <SolidColorBrush x:Key="StatusBarBackground">#F1F5F9</SolidColorBrush>
+                    <SolidColorBrush x:Key="StatusBarBorderBrush">#CBD5E1</SolidColorBrush>
+                    <SolidColorBrush x:Key="SectionCardBackground">#F1F5F9</SolidColorBrush>
+                    <SolidColorBrush x:Key="DialogSectionBackground">#FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="CardBackground">#F8FAFC</SolidColorBrush>
+                    <SolidColorBrush x:Key="SurfaceSubtleBackground">#E2E8F0</SolidColorBrush>
+                    <SolidColorBrush x:Key="TableHeaderBackground">#E2E8F0</SolidColorBrush>
+                    <SolidColorBrush x:Key="TableRowHoverBackground">#E2E8F0</SolidColorBrush>
+                    <SolidColorBrush x:Key="TableRowSelectedBackground">#DBEAFE</SolidColorBrush>
+                    <SolidColorBrush x:Key="TableRowSelectedHoverBackground">#BFDBFE</SolidColorBrush>
+                    <SolidColorBrush x:Key="CardBorderBrush">#CBD5E1</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppDividerBrush">#E2E8F0</SolidColorBrush>
+                    <SolidColorBrush x:Key="SplitterLineBrush">#CBD5E1</SolidColorBrush>
+                    <SolidColorBrush x:Key="SplitterHoverBrush">#94A3B8</SolidColorBrush>
+                    <SolidColorBrush x:Key="SplitterPressedBrush">#64748B</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppTextPrimary">#0F172A</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppTextSecondary">#334155</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppTextMuted">#475569</SolidColorBrush>
+                    <SolidColorBrush x:Key="InputBackground">#FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="InputBorderBrush">#94A3B8</SolidColorBrush>
+                    <SolidColorBrush x:Key="InputBorderHoverBrush">#64748B</SolidColorBrush>
+                    <SolidColorBrush x:Key="InputFocusBorderBrush">#2563EB</SolidColorBrush>
+                    <SolidColorBrush x:Key="InputReadOnlyBackground">#F1F5F9</SolidColorBrush>
+                    <SolidColorBrush x:Key="InputReadOnlyForeground">#334155</SolidColorBrush>
+                    <SolidColorBrush x:Key="InputReadOnlyBorderBrush">#CBD5E1</SolidColorBrush>
+                    <SolidColorBrush x:Key="SubtleBadgeBackground">#F1F5F9</SolidColorBrush>
+                    <SolidColorBrush x:Key="SubtleBadgeBorderBrush">#CBD5E1</SolidColorBrush>
+                    <SolidColorBrush x:Key="SubtleBadgeForeground">#475569</SolidColorBrush>
+                    <SolidColorBrush x:Key="StatusBadgeBackground">#EFF6FF</SolidColorBrush>
+                    <SolidColorBrush x:Key="StatusBadgeBorderBrush">#93C5FD</SolidColorBrush>
+                    <SolidColorBrush x:Key="StatusBadgeForeground">#1D4ED8</SolidColorBrush>
+                    <SolidColorBrush x:Key="InfoBannerBackground">#EFF6FF</SolidColorBrush>
+                    <SolidColorBrush x:Key="InfoBannerBorderBrush">#BFDBFE</SolidColorBrush>
+                    <SolidColorBrush x:Key="InfoBannerForeground">#1E3A8A</SolidColorBrush>
+                    <SolidColorBrush x:Key="WarningBannerBackground">#FEF3C7</SolidColorBrush>
+                    <SolidColorBrush x:Key="WarningBannerBorderBrush">#F59E0B</SolidColorBrush>
+                    <SolidColorBrush x:Key="WarningBannerForeground">#92400E</SolidColorBrush>
+                    <SolidColorBrush x:Key="ErrorBannerBackground">#FEF2F2</SolidColorBrush>
+                    <SolidColorBrush x:Key="ErrorBannerBorderBrush">#DC2626</SolidColorBrush>
+                    <SolidColorBrush x:Key="ErrorBannerForeground">#991B1B</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppAccentTextBrush">#1D4ED8</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppAccentSecondaryTextBrush">#2563EB</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppSuccessTextBrush">#047857</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppWarningTextBrush">#B45309</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppDangerTextBrush">#B91C1C</SolidColorBrush>
+                    <SolidColorBrush x:Key="AccentVioletTextBrush">#6D28D9</SolidColorBrush>
+                    <SolidColorBrush x:Key="PrimaryBadgeBackground">#0284C7</SolidColorBrush>
+                    <SolidColorBrush x:Key="PrimaryBadgeForeground">#FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="CustomPillBackground">#1E3A8A</SolidColorBrush>
+                    <SolidColorBrush x:Key="CustomPillForeground">#DBEAFE</SolidColorBrush>
+                    <SolidColorBrush x:Key="CodeBadgeBackground">#1E293B</SolidColorBrush>
+                    <SolidColorBrush x:Key="CodeBadgeForeground">#38BDF8</SolidColorBrush>
+                    <SolidColorBrush x:Key="SwatchBorderBrush">#64748B</SolidColorBrush>
                     <SolidColorBrush x:Key="ViewportToolbarBackground">#F1F5F9</SolidColorBrush>
-                    <SolidColorBrush x:Key="ViewportToolbarForeground">#17263C</SolidColorBrush>
+                    <SolidColorBrush x:Key="ViewportToolbarForeground">#0F172A</SolidColorBrush>
                     <SolidColorBrush x:Key="ViewportToolbarBorder">#CBD5E1</SolidColorBrush>
+                    <SolidColorBrush x:Key="ViewportTabBackdropBrush">#F8FAFC</SolidColorBrush>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="ViewportToolbarBackground">#172236</SolidColorBrush>
-                    <SolidColorBrush x:Key="ViewportToolbarForeground">#E2E8F0</SolidColorBrush>
-                    <SolidColorBrush x:Key="ViewportToolbarBorder">#3B4D66</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppWindowBackground">#0F172A</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppDialogBackground">#0B1120</SolidColorBrush>
+                    <SolidColorBrush x:Key="MenuBarBackground">#0B1120</SolidColorBrush>
+                    <SolidColorBrush x:Key="MenuBarBorderBrush">#1E293B</SolidColorBrush>
+                    <SolidColorBrush x:Key="StatusBarBackground">#0B1120</SolidColorBrush>
+                    <SolidColorBrush x:Key="StatusBarBorderBrush">#1E293B</SolidColorBrush>
+                    <SolidColorBrush x:Key="SectionCardBackground">#162032</SolidColorBrush>
+                    <SolidColorBrush x:Key="DialogSectionBackground">#162032</SolidColorBrush>
+                    <SolidColorBrush x:Key="CardBackground">#1E293B</SolidColorBrush>
+                    <SolidColorBrush x:Key="SurfaceSubtleBackground">#1E293B</SolidColorBrush>
+                    <SolidColorBrush x:Key="TableHeaderBackground">#1E2B42</SolidColorBrush>
+                    <SolidColorBrush x:Key="TableRowHoverBackground">#24324A</SolidColorBrush>
+                    <SolidColorBrush x:Key="TableRowSelectedBackground">#1E3A5F</SolidColorBrush>
+                    <SolidColorBrush x:Key="TableRowSelectedHoverBackground">#274B7A</SolidColorBrush>
+                    <SolidColorBrush x:Key="CardBorderBrush">#334155</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppDividerBrush">#263449</SolidColorBrush>
+                    <SolidColorBrush x:Key="SplitterLineBrush">#334155</SolidColorBrush>
+                    <SolidColorBrush x:Key="SplitterHoverBrush">#475569</SolidColorBrush>
+                    <SolidColorBrush x:Key="SplitterPressedBrush">#38BDF8</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppTextPrimary">#F1F5F9</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppTextSecondary">#CBD5E1</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppTextMuted">#9EB0C7</SolidColorBrush>
+                    <SolidColorBrush x:Key="InputBackground">#0B1220</SolidColorBrush>
+                    <SolidColorBrush x:Key="InputBorderBrush">#475569</SolidColorBrush>
+                    <SolidColorBrush x:Key="InputBorderHoverBrush">#64748B</SolidColorBrush>
+                    <SolidColorBrush x:Key="InputFocusBorderBrush">#38BDF8</SolidColorBrush>
+                    <SolidColorBrush x:Key="InputReadOnlyBackground">#172236</SolidColorBrush>
+                    <SolidColorBrush x:Key="InputReadOnlyForeground">#CBD5E1</SolidColorBrush>
+                    <SolidColorBrush x:Key="InputReadOnlyBorderBrush">#334155</SolidColorBrush>
+                    <SolidColorBrush x:Key="SubtleBadgeBackground">#1E293B</SolidColorBrush>
+                    <SolidColorBrush x:Key="SubtleBadgeBorderBrush">#475569</SolidColorBrush>
+                    <SolidColorBrush x:Key="SubtleBadgeForeground">#CBD5E1</SolidColorBrush>
+                    <SolidColorBrush x:Key="StatusBadgeBackground">#172554</SolidColorBrush>
+                    <SolidColorBrush x:Key="StatusBadgeBorderBrush">#2563EB</SolidColorBrush>
+                    <SolidColorBrush x:Key="StatusBadgeForeground">#93C5FD</SolidColorBrush>
+                    <SolidColorBrush x:Key="InfoBannerBackground">#172554</SolidColorBrush>
+                    <SolidColorBrush x:Key="InfoBannerBorderBrush">#2563EB</SolidColorBrush>
+                    <SolidColorBrush x:Key="InfoBannerForeground">#DBEAFE</SolidColorBrush>
+                    <SolidColorBrush x:Key="WarningBannerBackground">#422006</SolidColorBrush>
+                    <SolidColorBrush x:Key="WarningBannerBorderBrush">#D97706</SolidColorBrush>
+                    <SolidColorBrush x:Key="WarningBannerForeground">#FDE68A</SolidColorBrush>
+                    <SolidColorBrush x:Key="ErrorBannerBackground">#450A0A</SolidColorBrush>
+                    <SolidColorBrush x:Key="ErrorBannerBorderBrush">#DC2626</SolidColorBrush>
+                    <SolidColorBrush x:Key="ErrorBannerForeground">#FECACA</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppAccentTextBrush">#38BDF8</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppAccentSecondaryTextBrush">#60A5FA</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppSuccessTextBrush">#34D399</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppWarningTextBrush">#FBBF24</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppDangerTextBrush">#F87171</SolidColorBrush>
+                    <SolidColorBrush x:Key="AccentVioletTextBrush">#C4B5FD</SolidColorBrush>
+                    <SolidColorBrush x:Key="PrimaryBadgeBackground">#0284C7</SolidColorBrush>
+                    <SolidColorBrush x:Key="PrimaryBadgeForeground">#FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="CustomPillBackground">#1D4ED8</SolidColorBrush>
+                    <SolidColorBrush x:Key="CustomPillForeground">#EFF6FF</SolidColorBrush>
+                    <SolidColorBrush x:Key="CodeBadgeBackground">#0B1220</SolidColorBrush>
+                    <SolidColorBrush x:Key="CodeBadgeForeground">#38BDF8</SolidColorBrush>
+                    <SolidColorBrush x:Key="SwatchBorderBrush">#64748B</SolidColorBrush>
+                    <SolidColorBrush x:Key="ViewportToolbarBackground">#162032</SolidColorBrush>
+                    <SolidColorBrush x:Key="ViewportToolbarForeground">#F1F5F9</SolidColorBrush>
+                    <SolidColorBrush x:Key="ViewportToolbarBorder">#334155</SolidColorBrush>
+                    <SolidColorBrush x:Key="ViewportTabBackdropBrush">#0F172A</SolidColorBrush>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
@@ -24,6 +140,10 @@
     <Application.Styles>
         <FluentTheme />
         <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
+        <Style Selector="Window">
+            <Setter Property="Background" Value="{DynamicResource AppWindowBackground}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}"/>
+        </Style>
         <Style Selector="Border.viewport-toolbar">
             <Setter Property="Background" Value="{DynamicResource ViewportToolbarBackground}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource ViewportToolbarBorder}"/>
@@ -43,6 +163,5 @@
         <Style Selector="Border.viewport-toolbar RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource ViewportToolbarForeground}"/>
         </Style>
-
     </Application.Styles>
 </Application>

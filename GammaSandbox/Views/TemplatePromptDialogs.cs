@@ -290,11 +290,11 @@ internal static class TemplatePromptDialogs
 
         var errorText = new TextBlock
         {
-            Foreground = Brushes.Firebrick,
             FontSize = 11.5,
             TextWrapping = TextWrapping.Wrap,
             IsVisible = false
         };
+        App.BindDynamicResource(errorText, TextBlock.ForegroundProperty, "AppDangerTextBrush");
 
         TemplateMetadataPromptResult? outcome = null;
 
@@ -557,12 +557,12 @@ internal static class TemplatePromptDialogs
         };
         var detailsBorder = new Border
         {
-            BorderBrush = Brushes.Gray,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(10),
             Child = detailsViewer
         };
+        App.BindDynamicResource(detailsBorder, Border.BorderBrushProperty, "CardBorderBrush");
         Grid.SetRow(detailsBorder, 2);
 
         var legendBlock = new TextBlock
@@ -643,7 +643,7 @@ internal static class TemplatePromptDialogs
             TextWrapping = TextWrapping.Wrap
         };
         if (isError)
-            headerBlock.Foreground = Brushes.Firebrick;
+            App.BindDynamicResource(headerBlock, TextBlock.ForegroundProperty, "AppDangerTextBrush");
         Grid.SetRow(headerBlock, 0);
 
         var sv = new ScrollViewer

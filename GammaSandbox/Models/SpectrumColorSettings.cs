@@ -6,6 +6,14 @@ using Avalonia.Media;
 
 namespace GammaSandbox.Models;
 
+public enum AppAppearanceMode
+{
+    FollowSpectrum,
+    Light,
+    Dark,
+    System
+}
+
 public enum SpectrumThemePreset
 {
     CleanWhite,
@@ -18,7 +26,11 @@ public enum SpectrumThemePreset
     PureBlackClassic,
     CyberSlate,
     ColorblindSafeDark,
-    Custom
+    Custom,
+    CommercialMcaNavy,
+    ClassicNimCrtGreen,
+    ClassicNimCrtAmber,
+    CleanOutlineTechnical
 }
 
 /// <summary>
@@ -28,6 +40,14 @@ public enum SpectrumThemePreset
 public sealed class SpectrumColorSettings : INotifyPropertyChanged
 {
     public const SpectrumThemePreset DefaultPreset = SpectrumThemePreset.CleanWhite;
+
+    public static readonly IReadOnlyList<string> AppearanceModeOptions = new[]
+    {
+        "Follow MCA Spectrum (Auto)",
+        "Light Mode",
+        "Dark Mode",
+        "Follow System (OS)"
+    };
 
     public static readonly IReadOnlyList<string> PresetOptions = new[]
     {
@@ -41,7 +61,11 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
         "Pure Black Classic (Lab)",
         "Cyber Slate (Midnight Studio)",
         "Colorblind-Safe Dark (Okabe-Ito)",
-        "Custom Palette"
+        "Custom Palette",
+        "Commercial MCA Navy (Cyan / Red)",
+        "Classic NIM CRT (Phosphor Green)",
+        "Classic NIM CRT (Phosphor Amber)",
+        "Clean Outline Technical (No Fill)"
     };
 
     public SpectrumColorSettings() => ApplyPreset(DefaultPreset);
@@ -187,14 +211,14 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
     public double BroadenedFillOpacity
     {
         get => _broadenedFillOpacity;
-        set => SetSliderField(ref _broadenedFillOpacity, value, 0.0, 0.65, 2);
+        set => SetSliderField(ref _broadenedFillOpacity, value, 0.0, 1.0, 2);
     }
 
     private double _broadenedLineWidth = 1.4;
     public double BroadenedLineWidth
     {
         get => _broadenedLineWidth;
-        set => SetSliderField(ref _broadenedLineWidth, value, 0.5, 5.0, 1);
+        set => SetSliderField(ref _broadenedLineWidth, value, 0.0, 5.0, 1);
     }
 
     private string _rawStrokeColorHex = "#3B82F6";
@@ -244,6 +268,26 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
     {
         get => _roiSpanFillOpacity;
         set => SetSliderField(ref _roiSpanFillOpacity, value, 0.03, 0.40, 2);
+    }
+
+    private bool _useUniformRoiColor;
+    public bool UseUniformRoiColor
+    {
+        get => _useUniformRoiColor;
+        set
+        {
+            if (SetField(ref _useUniformRoiColor, value))
+            {
+                PromoteToCustom();
+            }
+        }
+    }
+
+    private string _roiPeakColorHex = "#FF3344";
+    public string RoiPeakColorHex
+    {
+        get => _roiPeakColorHex;
+        set { if (SetColorField(ref _roiPeakColorHex, value)) OnPropertyChanged(nameof(RoiPeakColor)); }
     }
 
     private string _expectedLineColorHex = "#0284C7";
@@ -347,6 +391,11 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
         get => ParseColor(_roiLabelTextColorHex, Color.Parse("#0F172A"));
         set => RoiLabelTextColorHex = ToHexRgb(value);
     }
+    public Color RoiPeakColor
+    {
+        get => ParseColor(_roiPeakColorHex, Color.Parse("#FF3344"));
+        set => RoiPeakColorHex = ToHexRgb(value);
+    }
     public Color ExpectedLineColor
     {
         get => ParseColor(_expectedLineColorHex, Color.Parse("#0284C7"));
@@ -380,6 +429,8 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
         _preset = preset;
         _monochrome = false;
         _showGridlines = true;
+        _useUniformRoiColor = false;
+        _roiPeakColorHex = "#FF3344";
         _broadenedLineWidth = 1.6;
         _rawLineWidth = 1.1;
         _gaussianFitLineWidth = 2.0;
@@ -609,6 +660,118 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
                 _expectedBadgeBackgroundColorHex = "#21262D";
                 _expectedBadgeTextColorHex = "#F0F6FC";
                 break;
+
+            case SpectrumThemePreset.CommercialMcaNavy:
+                _figureBackgroundColorHex = "#030B2E";
+                _dataBackgroundColorHex = "#061447";
+                _axisColorHex = "#93C5FD";
+                _axisTextColorHex = "#F8FAFC";
+                _gridColorHex = "#60A5FA";
+                _gridOpacity = 0.28;
+                _legendBackgroundColorHex = "#071852";
+                _legendBorderColorHex = "#60A5FA";
+                _legendTextColorHex = "#F8FAFC";
+                _broadenedStrokeColorHex = "#00E5FF";
+                _broadenedFillColorHex = "#00E5FF";
+                _broadenedFillOpacity = 1.0;
+                _broadenedLineWidth = 0.0;
+                _rawStrokeColorHex = "#FDE047";
+                _rawLineWidth = 1.3;
+                _cursorColorHex = "#FF3344";
+                _useUniformRoiColor = true;
+                _roiPeakColorHex = "#FF3344";
+                _roiLabelTextColorHex = "#FFFFFF";
+                _roiSpanFillOpacity = 0.16;
+                _gaussianFitLineWidth = 2.4;
+                _gaussianFitOpacity = 1.0;
+                _expectedLineColorHex = "#E0F2FE";
+                _expectedBadgeBackgroundColorHex = "#0B2163";
+                _expectedBadgeTextColorHex = "#F8FAFC";
+                break;
+
+            case SpectrumThemePreset.ClassicNimCrtGreen:
+                _figureBackgroundColorHex = "#000000";
+                _dataBackgroundColorHex = "#000000";
+                _axisColorHex = "#4ADE80";
+                _axisTextColorHex = "#DCFCE7";
+                _gridColorHex = "#22C55E";
+                _gridOpacity = 0.30;
+                _legendBackgroundColorHex = "#051209";
+                _legendBorderColorHex = "#22C55E";
+                _legendTextColorHex = "#DCFCE7";
+                _broadenedStrokeColorHex = "#22E55A";
+                _broadenedFillColorHex = "#22E55A";
+                _broadenedFillOpacity = 1.0;
+                _broadenedLineWidth = 0.0;
+                _rawStrokeColorHex = "#38BDF8";
+                _rawLineWidth = 1.3;
+                _cursorColorHex = "#FF453A";
+                _useUniformRoiColor = true;
+                _roiPeakColorHex = "#FF8A00";
+                _roiLabelTextColorHex = "#F0FDF4";
+                _roiSpanFillOpacity = 0.16;
+                _gaussianFitLineWidth = 2.3;
+                _gaussianFitOpacity = 1.0;
+                _expectedLineColorHex = "#A7F3D0";
+                _expectedBadgeBackgroundColorHex = "#061C0E";
+                _expectedBadgeTextColorHex = "#ECFDF5";
+                break;
+
+            case SpectrumThemePreset.ClassicNimCrtAmber:
+                _figureBackgroundColorHex = "#050300";
+                _dataBackgroundColorHex = "#000000";
+                _axisColorHex = "#F59E0B";
+                _axisTextColorHex = "#FEF3C7";
+                _gridColorHex = "#D97706";
+                _gridOpacity = 0.30;
+                _legendBackgroundColorHex = "#120B02";
+                _legendBorderColorHex = "#D97706";
+                _legendTextColorHex = "#FEF3C7";
+                _broadenedStrokeColorHex = "#FFB000";
+                _broadenedFillColorHex = "#FFB000";
+                _broadenedFillOpacity = 1.0;
+                _broadenedLineWidth = 0.0;
+                _rawStrokeColorHex = "#38BDF8";
+                _rawLineWidth = 1.3;
+                _cursorColorHex = "#38BDF8";
+                _useUniformRoiColor = true;
+                _roiPeakColorHex = "#FF2E4C";
+                _roiLabelTextColorHex = "#FFFBEB";
+                _roiSpanFillOpacity = 0.16;
+                _gaussianFitLineWidth = 2.3;
+                _gaussianFitOpacity = 1.0;
+                _expectedLineColorHex = "#FDE68A";
+                _expectedBadgeBackgroundColorHex = "#1C1204";
+                _expectedBadgeTextColorHex = "#FFFBEB";
+                break;
+
+            case SpectrumThemePreset.CleanOutlineTechnical:
+                _figureBackgroundColorHex = "#FFFFFF";
+                _dataBackgroundColorHex = "#FFFFFF";
+                _axisColorHex = "#1E293B";
+                _axisTextColorHex = "#0F172A";
+                _gridColorHex = "#CBD5E1";
+                _gridOpacity = 0.48;
+                _legendBackgroundColorHex = "#FFFFFF";
+                _legendBorderColorHex = "#94A3B8";
+                _legendTextColorHex = "#0F172A";
+                _broadenedStrokeColorHex = "#004C99";
+                _broadenedFillColorHex = "#3B82F6";
+                _broadenedFillOpacity = 0.0;
+                _broadenedLineWidth = 1.8;
+                _rawStrokeColorHex = "#DC2626";
+                _rawLineWidth = 1.1;
+                _cursorColorHex = "#DC2626";
+                _useUniformRoiColor = false;
+                _roiPeakColorHex = "#DC2626";
+                _roiLabelTextColorHex = "#0F172A";
+                _roiSpanFillOpacity = 0.09;
+                _gaussianFitLineWidth = 2.1;
+                _gaussianFitOpacity = 0.95;
+                _expectedLineColorHex = "#0369A1";
+                _expectedBadgeBackgroundColorHex = "#F8FAFC";
+                _expectedBadgeTextColorHex = "#0F172A";
+                break;
         }
 
         OnPropertyChanged(nameof(Preset));
@@ -713,6 +876,8 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
             _gaussianFitOpacity = _gaussianFitOpacity,
             _roiLabelTextColorHex = _roiLabelTextColorHex,
             _roiSpanFillOpacity = _roiSpanFillOpacity,
+            _useUniformRoiColor = _useUniformRoiColor,
+            _roiPeakColorHex = _roiPeakColorHex,
             _expectedLineColorHex = _expectedLineColorHex,
             _expectedBadgeBackgroundColorHex = _expectedBadgeBackgroundColorHex,
             _expectedBadgeTextColorHex = _expectedBadgeTextColorHex,

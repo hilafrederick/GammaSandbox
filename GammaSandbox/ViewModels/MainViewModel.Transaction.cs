@@ -933,6 +933,7 @@ public partial class MainViewModel
         var snapshot = CreateConfigurationSnapshot();
         copy.ApplyConfigurationSnapshot(snapshot);
         copy._configurationSpectrumPhysicsSummary = SpectrumPhysicsSummary;
+        copy.AppearanceMode = AppearanceMode;
         copy.ColorSettings = ColorSettings.Clone();
         copy.SpectrumColors = SpectrumColors.Clone();
         return copy;
@@ -949,6 +950,7 @@ public partial class MainViewModel
         _spectrumColors = workingCopy.SpectrumColors.Clone();
         _spectrumColors.PropertyChanged += OnSpectrumColorsPropertyChanged;
         OnPropertyChanged(nameof(SpectrumColors));
+        ApplyAppAppearance();
         SpectrumThemeChanged?.Invoke();
         var normalized = workingCopy.CreateConfigurationWorkingCopy();
         foreach (var material in normalized.CustomMaterials)

@@ -16,45 +16,41 @@
         KeyDown="OnWindowKeyDown"
         WindowStartupLocation="CenterScreen">
 
-    <Window.Resources>
-        <SolidColorBrush x:Key="CardBackground" Color="#F8FAFC" />
-    </Window.Resources>
-
     <Window.Styles>
         <!-- Read-Only Input Styling -->
         <Style Selector="TextBox[IsReadOnly=True], TextBox:read-only">
             <Setter Property="Opacity" Value="1.0"/>
-            <Setter Property="Background" Value="#F1F5F9"/>
-            <Setter Property="Foreground" Value="#334155"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="Background" Value="{DynamicResource InputReadOnlyBackground}"/>
+            <Setter Property="Foreground" Value="{DynamicResource InputReadOnlyForeground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputReadOnlyBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Cursor" Value="Arrow"/>
         </Style>
         <Style Selector="TextBox[IsReadOnly=True]:pointerover /template/ Border#PART_BorderElement, TextBox:read-only:pointerover /template/ Border#PART_BorderElement">
-            <Setter Property="Background" Value="#F1F5F9"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="Background" Value="{DynamicResource InputReadOnlyBackground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputReadOnlyBorderBrush}"/>
         </Style>
         <Style Selector="TextBox[IsReadOnly=True]:focus /template/ Border#PART_BorderElement, TextBox:read-only:focus /template/ Border#PART_BorderElement">
-            <Setter Property="Background" Value="#F1F5F9"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="Background" Value="{DynamicResource InputReadOnlyBackground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputReadOnlyBorderBrush}"/>
         </Style>
 
         <!-- Editable Input Styling -->
         <Style Selector="TextBox[IsReadOnly=False]">
             <Setter Property="Opacity" Value="1.0"/>
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#0F172A"/>
-            <Setter Property="BorderBrush" Value="#94A3B8"/>
+            <Setter Property="Background" Value="{DynamicResource InputBackground}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Cursor" Value="IBeam"/>
         </Style>
         <Style Selector="TextBox[IsReadOnly=False]:pointerover /template/ Border#PART_BorderElement">
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="BorderBrush" Value="#64748B"/>
+            <Setter Property="Background" Value="{DynamicResource InputBackground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderHoverBrush}"/>
         </Style>
         <Style Selector="TextBox[IsReadOnly=False]:focus /template/ Border#PART_BorderElement">
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="BorderBrush" Value="#2563EB"/>
+            <Setter Property="Background" Value="{DynamicResource InputBackground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputFocusBorderBrush}"/>
         </Style>
 
         <!-- Terminal Console Log Viewer Override -->
@@ -98,7 +94,7 @@
         <!-- Tab-Local Action Bar Styling -->
         <Style Selector="Border.ActionBar">
             <Setter Property="Background" Value="{DynamicResource CardBackground}"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="6"/>
             <Setter Property="Padding" Value="8,6"/>
@@ -117,24 +113,24 @@
                 <ControlTemplate TargetType="GridSplitter">
                     <Border Background="Transparent" Height="6" VerticalAlignment="Stretch" HorizontalAlignment="Stretch">
                         <Rectangle x:Name="SplitterLine" Height="2" HorizontalAlignment="Stretch" VerticalAlignment="Center"
-                                   Fill="#CBD5E1" RadiusX="1" RadiusY="1"/>
+                                   Fill="{DynamicResource SplitterLineBrush}" RadiusX="1" RadiusY="1"/>
                     </Border>
                 </ControlTemplate>
             </Setter>
         </Style>
         <Style Selector="GridSplitter.McaSplitter:pointerover /template/ Rectangle#SplitterLine">
-            <Setter Property="Fill" Value="#94A3B8"/>
+            <Setter Property="Fill" Value="{DynamicResource SplitterHoverBrush}"/>
             <Setter Property="Height" Value="2"/>
         </Style>
         <Style Selector="GridSplitter.McaSplitter:pressed /template/ Rectangle#SplitterLine">
-            <Setter Property="Fill" Value="#64748B"/>
+            <Setter Property="Fill" Value="{DynamicResource SplitterPressedBrush}"/>
             <Setter Property="Height" Value="2"/>
         </Style>
 
         <!-- Summary Badge / Pill Styling -->
         <Style Selector="Border.HeaderBadge, Border.status-badge">
-            <Setter Property="Background" Value="#EFF6FF"/>
-            <Setter Property="BorderBrush" Value="#93C5FD"/>
+            <Setter Property="Background" Value="{DynamicResource StatusBadgeBackground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource StatusBadgeBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="8,2"/>
@@ -143,11 +139,11 @@
         <Style Selector="Border.HeaderBadge > TextBlock, Border.status-badge > TextBlock">
             <Setter Property="FontSize" Value="10.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="#1D4ED8"/>
+            <Setter Property="Foreground" Value="{DynamicResource StatusBadgeForeground}"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
         </Style>
 
-        <!-- MCA Bottom Pane Spectrometry Table: Muted, gentle neutral gray on hover and selection -->
+        <!-- MCA Bottom Pane Spectrometry Table: Muted, gentle neutral highlight on hover and selection -->
         <Style Selector="Border#McaBottomPane TabItem">
             <Setter Property="MinHeight" Value="42"/>
             <Setter Property="Padding" Value="16,8,16,2"/>
@@ -171,16 +167,16 @@
             <Setter Property="FocusAdorner" Value="{x:Null}"/>
         </Style>
         <Style Selector="Border#McaBottomPane ListBoxItem:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#F1F5F9"/>
+            <Setter Property="Background" Value="{DynamicResource TableRowHoverBackground}"/>
         </Style>
         <Style Selector="Border#McaBottomPane ListBoxItem:selected /template/ ContentPresenter">
-            <Setter Property="Background" Value="#E2E8F0"/>
+            <Setter Property="Background" Value="{DynamicResource TableRowSelectedBackground}"/>
         </Style>
         <Style Selector="Border#McaBottomPane ListBoxItem:selected:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#CBD5E1"/>
+            <Setter Property="Background" Value="{DynamicResource TableRowSelectedHoverBackground}"/>
         </Style>
         <Style Selector="Border#McaBottomPane ListBoxItem:selected:not(:focus) /template/ ContentPresenter">
-            <Setter Property="Background" Value="#E2E8F0"/>
+            <Setter Property="Background" Value="{DynamicResource TableRowSelectedBackground}"/>
         </Style>
 
         <!-- Compact ComboBox Styling: Prevents template clipping at Height="28" -->
@@ -190,9 +186,9 @@
     </Window.Styles>
 
     <!-- Clean DockPanel Root Layout: Menu on Top, 100% Client Width Central Workspace -->
-    <DockPanel Margin="0">
+    <DockPanel Margin="0" Background="{DynamicResource AppWindowBackground}">
         <!-- Top Menu Bar: Full Desktop Application Menu -->
-        <Border DockPanel.Dock="Top" Background="{DynamicResource SystemChromeLowColor}" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="8,2">
+        <Border DockPanel.Dock="Top" Background="{DynamicResource MenuBarBackground}" BorderBrush="{DynamicResource MenuBarBorderBrush}" BorderThickness="0,0,0,1" Padding="8,2">
             <Menu>
                 <!-- File Menu -->
                 <MenuItem Header="_File">
@@ -296,6 +292,30 @@
                     <MenuItem Header="_Physics Models &amp; Transport Settings..." Click="OnPhysicsSettingsClicked"/>
                 </MenuItem>
 
+                <!-- View / Appearance Menu -->
+                <MenuItem Header="_View">
+                    <MenuItem Header="App Appearance: Match MCA Spectrum (Auto)"
+                              ToggleType="CheckBox"
+                              IsChecked="{Binding IsAppearanceFollowSpectrum, Mode=OneWay}"
+                              Click="OnSetAppearanceFollowSpectrumClicked"/>
+                    <MenuItem Header="App Appearance: Light Mode"
+                              ToggleType="CheckBox"
+                              IsChecked="{Binding IsAppearanceLight, Mode=OneWay}"
+                              Click="OnSetAppearanceLightClicked"/>
+                    <MenuItem Header="App Appearance: Dark Mode"
+                              ToggleType="CheckBox"
+                              IsChecked="{Binding IsAppearanceDark, Mode=OneWay}"
+                              Click="OnSetAppearanceDarkClicked"/>
+                    <MenuItem Header="App Appearance: Follow System (OS)"
+                              ToggleType="CheckBox"
+                              IsChecked="{Binding IsAppearanceSystem, Mode=OneWay}"
+                              Click="OnSetAppearanceSystemClicked"/>
+                    <Separator/>
+                    <MenuItem Header="MCA Plot Coordinate Gridlines"
+                              ToggleType="CheckBox"
+                              IsChecked="{Binding SpectrumColors.ShowGridlines, Mode=TwoWay}"/>
+                </MenuItem>
+
                 <!-- Help Menu -->
                 <MenuItem Header="_Help">
                     <MenuItem Header="_About GammaSandbox" Click="OnAboutClicked"/>
@@ -305,8 +325,8 @@
         </Border>
 
         <!-- Shared status remains visible while initializing in any workspace. -->
-        <Border DockPanel.Dock="Bottom" Padding="12,7" Background="#F1F5F9"
-                BorderBrush="#CBD5E1" BorderThickness="0,1,0,0">
+        <Border DockPanel.Dock="Bottom" Padding="12,7" Background="{DynamicResource StatusBarBackground}"
+                BorderBrush="{DynamicResource StatusBarBorderBrush}" BorderThickness="0,1,0,0">
             <Grid ColumnDefinitions="Auto,*,Auto">
                 <ProgressBar x:Name="EngineStatusProgress" Width="100" Height="6" Margin="0,0,12,0" VerticalAlignment="Center"
                              Minimum="0" Maximum="100" Value="{Binding ProgressValue}"
@@ -320,7 +340,9 @@
         </Border>
 
         <!-- Central View Workspace Tabs: Spans 100% Client Width -->
-        <TabControl x:Name="MainTabControl" Margin="8,4,8,8" FontFamily="Segoe UI Emoji, Segoe UI, -apple-system, sans-serif">
+        <TabControl x:Name="MainTabControl" Margin="8,4,8,8"
+                    Background="{DynamicResource AppWindowBackground}"
+                    FontFamily="Segoe UI Emoji, Segoe UI, -apple-system, sans-serif">
             <TabControl.Styles>
                 <Style Selector="TabControl#MainTabControl > TabItem">
                     <Setter Property="FontSize" Value="13"/>
@@ -483,12 +505,12 @@
                                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                                         <TextBlock Text="Histories:" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding LiveHistoriesSimulatedText}" FontSize="10.5" FontWeight="Bold" Foreground="#1D4ED8" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding LiveHistoriesSimulatedText}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AppAccentTextBrush}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <TextBlock Text="•" FontSize="10" Opacity="0.4" VerticalAlignment="Center"/>
                                     <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                                         <TextBlock Text="Live s:" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding LiveEffectiveTimeText}" FontSize="10.5" FontWeight="Bold" Foreground="#059669" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding LiveEffectiveTimeText}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AppSuccessTextBrush}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
@@ -497,7 +519,7 @@
 
                     <!-- Row 1: Grouped plot display controls -->
                     <Border x:Name="McaSeriesToolbar" Grid.Row="1" Margin="0,0,0,6" Padding="10,5" Height="42"
-                            Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
+                            Background="{DynamicResource SectionCardBackground}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="6">
                         <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                                 <TextBlock Text="Spectrum" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center"/>
@@ -509,7 +531,7 @@
                                           IsChecked="{Binding ShowRawOverlay, Mode=TwoWay}" FontSize="11.5"
                                           ToolTip.Tip="Show raw, unbroadened energy deposition before detector resolution is applied"/>
                             </StackPanel>
-                            <Border Width="1" Height="20" Background="{DynamicResource SystemChromeLowColor}"/>
+                            <Border Width="1" Height="20" Background="{DynamicResource AppDividerBrush}"/>
                             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                                 <TextBlock Text="Overlays" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center"/>
                                 <CheckBox Content="ROIs"
@@ -523,7 +545,7 @@
                                           FontSize="11.5" FontWeight="SemiBold"
                                           ToolTip.Tip="Show expected gamma and X-ray emission energies with compact labels"/>
                             </StackPanel>
-                            <Border Width="1" Height="20" Background="{DynamicResource SystemChromeLowColor}"/>
+                            <Border Width="1" Height="20" Background="{DynamicResource AppDividerBrush}"/>
                             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                                 <TextBlock Text="Interaction" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center"/>
                                 <CheckBox Content="Cursor"
@@ -627,28 +649,41 @@
                             </Border>
                         </Grid>
                         <Border x:Name="McaCursorReadout" Grid.Row="1" HorizontalAlignment="Left" Margin="0,4,0,0"
-                                    Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1"
+                                    Background="{DynamicResource McaCursorBgBrush}"
+                                    BorderBrush="{DynamicResource McaCursorBorderBrush}"
+                                    BorderThickness="1"
                                     CornerRadius="13" Padding="10,2.5" Height="26"
                                     IsVisible="{Binding IsMarkerReadoutVisible}"
                                     ToolTip.Tip="Channel Cursor: Left-Click chart canvas to snap, Left/Right arrow keys to nudge (-1/+1, Shift = x10)">
+                                <Border.Resources>
+                                    <SolidColorBrush x:Key="McaCursorBgBrush" Color="#FFFFFF"/>
+                                    <SolidColorBrush x:Key="McaCursorBorderBrush" Color="#CBD5E1"/>
+                                    <SolidColorBrush x:Key="McaCursorDotBrush" Color="#DC2626"/>
+                                    <SolidColorBrush x:Key="McaCursorTitleBrush" Color="#0F172A"/>
+                                    <SolidColorBrush x:Key="McaCursorMutedBrush" Color="#64748B"/>
+                                    <SolidColorBrush x:Key="McaCursorSepBrush" Color="#CBD5E1"/>
+                                    <SolidColorBrush x:Key="McaCursorChannelBrush" Color="#0284C7"/>
+                                    <SolidColorBrush x:Key="McaCursorEnergyBrush" Color="#D97706"/>
+                                    <SolidColorBrush x:Key="McaCursorCountsBrush" Color="#059669"/>
+                                </Border.Resources>
                                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                        <Border x:Name="CursorSwatchDot" Background="#DC2626" CornerRadius="4" Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,2,0"/>
-                                        <TextBlock x:Name="CursorTitleLabel" Text="Cursor:" FontSize="11" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center"/>
+                                        <Border x:Name="CursorSwatchDot" Background="{DynamicResource McaCursorDotBrush}" CornerRadius="4" Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,2,0"/>
+                                        <TextBlock x:Name="CursorTitleLabel" Text="Cursor:" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource McaCursorTitleBrush}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                        <TextBlock x:Name="CursorChannelTitle" Text="Ch:" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center"/>
-                                        <TextBlock x:Name="CursorChannelValue" Text="{Binding MarkerChannelDisplay}" FontSize="11" FontWeight="Bold" Foreground="#0284C7" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorChannelTitle" Text="Ch:" FontSize="10.5" Foreground="{DynamicResource McaCursorMutedBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorChannelValue" Text="{Binding MarkerChannelDisplay}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource McaCursorChannelBrush}" VerticalAlignment="Center"/>
                                     </StackPanel>
-                                    <TextBlock x:Name="CursorSep1" Text="|" FontSize="10" Foreground="#CBD5E1" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="CursorSep1" Text="|" FontSize="10" Foreground="{DynamicResource McaCursorSepBrush}" VerticalAlignment="Center"/>
                                     <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                        <TextBlock x:Name="CursorEnergyTitle" Text="Energy:" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center"/>
-                                        <TextBlock x:Name="CursorEnergyValue" Text="{Binding MarkerEnergyDisplay}" FontSize="11" FontWeight="Bold" Foreground="#D97706" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorEnergyTitle" Text="Energy:" FontSize="10.5" Foreground="{DynamicResource McaCursorMutedBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorEnergyValue" Text="{Binding MarkerEnergyDisplay}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource McaCursorEnergyBrush}" VerticalAlignment="Center"/>
                                     </StackPanel>
-                                    <TextBlock x:Name="CursorSep2" Text="|" FontSize="10" Foreground="#CBD5E1" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="CursorSep2" Text="|" FontSize="10" Foreground="{DynamicResource McaCursorSepBrush}" VerticalAlignment="Center"/>
                                     <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                        <TextBlock x:Name="CursorCountsTitle" Text="Counts:" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center"/>
-                                        <TextBlock x:Name="CursorCountsValue" Text="{Binding MarkerCountsDisplay}" FontSize="11" FontWeight="Bold" Foreground="#059669" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorCountsTitle" Text="Counts:" FontSize="10.5" Foreground="{DynamicResource McaCursorMutedBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorCountsValue" Text="{Binding MarkerCountsDisplay}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource McaCursorCountsBrush}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </StackPanel>
                         </Border>
@@ -667,7 +702,8 @@
                     <Grid Grid.Row="4" Margin="0,4,0,0">
                         <Border x:Name="McaBottomPane" Padding="6,4"
                                 MinHeight="120"
-                                Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6">
+                                Background="{DynamicResource SectionCardBackground}"
+                                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="6">
                             <Grid>
                                 <TabControl x:Name="McaBottomTabControl">
                                     <TabControl.Styles>
@@ -697,8 +733,8 @@
                                 <TabItem.Header>
                                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,2,0,9">
                                         <TextBlock Text="🎯 Quantitative ROIs &amp; Peak Fitting" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center"/>
-                                        <Border Background="{DynamicResource SystemAccentColor}" Padding="6,2" CornerRadius="8" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding RoiSummaryBadge}" FontSize="10" Foreground="White" FontWeight="Bold" VerticalAlignment="Center"/>
+                                        <Border Background="{DynamicResource PrimaryBadgeBackground}" Padding="6,2" CornerRadius="8" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding RoiSummaryBadge}" FontSize="10" Foreground="{DynamicResource PrimaryBadgeForeground}" FontWeight="Bold" VerticalAlignment="Center"/>
                                         </Border>
                                     </StackPanel>
                                 </TabItem.Header>
@@ -748,7 +784,7 @@
                                         <Grid RowDefinitions="Auto,*" MinWidth="1450">
 
                                     <!-- Table Column Headers -->
-                                    <Border Grid.Row="0" Background="{DynamicResource SystemChromeLowColor}" MinHeight="34" Padding="8,6" CornerRadius="6,6,0,0">
+                                    <Border Grid.Row="0" Background="{DynamicResource TableHeaderBackground}" MinHeight="34" Padding="8,6" CornerRadius="6,6,0,0">
                                         <Grid x:Name="RoiHeaderGrid" Classes="spectrum-table-header"
                                               ColumnDefinitions="32,176,120,84,74,66,90,128,128,112,160,94,240,32">
                                             <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -781,7 +817,7 @@
                                         </ListBox.Styles>
                                         <ListBox.ItemTemplate>
                                             <DataTemplate x:DataType="models:RoiRecord">
-                                                <Border Padding="8,6" MinHeight="40" BorderBrush="{DynamicResource SystemChromeLowColor}" BorderThickness="0,0,0,1">
+                                                <Border Padding="8,6" MinHeight="40" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
                                                     <Border.ContextMenu>
                                                         <ContextMenu>
                                                             <MenuItem Header="Zoom to ROI" Click="OnZoomToRoiRowClicked"/>
@@ -883,15 +919,15 @@
                                 <TabItem.Header>
                                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,2,0,9">
                                         <TextBlock Text="📊 Expected Emission Lines &amp; Tally" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center"/>
-                                        <Border Background="#0284C7" Padding="6,2" CornerRadius="8" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding ExpectedLinesSummaryBadge}" FontSize="10" Foreground="White" FontWeight="Bold" VerticalAlignment="Center"/>
+                                        <Border Background="{DynamicResource PrimaryBadgeBackground}" Padding="6,2" CornerRadius="8" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding ExpectedLinesSummaryBadge}" FontSize="10" Foreground="{DynamicResource PrimaryBadgeForeground}" FontWeight="Bold" VerticalAlignment="Center"/>
                                         </Border>
                                     </StackPanel>
                                 </TabItem.Header>
                                 <Grid RowDefinitions="Auto,Auto,*" Margin="2,4,2,2">
                                     <Border Grid.Row="0" HorizontalAlignment="Left" Margin="0,0,0,6"
-                                            Background="#F1F5F9" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="6,1.5">
-                                        <TextBlock Text="Theoretical Nuclear Decay Data" FontSize="10.5" Foreground="#64748B"/>
+                                            Background="{DynamicResource SubtleBadgeBackground}" BorderBrush="{DynamicResource SubtleBadgeBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="6,1.5">
+                                        <TextBlock Text="Theoretical Nuclear Decay Data" FontSize="10.5" Foreground="{DynamicResource SubtleBadgeForeground}"/>
                                     </Border>
 
                                             <TextBlock Grid.Row="1" Margin="8,0,8,5" FontSize="10.5" TextWrapping="Wrap"
@@ -901,7 +937,7 @@
                                         <Grid RowDefinitions="Auto,*" MinWidth="1410">
 
                                     <!-- Table Column Headers -->
-                                    <Border Grid.Row="0" Background="{DynamicResource SystemChromeLowColor}" MinHeight="34" Padding="8,6" CornerRadius="6,6,0,0">
+                                    <Border Grid.Row="0" Background="{DynamicResource TableHeaderBackground}" MinHeight="34" Padding="8,6" CornerRadius="6,6,0,0">
                                         <Grid x:Name="ExpectedHeaderGrid" Classes="spectrum-table-header"
                                               ColumnDefinitions="32,86,96,216,108,72,112,166,128,160,94,260">
                                             <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -931,7 +967,7 @@
                                         </ListBox.Styles>
                                         <ListBox.ItemTemplate>
                                             <DataTemplate x:DataType="models:ExpectedEmissionLineItem">
-                                                <Border Padding="8,6" MinHeight="40" BorderBrush="{DynamicResource SystemChromeLowColor}" BorderThickness="0,0,0,1">
+                                                <Border Padding="8,6" MinHeight="40" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
                                                     <Border.ContextMenu>
                                                         <ContextMenu>
                                                             <MenuItem Header="Zoom to Line" Click="OnZoomToExpectedLineRowClicked"/>
@@ -982,12 +1018,12 @@
 
                                                         <!-- Net Counts -->
                                                         <TextBlock Grid.Column="8" Text="{Binding DetectedNetCountsDisplay}" FontWeight="SemiBold" FontSize="11"
-                                                                   Foreground="{DynamicResource SystemAccentColor}"
+                                                                   Foreground="{DynamicResource AppAccentTextBrush}"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
                                                         <!-- FEPE -->
                                                         <TextBlock Grid.Column="9" Text="{Binding EfficiencyDisplay}" ToolTip.Tip="{Binding EfficiencyDetails}" FontWeight="Bold" FontSize="11"
-                                                                   Foreground="#059669"
+                                                                   Foreground="{DynamicResource AppSuccessTextBrush}"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                                         <Border Grid.Column="10" Background="{Binding EfficiencyBadgeBackground}" CornerRadius="4"
                                                                 Padding="5,2" Margin="8,0,2,0" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -1029,8 +1065,8 @@
                                             Click="OnToggleBottomPaneClicked"
                                             ToolTip.Tip="Collapse spectrometry pane (expand spectrum view)">
                                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                            <TextBlock Text="&#x2014;" FontSize="11" FontWeight="Bold" Foreground="#64748B" VerticalAlignment="Center"/>
-                                            <TextBlock Text="Collapse" FontSize="10.5" FontWeight="SemiBold" Foreground="#64748B" VerticalAlignment="Center"/>
+                                            <TextBlock Text="&#x2014;" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AppTextMuted}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Collapse" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource AppTextMuted}" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>
@@ -1041,7 +1077,7 @@
                         <Border x:Name="McaCollapsedRestoreBar"
                                 Height="28" Padding="12,0"
                                 Background="{DynamicResource CardBackground}"
-                                BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="4"
+                                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="4"
                                 IsVisible="False">
                             <Button Background="Transparent" BorderThickness="0" Padding="0"
                                     HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
@@ -1051,15 +1087,15 @@
                                     ToolTip.Tip="Click to restore spectrometry pane">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <TextBlock Text="&#x25B2;" FontSize="9.5" Foreground="#2563EB" VerticalAlignment="Center"/>
-                                        <TextBlock Text="Spectrometry Quantitative ROIs &amp; Expected Lines" FontWeight="SemiBold" FontSize="11" Foreground="#1E293B" VerticalAlignment="Center"/>
-                                        <Border Background="{DynamicResource SystemAccentColor}" Padding="5,1" CornerRadius="8">
-                                            <TextBlock Text="{Binding Rois.Count, StringFormat='{}{0} Peak(s)'}" FontSize="9.5" Foreground="White" FontWeight="Bold"/>
+                                        <TextBlock Text="&#x25B2;" FontSize="9.5" Foreground="{DynamicResource AppAccentSecondaryTextBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Spectrometry Quantitative ROIs &amp; Expected Lines" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource AppTextPrimary}" VerticalAlignment="Center"/>
+                                        <Border Background="{DynamicResource PrimaryBadgeBackground}" Padding="5,1" CornerRadius="8">
+                                            <TextBlock Text="{Binding Rois.Count, StringFormat='{}{0} Peak(s)'}" FontSize="9.5" Foreground="{DynamicResource PrimaryBadgeForeground}" FontWeight="Bold"/>
                                         </Border>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                        <TextBlock Text="Restore Pane" FontSize="10.5" FontWeight="SemiBold" Foreground="#2563EB" VerticalAlignment="Center"/>
-                                        <TextBlock Text="&#x25B2;" FontSize="9" Foreground="#2563EB" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Restore Pane" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource AppAccentSecondaryTextBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="&#x25B2;" FontSize="9" Foreground="{DynamicResource AppAccentSecondaryTextBrush}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Grid>
                             </Button>
@@ -1070,7 +1106,8 @@
 
             <!-- Tab 2: 3D Particle Trajectory & Geometry Viewport -->
             <TabItem Header="🌐 3D Event Display &amp; Geometry">
-                <Grid RowDefinitions="Auto,Auto,*" Margin="4,6,4,4">
+                <Border Background="{DynamicResource ViewportTabBackdropBrush}" CornerRadius="6" Padding="4,6,4,4">
+                <Grid RowDefinitions="Auto,Auto,*">
                     <!-- Row 0: Dedicated Trajectory Simulation Run Action Bar -->
                     <Border Grid.Row="0" Classes="ActionBar" Margin="0,0,0,6" Padding="8,6" Height="42" Background="{DynamicResource CardBackground}">
                         <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
@@ -1203,11 +1240,13 @@
                                                CameraPresetSelected="On3DCameraPresetSelected"/>
                     </Grid>
                 </Grid>
+                </Border>
             </TabItem>
 
             <!-- Tab 3: 2D Geometry Schematic -->
             <TabItem Header="📐 2D Geometry Schematic">
-                <Grid Margin="4,6,4,4" ClipToBounds="True">
+                <Border Background="{DynamicResource ViewportTabBackdropBrush}" CornerRadius="6" Padding="4,6,4,4">
+                <Grid ClipToBounds="True">
                     <views:DetectorSchematicControl x:Name="DetectorSchematic"
                                                     HorizontalAlignment="Stretch"
                                                     VerticalAlignment="Stretch"/>
@@ -1218,6 +1257,7 @@
                                            Margin="0,0,0,14"
                                            ResetViewRequested="On2DResetClicked"/>
                 </Grid>
+                </Border>
             </TabItem>
 
             <!-- Tab 4: Real-time Worker Logs -->

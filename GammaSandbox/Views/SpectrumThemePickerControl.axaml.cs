@@ -1,8 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using GammaSandbox.Models;
 using GammaSandbox.ViewModels;
 
@@ -17,10 +22,15 @@ public partial class SpectrumThemePickerControl : UserControl
 
     private static readonly (string? GroupHeader, SpectrumThemePreset? Preset)[] GroupedPresets =
     {
+        ("Commercial MCA & CRT", null),
+        (null, SpectrumThemePreset.CommercialMcaNavy),
+        (null, SpectrumThemePreset.ClassicNimCrtGreen),
+        (null, SpectrumThemePreset.ClassicNimCrtAmber),
         ("Light Themes", null),
         (null, SpectrumThemePreset.CleanWhite),
         (null, SpectrumThemePreset.PaperJournal),
         (null, SpectrumThemePreset.CoolLabSlate),
+        (null, SpectrumThemePreset.CleanOutlineTechnical),
         (null, SpectrumThemePreset.MonochromePrint),
         (null, SpectrumThemePreset.ColorblindSafeLight),
         ("Dark Themes", null),
@@ -48,6 +58,7 @@ public partial class SpectrumThemePickerControl : UserControl
             [nameof(SpectrumColorSettings.BroadenedFillColorHex)] = (c => c.BroadenedFillColorHex, (c, v) => c.BroadenedFillColorHex = v),
             [nameof(SpectrumColorSettings.RawStrokeColorHex)] = (c => c.RawStrokeColorHex, (c, v) => c.RawStrokeColorHex = v),
             [nameof(SpectrumColorSettings.CursorColorHex)] = (c => c.CursorColorHex, (c, v) => c.CursorColorHex = v),
+            [nameof(SpectrumColorSettings.RoiPeakColorHex)] = (c => c.RoiPeakColorHex, (c, v) => c.RoiPeakColorHex = v),
             [nameof(SpectrumColorSettings.RoiLabelTextColorHex)] = (c => c.RoiLabelTextColorHex, (c, v) => c.RoiLabelTextColorHex = v),
             [nameof(SpectrumColorSettings.ExpectedLineColorHex)] = (c => c.ExpectedLineColorHex, (c, v) => c.ExpectedLineColorHex = v),
             [nameof(SpectrumColorSettings.ExpectedBadgeBackgroundColorHex)] = (c => c.ExpectedBadgeBackgroundColorHex, (c, v) => c.ExpectedBadgeBackgroundColorHex = v),
@@ -58,8 +69,6 @@ public partial class SpectrumThemePickerControl : UserControl
     {
         InitializeComponent();
         PopulateGroupedPresets();
-        DataContextChanged += OnDataContextChanged;
-        Unloaded += OnUnloaded;
     }
 
     private void PopulateGroupedPresets()
@@ -97,7 +106,25 @@ public partial class SpectrumThemePickerControl : UserControl
         }
     }
 
-    private void OnDataContextChanged(object? sender, EventArgs e)
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        ObserveContext();
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        ObserveContext();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        DetachSubscriptions();
+    }
+
+    private void ObserveContext()
     {
         DetachSubscriptions();
         if (DataContext is MainViewModel vm)
@@ -106,11 +133,6 @@ public partial class SpectrumThemePickerControl : UserControl
             _subscribedVm.PropertyChanged += OnViewModelPropertyChanged;
             AttachColors(vm.SpectrumColors);
         }
-    }
-
-    private void OnUnloaded(object? sender, RoutedEventArgs e)
-    {
-        DetachSubscriptions();
     }
 
     private void DetachSubscriptions()
@@ -183,6 +205,30 @@ public partial class SpectrumThemePickerControl : UserControl
         }
     }
 
+    internal Window? ResolveOwnerWindow()
+    {
+        if (TopLevel.GetTopLevel(this) is Window topWin)
+        {
+            return topWin;
+        }
+
+        if (this.FindLogicalAncestorOfType<Popup>() is { PlacementTarget: { } placementTarget }
+            && TopLevel.GetTopLevel(placementTarget) is Window placementWin)
+        {
+            return placementWin;
+        }
+
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            return desktop.Windows.FirstOrDefault(w => w.IsActive && w.IsVisible)
+                ?? (desktop.MainWindow is { IsVisible: true } mainVisible ? mainVisible : null)
+                ?? desktop.Windows.FirstOrDefault(w => w.IsVisible)
+                ?? desktop.MainWindow;
+        }
+
+        return null;
+    }
+
     private async void OnColorSwatchClicked(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not MainViewModel vm) return;
@@ -202,16 +248,26 @@ public partial class SpectrumThemePickerControl : UserControl
             originalHex,
             liveHex => accessor.Set(colors, liveHex));
 
-        Window? owner = TopLevel.GetTopLevel(this) as Window;
-        if (owner is not null)
+        Window? owner = ResolveOwnerWindow();
+        if (owner is not null && owner.IsVisible)
         {
             await dialog.ShowDialog(owner);
+            ApplyColorPickerResult(dialog, colors, accessor, originalHex, prevPreset);
         }
         else
         {
-            return;
+            dialog.Closed += (_, _) => ApplyColorPickerResult(dialog, colors, accessor, originalHex, prevPreset);
+            dialog.Show();
         }
+    }
 
+    private static void ApplyColorPickerResult(
+        ColorPickerDialog dialog,
+        SpectrumColorSettings colors,
+        (Func<SpectrumColorSettings, string> Get, Action<SpectrumColorSettings, string> Set) accessor,
+        string originalHex,
+        SpectrumThemePreset prevPreset)
+    {
         if (dialog.IsApplied)
         {
             accessor.Set(colors, dialog.ResultHex);

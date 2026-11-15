@@ -356,7 +356,7 @@ public partial class ExperimentSetupDialog
         if (_settingsIssues.Count == 0 && ValidationStatus != null)
         {
             ValidationStatus.Text = actionText;
-            ValidationStatus.Foreground = Brushes.DimGray;
+            App.BindDynamicResource(ValidationStatus, TextBlock.ForegroundProperty, "AppTextMuted");
         }
     }
 

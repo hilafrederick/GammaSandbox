@@ -13,13 +13,12 @@
         MinWidth="1040" MinHeight="620"
         WindowStartupLocation="CenterOwner">
     <Window.Resources>
-        <SolidColorBrush x:Key="CardBackground" Color="#F8FAFC" />
         <DataTemplate x:Key="MaterialDropdownItemTemplate" x:DataType="models:MaterialDropdownItem">
             <Panel>
                 <Border IsVisible="{Binding IsHeader}" 
-                        Background="{DynamicResource SystemChromeLowColor}"
+                        Background="{DynamicResource CardBackground}"
                         Padding="6,3" Margin="-4,-2" CornerRadius="3">
-                    <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource SystemAccentColor}"/>
+                    <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource AppAccentTextBrush}"/>
                 </Border>
                 <Grid IsVisible="{Binding !IsHeader}" ColumnDefinitions="*,Auto">
                     <StackPanel Grid.Column="0" Orientation="Vertical" Spacing="1">
@@ -27,8 +26,8 @@
                         <TextBlock Text="{Binding Subtitle}" FontSize="9.5" Opacity="0.6" IsVisible="{Binding Subtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                     </StackPanel>
                     <Border Grid.Column="1" IsVisible="{Binding IsCustom}" 
-                            Background="#1E3A8A" CornerRadius="3" Padding="4,1" Margin="6,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="Custom" FontSize="9" Foreground="#93C5FD" FontWeight="SemiBold"/>
+                            Background="{DynamicResource CustomPillBackground}" CornerRadius="3" Padding="4,1" Margin="6,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Custom" FontSize="9" Foreground="{DynamicResource CustomPillForeground}" FontWeight="SemiBold"/>
                     </Border>
                 </Grid>
             </Panel>
@@ -36,14 +35,14 @@
         <DataTemplate x:Key="NuclideCatalogItemTemplate" x:DataType="vm:NuclidePickerEntry">
             <Panel HorizontalAlignment="Stretch">
                 <Border IsVisible="{Binding IsHeader}"
-                        Background="{DynamicResource SystemChromeLowColor}"
+                        Background="{DynamicResource CardBackground}"
                         Padding="6,3" CornerRadius="3">
                     <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Grid.Column="0" Text="{Binding HeaderTitle}" FontWeight="Bold" FontSize="10.5"
-                                   Foreground="{DynamicResource SystemAccentColor}" VerticalAlignment="Center"/>
-                        <Border Grid.Column="1" Background="{DynamicResource SystemControlBackgroundBaseLowBrush}"
+                                   Foreground="{DynamicResource AppAccentTextBrush}" VerticalAlignment="Center"/>
+                        <Border Grid.Column="1" Background="{DynamicResource SubtleBadgeBackground}"
                                 CornerRadius="8" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding HeaderCountText}" FontSize="9.5" Opacity="0.75" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding HeaderCountText}" FontSize="9.5" Foreground="{DynamicResource SubtleBadgeForeground}" VerticalAlignment="Center"/>
                         </Border>
                     </Grid>
                 </Border>
@@ -95,28 +94,28 @@
             <Setter Property="Opacity" Value="0.72"/>
         </Style>
         <Style Selector="TextBlock.nuclide-status.empty">
-            <Setter Property="Foreground" Value="#B45309"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppWarningTextBrush}"/>
             <Setter Property="Opacity" Value="1"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
         <Style Selector="TextBox[IsReadOnly=True], TextBox:read-only">
             <Setter Property="Opacity" Value="1.0"/>
-            <Setter Property="Background" Value="#F1F5F9"/>
-            <Setter Property="Foreground" Value="#334155"/>
-            <Setter Property="BorderBrush" Value="#CBD5E1"/>
+            <Setter Property="Background" Value="{DynamicResource InputReadOnlyBackground}"/>
+            <Setter Property="Foreground" Value="{DynamicResource InputReadOnlyForeground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputReadOnlyBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Cursor" Value="Arrow"/>
         </Style>
         <Style Selector="TextBox[IsReadOnly=False]">
             <Setter Property="Opacity" Value="1.0"/>
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#0F172A"/>
-            <Setter Property="BorderBrush" Value="#94A3B8"/>
+            <Setter Property="Background" Value="{DynamicResource InputBackground}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
         </Style>
         <Style Selector="Border.status-badge">
-            <Setter Property="Background" Value="#EFF6FF"/>
-            <Setter Property="BorderBrush" Value="#BFDBFE"/>
+            <Setter Property="Background" Value="{DynamicResource StatusBadgeBackground}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource StatusBadgeBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="8,2"/>
@@ -125,7 +124,7 @@
         <Style Selector="Border.status-badge > TextBlock">
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="#1D4ED8"/>
+            <Setter Property="Foreground" Value="{DynamicResource StatusBadgeForeground}"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
         </Style>
         <Style Selector="TabItem">
@@ -141,16 +140,16 @@
         </Style>
     </Window.Styles>
 
-    <DockPanel Margin="0" Background="{DynamicResource SystemChromeLowColor}">
+    <DockPanel Margin="0" Background="{DynamicResource AppDialogBackground}">
         <!-- Top Dialog Header & User Templates Bar -->
-        <Border DockPanel.Dock="Top" Background="{DynamicResource SystemChromeLowColor}" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1" Padding="20,10">
+        <Border DockPanel.Dock="Top" Background="{DynamicResource MenuBarBackground}" BorderBrush="{DynamicResource MenuBarBorderBrush}" BorderThickness="0,0,0,1" Padding="20,10">
             <StackPanel Spacing="8">
                 <StackPanel Spacing="2">
                     <TextBlock Text="&#x1F6E0;&#xFE0F; Experiment Setup &amp; Hardware Configuration" FontSize="18" FontWeight="Bold"/>
                     <TextBlock Text="Configure radiation source emissions, detector crystals, environmental shielding, and Monte Carlo acquisition parameters."
                                FontSize="11.5" Opacity="0.75"/>
                 </StackPanel>
-                <Border x:Name="UserTemplatesBar" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6" Padding="10,6" IsEnabled="{Binding CanEditParameters}">
+                <Border x:Name="UserTemplatesBar" Background="{DynamicResource DialogSectionBackground}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10,6" IsEnabled="{Binding CanEditParameters}">
                     <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="5">
                         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="User Templates" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -180,7 +179,7 @@
         </Border>
 
         <!-- Bottom Dialog Action Footer -->
-        <Border DockPanel.Dock="Bottom" Background="{DynamicResource SystemChromeLowColor}" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="20,12">
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource StatusBarBackground}" BorderBrush="{DynamicResource StatusBarBorderBrush}" BorderThickness="0,1,0,0" Padding="20,12">
             <Grid ColumnDefinitions="*,Auto">
                 <TextBlock x:Name="ValidationStatus" Grid.Column="0" Text="Changes are buffered. Save commits; Cancel discards."
                            VerticalAlignment="Center" FontSize="11" TextWrapping="Wrap" Margin="0,0,12,0"/>
@@ -200,7 +199,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,10,0">
                     <StackPanel Spacing="14" Margin="4,8,4,8" IsEnabled="{Binding CanEditParameters}">
                         <!-- Scoped Source Templates -->
-                        <Border Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,8">
+                        <Border Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="12,8">
                             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                     <TextBlock Text="Source Configuration Templates" FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource SystemAccentColor}"/>
@@ -211,7 +210,7 @@
                             </Grid>
                         </Border>
                         <!-- Emission Mode Tabs -->
-                        <Border x:Name="SourceEmissionSection" Classes="settings-section collapsible-source" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border x:Name="SourceEmissionSection" Classes="settings-section collapsible-source" Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Mode Selection &amp; Emission Source" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
                                 <TabControl SelectedIndex="{Binding SelectedEmissionModeIndex}" Padding="0,6,0,0">
@@ -219,7 +218,7 @@
                                     <TabItem Header="☢️ Decay Mixture" FontSize="12">
                                         <StackPanel Spacing="10" Margin="0,8,0,0">
                                             <!-- Active Nuclides in Source (Top: Always shows current simulation mixture first) -->
-                                            <Border x:Name="ActiveNuclidesCard" Tag="ActiveNuclides" Classes="settings-section" Background="{DynamicResource SystemChromeLowColor}" Padding="10,8" CornerRadius="6" BorderBrush="#CBD5E1" BorderThickness="1">
+                                            <Border x:Name="ActiveNuclidesCard" Tag="ActiveNuclides" Classes="settings-section" Background="{DynamicResource CardBackground}" Padding="10,8" CornerRadius="6" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
                                                 <StackPanel Spacing="6">
                                                     <Grid ColumnDefinitions="*,Auto,Auto" Margin="2,0,2,2">
                                                         <TextBlock Grid.Column="0" Text="Active Nuclides in Source:" FontWeight="SemiBold" FontSize="11.5" Opacity="0.88" VerticalAlignment="Center"/>
@@ -258,7 +257,7 @@
                                                         <ItemsControl ItemsSource="{Binding ActiveNuclides}">
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate x:DataType="models:SourceNuclideItem">
-                                                                    <Border Background="{DynamicResource CardBackground}" BorderBrush="#CBD5E1" BorderThickness="1"
+                                                                    <Border Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
                                                                             CornerRadius="6" Padding="10,6" Margin="0,2,0,3">
                                                                         <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                                                                             <!-- Toggle Checkbox -->
@@ -270,10 +269,10 @@
                                                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                                                                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                                                                     <TextBlock Text="{Binding Nuclide.Name}" FontWeight="Bold" FontSize="12.5" VerticalAlignment="Center"/>
-                                                                                    <Border Background="#F1F5F9" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="10" Padding="7,1.5" VerticalAlignment="Center">
+                                                                                    <Border Background="{DynamicResource SubtleBadgeBackground}" BorderBrush="{DynamicResource SubtleBadgeBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="7,1.5" VerticalAlignment="Center">
                                                                                         <StackPanel Orientation="Horizontal" Spacing="4">
-                                                                                            <TextBlock Text="t&#x00BD;:" FontSize="9.5" FontWeight="SemiBold" Foreground="#64748B"/>
-                                                                                            <TextBlock Text="{Binding Nuclide.HalfLifeDisplay}" FontSize="10" FontWeight="SemiBold" Foreground="#334155"/>
+                                                                                            <TextBlock Text="t&#x00BD;:" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AppTextMuted}"/>
+                                                                                            <TextBlock Text="{Binding Nuclide.HalfLifeDisplay}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AppTextSecondary}"/>
                                                                                         </StackPanel>
                                                                                     </Border>
                                                                                 </StackPanel>
@@ -300,16 +299,16 @@
                                                         </ItemsControl>
                                                     </ScrollViewer>
                                                     <Border x:Name="EmptyActiveNuclidesNotice" IsVisible="{Binding HasNoActiveNuclides}"
-                                                            Background="#FFFBEB" BorderBrush="#F59E0B" BorderThickness="1"
+                                                            Background="{DynamicResource WarningBannerBackground}" BorderBrush="{DynamicResource WarningBannerBorderBrush}" BorderThickness="1"
                                                             CornerRadius="5" Padding="10,8">
                                                         <TextBlock Text="No radionuclides in source — add at least one below or load a preset template to save."
-                                                                   FontSize="11" FontWeight="SemiBold" Foreground="#92400E" TextWrapping="Wrap"/>
+                                                                   FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource WarningBannerForeground}" TextWrapping="Wrap"/>
                                                     </Border>
                                                 </StackPanel>
                                             </Border>
 
                                             <!-- Add Nuclide to Source Catalog (Below Active Nuclides: search, filter, and click + Add) -->
-                                            <Border Background="{DynamicResource SystemChromeLowColor}" Padding="10,8" CornerRadius="6" BorderBrush="#CBD5E1" BorderThickness="1">
+                                            <Border Background="{DynamicResource CardBackground}" Padding="10,8" CornerRadius="6" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
                                                 <StackPanel Spacing="6">
                                                     <Grid ColumnDefinitions="*,Auto">
                                                         <TextBlock Grid.Column="0" Text="Add Nuclide to Source:" FontSize="11.5" FontWeight="SemiBold" Opacity="0.88" VerticalAlignment="Center"/>
@@ -320,7 +319,7 @@
                                                         <ComboBox x:Name="NuclideCategoryFilterComboBox" Grid.Column="0"
                                                                   Width="206" Height="32" MinHeight="32" Margin="0,0,6,0"
                                                                   Padding="10,0,0,0" FontSize="11.5"
-                                                                  Background="#FFFFFF" BorderBrush="#94A3B8" BorderThickness="1" CornerRadius="4"
+                                                                  Background="{DynamicResource InputBackground}" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" CornerRadius="4"
                                                                   VerticalAlignment="Center" VerticalContentAlignment="Center"
                                                                   ItemsSource="{Binding NuclideCategoryOptions}"
                                                                   SelectedItem="{Binding SelectedNuclideCategoryFilter, Mode=TwoWay}"
@@ -345,7 +344,7 @@
                                                                 VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                                                 ToolTip.Tip="Clear nuclide search filter"/>
                                                     </Grid>
-                                                    <Border Background="{DynamicResource CardBackground}" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="5">
+                                                    <Border Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="5">
                                                         <Grid>
                                                             <ListBox x:Name="NuclidePickerList"
                                                                      Classes="nuclide-picker"
@@ -390,7 +389,7 @@
                                             </Grid>
 
                                             <!-- Metrics Box -->
-                                            <Border Background="{DynamicResource SystemChromeLowColor}" Padding="10,8" CornerRadius="6">
+                                            <Border Background="{DynamicResource CardBackground}" Padding="10,8" CornerRadius="6">
                                                 <StackPanel Spacing="5">
                                                     <Grid ColumnDefinitions="*,Auto">
                                                         <TextBlock Grid.Column="0" Text="Activity at Measurement:" FontSize="11.5" Opacity="0.8"/>
@@ -445,7 +444,7 @@
                                             </Grid>
 
                                             <!-- Discrete Lines Table -->
-                                            <Border Background="{DynamicResource SystemChromeLowColor}" Padding="8,6" CornerRadius="6" MaxHeight="160" BorderBrush="#CBD5E1" BorderThickness="1">
+                                            <Border Background="{DynamicResource CardBackground}" Padding="8,6" CornerRadius="6" MaxHeight="160" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
                                                 <ScrollViewer>
                                                     <StackPanel Spacing="4">
                                                         <Grid ColumnDefinitions="85,90,*,32" Margin="0,0,0,3">
@@ -501,7 +500,7 @@
                                                     </ComboBox.ItemTemplate>
                                                 </ComboBox>
                                             </StackPanel>
-                                            <Border Background="{DynamicResource SystemChromeLowColor}" Padding="8,5" CornerRadius="4">
+                                            <Border Background="{DynamicResource CardBackground}" Padding="8,5" CornerRadius="4">
                                                 <Grid ColumnDefinitions="*,Auto">
                                                     <TextBlock Grid.Column="0" Text="Defined Energy Bins:" FontSize="11" Opacity="0.8"/>
                                                     <TextBlock Grid.Column="1" Text="{Binding SpectrumEnergyRangeText}" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource SystemAccentColor}"/>
@@ -521,7 +520,7 @@
                         </Border>
 
                         <!-- Sample Container & Geometry Setup -->
-                        <Border x:Name="SourceSampleSection" Classes="settings-section collapsible-source" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border x:Name="SourceSampleSection" Classes="settings-section collapsible-source" Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="📦 Sample Container &amp; Volumetric Geometry" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
 
@@ -568,20 +567,20 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <Border Background="{DynamicResource SystemChromeLowColor}" Padding="8,5" CornerRadius="4">
+                                <Border Background="{DynamicResource CardBackground}" Padding="8,5" CornerRadius="4">
                                     <TextBlock Text="{Binding ContainerInfoText}" FontSize="11" TextWrapping="Wrap" Opacity="0.9"/>
                                 </Border>
 
                                 <!-- Well Cavity Placement Configuration (Visible for Well-Type Detectors) -->
-                                <Border Background="{DynamicResource SystemChromeLowColor}" CornerRadius="6" Padding="10,8"
+                                <Border Background="{DynamicResource CardBackground}" CornerRadius="6" Padding="10,8"
                                         IsVisible="{Binding CanBeInWell}">
                                     <StackPanel Spacing="6">
                                         <CheckBox Tag="SourceInWell" Content="Place Sample Inside Well Cavity (4π Geometry)"
                                                   IsChecked="{Binding SourceInWell, Mode=TwoWay}"
                                                   FontSize="11.5" FontWeight="SemiBold"/>
-                                        <Border Background="#FEF3C7" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="4" Padding="8,5"
+                                        <Border Background="{DynamicResource WarningBannerBackground}" BorderBrush="{DynamicResource WarningBannerBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"
                                                 IsVisible="{Binding IsVialExceedingWell}">
-                                            <TextBlock Text="{Binding VialWellWarningNote}" FontSize="11" Foreground="#92400E" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding VialWellWarningNote}" FontSize="11" Foreground="{DynamicResource WarningBannerForeground}" TextWrapping="Wrap"/>
                                         </Border>
                                     </StackPanel>
                                 </Border>
@@ -599,7 +598,7 @@
                                 </Grid>
 
                                 <!-- Encapsulation & Calibration Check Source Mount Group -->
-                                <Border Classes="settings-section" Background="{DynamicResource SystemChromeLowColor}" CornerRadius="6" Padding="10,8" Margin="0,2,0,0" IsVisible="{Binding IsPointDisk}">
+                                <Border Classes="settings-section" Background="{DynamicResource CardBackground}" CornerRadius="6" Padding="10,8" Margin="0,2,0,0" IsVisible="{Binding IsPointDisk}">
                                     <StackPanel Spacing="8">
                                         <Grid ColumnDefinitions="*,Auto">
                                             <TextBlock Grid.Column="0" Text="🛡️ Physical Encapsulation &amp; Check Source Mount" FontWeight="SemiBold" FontSize="11.5" VerticalAlignment="Center"/>
@@ -607,7 +606,7 @@
                                         </Grid>
 
                                         <!-- Specs Summary of Selected Form Factor (Visible when !IsCustomEncapsulation) -->
-                                        <Border Background="{DynamicResource CardBackground}" BorderBrush="#CBD5E1" BorderThickness="1"
+                                        <Border Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
                                                 CornerRadius="6" Padding="10,8" IsVisible="{Binding !IsCustomEncapsulation}">
                                             <StackPanel Spacing="6">
                                                 <TextBlock Text="{Binding SelectedEncapsulationPreset.Subtitle}" FontSize="10.5" Opacity="0.8" TextWrapping="Wrap"/>
@@ -658,7 +657,7 @@
                                             <TextBlock Text="Custom Multi-Layer Stack Dimensions &amp; Materials" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource SystemAccentColor}"/>
 
                                             <!-- Layer 1: Mount Body / Outer Capsule Ring -->
-                                            <Border Classes="settings-section" Background="{DynamicResource CardBackground}" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                                            <Border Classes="settings-section" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8">
                                                 <StackPanel Spacing="5">
                                                     <TextBlock Text="1. Mount Body / Outer Capsule" FontWeight="SemiBold" FontSize="10.5" Opacity="0.85"/>
                                                     <Grid ColumnDefinitions="2*,*,*">
@@ -683,7 +682,7 @@
                                             </Border>
 
                                             <!-- Layer 2: Central Recessed Well & Plug Seal -->
-                                            <Border Classes="settings-section" Background="{DynamicResource CardBackground}" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                                            <Border Classes="settings-section" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8">
                                                 <StackPanel Spacing="5">
                                                     <TextBlock Text="2. Central Recessed Well &amp; Seal Plug" FontWeight="SemiBold" FontSize="10.5" Opacity="0.85"/>
                                                     <Grid ColumnDefinitions="2*,*,*">
@@ -707,7 +706,7 @@
                                             </Border>
 
                                             <!-- Layer 3: Active Radioactive Core Deposit -->
-                                            <Border Classes="settings-section" Background="{DynamicResource CardBackground}" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                                            <Border Classes="settings-section" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8">
                                                 <StackPanel Spacing="5">
                                                     <TextBlock Text="3. Active Radioactive Core / Deposit Spot" FontWeight="SemiBold" FontSize="10.5" Opacity="0.85"/>
                                                     <Grid ColumnDefinitions="*,*">
@@ -724,7 +723,7 @@
                                             </Border>
 
                                             <!-- Layer 4: Front Window & Rear Backing Layers -->
-                                            <Border Classes="settings-section" Background="{DynamicResource CardBackground}" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                                            <Border Classes="settings-section" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8">
                                                 <StackPanel Spacing="5">
                                                     <TextBlock Text="4. Front Entrance Window &amp; Rear Backing Substrate" FontWeight="SemiBold" FontSize="10.5" Opacity="0.85"/>
                                                     <Grid ColumnDefinitions="*,*,*,*">
@@ -866,7 +865,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,10,0">
                     <StackPanel Spacing="14" Margin="4,8,4,8" IsEnabled="{Binding CanEditParameters}">
                         <!-- Detector Presets & Core Crystal Geometry -->
-                        <Border x:Name="DetectorPresetSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border x:Name="DetectorPresetSection" Classes="settings-section" Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Detector Model Preset &amp; Topology" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
                                 <WrapPanel Orientation="Horizontal">
@@ -894,7 +893,7 @@
                                             </DataTemplate>
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
-                                    <TextBlock Text="{Binding DetectorPresetAvailabilityMessage}" TextWrapping="Wrap" Foreground="#B91C1C"/>
+                                    <TextBlock Text="{Binding DetectorPresetAvailabilityMessage}" TextWrapping="Wrap" Foreground="{DynamicResource AppDangerTextBrush}"/>
                                 </StackPanel>
 
                                 <TextBlock Text="{Binding DetectorTechnicalSummary}" TextWrapping="Wrap" FontSize="11"/>
@@ -945,7 +944,7 @@
                         </Border>
 
                         <!-- Housing, Entrance Window & Optical Layers -->
-                        <Border x:Name="DetectorHousingSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border x:Name="DetectorHousingSection" Classes="settings-section" Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Housing, Window &amp; Optical Layers" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
                                 <Grid ColumnDefinitions="*,*,*">
@@ -990,7 +989,7 @@
                             </StackPanel>
                         </Border>
 
-                        <Border x:Name="DetectorDeadLayersSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10" IsVisible="{Binding ShowDetectorDeadLayers}">
+                        <Border x:Name="DetectorDeadLayersSection" Classes="settings-section" Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="12,10" IsVisible="{Binding ShowDetectorDeadLayers}">
                             <StackPanel Spacing="8">
                                 <TextBlock Text="Active Volume &amp; Dead Layers" FontWeight="Bold" FontSize="13"/>
                                 <TextBlock Text="Inactive material remains in the detector, but energy deposited there is excluded from active scoring." TextWrapping="Wrap" FontSize="11"/>
@@ -1013,7 +1012,7 @@
                         </Border>
 
                         <!-- Well-Type Specific Parameters -->
-                        <Border x:Name="DetectorWellSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10" IsVisible="{Binding IsWellType}">
+                        <Border x:Name="DetectorWellSection" Classes="settings-section" Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="12,10" IsVisible="{Binding IsWellType}">
                             <StackPanel Spacing="8">
                                 <TextBlock Text="Well Cavity &amp; Protective Liner" FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource SystemAccentColor}"/>
                                 <Grid ColumnDefinitions="*,*,*,*">
@@ -1042,17 +1041,17 @@
                                         </Grid>
                                     </StackPanel>
                                 </Grid>
-                                <Border Background="#FEF3C7" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="4" Padding="8,5"
+                                <Border Background="{DynamicResource WarningBannerBackground}" BorderBrush="{DynamicResource WarningBannerBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"
                                         IsVisible="{Binding IsVialExceedingWell}">
-                                    <TextBlock Text="{Binding VialWellWarningNote}" FontSize="11" Foreground="#92400E" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding VialWellWarningNote}" FontSize="11" Foreground="{DynamicResource WarningBannerForeground}" TextWrapping="Wrap"/>
                                 </Border>
                             </StackPanel>
                         </Border>
 
                         <!-- Coaxial HPGe Specific Parameters -->
-                        <Border x:Name="DetectorCoaxialSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10" IsVisible="{Binding IsCoaxial}">
+                        <Border x:Name="DetectorCoaxialSection" Classes="settings-section" Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="12,10" IsVisible="{Binding IsCoaxial}">
                             <StackPanel Spacing="8">
-                                <TextBlock Text="Coaxial Bore, Bulletization &amp; Contact" FontWeight="Bold" FontSize="12.5" Foreground="#7C3AED"/>
+                                <TextBlock Text="Coaxial Bore, Bulletization &amp; Contact" FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource AccentVioletTextBrush}"/>
                                 <Grid ColumnDefinitions="*,*,*,*" RowDefinitions="Auto,Auto">
                                     <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,4,4" Spacing="2">
                                         <TextBlock Text="Core Radius (mm):" FontSize="10.5" Opacity="0.8"/>
@@ -1083,7 +1082,7 @@
                         </Border>
 
                         <!-- Master Placement Offsets -->
-                        <Border x:Name="DetectorPlacementSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border x:Name="DetectorPlacementSection" Classes="settings-section" Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="8">
                                 <TextBlock Text="📐 Master Assembly Spatial Placement &amp; Orientation" FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource SystemAccentColor}"/>
                                 <Grid ColumnDefinitions="*,*,*,*,*">
@@ -1112,7 +1111,7 @@
                         </Border>
 
                         <!-- Energy Resolution Broadening Model -->
-                        <Border x:Name="DetectorResolutionSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border x:Name="DetectorResolutionSection" Classes="settings-section" Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="8">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBlock Grid.Column="0" Text="⚡ Energy Resolution Broadening Model" FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource SystemAccentColor}"/>
@@ -1121,7 +1120,7 @@
                                     </Border>
                                 </Grid>
 
-                                <Border Background="{DynamicResource SystemChromeLowColor}" Padding="8,6" CornerRadius="4">
+                                <Border Background="{DynamicResource CardBackground}" Padding="8,6" CornerRadius="4">
                                     <Grid ColumnDefinitions="*,Auto">
                                         <TextBlock Grid.Column="0" Text="Evaluated Resolution @ 661.7 keV:" FontSize="11" Opacity="0.8"/>
                                         <TextBlock Grid.Column="1" Text="{Binding ResolutionReadoutText}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource SystemAccentColor}"/>
@@ -1156,7 +1155,7 @@
             <TabItem x:Name="EnvironmentTab" Header="🛡️ Environment">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,10,0">
                     <StackPanel Spacing="14" Margin="4,8,4,8" IsEnabled="{Binding CanEditParameters}">
-                        <Border Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border Classes="settings-section" Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Shielding Castle &amp; Surrounding Medium" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
 
@@ -1195,7 +1194,7 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <Border Background="{DynamicResource SystemChromeLowColor}" Padding="8,6" CornerRadius="4">
+                                <Border Background="{DynamicResource CardBackground}" Padding="8,6" CornerRadius="4">
                                     <TextBlock Text="{Binding EnvironmentPhysicsNote}" FontSize="11" TextWrapping="Wrap" Opacity="0.9"/>
                                 </Border>
 
@@ -1307,7 +1306,7 @@
                         </Border>
 
                         <!-- Custom 3D Environment Primitives Editor -->
-                        <Border x:Name="CustomObjectsSection" Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border x:Name="CustomObjectsSection" Classes="settings-section" Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="10">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -1335,16 +1334,16 @@
                                 <Border x:Name="CustomObjectsValidationBanner"
                                         Tag="EnvironmentCustomObjects"
                                         IsVisible="False"
-                                        Background="#FEF2F2"
-                                        BorderBrush="#DC2626"
+                                        Background="{DynamicResource ErrorBannerBackground}"
+                                        BorderBrush="{DynamicResource ErrorBannerBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="5"
                                         Padding="10,7">
-                                    <TextBlock x:Name="CustomObjectsValidationText" Foreground="#991B1B" FontSize="11" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="CustomObjectsValidationText" Foreground="{DynamicResource ErrorBannerForeground}" FontSize="11" TextWrapping="Wrap"/>
                                 </Border>
 
                                 <!-- Object List -->
-                                <Border Background="{DynamicResource SystemChromeLowColor}" CornerRadius="6" Padding="4" MinHeight="52">
+                                <Border Background="{DynamicResource CardBackground}" CornerRadius="6" Padding="4" MinHeight="52">
                                     <Grid>
                                         <ListBox x:Name="CustomObjectsList"
                                                  ItemsSource="{Binding EnvironmentCustomObjects}"
@@ -1360,7 +1359,7 @@
                                                                   VerticalAlignment="Center" ToolTip.Tip="Include object in Geant4 transport &amp; views"/>
                                                         <Border Grid.Column="1" Width="14" Height="14" CornerRadius="3"
                                                                 Background="{Binding SafeColorHex}"
-                                                                BorderBrush="#64748B" BorderThickness="1"
+                                                                BorderBrush="{DynamicResource SwatchBorderBrush}" BorderThickness="1"
                                                                 Margin="6,0,8,0" VerticalAlignment="Center"/>
                                                         <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
                                                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
@@ -1372,7 +1371,7 @@
                                                                 <TextBlock Text="{Binding ZMm, StringFormat='Z {0:0.#}'}" FontSize="10" Opacity="0.72"/>
                                                             </StackPanel>
                                                         </StackPanel>
-                                                        <Border Grid.Column="3" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center" Margin="6,0,0,0">
+                                                        <Border Grid.Column="3" Background="{DynamicResource DialogSectionBackground}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center" Margin="6,0,0,0">
                                                             <TextBlock Text="{Binding MaterialId}" FontSize="10" Opacity="0.88"/>
                                                         </Border>
                                                     </Grid>
@@ -1390,7 +1389,7 @@
                                 <!-- Selected Object Inspector -->
                                 <Border x:Name="CustomObjectInspector"
                                         IsVisible="{Binding HasSelectedCustomObject}"
-                                        Background="{DynamicResource SystemChromeLowColor}"
+                                        Background="{DynamicResource CardBackground}"
                                         CornerRadius="6"
                                         Padding="10,9">
                                     <StackPanel Spacing="9">
@@ -1412,7 +1411,7 @@
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <Button x:Name="CustomObjectColorButton"
                                                             Width="32" Height="30" CornerRadius="5"
-                                                            BorderBrush="#64748B" BorderThickness="1"
+                                                            BorderBrush="{DynamicResource SwatchBorderBrush}" BorderThickness="1"
                                                             Background="{Binding SelectedCustomObjectSwatchColorHex}"
                                                             Click="OnPickCustomObjectColorClicked"
                                                             ToolTip.Tip="Pick display color (2D/3D viewport only)"/>
@@ -1461,10 +1460,10 @@
                                         <!-- Unresolved Custom Material Warning -->
                                         <Border x:Name="UnresolvedCustomObjectMaterialBanner"
                                                 IsVisible="{Binding HasUnresolvedCustomObjectMaterial}"
-                                                Background="#FEF3C7" BorderBrush="#D97706" BorderThickness="1"
+                                                Background="{DynamicResource WarningBannerBackground}" BorderBrush="{DynamicResource WarningBannerBorderBrush}" BorderThickness="1"
                                                 CornerRadius="4" Padding="8,5">
                                             <TextBlock Text="{Binding SelectedCustomObjectUnresolvedMaterialText}"
-                                                       Foreground="#92400E" FontSize="11" TextWrapping="Wrap"/>
+                                                       Foreground="{DynamicResource WarningBannerForeground}" FontSize="11" TextWrapping="Wrap"/>
                                         </Border>
 
                                         <!-- Shape-Specific Dimensions -->
@@ -1645,7 +1644,7 @@
             <!-- Tab 4: Materials & Media Manager -->
             <TabItem x:Name="MaterialsTab" Header="🧪 Materials &amp; Media">
                 <Grid Margin="4,8" ColumnDefinitions="265,*" ColumnSpacing="10">
-                    <Border x:Name="MaterialLibrarySection" Grid.Column="0" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="10,10">
+                    <Border x:Name="MaterialLibrarySection" Grid.Column="0" Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="10,10">
                         <Grid RowDefinitions="Auto,Auto,Auto,*">
                             <StackPanel Grid.Row="0" Spacing="2" Margin="0,0,0,8">
                                 <TextBlock Text="Material Library" FontWeight="Bold" FontSize="13"/>
@@ -1679,7 +1678,7 @@
                             </Grid>
                         </Grid>
                     </Border>
-                    <Border Grid.Column="1" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="14,12">
+                    <Border Grid.Column="1" Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="14,12">
                         <Grid>
                             <Grid x:Name="CustomMaterialEditor" IsVisible="{Binding IsCustomMaterialSelected}" RowDefinitions="Auto,Auto,Auto,*">
                                 <StackPanel Grid.Row="0" Spacing="8" Margin="0,0,0,10">
@@ -1702,7 +1701,7 @@
                                         </StackPanel>
                                     </Grid>
                                 </StackPanel>
-                                <Border Grid.Row="1" Background="{DynamicResource SystemChromeLowColor}" BorderBrush="{DynamicResource SystemAccentColor}" BorderThickness="3,0,0,0" CornerRadius="6" Padding="10,8" Margin="0,0,0,10">
+                                <Border Grid.Row="1" Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource SystemAccentColor}" BorderThickness="3,0,0,0" CornerRadius="6" Padding="10,8" Margin="0,0,0,10">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                         <StackPanel Grid.Column="0" Spacing="3">
                                             <TextBlock Text="Composition · Relative Weight (Mass Ratio)" FontWeight="SemiBold" FontSize="12"/>
@@ -1712,7 +1711,7 @@
                                         <Button Grid.Column="1" Content="+ Add element" Click="OnAddElementClicked" VerticalAlignment="Center" Padding="10,6" FontWeight="SemiBold"/>
                                     </Grid>
                                 </Border>
-                                <Border Grid.Row="2" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,5" Margin="0,0,0,4">
+                                <Border Grid.Row="2" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,5" Margin="0,0,0,4">
                                     <Grid ColumnDefinitions="*,82,82,28" ColumnSpacing="6">
                                         <TextBlock Grid.Column="0" Text="Element" FontSize="11" FontWeight="SemiBold" Opacity="0.85"/>
                                         <TextBlock Grid.Column="1" Text="Rel. Weight" FontSize="11" FontWeight="SemiBold" TextAlignment="Right" Opacity="0.85" ToolTip.Tip="Relative mass/weight value (either wt% or arbitrary mass ratio parts; normalized by weight on Save)."/>
@@ -1729,7 +1728,7 @@
                                                     </ComboBox>
                                                     <TextBox Classes="material-amount" Tag="MassFractionPercent" Grid.Column="1" Text="{Binding MassFractionPercent, Mode=TwoWay}" TextAlignment="Right" ToolTip.Tip="Relative weight / mass fraction input"/>
                                                     <TextBlock Grid.Column="2" Text="{Binding EffectiveMassFractionText}" TextAlignment="Right" VerticalAlignment="Center" FontSize="11.5" FontWeight="Medium" Opacity="0.9"/>
-                                                    <Button Grid.Column="3" Content="✕" Click="OnRemoveElementClicked" Tag="{Binding}" Padding="3,0" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#DC2626" Background="Transparent" ToolTip.Tip="Remove element"/>
+                                                    <Button Grid.Column="3" Content="✕" Click="OnRemoveElementClicked" Tag="{Binding}" Padding="3,0" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AppDangerTextBrush}" Background="Transparent" ToolTip.Tip="Remove element"/>
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
@@ -1754,7 +1753,7 @@
             <TabItem x:Name="AcquisitionTab" Header="⚙️ Acquisition &amp; MCA">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,10,0">
                     <StackPanel Spacing="14" Margin="4,8,4,8" IsEnabled="{Binding CanEditParameters}">
-                        <Border Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12,10">
+                        <Border Classes="settings-section" Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="12,10">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Monte Carlo Execution &amp; MCA Calibration" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource SystemAccentColor}"/>
                                 <TextBlock Text="Batch increment:" FontSize="11"/>
@@ -1797,13 +1796,13 @@
                                 </StackPanel>
 
                                 <!-- Energy Bin Width & Gain Presets -->
-                                <Border Background="{DynamicResource SystemChromeLowColor}" Padding="10,8" CornerRadius="6">
+                                <Border Background="{DynamicResource CardBackground}" Padding="10,8" CornerRadius="6">
                                     <Grid ColumnDefinitions="Auto,*,Auto">
                                         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                             <TextBlock Text="ΔE Bin Width:" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                            <Border Background="#1E293B" CornerRadius="4" Padding="8,3">
+                                            <Border Background="{DynamicResource CodeBadgeBackground}" CornerRadius="4" Padding="8,3">
                                                 <TextBlock Text="{Binding EnergyBinWidthText}" 
-                                                           Foreground="#38BDF8" 
+                                                           Foreground="{DynamicResource CodeBadgeForeground}" 
                                                            FontFamily="Consolas,Cascadia Code,Monospace" 
                                                            FontWeight="Bold" 
                                                            FontSize="11.5"/>
@@ -1832,7 +1831,7 @@
             <TabItem x:Name="PhysicsTab" Header="⚛️ Physics">
                 <ScrollViewer>
                     <StackPanel Spacing="14" Margin="4,8" IsEnabled="{Binding CanEditParameters}">
-                        <Border Classes="settings-section" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12">
+                        <Border Classes="settings-section" Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="12">
                         <StackPanel Spacing="12" IsEnabled="{Binding CanEditParameters}">
                             <TextBlock Text="Electromagnetic physics" FontSize="17" FontWeight="SemiBold"/>
                             <TextBlock Text="Select a model family for controlled experiments. Suitability depends on energy, material, geometry and the observable being measured." TextWrapping="Wrap"/>
@@ -1856,9 +1855,12 @@
                             </Grid>
                             <TextBlock Text="Rayleigh Enabled is unsupported for Options 1 and 2. Disabling Rayleigh on the other constructors separates the gamma processes to deactivate only coherent scattering. Bremsstrahlung controls both electrons and positrons, including secondaries; all other transport continues." TextWrapping="Wrap" FontSize="12"/>
                             <TextBlock Text="{Binding PhysicsDescription}" TextWrapping="Wrap"/>
-                            <TextBlock Text="{Binding PhysicsValidationMessage}" TextWrapping="Wrap" Foreground="#B91C1C"/>
+                            <TextBlock Text="{Binding PhysicsValidationMessage}" TextWrapping="Wrap" Foreground="{DynamicResource AppDangerTextBrush}"/>
                             <Button Content="Reset to Defaults" Click="OnResetPhysicsClicked" HorizontalAlignment="Left"/>
-                        <Border Padding="12" Background="#EFF6FF" CornerRadius="8">
+                        <Border Padding="12" Background="{DynamicResource InfoBannerBackground}"
+                                BorderBrush="{DynamicResource InfoBannerBorderBrush}" BorderThickness="1"
+                                TextElement.Foreground="{DynamicResource InfoBannerForeground}"
+                                CornerRadius="8">
                             <StackPanel Spacing="6">
                                 <TextBlock Text="Displayed spectrum — applied native physics" FontWeight="SemiBold"/>
                                 <TextBlock x:Name="DisplayedSpectrumPhysicsInfo" Text="{Binding SpectrumPhysicsSummary}" TextWrapping="Wrap" FontSize="12"/>
@@ -1868,7 +1870,7 @@
                         </StackPanel>
                         </Border>
 
-                        <Border x:Name="AdvancedDecaySection" Classes="settings-section collapsible-settings" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="8" Padding="12">
+                        <Border x:Name="AdvancedDecaySection" Classes="settings-section collapsible-settings" Background="{DynamicResource DialogSectionBackground}" CornerRadius="8" Padding="12">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Advanced decay handling" FontWeight="SemiBold" FontSize="13"/>
                                 <TextBlock Text="Decay timing policy:" FontSize="11"/>
@@ -1888,13 +1890,13 @@
 
         <!-- Column Splitter -->
         <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" VerticalAlignment="Stretch"
-                      Background="#CBD5E1" CornerRadius="2"
+                      Background="{DynamicResource SplitterLineBrush}" CornerRadius="2"
                       ToolTip.Tip="Drag to resize geometry preview pane"/>
 
         <!-- Right Column: Interactive Live Geometry Preview -->
         <Border Grid.Column="2" x:Name="GeometryPreviewPane"
-                Background="{DynamicResource CardBackground}"
-                BorderBrush="#CBD5E1" BorderThickness="1"
+                Background="{DynamicResource DialogSectionBackground}"
+                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
                 CornerRadius="8" Padding="10">
             <Grid RowDefinitions="Auto,*,Auto">
                 <!-- Preview Header with 2D / 3D Switch, Reset, and Color Picker -->
@@ -1947,7 +1949,7 @@
                 </Panel>
 
                 <!-- Helpful Footer Note -->
-                <Border Grid.Row="2" Background="{DynamicResource SystemChromeLowColor}"
+                <Border Grid.Row="2" Background="{DynamicResource CardBackground}"
                         CornerRadius="4" Padding="8,4" Margin="0,6,0,0">
                     <TextBlock Text="💡 Live visualization updates as you edit parameters. Drag to pan/orbit, scroll to zoom."
                                FontSize="10" Opacity="0.75" HorizontalAlignment="Center"/>

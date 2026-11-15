@@ -6,9 +6,12 @@ using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using GammaSandbox;
 using GammaSandbox.Models;
 using GammaSandbox.ViewModels;
@@ -25,7 +28,11 @@ internal static class SpectrumThemeRegression
         SpectrumThemePreset.CleanWhite,
         SpectrumThemePreset.DarkObsidian,
         SpectrumThemePreset.DeepNavyBlueprint,
-        SpectrumThemePreset.PureBlackClassic
+        SpectrumThemePreset.PureBlackClassic,
+        SpectrumThemePreset.CommercialMcaNavy,
+        SpectrumThemePreset.ClassicNimCrtGreen,
+        SpectrumThemePreset.ClassicNimCrtAmber,
+        SpectrumThemePreset.CleanOutlineTechnical
     };
 
     internal static void Run()
@@ -37,7 +44,9 @@ internal static class SpectrumThemeRegression
         VerifyContrastAcrossAllPresets();
         VerifyWorkingCopyIsolationAndCommit();
         VerifyPickerControlGroupedPresetsAndBindings();
+        VerifySwatchColorPickerAndOwnerResolution();
         VerifyLiveWindowThemeSwitchingAndVisualExports(artifacts);
+        VerifyAppWindowThemeCoordinationAndVisualExports(artifacts);
 
         Console.WriteLine($"SpectrumThemeRegression passed (artifacts saved to {artifacts}).");
     }
@@ -47,6 +56,10 @@ internal static class SpectrumThemeRegression
         var allPresets = Enum.GetValues<SpectrumThemePreset>();
         Require(allPresets.Length == SpectrumColorSettings.PresetOptions.Count,
             $"PresetOptions count ({SpectrumColorSettings.PresetOptions.Count}) must match enum count ({allPresets.Length})");
+
+        // Verify legacy preset enum IDs 0..10 remain stable when new presets are appended
+        Require((int)SpectrumThemePreset.CleanWhite == 0, "CleanWhite enum index must remain 0");
+        Require((int)SpectrumThemePreset.Custom == 10, "Custom enum index must remain 10");
 
         var settings = new SpectrumColorSettings();
         Require(settings.Preset == SpectrumThemePreset.CleanWhite, "Default spectrum theme must be CleanWhite");
@@ -59,7 +72,10 @@ internal static class SpectrumThemeRegression
             SpectrumThemePreset.DeepNavyBlueprint,
             SpectrumThemePreset.PureBlackClassic,
             SpectrumThemePreset.CyberSlate,
-            SpectrumThemePreset.ColorblindSafeDark
+            SpectrumThemePreset.ColorblindSafeDark,
+            SpectrumThemePreset.CommercialMcaNavy,
+            SpectrumThemePreset.ClassicNimCrtGreen,
+            SpectrumThemePreset.ClassicNimCrtAmber
         };
         foreach (var preset in darkPresets)
         {
@@ -74,7 +90,8 @@ internal static class SpectrumThemeRegression
             SpectrumThemePreset.PaperJournal,
             SpectrumThemePreset.CoolLabSlate,
             SpectrumThemePreset.MonochromePrint,
-            SpectrumThemePreset.ColorblindSafeLight
+            SpectrumThemePreset.ColorblindSafeLight,
+            SpectrumThemePreset.CleanOutlineTechnical
         };
         foreach (var preset in lightPresets)
         {
@@ -86,7 +103,39 @@ internal static class SpectrumThemeRegression
         settings.ApplyPreset(SpectrumThemePreset.MonochromePrint);
         Require(settings.IsMonochrome, "MonochromePrint must set IsMonochrome == true");
 
-        // Auto-promote to Custom on color / slider / toggle edits
+        // Verify commercial MCA & CRT solid-fill / borderless / outline-only preset defaults
+        settings.ApplyPreset(SpectrumThemePreset.CommercialMcaNavy);
+        Require(Math.Abs(settings.BroadenedFillOpacity - 1.0) < 0.001, "CommercialMcaNavy must use 100% solid fill (1.0)");
+        Require(Math.Abs(settings.BroadenedLineWidth - 0.0) < 0.001, "CommercialMcaNavy must use 0.0 px borderless outline");
+        Require(settings.UseUniformRoiColor, "CommercialMcaNavy must enable UseUniformRoiColor");
+        Require(settings.RoiPeakColorHex == "#FF3344", "CommercialMcaNavy must set vibrant red RoiPeakColorHex #FF3344");
+        Require(SpectrumColorSettings.ContrastRatio(settings.RoiPeakColor, settings.DataBackgroundColor) >= 4.5,
+            "CommercialMcaNavy RoiPeakColor must achieve >= 4.5:1 contrast against navy DataBackgroundColor");
+
+        settings.ApplyPreset(SpectrumThemePreset.ClassicNimCrtGreen);
+        Require(settings.DataBackgroundColorHex == "#000000", "ClassicNimCrtGreen must use pure black data canvas");
+        Require(Math.Abs(settings.BroadenedFillOpacity - 1.0) < 0.001, "ClassicNimCrtGreen must use 100% solid fill");
+        Require(Math.Abs(settings.BroadenedLineWidth - 0.0) < 0.001, "ClassicNimCrtGreen must use 0.0 px borderless outline");
+        Require(settings.UseUniformRoiColor, "ClassicNimCrtGreen must enable UseUniformRoiColor");
+
+        settings.ApplyPreset(SpectrumThemePreset.ClassicNimCrtAmber);
+        Require(settings.DataBackgroundColorHex == "#000000", "ClassicNimCrtAmber must use pure black data canvas");
+        Require(Math.Abs(settings.BroadenedFillOpacity - 1.0) < 0.001, "ClassicNimCrtAmber must use 100% solid fill");
+        Require(Math.Abs(settings.BroadenedLineWidth - 0.0) < 0.001, "ClassicNimCrtAmber must use 0.0 px borderless outline");
+        Require(settings.UseUniformRoiColor, "ClassicNimCrtAmber must enable UseUniformRoiColor");
+
+        settings.ApplyPreset(SpectrumThemePreset.CleanOutlineTechnical);
+        Require(Math.Abs(settings.BroadenedFillOpacity - 0.0) < 0.001, "CleanOutlineTechnical must use 0% fill opacity");
+        Require(settings.BroadenedLineWidth >= 1.5, "CleanOutlineTechnical must use crisp visible outline");
+
+        // Verify extended slider bounds (0.0..1.0 fill opacity, 0.0..5.0 line width)
+        settings.ApplyPreset(SpectrumThemePreset.CleanWhite);
+        settings.BroadenedFillOpacity = 1.0;
+        Require(Math.Abs(settings.BroadenedFillOpacity - 1.0) < 0.001, "BroadenedFillOpacity must allow up to 1.0 (100% opaque)");
+        settings.BroadenedLineWidth = 0.0;
+        Require(Math.Abs(settings.BroadenedLineWidth - 0.0) < 0.001, "BroadenedLineWidth must allow down to 0.0 px");
+
+        // Auto-promote to Custom on color / slider / toggle edits (including new uniform ROI controls)
         settings.ApplyPreset(SpectrumThemePreset.DeepNavyBlueprint);
         settings.BroadenedStrokeColorHex = "#F472B6";
         Require(settings.Preset == SpectrumThemePreset.Custom, "Editing BroadenedStrokeColorHex must promote Preset to Custom");
@@ -95,16 +144,29 @@ internal static class SpectrumThemeRegression
         settings.ShowGridlines = false;
         Require(settings.Preset == SpectrumThemePreset.Custom, "Toggling ShowGridlines must promote Preset to Custom");
 
+        settings.ApplyPreset(SpectrumThemePreset.DeepNavyBlueprint);
+        settings.UseUniformRoiColor = true;
+        Require(settings.Preset == SpectrumThemePreset.Custom, "Toggling UseUniformRoiColor must promote Preset to Custom");
+        settings.ApplyPreset(SpectrumThemePreset.DeepNavyBlueprint);
+        settings.RoiPeakColorHex = "#FF2255";
+        Require(settings.Preset == SpectrumThemePreset.Custom, "Editing RoiPeakColorHex must promote Preset to Custom");
+
         settings.ApplyPreset(SpectrumThemePreset.PaperJournal);
         settings.BroadenedLineWidth = 3.2;
+        settings.BroadenedFillOpacity = 0.85;
         settings.OverlayMinContrast = 5.4;
+        settings.UseUniformRoiColor = true;
+        settings.RoiPeakColorHex = "#E11D48";
         Require(settings.Preset == SpectrumThemePreset.Custom, "Adjusting sliders must promote Preset to Custom");
 
         // Clone preserves independent values, ResetToDefaults restores CleanWhite
         var cloned = settings.Clone();
         Require(cloned.Preset == SpectrumThemePreset.Custom, "Clone must retain Custom preset");
         Require(Math.Abs(cloned.BroadenedLineWidth - 3.2) < 0.01, "Clone must preserve custom BroadenedLineWidth");
+        Require(Math.Abs(cloned.BroadenedFillOpacity - 0.85) < 0.01, "Clone must preserve custom BroadenedFillOpacity");
         Require(Math.Abs(cloned.OverlayMinContrast - 5.4) < 0.01, "Clone must preserve custom OverlayMinContrast");
+        Require(cloned.UseUniformRoiColor, "Clone must preserve UseUniformRoiColor");
+        Require(cloned.RoiPeakColorHex == "#E11D48", "Clone must preserve RoiPeakColorHex");
 
         cloned.FigureBackgroundColorHex = "#101820";
         Require(settings.FigureBackgroundColorHex != "#101820", "Mutating Clone must not affect original settings");
@@ -112,6 +174,7 @@ internal static class SpectrumThemeRegression
         settings.ResetToDefaults();
         Require(settings.Preset == SpectrumThemePreset.CleanWhite, "ResetToDefaults must restore CleanWhite");
         Require(settings.ShowGridlines, "ResetToDefaults must restore ShowGridlines = true");
+        Require(!settings.UseUniformRoiColor, "ResetToDefaults must restore UseUniformRoiColor = false");
     }
 
     private static void VerifyContrastAcrossAllPresets()
@@ -222,6 +285,187 @@ internal static class SpectrumThemeRegression
         vm.SpectrumColors.CursorColorHex = "#FACC15";
         Require(combo.SelectedItem is ComboBoxItem sel && sel.Tag is SpectrumThemePreset.Custom,
             "Promoting SpectrumColors to Custom must sync PresetComboBox back to Custom Palette");
+
+        Require(headers.Contains("COMMERCIAL MCA & CRT"),
+            $"PresetComboBox must include Commercial MCA & CRT header; found [{string.Join(", ", headers)}]");
+    }
+
+    private static void VerifySwatchColorPickerAndOwnerResolution()
+    {
+        var window = new MainWindow
+        {
+            ShowActivated = false,
+            ShowInTaskbar = false,
+            SystemDecorations = SystemDecorations.None,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Position = new PixelPoint(-32000, -32000),
+            Width = 960,
+            Height = 640
+        };
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            var vm = (MainViewModel)window.DataContext!;
+            var themeBtn = window.FindControl<Button>("BtnSpectrumThemeColors")!;
+            var flyout = (Flyout)themeBtn.Flyout!;
+            var picker = (SpectrumThemePickerControl)flyout.Content!;
+
+            flyout.ShowAt(themeBtn);
+            Dispatcher.UIThread.RunJobs();
+
+            // Inside a Flyout, TopLevel is PopupRoot (NOT Window), yet ResolveOwnerWindow must find MainWindow.
+            var topLevel = TopLevel.GetTopLevel(picker);
+            Require(topLevel != null && topLevel is not Window,
+                $"Inside a Flyout, TopLevel.GetTopLevel must be PopupRoot, got {topLevel?.GetType().Name}");
+            Require(ReferenceEquals(picker.ResolveOwnerWindow(), window),
+                "ResolveOwnerWindow must fall back to MainWindow when hosted in a Flyout PopupRoot");
+
+            static Button FindSwatchButton(SpectrumThemePickerControl control, string propertyName)
+            {
+                return control.GetVisualDescendants()
+                    .OfType<Button>()
+                    .FirstOrDefault(b => b.Tag is string t && t.StartsWith(propertyName + "|", StringComparison.Ordinal))
+                    ?? throw new InvalidOperationException($"Missing swatch button for {propertyName}");
+            }
+
+            static void SelectTab(SpectrumThemePickerControl control, int tabIndex)
+            {
+                var tabs = control.GetVisualDescendants().OfType<TabControl>().FirstOrDefault()
+                    ?? throw new InvalidOperationException("SpectrumThemePickerControl must contain a TabControl");
+                tabs.SelectedIndex = tabIndex;
+                control.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            // Tab 0 ("Canvas & Axes") swatch button is present immediately when Flyout opens.
+            _ = FindSwatchButton(picker, nameof(SpectrumColorSettings.FigureBackgroundColorHex));
+
+            // 1. Preset -> Switch to Tab 1 ("Series & Overlays") -> Swatch click -> Live preview -> Cancel -> Rollback hex & preset
+            vm.SpectrumColors.ApplyPreset(SpectrumThemePreset.CommercialMcaNavy);
+            SelectTab(picker, 1);
+
+            var broadFillBtn = FindSwatchButton(picker, nameof(SpectrumColorSettings.BroadenedFillColorHex));
+            bool cancelDialogSeen = false;
+            string cancelPreviewHex = string.Empty;
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                var dlg = window.OwnedWindows.OfType<ColorPickerDialog>().FirstOrDefault();
+                if (dlg != null)
+                {
+                    cancelDialogSeen = true;
+                    dlg.FindControl<ColorView>("PickerColorView")!.Color = Avalonia.Media.Colors.Magenta;
+                    cancelPreviewHex = vm.SpectrumColors.BroadenedFillColorHex;
+                    typeof(ColorPickerDialog).GetMethod("OnCancelClicked", BindingFlags.Instance | BindingFlags.NonPublic)!
+                        .Invoke(dlg, new object?[] { null, null });
+                }
+            }, DispatcherPriority.Background);
+
+            broadFillBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            Require(cancelDialogSeen, "Clicking BroadenedFillColorHex swatch inside Flyout must open ColorPickerDialog");
+            Require(cancelPreviewHex == "#FF00FF", $"Live preview during dialog must update BroadenedFillColorHex to #FF00FF, got {cancelPreviewHex}");
+            Require(vm.SpectrumColors.BroadenedFillColorHex == "#00E5FF",
+                $"Cancel rollback must restore BroadenedFillColorHex to #00E5FF, got {vm.SpectrumColors.BroadenedFillColorHex}");
+            Require(vm.SpectrumColors.Preset == SpectrumThemePreset.CommercialMcaNavy,
+                $"Cancel rollback must restore Preset to CommercialMcaNavy, got {vm.SpectrumColors.Preset}");
+
+            // 2. Re-open Flyout -> Swatch click -> Live preview -> Apply -> Commit edit without losing custom state
+            flyout.ShowAt(themeBtn);
+            Dispatcher.UIThread.RunJobs();
+            var combo = picker.FindControl<ComboBox>("PresetComboBox")!;
+            Require(combo.SelectedItem is ComboBoxItem selCommercial && selCommercial.Tag is SpectrumThemePreset.CommercialMcaNavy,
+                "Re-opening Flyout must re-attach and sync PresetComboBox to CommercialMcaNavy");
+
+            SelectTab(picker, 1);
+            broadFillBtn = FindSwatchButton(picker, nameof(SpectrumColorSettings.BroadenedFillColorHex));
+            bool applyDialogSeen = false;
+            Dispatcher.UIThread.Post(() =>
+            {
+                var dlg = window.OwnedWindows.OfType<ColorPickerDialog>().FirstOrDefault();
+                if (dlg != null)
+                {
+                    applyDialogSeen = true;
+                    dlg.FindControl<ColorView>("PickerColorView")!.Color = Avalonia.Media.Color.Parse("#00FFCC");
+                    typeof(ColorPickerDialog).GetMethod("OnApplyClicked", BindingFlags.Instance | BindingFlags.NonPublic)!
+                        .Invoke(dlg, new object?[] { null, null });
+                }
+            }, DispatcherPriority.Background);
+
+            broadFillBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            Require(applyDialogSeen, "Apply test must open ColorPickerDialog");
+            Require(vm.SpectrumColors.BroadenedFillColorHex == "#00FFCC",
+                $"Apply must commit BroadenedFillColorHex #00FFCC, got {vm.SpectrumColors.BroadenedFillColorHex}");
+            Require(vm.SpectrumColors.Preset == SpectrumThemePreset.Custom,
+                "Applying custom swatch edit must promote Preset to Custom");
+
+            // 3. While Preset == Custom with earlier edits, open another swatch (RoiPeakColorHex) and Cancel -> preserve prior edits!
+            flyout.ShowAt(themeBtn);
+            Dispatcher.UIThread.RunJobs();
+            combo = picker.FindControl<ComboBox>("PresetComboBox")!;
+            Require(combo.SelectedItem is ComboBoxItem selCustom && selCustom.Tag is SpectrumThemePreset.Custom,
+                "Re-opening Flyout after Apply must display Custom Palette");
+
+            SelectTab(picker, 1);
+            var roiPeakBtn = FindSwatchButton(picker, nameof(SpectrumColorSettings.RoiPeakColorHex));
+            bool roiDialogSeen = false;
+            string roiPreviewHex = string.Empty;
+            Dispatcher.UIThread.Post(() =>
+            {
+                var dlg = window.OwnedWindows.OfType<ColorPickerDialog>().FirstOrDefault();
+                if (dlg != null)
+                {
+                    roiDialogSeen = true;
+                    dlg.FindControl<ColorView>("PickerColorView")!.Color = Avalonia.Media.Colors.Lime;
+                    roiPreviewHex = vm.SpectrumColors.RoiPeakColorHex;
+                    typeof(ColorPickerDialog).GetMethod("OnCancelClicked", BindingFlags.Instance | BindingFlags.NonPublic)!
+                        .Invoke(dlg, new object?[] { null, null });
+                }
+            }, DispatcherPriority.Background);
+
+            roiPeakBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            Require(roiDialogSeen, "Clicking RoiPeakColorHex swatch must open ColorPickerDialog");
+            Require(roiPreviewHex == "#00FF00", $"Live preview on RoiPeakColorHex expected #00FF00, got {roiPreviewHex}");
+            Require(vm.SpectrumColors.RoiPeakColorHex == "#FF3344", "Cancel must roll back RoiPeakColorHex to #FF3344");
+            Require(vm.SpectrumColors.BroadenedFillColorHex == "#00FFCC",
+                "Cancelling one swatch in Custom mode must NOT lose prior BroadenedFillColorHex edit");
+            Require(vm.SpectrumColors.Preset == SpectrumThemePreset.Custom,
+                "Cancelling one swatch in Custom mode must keep Preset == Custom");
+
+            flyout.Hide();
+        }
+        finally
+        {
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        // 4. Non-modal fallback check when no visible owner window exists
+        var isolatedVm = new MainViewModel();
+        isolatedVm.SpectrumColors.ApplyPreset(SpectrumThemePreset.DeepNavyBlueprint);
+        var standalonePicker = new SpectrumThemePickerControl { DataContext = isolatedVm };
+        Require(standalonePicker.ResolveOwnerWindow() == null,
+            "Detached SpectrumThemePickerControl must resolve owner to null when no window is open");
+        var cursorBtn = standalonePicker.GetVisualDescendants()
+            .OfType<Button>()
+            .FirstOrDefault(b => b.Tag is string t && t.StartsWith(nameof(SpectrumColorSettings.CursorColorHex) + "|", StringComparison.Ordinal));
+        if (cursorBtn != null)
+        {
+            string prevCursor = isolatedVm.SpectrumColors.CursorColorHex;
+            cursorBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            // Even without an owner, non-modal fallback does not crash; clean up any opened dialog if lifetime tracked it.
+            Require(isolatedVm.SpectrumColors.CursorColorHex == prevCursor,
+                "Opening swatch picker must not mutate color before user interaction");
+        }
     }
 
     private static void VerifyLiveWindowThemeSwitchingAndVisualExports(string artifacts)
@@ -325,7 +569,7 @@ internal static class SpectrumThemeRegression
                 $"{preset}: McaCursorReadout text contrast below 4.5:1");
         }
 
-        // Verify custom live override + grid toggle works live without clearing spectrum
+        // Verify custom live override + grid toggle + 100% solid fill + 0px borderless works live without clearing spectrum
         vm.SpectrumColors.ApplyPreset(SpectrumThemePreset.PureBlackClassic);
         vm.SpectrumColors.BroadenedStrokeColorHex = "#FB7185";
         vm.SpectrumColors.ShowGridlines = false;
@@ -334,6 +578,73 @@ internal static class SpectrumThemeRegression
         Require(vm.SpectrumColors.Preset == SpectrumThemePreset.Custom, "Custom live tweak must set Preset=Custom");
         Require(!plotControl.Plot.Grid.IsVisible, "ShowGridlines=false must apply live to Plot.Grid.IsVisible");
         Require(ReferenceEquals(vm.CurrentSpectrum, initialSpectrumRef), "Custom live tweak must keep CurrentSpectrum");
+
+        var broadenedField = typeof(MainWindow).GetField("_broadenedPlottable", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var rawField = typeof(MainWindow).GetField("_rawPlottable", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var roiField = typeof(MainWindow).GetField("_roiPlottables", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var fitField = typeof(MainWindow).GetField("_gaussianFitPlottables", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        // Verify 100% fillOpacity + 0.0 lineWidth disables LineStyle.IsVisible and sets opaque FillYColor
+        vm.SpectrumColors.BroadenedFillOpacity = 1.0;
+        vm.SpectrumColors.BroadenedLineWidth = 0.0;
+        Dispatcher.UIThread.RunJobs();
+        var broadenedScatter = (ScottPlot.Plottables.Scatter)broadenedField.GetValue(window)!;
+        var rawScatter = (ScottPlot.Plottables.Scatter)rawField.GetValue(window)!;
+        Require(!broadenedScatter.LineStyle.IsVisible, "BroadenedLineWidth == 0.0 must set _broadenedPlottable.LineStyle.IsVisible = false");
+        Require(broadenedScatter.LineWidth == 0f, "BroadenedLineWidth == 0.0 must set _broadenedPlottable.LineWidth = 0");
+        Require(broadenedScatter.FillYColor.Alpha == 255, "BroadenedFillOpacity == 1.0 must set FillYColor alpha = 255");
+        Require(plotControl.Plot.Legend.ManualItems.Count == 1, "Borderless solid spectrum must populate a filled Legend swatch");
+
+        // Re-enabling line width restores LineStyle.IsVisible = true
+        vm.SpectrumColors.BroadenedLineWidth = 2.0;
+        Dispatcher.UIThread.RunJobs();
+        Require(broadenedScatter.LineStyle.IsVisible, "BroadenedLineWidth > 0.01 must restore _broadenedPlottable.LineStyle.IsVisible = true");
+        Require(Math.Abs(broadenedScatter.LineWidth - 2.0f) < 0.01f, "BroadenedLineWidth 2.0 must set LineWidth = 2.0");
+        Require(plotControl.Plot.Legend.ManualItems.Count == 0, "Stroked spectrum must clear ManualItems legend fallback");
+
+        // Verify CommercialMcaNavy and ClassicNimCrt presets: 0px outline, 100% solid fill, raw overlay z-order, red uniform ROI peaks
+        foreach (var commercialPreset in new[]
+        {
+            SpectrumThemePreset.CommercialMcaNavy,
+            SpectrumThemePreset.ClassicNimCrtGreen,
+            SpectrumThemePreset.ClassicNimCrtAmber
+        })
+        {
+            vm.SpectrumColors.ApplyPreset(commercialPreset);
+            Dispatcher.UIThread.RunJobs();
+
+            broadenedScatter = (ScottPlot.Plottables.Scatter)broadenedField.GetValue(window)!;
+            rawScatter = (ScottPlot.Plottables.Scatter)rawField.GetValue(window)!;
+            Require(!broadenedScatter.LineStyle.IsVisible, $"{commercialPreset}: LineStyle.IsVisible must be false for borderless solid fill");
+            Require(broadenedScatter.FillYColor.Alpha == 255, $"{commercialPreset}: FillYColor must be 100% opaque");
+
+            int broadenedIdx = plotControl.Plot.PlottableList.IndexOf(broadenedScatter);
+            int rawIdx = plotControl.Plot.PlottableList.IndexOf(rawScatter);
+            Require(broadenedIdx >= 0 && rawIdx > broadenedIdx,
+                $"{commercialPreset}: _rawPlottable (idx {rawIdx}) must render above _broadenedPlottable (idx {broadenedIdx})");
+
+            var expectedRoiColor = SpectrumColorSettings.ToScottPlot(
+                vm.SpectrumColors.EnsureReadableAgainstData(vm.SpectrumColors.RoiPeakColor),
+                vm.SpectrumColors.GaussianFitOpacity);
+            var fitPlottables = ((List<IPlottable>)fitField.GetValue(window)!)
+                .OfType<ScottPlot.Plottables.Scatter>()
+                .Where(s => !string.IsNullOrEmpty(s.LegendText))
+                .ToList();
+            Require(fitPlottables.Count == initialRoiCount,
+                $"{commercialPreset}: expected {initialRoiCount} Gaussian fit curves, got {fitPlottables.Count}");
+            foreach (var fit in fitPlottables)
+            {
+                Require(fit.Color == expectedRoiColor,
+                    $"{commercialPreset}: Gaussian fit curve must use uniform RoiPeakColor {vm.SpectrumColors.RoiPeakColorHex}");
+            }
+
+            var roiPolys = ((List<IPlottable>)roiField.GetValue(window)!)
+                .OfType<ScottPlot.Plottables.Polygon>()
+                .ToList();
+            // Each ROI produces a peak polygon + a background trapezoid polygon
+            Require(roiPolys.Count >= initialRoiCount * 2,
+                $"{commercialPreset}: expected prominent ROI peak polygons + trapezoids, got {roiPolys.Count}");
+        }
 
         // Restore full spectrum energy range before exporting visual verification PNGs
         lock (plotControl.Plot.Sync)
@@ -360,6 +671,239 @@ internal static class SpectrumThemeRegression
             Require(File.Exists(uiPng) && new FileInfo(uiPng).Length > 10_000,
                 $"{preset}: Composite UI snapshot {uiPng} must produce non-empty image");
         }
+
+        // Also export CommercialMcaNavy without Raw overlay and fitted Y scale so broadened peaks & red ROI highlights fill the vertical scale cleanly
+        vm.ShowRawOverlay = false;
+        vm.SpectrumColors.ApplyPreset(SpectrumThemePreset.CommercialMcaNavy);
+        Dispatcher.UIThread.RunJobs();
+        string navyBroadenedPng = Path.Combine(artifacts, "spectrum_plot_CommercialMcaNavy_broadenedOnly.png");
+        lock (plotControl.Plot.Sync)
+        {
+            plotControl.Plot.Axes.SetLimits(0, 2048, 0, 6800);
+            MainWindow.ApplySpectrumPlotThemeCore(plotControl.Plot, vm.SpectrumColors);
+            plotControl.Plot.SavePng(navyBroadenedPng, 1280, 720);
+        }
+        Require(File.Exists(navyBroadenedPng) && new FileInfo(navyBroadenedPng).Length > 10_000,
+            "CommercialMcaNavy broadened-only export must produce non-empty image");
+        vm.ShowRawOverlay = true;
+    }
+
+    private static void VerifyAppWindowThemeCoordinationAndVisualExports(string artifacts)
+    {
+        string appArtifacts = Path.GetFullPath(Path.Combine(artifacts, "..", "app-themes"));
+        Directory.CreateDirectory(appArtifacts);
+
+        var app = Application.Current
+            ?? throw new InvalidOperationException("Application.Current must be initialized");
+
+        // 1. Verify semantic ThemeDictionaries resolve with >= 4.5:1 body text contrast in Light and Dark
+        foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark })
+        {
+            AssertSemanticContrast(app, variant, "AppTextPrimary", "AppWindowBackground", 7.0);
+            AssertSemanticContrast(app, variant, "AppTextPrimary", "AppDialogBackground", 7.0);
+            AssertSemanticContrast(app, variant, "AppTextPrimary", "CardBackground", 7.0);
+            AssertSemanticContrast(app, variant, "AppTextPrimary", "SectionCardBackground", 7.0);
+            AssertSemanticContrast(app, variant, "AppTextPrimary", "DialogSectionBackground", 7.0);
+            AssertSemanticContrast(app, variant, "AppTextPrimary", "MenuBarBackground", 7.0);
+            AssertSemanticContrast(app, variant, "AppTextPrimary", "StatusBarBackground", 7.0);
+            AssertSemanticContrast(app, variant, "AppTextPrimary", "InputBackground", 7.0);
+            AssertSemanticContrast(app, variant, "AppTextSecondary", "CardBackground", 4.5);
+            AssertSemanticContrast(app, variant, "AppTextMuted", "AppWindowBackground", 4.5);
+            AssertSemanticContrast(app, variant, "AppTextMuted", "CardBackground", 4.5);
+            AssertSemanticContrast(app, variant, "AppTextMuted", "SectionCardBackground", 4.5);
+            AssertSemanticContrast(app, variant, "AppTextMuted", "TableRowHoverBackground", 4.5);
+            AssertSemanticContrast(app, variant, "InputReadOnlyForeground", "InputReadOnlyBackground", 4.5);
+            AssertSemanticContrast(app, variant, "WarningBannerForeground", "WarningBannerBackground", 4.5);
+            AssertSemanticContrast(app, variant, "ErrorBannerForeground", "ErrorBannerBackground", 4.5);
+            AssertSemanticContrast(app, variant, "InfoBannerForeground", "InfoBannerBackground", 4.5);
+            AssertSemanticContrast(app, variant, "StatusBadgeForeground", "StatusBadgeBackground", 4.5);
+            AssertSemanticContrast(app, variant, "SubtleBadgeForeground", "SubtleBadgeBackground", 4.5);
+            AssertSemanticContrast(app, variant, "AppAccentTextBrush", "CardBackground", 4.5);
+            AssertSemanticContrast(app, variant, "AppSuccessTextBrush", "CardBackground", 4.5);
+            AssertSemanticContrast(app, variant, "AppDangerTextBrush", "DialogSectionBackground", 4.5);
+            AssertSemanticContrast(app, variant, "ViewportToolbarForeground", "ViewportToolbarBackground", 7.0);
+        }
+
+        // 2. Verify MainWindow FollowSpectrum coordination, manual override independence, and 3D/2D canvas strict independence
+        var window = new MainWindow();
+        var vm = window.DataContext as MainViewModel
+            ?? throw new InvalidOperationException("MainWindow DataContext must be MainViewModel");
+
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            // Record initial 3D/2D viewport color settings BEFORE app chrome changes
+            var initial3DPreset = vm.ColorSettings.Preset;
+            string initial3DBg = vm.ColorSettings.BackgroundColorHex;
+            string initialCrystal = vm.ColorSettings.CrystalColorHex;
+            string initialGamma = vm.ColorSettings.GammaTrackColorHex;
+            var display3D = window.FindControl<EventDisplay3DControl>("EventDisplay3D")
+                ?? throw new InvalidOperationException("EventDisplay3D must exist on Tab 2");
+            var schematic2D = window.FindControl<DetectorSchematicControl>("DetectorSchematic")
+                ?? throw new InvalidOperationException("DetectorSchematic must exist on Tab 3");
+            var mainTabs = window.FindControl<TabControl>("MainTabControl")
+                ?? throw new InvalidOperationException("MainTabControl must exist");
+            Require(display3D != null && schematic2D != null, "3D & 2D viewport controls must be mounted");
+
+            // Default state: FollowSpectrum + CleanWhite -> Light
+            Require(vm.AppearanceMode == AppAppearanceMode.FollowSpectrum,
+                "Default AppearanceMode must be FollowSpectrum");
+            Require(Equals(app.RequestedThemeVariant, ThemeVariant.Light),
+                $"Default RequestedThemeVariant for CleanWhite must be Light, got {app.RequestedThemeVariant}");
+            Require(Equals(window.ActualThemeVariant, ThemeVariant.Light),
+                $"MainWindow.ActualThemeVariant must match Light, got {window.ActualThemeVariant}");
+
+            // Dark/Navy/Black MCA presets automatically switch app chrome to Dark
+            foreach (var darkPreset in new[]
+            {
+                SpectrumThemePreset.CommercialMcaNavy,
+                SpectrumThemePreset.DarkObsidian,
+                SpectrumThemePreset.PureBlackClassic,
+                SpectrumThemePreset.ClassicNimCrtGreen
+            })
+            {
+                vm.SpectrumColors.ApplyPreset(darkPreset);
+                Dispatcher.UIThread.RunJobs();
+                Require(Equals(app.RequestedThemeVariant, ThemeVariant.Dark),
+                    $"{darkPreset}: FollowSpectrum must switch RequestedThemeVariant to Dark");
+                Require(Equals(window.ActualThemeVariant, ThemeVariant.Dark),
+                    $"{darkPreset}: MainWindow.ActualThemeVariant must follow Dark");
+            }
+
+            // Light MCA presets switch app chrome back to Light
+            foreach (var lightPreset in new[]
+            {
+                SpectrumThemePreset.CleanWhite,
+                SpectrumThemePreset.PaperJournal,
+                SpectrumThemePreset.CleanOutlineTechnical
+            })
+            {
+                vm.SpectrumColors.ApplyPreset(lightPreset);
+                Dispatcher.UIThread.RunJobs();
+                Require(Equals(app.RequestedThemeVariant, ThemeVariant.Light),
+                    $"{lightPreset}: FollowSpectrum must switch RequestedThemeVariant to Light");
+                Require(Equals(window.ActualThemeVariant, ThemeVariant.Light),
+                    $"{lightPreset}: MainWindow.ActualThemeVariant must follow Light");
+            }
+
+            // Manual Light override stays Light even when selecting Dark/Navy spectrum
+            vm.AppearanceMode = AppAppearanceMode.Light;
+            vm.SpectrumColors.ApplyPreset(SpectrumThemePreset.CommercialMcaNavy);
+            Dispatcher.UIThread.RunJobs();
+            Require(Equals(app.RequestedThemeVariant, ThemeVariant.Light),
+                "AppAppearanceMode.Light override must keep window Light despite CommercialMcaNavy spectrum");
+
+            // Manual Dark override stays Dark even when selecting CleanWhite spectrum
+            vm.AppearanceMode = AppAppearanceMode.Dark;
+            vm.SpectrumColors.ApplyPreset(SpectrumThemePreset.CleanWhite);
+            Dispatcher.UIThread.RunJobs();
+            Require(Equals(app.RequestedThemeVariant, ThemeVariant.Dark),
+                "AppAppearanceMode.Dark override must keep window Dark despite CleanWhite spectrum");
+
+            // Manual System override resolves to ThemeVariant.Default
+            vm.AppearanceMode = AppAppearanceMode.System;
+            Dispatcher.UIThread.RunJobs();
+            Require(Equals(app.RequestedThemeVariant, ThemeVariant.Default),
+                "AppAppearanceMode.System must set RequestedThemeVariant to Default");
+
+            // Verify 3D/2D ColorSettings were NEVER touched by any app theme / spectrum theme transitions
+            Require(vm.ColorSettings.Preset == initial3DPreset,
+                $"3D/2D ColorSettings.Preset must stay {initial3DPreset} across app theme switches, got {vm.ColorSettings.Preset}");
+            Require(vm.ColorSettings.BackgroundColorHex == initial3DBg,
+                "3D/2D BackgroundColorHex must remain strictly independent of app chrome theme");
+            Require(vm.ColorSettings.CrystalColorHex == initialCrystal,
+                "3D/2D CrystalColorHex must remain strictly independent of app chrome theme");
+            Require(vm.ColorSettings.GammaTrackColorHex == initialGamma,
+                "3D/2D GammaTrackColorHex must remain strictly independent of app chrome theme");
+
+            // Switching 3D/2D ColorSettings to LightPublication must NOT alter RequestedThemeVariant
+            vm.AppearanceMode = AppAppearanceMode.Dark;
+            Dispatcher.UIThread.RunJobs();
+            vm.ColorSettings.ApplyPreset(DisplayThemePreset.LightPublication);
+            Dispatcher.UIThread.RunJobs();
+            Require(Equals(app.RequestedThemeVariant, ThemeVariant.Dark),
+                "Changing 3D/2D ColorSettings must NOT change Application.Current.RequestedThemeVariant");
+
+            // Restore 3D/2D default CyberSlate & FollowSpectrum for authentic visual comparison exports
+            vm.ColorSettings.ResetToDefaults();
+            vm.AppearanceMode = AppAppearanceMode.FollowSpectrum;
+            SeedActiveSpectrumScene(vm);
+            Dispatcher.UIThread.RunJobs();
+
+            // Capture full MainWindow (Tabs 1, 2, 3) & ExperimentSetupDialog in Light (CleanWhite) and Dark (CommercialMcaNavy)
+            foreach (var modePreset in new[] { SpectrumThemePreset.CleanWhite, SpectrumThemePreset.CommercialMcaNavy })
+            {
+                string tag = modePreset == SpectrumThemePreset.CleanWhite ? "light_CleanWhite" : "dark_CommercialMcaNavy";
+                vm.SpectrumColors.ApplyPreset(modePreset);
+                window.ApplySpectrumThemeNow();
+                typeof(MainWindow).GetMethod("RenderSpectrum", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
+                Dispatcher.UIThread.RunJobs();
+
+                var expectedVariant = modePreset == SpectrumThemePreset.CleanWhite ? ThemeVariant.Light : ThemeVariant.Dark;
+                Require(Equals(window.ActualThemeVariant, expectedVariant),
+                    $"{tag}: MainWindow.ActualThemeVariant expected {expectedVariant}");
+
+                for (int tabIndex = 0; tabIndex <= 2; tabIndex++)
+                {
+                    mainTabs.SelectedIndex = tabIndex;
+                    Dispatcher.UIThread.RunJobs();
+                    string tabPng = Path.Combine(appArtifacts, $"mainwindow_tab{tabIndex + 1}_{tag}.png");
+                    RenderControlSnapshot(window, new Size(1360, 860), tabPng);
+                    Require(File.Exists(tabPng) && new FileInfo(tabPng).Length > 15_000,
+                        $"Snapshot {tabPng} must produce non-empty image");
+                }
+
+                // Also test ExperimentSetupDialog in active Light/Dark theme (no XAML/binding errors + clean render)
+                var setupDialog = new ExperimentSetupDialog(vm, initialTabIndex: 0);
+                try
+                {
+                    setupDialog.Show();
+                    Dispatcher.UIThread.RunJobs();
+                    Require(Equals(setupDialog.ActualThemeVariant, expectedVariant),
+                        $"{tag}: ExperimentSetupDialog.ActualThemeVariant expected {expectedVariant}");
+                    string dlgPng = Path.Combine(appArtifacts, $"experiment_setup_{tag}.png");
+                    RenderControlSnapshot(setupDialog, new Size(1280, 840), dlgPng);
+                    Require(File.Exists(dlgPng) && new FileInfo(dlgPng).Length > 15_000,
+                        $"ExperimentSetupDialog snapshot {dlgPng} must produce non-empty image");
+                }
+                finally
+                {
+                    setupDialog.Close();
+                    Dispatcher.UIThread.RunJobs();
+                }
+            }
+        }
+        finally
+        {
+            vm.AppearanceMode = AppAppearanceMode.FollowSpectrum;
+            vm.SpectrumColors.ApplyPreset(SpectrumThemePreset.CleanWhite);
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    private static void AssertSemanticContrast(
+        Application app,
+        ThemeVariant variant,
+        string fgKey,
+        string bgKey,
+        double minRatio)
+    {
+        bool foundFg = app.TryFindResource(fgKey, variant, out var fgObj);
+        if (!foundFg || fgObj is not ISolidColorBrush fgBrush)
+        {
+            throw new InvalidOperationException($"[SpectrumThemeRegression] Resource '{fgKey}' must resolve to ISolidColorBrush in {variant} (found={foundFg}, type={fgObj?.GetType().Name ?? "null"})");
+        }
+        bool foundBg = app.TryFindResource(bgKey, variant, out var bgObj);
+        if (!foundBg || bgObj is not ISolidColorBrush bgBrush)
+        {
+            throw new InvalidOperationException($"[SpectrumThemeRegression] Resource '{bgKey}' must resolve to ISolidColorBrush in {variant} (found={foundBg}, type={bgObj?.GetType().Name ?? "null"})");
+        }
+        double ratio = SpectrumColorSettings.ContrastRatio(fgBrush.Color, bgBrush.Color);
+        Require(ratio >= minRatio,
+            $"Semantic contrast {fgKey} ({fgBrush.Color}) on {bgKey} ({bgBrush.Color}) in {variant} is {ratio:F2}:1 (< {minRatio:F1}:1)");
     }
 
     private static void SeedActiveSpectrumScene(MainViewModel vm)

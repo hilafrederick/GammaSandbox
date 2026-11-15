@@ -297,7 +297,8 @@ public partial class ExperimentSetupDialog
         }
         ShowErrorsButton.IsVisible = _settingsIssues.Count > 0;
         ValidationStatus.Text = _settingsIssues.Count == 0 ? "Changes are buffered. Save commits; Cancel discards." : $"{_settingsIssues.Count} problem(s). " + _settingsIssues[0].Issue.Message;
-        ValidationStatus.Foreground = _settingsIssues.Count == 0 ? Brushes.DimGray : Brushes.Firebrick;
+        App.BindDynamicResource(ValidationStatus, TextBlock.ForegroundProperty,
+            _settingsIssues.Count == 0 ? "AppTextMuted" : "AppDangerTextBrush");
         if (CustomObjectsValidationBanner != null && CustomObjectsValidationText != null)
         {
             var customIssues = _settingsIssues
@@ -330,7 +331,8 @@ public partial class ExperimentSetupDialog
             string fallback = _workingViewModel.DetectorSummaryBadge;
             string? configuredSummary = ConfiguredPanelSummary(panel);
             summary.Text = (count > 0 ? $"⚠ {count} problem(s) · " : "") + (configuredSummary ?? (values.Length == 0 ? fallback : string.Join(" · ", values)));
-            summary.Foreground = count > 0 ? Brushes.Firebrick : Brushes.DimGray;
+            App.BindDynamicResource(summary, TextBlock.ForegroundProperty,
+                count > 0 ? "AppDangerTextBrush" : "AppTextMuted");
         }
     }
 
