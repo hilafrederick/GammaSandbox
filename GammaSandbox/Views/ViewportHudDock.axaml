@@ -1,0 +1,170 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:GammaSandbox.Views"
+             x:Class="GammaSandbox.Views.ViewportHudDock"
+             x:Name="HudDockRoot"
+             HorizontalAlignment="Center"
+             VerticalAlignment="Bottom">
+    <UserControl.Resources>
+        <SolidColorBrush x:Key="DockSurfaceBrush" Color="#E8182232"/>
+        <SolidColorBrush x:Key="DockBorderBrush" Color="#7094A3B8"/>
+        <SolidColorBrush x:Key="DockForegroundBrush" Color="#F1F5F9"/>
+        <SolidColorBrush x:Key="DockHoverBrush" Color="#28F8FAFC"/>
+        <SolidColorBrush x:Key="DockPressedBrush" Color="#40F8FAFC"/>
+        <SolidColorBrush x:Key="DockDividerBrush" Color="#5594A3B8"/>
+        <SolidColorBrush x:Key="DockSwatchBrush" Color="#38BDF8"/>
+        <SolidColorBrush x:Key="DockSwatchRingBrush" Color="#94A3B8"/>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="Button.hud-dock-btn">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource DockForegroundBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.hud-dock-btn /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="CornerRadius" Value="14"/>
+        </Style>
+        <Style Selector="Button.hud-dock-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource DockHoverBrush}"/>
+            <Setter Property="TextBlock.Foreground" Value="{DynamicResource DockForegroundBrush}"/>
+        </Style>
+        <Style Selector="Button.hud-dock-btn:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource DockPressedBrush}"/>
+            <Setter Property="TextBlock.Foreground" Value="{DynamicResource DockForegroundBrush}"/>
+        </Style>
+        <Style Selector="Button.hud-dock-btn:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource DockBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="Border.hud-dock-divider">
+            <Setter Property="Width" Value="1"/>
+            <Setter Property="Height" Value="18"/>
+            <Setter Property="Margin" Value="3,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{DynamicResource DockDividerBrush}"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Border x:Name="DockCapsule"
+            Background="{DynamicResource DockSurfaceBrush}"
+            BorderBrush="{DynamicResource DockBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="19"
+            Padding="6,4"
+            BoxShadow="0 6 20 0 #50000000, 0 1 4 0 #30000000">
+        <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+            <!-- 3D-only Camera Viewport Segment (hidden cleanly in 2D schematic) -->
+            <StackPanel x:Name="CameraControlsGroup"
+                        Orientation="Horizontal"
+                        Spacing="2"
+                        VerticalAlignment="Center"
+                        IsVisible="False">
+                <Button x:Name="BtnProjectionToggle"
+                        Classes="hud-dock-btn"
+                        Click="OnProjectionClick"
+                        ToolTip.Tip="Switch perspective / orthographic projection">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Path x:Name="ProjectionIconPath"
+                              Width="14" Height="14"
+                              Stretch="Uniform"
+                              VerticalAlignment="Center"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.4"
+                              StrokeLineCap="Round"
+                              StrokeJoin="Round"
+                              Data="M 7,1.5 L 12.5,4.2 L 12.5,9.8 L 7,12.5 L 1.5,9.8 L 1.5,4.2 Z M 7,1.5 L 7,7 M 7,7 L 12.5,4.2 M 7,7 L 1.5,4.2"/>
+                        <TextBlock x:Name="ProjectionLabel"
+                                   Text="Perspective"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="BtnCameraViews"
+                        Classes="hud-dock-btn"
+                        ToolTip.Tip="Select a standard 3D camera viewpoint">
+                    <Button.Flyout>
+                        <MenuFlyout Placement="Top">
+                            <MenuItem Header="Isometric" Click="OnIsometricClick"/>
+                            <MenuItem Header="Top (XY · +Z)" Click="OnTopClick"/>
+                            <MenuItem Header="Bottom (XY · −Z)" Click="OnBottomClick"/>
+                            <MenuItem Header="Side (YZ)" Click="OnSideClick"/>
+                            <MenuItem Header="Front (XZ)" Click="OnFrontClick"/>
+                        </MenuFlyout>
+                    </Button.Flyout>
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                        <Path Width="14" Height="14"
+                              Stretch="Uniform"
+                              VerticalAlignment="Center"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.4"
+                              StrokeLineCap="Round"
+                              StrokeJoin="Round"
+                              Data="M 1.5,4.5 C 1.5,3.7 2.2,3 3,3 L 8.5,3 C 9.3,3 10,3.7 10,4.5 L 10,9.5 C 10,10.3 9.3,11 8.5,11 L 3,11 C 2.2,11 1.5,10.3 1.5,9.5 Z M 10,5.8 L 13,4 L 13,10 L 10,8.2"/>
+                        <TextBlock Text="Camera views" VerticalAlignment="Center"/>
+                        <Path Width="8" Height="5"
+                              Stretch="Uniform"
+                              VerticalAlignment="Center"
+                              Margin="1,1,0,0"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.5"
+                              StrokeLineCap="Round"
+                              StrokeJoin="Round"
+                              Data="M 1,4 L 4,1 L 7,4"/>
+                    </StackPanel>
+                </Button>
+
+                <Border x:Name="CameraDivider" Classes="hud-dock-divider"/>
+            </StackPanel>
+
+            <!-- Unified Core Actions (identical slot & order in both 3D and 2D) -->
+            <Button x:Name="BtnResetView"
+                    Classes="hud-dock-btn"
+                    Click="OnResetClick"
+                    ToolTip.Tip="Reset viewport camera / zoom and pan to default">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Path Width="13" Height="13"
+                          Stretch="Uniform"
+                          VerticalAlignment="Center"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.5"
+                          StrokeLineCap="Round"
+                          StrokeJoin="Round"
+                          Data="M 2.5,5 A 5,5 0 1 1 2.4,8.6 M 2,2.2 L 2.2,5.3 L 5.3,5.1"/>
+                    <TextBlock Text="Reset view" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
+            <Border x:Name="CoreDivider" Classes="hud-dock-divider"/>
+
+            <Button x:Name="BtnThemeColors"
+                    Classes="hud-dock-btn"
+                    ToolTip.Tip="Customize geometry and event display theme &amp; colors">
+                <Button.Flyout>
+                    <Flyout Placement="Top">
+                        <views:ColorThemePickerControl/>
+                    </Flyout>
+                </Button.Flyout>
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Border Width="11" Height="11"
+                            CornerRadius="6"
+                            VerticalAlignment="Center"
+                            Background="{DynamicResource DockSwatchBrush}"
+                            BorderBrush="{DynamicResource DockSwatchRingBrush}"
+                            BorderThickness="1.2"/>
+                    <TextBlock Text="Theme &amp; colors" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </Border>
+</UserControl>

@@ -72,6 +72,7 @@ namespace GammaSandbox.Views
 
         private void OnSaveClicked(object? sender, RoutedEventArgs e)
         {
+            if (!CanEditTemplates) return;
             RefreshValidation();
             if (_settingsIssues.Count != 0) { ShowSettingsIssue(_settingsIssues[0]); return; }
             if (_liveViewModel != null && _workingViewModel != null)

@@ -464,6 +464,8 @@ internal static class Program
         FoilSourceRegression.Run();
         SchematicMicroZoomRegression.Run();
         DarkThemeRegression.Run();
+        ViewportHudLayoutRegression.Run();
+        SpectrumThemeRegression.Run();
         CoaxialSourceRegression.Run();
         EfficiencyReportingRegression.Run();
         EnvironmentZoomAndSettingsRegression.Run();

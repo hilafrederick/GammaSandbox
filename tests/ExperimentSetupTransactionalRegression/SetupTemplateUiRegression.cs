@@ -1,10 +1,16 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
+using Avalonia.LogicalTree;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using GammaSandbox.Models;
 using GammaSandbox.Services;
 using GammaSandbox.ViewModels;
@@ -20,6 +26,8 @@ internal static class SetupTemplateUiRegression
         CheckTemplateApplyPreviewValidationAndCancelVsSave();
         CheckConflictResolutionAndInvalidApplyNoMutation();
         CheckHeaderLibraryScopeFilteringCrudAndEditLock();
+        CheckSharedLibraryTemplates();
+        CheckSharedFileOpening();
         CheckMainWindowFileMenuAndPickerHelpers();
         Console.WriteLine("SetupTemplateUiRegression passed.");
     }
@@ -288,15 +296,16 @@ internal static class SetupTemplateUiRegression
 
             // Rename Detector template and verify dropdown & disk metadata update.
             dialog.SelectedSection = SetupSection.Detector;
-            var renamed = dialog.RenameLibraryTemplate(detectorDoc.Id, "Wide NaI v2", "Renamed description");
+            var selected = detectorVisible.Single(t => t.Id == detectorDoc.Id);
+            var renamed = dialog.RenameLibraryTemplate(selected, "Wide NaI v2", "Renamed description");
             Require(renamed.Name == "Wide NaI v2" && renamed.Description == "Renamed description",
                 "RenameLibraryTemplate must update name and description");
             Require(dialog.RefreshUserTemplates().Any(t => t.Id == detectorDoc.Id && t.Name == "Wide NaI v2"),
                 "Renamed template must appear in RefreshUserTemplates");
 
             // Delete Detector template and verify removal.
-            bool deleted = dialog.DeleteLibraryTemplate(detectorDoc.Id);
-            Require(deleted, "DeleteLibraryTemplate must remove saved Detector template");
+            dialog.DeleteLibraryTemplate(selected);
+            Require(!File.Exists(selected.FilePath), "DeleteLibraryTemplate must remove saved Detector template");
             Require(!dialog.RefreshUserTemplates().Any(t => t.Id == detectorDoc.Id),
                 "Deleted template must no longer appear in RefreshUserTemplates");
 
@@ -335,6 +344,384 @@ internal static class SetupTemplateUiRegression
         {
             if (Directory.Exists(tempDir))
                 Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private static void CheckSharedLibraryTemplates()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"GammaSandbox_SharedTemplates_{Guid.NewGuid():N}");
+        var service = new SetupTemplateService();
+        var liveVm = new MainViewModel { SelectedEnvironmentPresetIndex = 0 };
+        var dialog = new ExperimentSetupDialog(liveVm, SetupSection.Detector) { TemplatesDirectoryOverride = root };
+        var donor = dialog.WorkingViewModel;
+        try
+        {
+            // The first file is saved by Experiment Setup. A peer can share the same ID with a locally edited parameter.
+            var windowMaterial = new CustomMaterialDefinition("shared_window", "Carbon Window", 1.6, "Structural",
+                new[] { new MaterialElementFraction("C", 100) });
+            donor.CustomMaterials.Add(windowMaterial);
+            donor.DetectorRadiusMm = 37;
+            donor.WindowMaterial = windowMaterial.Id;
+            var (detector, savedPath) = dialog.SaveCurrentWorkingTemplateToLibrary(
+                SetupTemplateScope.Detector, "Shared detector", "Crystal dimensions", "Ada Chen", new[] { "nai", "bench" });
+            string firstPath = Path.Combine(root, "first", "detector.json");
+            string secondPath = Path.Combine(root, "second", "detector.gsx.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(firstPath)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(secondPath)!);
+            File.Move(savedPath, firstPath);
+            string firstJson = File.ReadAllText(firstPath);
+            var handEdited = JsonNode.Parse(firstJson)!;
+            handEdited["Detector"]!["DetectorRadiusMm"] = 42.75;
+            File.WriteAllText(secondPath, handEdited.ToJsonString());
+            string malformedPath = Path.Combine(root, "second", "broken.json");
+            File.WriteAllText(malformedPath, "{ broken");
+            dialog.Show();
+            var options = dialog.FindControl<ComboBox>("UserTemplatesComboBox")!;
+            var labels = options.Items.Select(option => option!.ToString()!).ToArray();
+            Require(labels.Length == 2 && labels.Any(s => s.Contains(Path.GetRelativePath(root, firstPath))) &&
+                    labels.Any(s => s.Contains(Path.GetRelativePath(root, secondPath))),
+                "Duplicate IDs should show distinct relative paths in the selector");
+            var issues = dialog.FindControl<Button>("UserTemplateLibraryIssuesButton")!;
+            Require(issues.IsVisible && (string?)issues.Content == "1 library issue",
+                "Malformed files should show a non-blocking issue count alongside valid templates");
+
+            var chooser = dialog.RefreshUserTemplates(secondPath);
+            var second = chooser.Single(t => t.FilePath == secondPath);
+            InvokePrivateHandler(dialog, "OnRefreshUserTemplatesClicked");
+            Require(dialog.GetSelectedUserTemplate()?.FilePath == secondPath, "Refresh must retain the selected duplicate by path");
+            InvokePrivateHandler(dialog, "OnApplyUserTemplateClicked");
+            Require(donor.DetectorRadiusMm == 42.75, "Apply must read the selected second file");
+            string exportedJson = dialog.ExportLibraryTemplate(dialog.GetSelectedUserTemplate()!);
+            Require(JsonNode.DeepEquals(handEdited, JsonNode.Parse(exportedJson)),
+                "Export must retain the complete selected Detector document");
+            var exported = service.Deserialize(exportedJson);
+            Require(exported.Detector?.DetectorRadiusMm == 42.75 && exported.Id == detector.Id &&
+                    exported.Author == "Ada Chen" && exported.Description == "Crystal dimensions" &&
+                    exported.Tags.SequenceEqual(new[] { "nai", "bench" }) &&
+                    exported.CustomMaterials.Single().Id == windowMaterial.Id,
+                "Export must use the selected second file and preserve its metadata and bundled material");
+
+            InvokePrivateHandler(dialog, "OnRenameUserTemplateClicked");
+            var renamePrompt = dialog.OwnedWindows.Single(window => window.Title == "Rename User Template");
+            var metadataFields = ((Control)renamePrompt.Content!).GetLogicalDescendants().OfType<TextBox>().ToArray();
+            Require(metadataFields.Select(field => field.Text).SequenceEqual(
+                    new[] { "Shared detector", "Crystal dimensions", "Ada Chen", "nai, bench" }),
+                "Rename prompt must prefill the selected template metadata");
+            metadataFields[0].Text = "Shared detector B";
+            metadataFields[1].Text = "Hand-edited dimensions";
+            metadataFields[2].Text = "Lee Tran";
+            metadataFields[3].Text = "lab, alignment, ,lab";
+            ClickOwnedDialogButton(dialog, "Rename User Template", "Rename");
+            Require(dialog.GetSelectedUserTemplate()?.FilePath == secondPath && File.ReadAllText(firstPath) == firstJson,
+                "Rename must update and retain selection of the exact nested file");
+            var renamed = service.LoadFromFile(secondPath);
+            Require(renamed.Id == second.Id && renamed.Author == "Lee Tran" &&
+                    renamed.Tags.SequenceEqual(new[] { "lab", "alignment" }) && renamed.Description == "Hand-edited dimensions",
+                "Rename must persist edited metadata while retaining ID");
+
+            dialog.RefreshUserTemplates(firstPath);
+            Require(dialog.GetSelectedUserTemplate()?.FilePath == firstPath, "The first duplicate should also be selectable by path");
+            InvokePrivateHandler(dialog, "OnApplyUserTemplateClicked");
+            Require(donor.DetectorRadiusMm == 37, "Apply must read the selected first file");
+            Require(service.Deserialize(dialog.ExportLibraryTemplate(dialog.GetSelectedUserTemplate()!)).Detector?.DetectorRadiusMm == 37,
+                "Export must read the selected first file");
+            var (imported, importedPath) = dialog.ImportLibraryTemplate(exportedJson);
+            Require(imported.Id != detector.Id && dialog.GetSelectedUserTemplate()?.FilePath == importedPath &&
+                    donor.DetectorRadiusMm == 37,
+                "Import must save and select a fresh library copy without applying it");
+            InvokePrivateHandler(dialog, "OnApplyUserTemplateClicked");
+            Require(donor.DetectorRadiusMm == 42.75, "Hand-edited detector parameter must survive import and apply");
+            dialog.RefreshUserTemplates(secondPath);
+            InvokePrivateHandler(dialog, "OnDeleteUserTemplateClicked");
+            ClickOwnedDialogButton(dialog, "Delete User Template", "Delete");
+            Require(!File.Exists(secondPath) && File.ReadAllText(firstPath) == firstJson,
+                "Delete must target the selected duplicate path and preserve its peer");
+            dialog.RefreshUserTemplates(importedPath);
+            File.Delete(importedPath);
+            InvokePrivateHandler(dialog, "OnApplyUserTemplateClicked");
+            Require(dialog.GetSelectedUserTemplate()?.FilePath == firstPath &&
+                    dialog.OwnedWindows.Single().Title == "Apply User Template Failed" && donor.DetectorRadiusMm == 42.75,
+                "A missing selected file should report the failure and refresh without applying another file");
+            ClickOwnedDialogButton(dialog, "Apply User Template Failed", "OK");
+            File.Delete(malformedPath);
+            InvokePrivateHandler(dialog, "OnRefreshUserTemplatesClicked");
+            Require(!issues.IsVisible, "Refresh must clear resolved library warnings");
+
+            dialog.SelectedSection = SetupSection.Source;
+            var matrixMaterial = new CustomMaterialDefinition("shared_matrix", "Carbon Matrix", 0.9, "Sample",
+                new[] { new MaterialElementFraction("C", 100) });
+            donor.CustomMaterials.Add(matrixMaterial);
+            donor.MatrixMaterial = matrixMaterial.Id;
+            donor.StandoffDistanceMm = 32;
+            var source = donor.ExportSetupTemplate(SetupTemplateScope.Source, "Shared source", "Source geometry",
+                "Ada Chen", new[] { "source" });
+            Require(source.CustomMaterials.Single().Id == matrixMaterial.Id,
+                "Source template must bundle its referenced matrix material");
+            donor.StandoffDistanceMm = 21;
+            CheckImportedScope(dialog, source);
+            Require(donor.StandoffDistanceMm == 21, "Import must leave working source parameters alone");
+            InvokePrivateHandler(dialog, "OnApplyUserTemplateClicked");
+            Require(donor.StandoffDistanceMm == 32 && donor.DetectorRadiusMm == 42.75,
+                "Source apply must restore the saved source parameter and preserve the detector");
+
+            dialog.SelectedSection = SetupSection.Environment;
+            var shieldMaterial = new CustomMaterialDefinition("shared_shield", "Borated Lead", 9.2, "Shielding",
+                new[] { new MaterialElementFraction("Pb", 90), new MaterialElementFraction("B", 10) });
+            donor.CustomMaterials.Add(shieldMaterial);
+            donor.EnvironmentCustomObjects.Add(new EnvironmentCustomObject
+            {
+                Id = "shared_sleeve",
+                Name = "Borated Sleeve",
+                Shape = EnvironmentObjectShapes.Tube,
+                MaterialId = shieldMaterial.Id,
+                InnerRadiusMm = 60,
+                OuterRadiusMm = 75,
+                HeightMm = 90,
+                XMm = 250
+            });
+            var environment = donor.ExportSetupTemplate(SetupTemplateScope.Environment,
+                "Shared environment", "A movable shield", "Ada Chen", new[] { "shielding", "bench" });
+            var selectedEnvironment = CheckImportedScope(dialog, environment);
+            var tip = ToolTip.GetTip(options) as TextBlock;
+            Require(tip?.Text is { } details && details.Contains("Ada Chen") && details.Contains("A movable shield") &&
+                    details.Contains("shielding, bench") && details.Contains("Borated Lead"),
+                "Selected template tooltip must show attribution, notes, tags, and bundled materials");
+            dialog.Close();
+
+            var localMaterial = new CustomMaterialDefinition(shieldMaterial.Id, "Local Steel", 7.8, "Shielding",
+                new[] { new MaterialElementFraction("Fe", 100) });
+            liveVm.CustomMaterials.Add(localMaterial);
+            int materialCount = liveVm.CustomMaterials.Count;
+            double liveRadius = liveVm.DetectorRadiusMm;
+            double liveStandoff = liveVm.StandoffDistanceMm;
+
+            foreach (bool save in new[] { false, true })
+            {
+                var recipient = new ExperimentSetupDialog(liveVm, SetupSection.Environment) { TemplatesDirectoryOverride = root };
+                recipient.Show();
+                recipient.RefreshUserTemplates(selectedEnvironment.FilePath);
+                var selectedDoc = recipient.LoadLibraryTemplate(recipient.GetSelectedUserTemplate()!);
+                Require(selectedDoc.Environment?.CustomObjects.Single().Id == "shared_sleeve" &&
+                        recipient.WorkingViewModel.AnalyzeTemplateMaterialConflicts(selectedDoc).HasConflicts,
+                    "Shared environment should carry its custom object and detect the conflicting workspace material");
+                var abort = recipient.ApplyTemplateToWorkingCopy(selectedDoc);
+                Require(abort.AbortedDueToMaterialConflicts && recipient.WorkingViewModel.EnvironmentCustomObjects.Count == 0,
+                    "Unresolved material conflict must leave the working Environment intact");
+                InvokePrivateHandler(recipient, "OnApplyUserTemplateClicked");
+                ClickOwnedDialogButton(recipient, "Resolve Custom Material Conflicts", "Cancel");
+                Require(recipient.WorkingViewModel.EnvironmentCustomObjects.Count == 0 &&
+                        recipient.WorkingViewModel.CustomMaterials.Count == materialCount,
+                    "Canceling the material conflict prompt must leave the working setup intact");
+
+                liveVm.IsRunning = true;
+                Require(!recipient.ApplyTemplateToWorkingCopy(selectedDoc).Succeeded &&
+                        !recipient.FindControl<Button>("ApplyUserTemplateButton")!.IsEnabled,
+                    "The live edit lock must block scoped apply");
+                liveVm.IsRunning = false;
+                InvokePrivateHandler(recipient, "OnApplyUserTemplateClicked");
+                ClickOwnedDialogButton(recipient, "Resolve Custom Material Conflicts", "Import Copy");
+                string copyId = recipient.WorkingViewModel.EnvironmentCustomObjects.Single().MaterialId;
+                Require(copyId != shieldMaterial.Id &&
+                        recipient.WorkingViewModel.CustomMaterials.Single(m => m.Id == copyId).DensityGcm3 == 9.2 &&
+                        liveVm.EnvironmentCustomObjects.Count == 0 && liveVm.CustomMaterials.Count == materialCount,
+                    "The custom object must reference the copied material in the working setup until Save");
+
+                if (save)
+                {
+                    liveVm.IsRunning = true;
+                    InvokePrivateHandler(recipient, "OnSaveClicked");
+                    Require(!recipient.IsCommitted && liveVm.EnvironmentCustomObjects.Count == 0,
+                        "Save must respect a live edit lock acquired after apply");
+                    liveVm.IsRunning = false;
+                }
+                InvokePrivateHandler(recipient, save ? "OnSaveClicked" : "OnCancelClicked");
+                Require(recipient.IsCommitted == save && liveVm.CustomMaterials.Any(m => m.Id == copyId) == save &&
+                        liveVm.EnvironmentCustomObjects.Count == (save ? 1 : 0) &&
+                        (!save || liveVm.EnvironmentCustomObjects.Single().MaterialId == copyId) &&
+                        liveVm.CustomMaterials.Single(m => m.Id == shieldMaterial.Id).DensityGcm3 == 7.8 &&
+                        liveVm.DetectorRadiusMm == liveRadius && liveVm.StandoffDistanceMm == liveStandoff,
+                    "Cancel must discard both changes and Save must commit both, preserving unrelated live settings");
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+
+        SetupTemplateSummary CheckImportedScope(ExperimentSetupDialog setup, SetupTemplateDocument document)
+        {
+            string sharedJson = service.Serialize(document);
+            var (saved, path) = setup.ImportLibraryTemplate(sharedJson);
+            var selected = setup.GetSelectedUserTemplate()!;
+            Require(saved.Scope == document.Scope && selected.FilePath == path &&
+                    JsonNode.DeepEquals(JsonNode.Parse(sharedJson), JsonNode.Parse(setup.ExportLibraryTemplate(selected))),
+                $"Import and Export Selected must round-trip the complete {document.Scope} library document");
+            return selected;
+        }
+    }
+
+    private static void ClickOwnedDialogButton(Window owner, string title, string button)
+    {
+        var prompt = owner.OwnedWindows.Single(window => window.Title == title);
+        var control = ((Control)prompt.Content!).GetLogicalDescendants().OfType<Button>()
+            .Single(candidate => (string?)candidate.Content == button);
+        control.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void CheckSharedFileOpening()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"GammaSandbox shared files {Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        var service = new SetupTemplateService();
+        var donor = new MainViewModel(isWorkingCopy: true) { DetectorRadiusMm = 45 };
+        string shared = Path.Combine(root, "Detector Model.GSX.JSON");
+        var doc = donor.ExportSetupTemplate(SetupTemplateScope.Detector, "Opened detector");
+        service.SaveToFile(doc, shared);
+        string legacy = Path.Combine(root, "Legacy detector.json");
+        File.WriteAllText(legacy, donor.SaveDetectorConfiguration());
+        string malformed = Path.Combine(root, "Malformed.gsx.json");
+        File.WriteAllText(malformed, "{ bad");
+        string unsupported = Path.Combine(root, "Unsupported.gsx.json");
+        var future = JsonNode.Parse(File.ReadAllText(shared))!;
+        future["SchemaVersion"] = 250;
+        File.WriteAllText(unsupported, future.ToJsonString());
+        string wrongSuffix = Path.Combine(root, "Versioned.json");
+        File.Copy(shared, wrongSuffix);
+
+        var main = new GammaSandbox.MainWindow();
+        var live = (MainViewModel)main.DataContext!;
+        try
+        {
+            main.Show();
+            Require(GammaSandbox.Program.GetStartupTemplatePath(new[] { shared }) == shared &&
+                    GammaSandbox.Program.GetStartupTemplatePath(Array.Empty<string>()) == null &&
+                    GammaSandbox.Program.GetStartupTemplatePath(new[] { "--test-ipc" }) == null &&
+                    GammaSandbox.Program.GetStartupTemplatePath(new[] { shared, legacy }) == null &&
+                    GammaSandbox.Program.IsIpcTestRequested(new[] { "--test-ipc", shared }),
+                "Startup must consume one path as passed by the OS and preserve leading --test-ipc");
+            Complete(main.OpenSharedTemplateAtStartupAsync(shared));
+            Require(live.DetectorRadiusMm == 45, "Startup must apply a versioned file from a path containing spaces");
+            live.DetectorRadiusMm = 36;
+            foreach (var (path, reason) in new[]
+            {
+                (Path.Combine(root, "Missing.gsx.json"), "Could not find"),
+                (malformed, "Invalid JSON"),
+                (unsupported, "Unsupported template schema version 250"),
+                (wrongSuffix, "requires a .gsx.json file"),
+                (legacy, "File > Load Setup Template")
+            })
+            {
+                var opening = main.OpenSharedTemplateAtStartupAsync(path);
+                VerifyOpenError(main, path, reason);
+                Complete(opening);
+                Require(live.DetectorRadiusMm == 36, "Invalid startup input must preserve the live setup");
+            }
+
+            using var sharedItem = GetStorageFile(main, shared);
+            using var legacyItem = GetStorageFile(main, legacy);
+            live.IsContinuousAcquiring = true;
+            RaiseDrop(main, sharedItem);
+            Require(live.DetectorRadiusMm == 36, "Acquisition must block file drop on the main window");
+            live.IsContinuousAcquiring = false;
+            RaiseDrop(main, sharedItem, legacyItem);
+            Require(live.DetectorRadiusMm == 36, "A drop with multiple files must be ignored");
+            RaiseDrop(main, legacyItem);
+            VerifyOpenError(main, legacy, "File > Load Setup Template");
+            RaiseDrop(main, sharedItem);
+            WaitFor(() => live.DetectorRadiusMm == 45);
+            Require(live.StatusText.Contains("Opened detector"), "Main window drop must use the interactive load workflow");
+            live.DetectorRadiusMm = 37;
+            Complete(main.OpenSetupTemplateAsync(legacyItem, sharedOnly: false));
+            Require(live.DetectorRadiusMm == 45, "File > Load Setup Template must still accept legacy detector JSON");
+
+            live.DetectorRadiusMm = 38;
+            var dialog = new ExperimentSetupDialog(live, SetupSection.Detector) { TemplatesDirectoryOverride = Path.Combine(root, "library") };
+            dialog.Show();
+            try
+            {
+                live.IsContinuousAcquiring = true;
+                RaiseDrop(dialog, sharedItem);
+                Require(dialog.WorkingViewModel.DetectorRadiusMm == 38, "The live acquisition lock must block Experiment Setup drops");
+                live.IsContinuousAcquiring = false;
+                RaiseDrop(dialog, legacyItem);
+                VerifyOpenError(dialog, legacy, "File > Load Setup Template");
+                RaiseDrop(dialog, sharedItem);
+                WaitFor(() => dialog.WorkingViewModel.DetectorRadiusMm == 45);
+                Require(live.DetectorRadiusMm == 38, "A dropped template must apply only to the Experiment Setup working copy");
+                dialog.WorkingViewModel.DetectorRadiusMm = 39;
+                Complete(dialog.OpenScopedTemplateFileAsync(legacyItem, sharedOnly: false, SetupTemplateScope.Detector));
+                Require(dialog.WorkingViewModel.DetectorRadiusMm == 45, "The scoped Detector picker must still accept legacy JSON");
+                var imported = dialog.ImportLibraryTemplate(File.ReadAllText(legacy));
+                Require(imported.SavedDocument.Scope == SetupTemplateScope.Detector &&
+                        imported.FilePath.EndsWith(".gsx.json", StringComparison.Ordinal),
+                    "Import to Library must still convert legacy detector JSON");
+                InvokePrivateHandler(dialog, "OnCancelClicked");
+                Require(!dialog.IsCommitted && live.DetectorRadiusMm == 38, "Cancel must discard the dropped template");
+            }
+            finally
+            {
+                if (dialog.IsVisible) dialog.Close();
+            }
+        }
+        finally
+        {
+            main.Close();
+            Directory.Delete(root, recursive: true);
+        }
+
+        static IStorageFile GetStorageFile(Window window, string path)
+        {
+            var lookup = window.StorageProvider.TryGetFileFromPathAsync(path);
+            Complete(lookup);
+            return lookup.Result ?? throw new Exception($"Could not find test file {path}");
+        }
+
+        static void RaiseDrop(Window window, params IStorageFile[] files)
+        {
+            Require(DragDrop.GetAllowDrop(window), "Window must accept native drop events");
+            // The public event constructor uses IDataObject and adapts it to DataTransfer.
+#pragma warning disable CS0618
+            var data = new DataObject();
+            data.Set(DataFormats.Files, files);
+            var args = new DragEventArgs(DragDrop.DropEvent, data, window, default, KeyModifiers.None)
+            {
+                DragEffects = DragDropEffects.Copy
+            };
+#pragma warning restore CS0618
+            Require(args.DataTransfer.TryGetFiles()?.Length == files.Length, "Synthetic drop must carry every test file");
+            window.RaiseEvent(args);
+            Require(args.Handled, "Window must handle a routed file drop");
+        }
+
+        static void VerifyOpenError(Window window, string path, string reason)
+        {
+            WaitFor(() => window.OwnedWindows.Any());
+            var prompt = window.OwnedWindows.Single();
+            var displayed = ((Control)prompt.Content!).GetLogicalDescendants().OfType<TextBlock>()
+                .Select(block => block.Text ?? string.Empty).ToArray();
+            Require(displayed.Any(value => value.Contains(path)) &&
+                    displayed.Any(value => value.Contains(reason, StringComparison.OrdinalIgnoreCase)),
+                $"Open error must identify {path} and explain {reason}");
+            ClickOwnedDialogButton(window, "Open Setup Template Failed", "OK");
+        }
+
+        static void Complete(Task task)
+        {
+            WaitFor(() => task.IsCompleted);
+            task.GetAwaiter().GetResult();
+        }
+
+        static void WaitFor(Func<bool> condition)
+        {
+            var timeout = System.Diagnostics.Stopwatch.StartNew();
+            while (!condition() && timeout.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                Dispatcher.UIThread.RunJobs();
+                System.Threading.Thread.Sleep(5);
+            }
+            Require(condition(), "Timed out waiting for file-opening workflow");
         }
     }
 
@@ -379,6 +766,7 @@ internal static class SetupTemplateUiRegression
             "SaveUserTemplateButton",
             "RenameUserTemplateButton",
             "DeleteUserTemplateButton",
+            "ExportUserTemplateButton",
             "SaveSourceTemplateButton",
             "LoadSourceTemplateButton",
             "SaveDetectorButton",

@@ -98,6 +98,18 @@ namespace GammaSandbox.Views
 
         public bool ShowOverlays { get; set; } = true;
 
+        public const double InfoHeaderFontSize = 15.0;
+        public const double InfoDetailFontSize = 12.5;
+        public const double LegendFontSize = 11.5;
+        public const double LegendSwatchSize = 16.0;
+        public const double LegendRowStride = 23.0;
+
+        public Rect LastInfoCardBounds { get; private set; }
+        public Rect LastLegendBounds { get; private set; }
+        public Rect LastNavigationHudBounds { get; private set; }
+        public Rect LastFoilCardBounds { get; private set; }
+        public System.Collections.Generic.IReadOnlyList<Rect> LastLegendRowBounds { get; private set; } = Array.Empty<Rect>();
+
         public void ResetView()
         {
             _panOffset = new Point(0, 0);
@@ -567,6 +579,12 @@ namespace GammaSandbox.Views
             {
                 DrawCustomEnvironmentObjects(context, ToScreen, vm, isLight, projectedPass: true);
             }
+
+            LastInfoCardBounds = default;
+            LastLegendBounds = default;
+            LastNavigationHudBounds = default;
+            LastFoilCardBounds = default;
+            LastLegendRowBounds = Array.Empty<Rect>();
 
             // Macro annotations leave the viewport at high magnification. Keep
             // micro measurements in viewport space instead of scaling their text.
@@ -1697,26 +1715,15 @@ namespace GammaSandbox.Views
             bool inWell,
             bool isLight = false)
         {
-            // Info Card at Top Left
-            var cardBg = isLight
-                ? PaletteBrush(Color.FromArgb(235, 255, 255, 255))
-                : PaletteBrush(Color.Parse("#D00F172A")); // 80% opacity
-            var cardBorder = new Pen(PaletteBrush(isLight ? Color.Parse("#CBD5E1") : Color.Parse("#334155")), 1.0);
-            Rect cardRect = new Rect(14, 14, 310, 150);
-            context.FillRectangle(cardBg, cardRect, 6);
-            context.DrawRectangle(cardBorder, cardRect, 6);
-
             string topoName = topology switch
             {
                 "well_type" => "Well-Type Scintillation Counter",
                 "coaxial" => "Closed-End Coaxial HPGe",
                 _ => "Solid Cylindrical Detector"
             };
-            if(vm.IsRectangular) topoName="Rectangular semiconductor";
-            else if(vm.UsesIndependentGeometry && vm.IsWellType) topoName="HPGe front sample well";
-            else if(vm.UsesIndependentGeometry) topoName="Broad-energy HPGe cylinder";
-
-            DrawText(context, topoName, new Point(24, 22), 12.5, isLight ? PaletteBrush(Color.Parse("#0F172A")) : PaletteBrush(Brushes.White));
+            if (vm.IsRectangular) topoName = "Rectangular semiconductor";
+            else if (vm.UsesIndependentGeometry && vm.IsWellType) topoName = "HPGe front sample well";
+            else if (vm.UsesIndependentGeometry) topoName = "Broad-energy HPGe cylinder";
 
             // Compute active volume in cm3
             double activeVolCm3 = (Math.PI * rCryst * rCryst * lCryst) / 1000.0;
@@ -1734,21 +1741,80 @@ namespace GammaSandbox.Views
             }
 
             string matText = $"Material: {material} (ρ = {vm.DetectorDensityGcm3:F2} g/cm³)";
-            if(vm.UsesIndependentGeometry) activeVolCm3=vm.IndependentActiveVolumeMm3/1000;
+            if (vm.UsesIndependentGeometry) activeVolCm3 = vm.IndependentActiveVolumeMm3 / 1000;
             string volText = $"Active Crystal Volume: {activeVolCm3:F1} cm³";
             string placeText = inWell
                 ? "Geometry: 4π Internal Cavity (Near 100% Geometry)"
                 : $"Geometry: 2π External Facing (Standoff = {vm.StandoffDistanceMm:F1} mm)";
             string envText = $"Environment: {vm.SelectedEnvironmentPreset.Name}";
-            if(vm.SelectedDetectorPresetId is not ("nai-3x3" or "hpge-bulletized"))
-                placeText=inWell ? "Geometry: internal sample well; high solid angle" : $"External source; standoff {vm.StandoffDistanceMm:F1} mm";
+            if (vm.SelectedDetectorPresetId is not ("nai-3x3" or "hpge-bulletized"))
+                placeText = inWell ? "Geometry: internal sample well; high solid angle" : $"External source; standoff {vm.StandoffDistanceMm:F1} mm";
             string atmoText = $"Atmosphere: {vm.AtmosphereDisplayName}";
 
-            DrawText(context, matText, new Point(24, 43), 10.5, PaletteBrush(isLight ? Color.Parse("#334155") : Color.Parse("#94A3B8")));
-            DrawText(context, volText, new Point(24, 63), 10.5, PaletteBrush(isLight ? Color.Parse("#0284C7") : Color.Parse("#38BDF8")));
-            DrawText(context, placeText, new Point(24, 83), 10.5, PaletteBrush(isLight ? Color.Parse("#B45309") : Color.Parse("#F59E0B")));
-            DrawText(context, envText, new Point(24, 103), 10.5, PaletteBrush(isLight ? Color.Parse("#7C3AED") : Color.Parse("#A78BFA")));
-            DrawText(context, atmoText, new Point(24, 123), 10.5, PaletteBrush(isLight ? Color.Parse("#0284C7") : Color.Parse("#38BDF8")));
+            const double padX = 14.0;
+            const double padTop = 12.0;
+            const double padBottom = 12.0;
+            const double headerGap = 7.0;
+            const double lineGap = 4.0;
+            const double cardLeft = 14.0;
+            const double cardTop = 14.0;
+            double maxCardW = Math.Max(220.0, w - cardLeft * 2.0);
+            double maxTextW = Math.Max(180.0, maxCardW - padX * 2.0);
+
+            var titleFormatted = CreateFormattedText(
+                topoName,
+                InfoHeaderFontSize,
+                isLight ? PaletteBrush(Color.Parse("#0F172A")) : PaletteBrush(Brushes.White),
+                FontWeight.Bold);
+            if (titleFormatted.Width > maxTextW)
+                titleFormatted.MaxTextWidth = maxTextW;
+
+            var detailSpecs = new (string Text, IBrush Brush)[]
+            {
+                (matText, PaletteBrush(isLight ? Color.Parse("#334155") : Color.Parse("#CBD5E1"))),
+                (volText, PaletteBrush(isLight ? Color.Parse("#0369A1") : Color.Parse("#38BDF8"))),
+                (placeText, PaletteBrush(isLight ? Color.Parse("#B45309") : Color.Parse("#F59E0B"))),
+                (envText, PaletteBrush(isLight ? Color.Parse("#6D28D9") : Color.Parse("#A78BFA"))),
+                (atmoText, PaletteBrush(isLight ? Color.Parse("#0369A1") : Color.Parse("#38BDF8")))
+            };
+
+            var detailFormatted = new List<FormattedText>(detailSpecs.Length);
+            double maxMeasuredW = titleFormatted.Width;
+            double contentH = titleFormatted.Height + headerGap;
+
+            for (int i = 0; i < detailSpecs.Length; i++)
+            {
+                var fmt = CreateFormattedText(detailSpecs[i].Text, InfoDetailFontSize, detailSpecs[i].Brush);
+                if (fmt.Width > maxTextW)
+                    fmt.MaxTextWidth = maxTextW;
+                maxMeasuredW = Math.Max(maxMeasuredW, fmt.Width);
+                contentH += fmt.Height + (i < detailSpecs.Length - 1 ? lineGap : 0.0);
+                detailFormatted.Add(fmt);
+            }
+
+            double cardWidth = Math.Min(maxCardW, Math.Max(310.0, maxMeasuredW + padX * 2.0));
+            double cardHeight = padTop + contentH + padBottom;
+            Rect cardRect = new Rect(cardLeft, cardTop, cardWidth, cardHeight);
+            LastInfoCardBounds = cardRect;
+
+            var cardBg = isLight
+                ? PaletteBrush(Color.FromArgb(240, 255, 255, 255))
+                : PaletteBrush(Color.Parse("#D80F172A"));
+            var cardBorder = new Pen(PaletteBrush(isLight ? Color.Parse("#CBD5E1") : Color.Parse("#334155")), 1.0);
+            context.FillRectangle(cardBg, cardRect, 7);
+            context.DrawRectangle(cardBorder, cardRect, 7);
+
+            double textX = cardLeft + padX;
+            double curY = cardTop + padTop;
+            context.DrawText(titleFormatted, new Point(textX, curY));
+            curY += titleFormatted.Height + headerGap;
+
+            for (int i = 0; i < detailFormatted.Count; i++)
+            {
+                var fmt = detailFormatted[i];
+                context.DrawText(fmt, new Point(textX, curY));
+                curY += fmt.Height + (i < detailFormatted.Count - 1 ? lineGap : 0.0);
+            }
 
             // Legend badges at Bottom Left
             DrawLegend(context, 14, h, topology, vm, w, isLight);
@@ -1876,52 +1942,99 @@ namespace GammaSandbox.Views
                        vm.IsVacuumAtmosphere ? PaletteBrush(Color.Parse("#1E293B")) : PaletteBrush(Color.Parse("#0369A1")),
                        PaletteBrush(Brushes.White)));
 
-            // Pack badges into wrapped rows
-            var lines = new List<List<(string Label, IBrush Fill, IBrush Stroke, FormattedText Formatted, double Width)>>();
-            var currentLine = new List<(string Label, IBrush Fill, IBrush Stroke, FormattedText Formatted, double Width)>();
-            double curLineW = 0.0;
-            double maxW = Math.Max(300.0, viewWidth - 250.0); // Safe right limit leaving space for bottom-right navigation hint
+            // Pack badges into wrapped rows safely clear of the bottom-center HUD dock
+            const double badgeHorizontalGap = 12.0;
+            const double swatchToTextGap = 6.0;
+            const double bottomAnchorOffset = 34.0; // Bottom row top = h - 34 (swatch bottom at h - 18)
 
+            double leftZoneMaxW = Math.Max(200.0, ViewportHudDock.GetLeftZoneMaxX(viewWidth, showCameraControls: false) - x);
+            var labelBrush = isLight ? PaletteBrush(Color.Parse("#0F172A")) : PaletteBrush(Color.Parse("#E2E8F0"));
+
+            var measuredBadges = new List<(IBrush Fill, IBrush Stroke, FormattedText Formatted, double Width)>(badges.Count);
             foreach (var b in badges)
             {
-                var formatted = new FormattedText(
-                    b.Label,
-                    CultureInfo.InvariantCulture,
-                    FlowDirection.LeftToRight,
-                    new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold),
-                    9.5,
-                    PaletteBrush(isLight ? Color.Parse("#0F172A") : Color.Parse("#CBD5E1")));
-
-                double badgeWidth = formatted.Width + 26;
-                if (currentLine.Count > 0 && curLineW + badgeWidth > maxW)
-                {
-                    lines.Add(currentLine);
-                    currentLine = new List<(string Label, IBrush Fill, IBrush Stroke, FormattedText Formatted, double Width)>();
-                    curLineW = 0.0;
-                }
-
-                currentLine.Add((b.Label, b.Fill, b.Stroke, formatted, badgeWidth));
-                curLineW += badgeWidth + 8;
+                var formatted = CreateFormattedText(b.Label, LegendFontSize, labelBrush, FontWeight.SemiBold);
+                double maxLabelTextW = Math.Max(80.0, leftZoneMaxW - LegendSwatchSize - swatchToTextGap - 4.0);
+                if (formatted.Width > maxLabelTextW)
+                    formatted.MaxTextWidth = maxLabelTextW;
+                double badgeWidth = LegendSwatchSize + swatchToTextGap + formatted.Width + 2.0;
+                measuredBadges.Add((b.Fill, b.Stroke, formatted, badgeWidth));
             }
-            if (currentLine.Count > 0)
+
+            List<List<(IBrush Fill, IBrush Stroke, FormattedText Formatted, double Width)>> PackLegendLines(double narrowW, double wideW, int narrowBottomRowCount)
             {
-                lines.Add(currentLine);
+                var packed = new List<List<(IBrush Fill, IBrush Stroke, FormattedText Formatted, double Width)>>();
+                // Pack bottom-up so lower rows sharing vertical space with the dock/scale bar respect narrowW
+                var current = new List<(IBrush Fill, IBrush Stroke, FormattedText Formatted, double Width)>();
+                double curW = 0.0;
+                foreach (var item in measuredBadges)
+                {
+                    double limitW = packed.Count < narrowBottomRowCount ? narrowW : wideW;
+                    double nextW = current.Count == 0 ? item.Width : curW + badgeHorizontalGap + item.Width;
+                    if (current.Count > 0 && nextW > limitW)
+                    {
+                        packed.Add(current);
+                        current = new List<(IBrush Fill, IBrush Stroke, FormattedText Formatted, double Width)>();
+                        curW = 0.0;
+                    }
+                    current.Add(item);
+                    curW = curW == 0.0 ? item.Width : curW + badgeHorizontalGap + item.Width;
+                }
+                if (current.Count > 0) packed.Add(current);
+                // Reverse so index 0 is the top-most legend row and last index sits nearest the bottom
+                packed.Reverse();
+                return packed;
             }
 
-            // Render rows bottom-up so bottom-most line sits at h - 28, completely above the viewport bottom
+            // First try clean flush-left column constrained to leftZoneMaxW on every row.
+            var lines = PackLegendLines(leftZoneMaxW, leftZoneMaxW, int.MaxValue);
+            double infoBottomLimit = LastInfoCardBounds.Height > 0 ? LastInfoCardBounds.Bottom + 12.0 : 12.0;
+            double estimatedTopY = h - bottomAnchorOffset - Math.Max(0, lines.Count - 1) * LegendRowStride;
+            if (estimatedTopY < infoBottomLimit)
+            {
+                // Tight viewport height fallback: bottom rows above dock & nav HUD can span full width
+                double wideMaxW = Math.Max(leftZoneMaxW, viewWidth - x - 14.0);
+                lines = PackLegendLines(leftZoneMaxW, wideMaxW, narrowBottomRowCount: 3);
+            }
+
+            var rowBounds = new List<Rect>(lines.Count);
+            double minLeft = double.PositiveInfinity, minTop = double.PositiveInfinity;
+            double maxRight = double.NegativeInfinity, maxBottom = double.NegativeInfinity;
+
             for (int i = 0; i < lines.Count; i++)
             {
-                double lineY = h - 28.0 - (lines.Count - 1 - i) * 19.0;
+                double lineY = h - bottomAnchorOffset - (lines.Count - 1 - i) * LegendRowStride;
                 double curX = x;
+                double rowTop = lineY;
+                double rowBottom = lineY + LegendSwatchSize;
 
                 foreach (var item in lines[i])
                 {
-                    context.FillRectangle(item.Fill, new Rect(curX, lineY, 14, 14), 2);
-                    context.DrawRectangle(new Pen(item.Stroke, 1.0), new Rect(curX, lineY, 14, 14), 2);
-                    context.DrawText(item.Formatted, new Point(curX + 18, lineY + 1));
-                    curX += item.Width + 8;
+                    var swatchRect = new Rect(curX, lineY, LegendSwatchSize, LegendSwatchSize);
+                    context.FillRectangle(item.Fill, swatchRect, 3.5f);
+                    context.DrawRectangle(new Pen(item.Stroke, 1.0), swatchRect, 3.5f);
+
+                    double textY = lineY + (LegendSwatchSize - item.Formatted.Height) * 0.5;
+                    context.DrawText(item.Formatted, new Point(curX + LegendSwatchSize + swatchToTextGap, textY));
+
+                    rowTop = Math.Min(rowTop, textY);
+                    rowBottom = Math.Max(rowBottom, textY + item.Formatted.Height);
+                    curX += item.Width + badgeHorizontalGap;
                 }
+
+                double rowRight = Math.Max(x, curX - badgeHorizontalGap);
+                var rowRect = new Rect(x, rowTop, Math.Max(0, rowRight - x), Math.Max(LegendSwatchSize, rowBottom - rowTop));
+                rowBounds.Add(rowRect);
+                minLeft = Math.Min(minLeft, rowRect.Left);
+                minTop = Math.Min(minTop, rowRect.Top);
+                maxRight = Math.Max(maxRight, rowRect.Right);
+                maxBottom = Math.Max(maxBottom, rowRect.Bottom);
             }
+
+            LastLegendRowBounds = rowBounds;
+            LastLegendBounds = rowBounds.Count > 0
+                ? new Rect(minLeft, minTop, maxRight - minLeft, maxBottom - minTop)
+                : default;
         }
 
         private void DrawLeadShield(
@@ -2699,27 +2812,30 @@ namespace GammaSandbox.Views
             return PaletteBrush(Color.Parse("#38BDF8"));     // Sky 400
         }
 
-        private void DrawText(DrawingContext context, string text, Point origin, double fontSize, IBrush brush)
+        private FormattedText CreateFormattedText(
+            string text,
+            double fontSize,
+            IBrush brush,
+            FontWeight weight = FontWeight.SemiBold)
         {
-            var formatted = new FormattedText(
+            return new FormattedText(
                 text,
                 CultureInfo.InvariantCulture,
                 FlowDirection.LeftToRight,
-                new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold),
+                new Typeface(FontFamily.Default, FontStyle.Normal, weight),
                 fontSize,
                 PaletteTextBrush(brush));
+        }
+
+        private void DrawText(DrawingContext context, string text, Point origin, double fontSize, IBrush brush)
+        {
+            var formatted = CreateFormattedText(text, fontSize, brush);
             context.DrawText(formatted, origin);
         }
 
         private void DrawTextCentered(DrawingContext context, string text, double centerX, double topY, double fontSize, IBrush brush)
         {
-            var formatted = new FormattedText(
-                text,
-                CultureInfo.InvariantCulture,
-                FlowDirection.LeftToRight,
-                new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold),
-                fontSize,
-                PaletteTextBrush(brush));
+            var formatted = CreateFormattedText(text, fontSize, brush);
             context.DrawText(formatted, new Point(centerX - formatted.Width / 2.0, topY));
         }
     }

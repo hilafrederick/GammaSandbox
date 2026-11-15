@@ -1,0 +1,139 @@
+{
+  "Schema": "gammasandbox.setup_template",
+  "SchemaVersion": 1,
+  "Id": "source-cs137",
+  "Name": "Cs-137 check source",
+  "Description": "An 18.5 kBq Cs-137 disk source placed 25 mm from the detector.",
+  "Author": "GammaSandbox",
+  "Tags": [
+    "example",
+    "source"
+  ],
+  "Scope": "Source",
+  "CreatedUtc": "2026-11-14T18:37:51.847586+00:00",
+  "ModifiedUtc": "2026-11-14T18:37:51.847586+00:00",
+  "AppVersion": "1.0.0\u002B7801ec1aeb3d5da368852574bd641f3caa408c81",
+  "Source": {
+    "SelectedEmissionMode": 0,
+    "SelectedCocktailPresetIndex": -1,
+    "SelectedCocktailPresetId": null,
+    "SelectedAddNuclideIndex": 0,
+    "SelectedAddNuclideId": "Cs137",
+    "SelectedNuclideIndex": 0,
+    "SelectedNuclideId": "Cs137",
+    "ActivityKBq": 18.5,
+    "CoolingTimeMinutes": 0,
+    "LiveTimeSeconds": 60,
+    "ActiveNuclides": [
+      {
+        "NuclideId": "Cs137",
+        "NuclideName": "Cs-137",
+        "ActivityKBq": 18.5,
+        "IsEnabled": true,
+        "CoolingTimeMinutes": 0,
+        "LiveTimeSeconds": 60,
+        "Support": null
+      }
+    ],
+    "SelectedDiscretePresetIndex": 0,
+    "SelectedDiscretePresetId": "cs137_mono",
+    "PhotonSource": null,
+    "NewLineEnergyKeV": 661.657,
+    "NewLineIntensity": 1,
+    "NewLineDescription": "Photopeak",
+    "DiscreteLinesTextInput": "661.66, 1, Cs-137 661.7 keV\r\n",
+    "DiscreteLines": [
+      {
+        "EnergyKeV": 661.657,
+        "Intensity": 1,
+        "Description": "Cs-137 661.7 keV"
+      }
+    ],
+    "SelectedSpectrumPresetIndex": 0,
+    "SelectedSpectrumPresetId": "xray_100kvp",
+    "SpectrumBinsTextInput": "20.0, 30.0, 3.20\r\n30.0, 40.0, 9.80\r\n40.0, 50.0, 15.40\r\n50.0, 60.0, 18.60\r\n60.0, 70.0, 24.10\r\n70.0, 80.0, 16.50\r\n80.0, 90.0, 9.20\r\n90.0, 100.0, 3.20\r\n",
+    "SpectrumBins": [
+      {
+        "MinEnergyKeV": 20,
+        "MaxEnergyKeV": 30,
+        "Weight": 3.2
+      },
+      {
+        "MinEnergyKeV": 30,
+        "MaxEnergyKeV": 40,
+        "Weight": 9.8
+      },
+      {
+        "MinEnergyKeV": 40,
+        "MaxEnergyKeV": 50,
+        "Weight": 15.4
+      },
+      {
+        "MinEnergyKeV": 50,
+        "MaxEnergyKeV": 60,
+        "Weight": 18.6
+      },
+      {
+        "MinEnergyKeV": 60,
+        "MaxEnergyKeV": 70,
+        "Weight": 24.1
+      },
+      {
+        "MinEnergyKeV": 70,
+        "MaxEnergyKeV": 80,
+        "Weight": 16.5
+      },
+      {
+        "MinEnergyKeV": 80,
+        "MaxEnergyKeV": 90,
+        "Weight": 9.2
+      },
+      {
+        "MinEnergyKeV": 90,
+        "MaxEnergyKeV": 100,
+        "Weight": 3.2
+      }
+    ],
+    "SourceGeometry": "point_disk",
+    "SelectedSourceGeometryIndex": 0,
+    "SelectedContainerPresetIndex": 0,
+    "SelectedContainerPresetId": "point_disk",
+    "SourceInWell": false,
+    "StandoffDistanceMm": 25,
+    "SourceDiskRadiusMm": 2.5,
+    "VialOuterRadiusMm": 12,
+    "VialHeightMm": 50,
+    "MatrixFillHeightMm": 1,
+    "MarinelliOuterRadiusMm": 65,
+    "MarinelliTotalHeightMm": 100,
+    "MarinelliWellDepthMm": 65,
+    "MarinelliAnnularGapMm": 2,
+    "MatrixMaterial": "G4_AIR",
+    "MatrixDensityGcm3": 0.0012,
+    "ContainerWallMm": 0.5,
+    "ContainerWallMaterial": "G4_POLYETHYLENE",
+    "SelectedEncapsulationPresetIndex": 0,
+    "SelectedEncapsulationPresetId": "bare",
+    "EncapsulationEnabled": false,
+    "EncapsulationPreset": "bare",
+    "EncapsulationInverted": false,
+    "EncapsulationBodyMaterial": "G4_PLEXIGLASS",
+    "EncapsulationBodyDiameterMm": 25.4,
+    "EncapsulationBodyThicknessMm": 3.18,
+    "EncapsulationWellDiameterMm": 6.35,
+    "EncapsulationWindowThicknessMm": 0.38,
+    "EncapsulationWindowMaterial": "G4_PLEXIGLASS",
+    "EncapsulationPlugMaterial": "Epoxy",
+    "EncapsulationActiveDiameterMm": 5,
+    "EncapsulationActiveThicknessMm": 0.1,
+    "EncapsulationBackingMaterial": "G4_PLEXIGLASS",
+    "EncapsulationBackingThicknessMm": 0,
+    "EncapsulationEdited": false,
+    "SourceXMm": 0,
+    "SourceYMm": 0,
+    "SourceZMm": 0,
+    "SourceTiltThetaDeg": 0,
+    "SourceAzimuthPhiDeg": 0
+  },
+  "CustomMaterials": []
+}

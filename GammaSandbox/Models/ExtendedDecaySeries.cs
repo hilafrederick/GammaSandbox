@@ -8,7 +8,9 @@ public static class ExtendedDecaySeries
 {
     public const string ThoriumId = "th232_eq_extended_main_branches";
     public const string UraniumId = "u238_eq_extended_main_branches";
-    public static IReadOnlyList<NuclideCocktailPreset> Presets { get; } = new[]
+    public static IReadOnlyList<NuclideCocktailPreset> Presets => Services.PresetCatalogs.Sources.ExtendedSeries;
+
+    internal static IReadOnlyList<NuclideCocktailPreset> CreateDefaults() => new[]
     {
         new NuclideCocktailPreset
         {

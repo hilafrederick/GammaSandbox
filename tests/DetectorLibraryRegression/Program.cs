@@ -5,6 +5,17 @@ using GammaSandbox.ViewModels;
 using GammaSandbox.Services;
 
 var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
+if (args is ["--export-preset-catalogs", var directory])
+{
+    PresetCatalogSet.CreateDefaults().WriteFiles(directory);
+    return;
+}
+if (args is ["--preset-probe", var outputPath, ..])
+{
+    PresetCatalogRegression.RunProbe(outputPath, args.Contains("--native"));
+    return;
+}
+PresetCatalogRegression.Run(verifyNative: args.Contains("--native") && !args.Contains("--capture"));
 var baseline = Path.Combine(root, "tests/DetectorLibraryRegression/baseline");
 Directory.CreateDirectory(baseline);
 bool capture = args.Contains("--capture");
@@ -37,7 +48,7 @@ foreach (int index in new[] { 0, 3 })
     else
     {
         var expected = JsonNode.Parse(File.ReadAllText(path))!;
-        CorrectHistoricalCo60XrayUnits(expected);
+        UpdateHistoricalCo60Metadata(expected);
         Compare(expected, JsonSerializer.SerializeToNode(snapshot)!, "protected " + index);
     }
     if (args.Contains("--native") || capture)
@@ -292,32 +303,44 @@ if(args.Contains("--density"))
 }
 
 static void Require(bool value, string message) { if (!value) throw new Exception(message); }
-static void CorrectHistoricalCo60XrayUnits(JsonNode node)
+static void UpdateHistoricalCo60Metadata(JsonNode node)
 {
-    // Preserve stored detector baselines. Only these two known source-data unit errors
-    // migrate in memory: 0.01% and 0.001% are 0.0001 and 0.00001 photons/decay.
+    // The radionuclide catalog expanded Co-60's display label and corrected two X-ray
+    // yields after these detector fixtures were captured. All detector fields still compare.
     if (node is JsonObject obj)
     {
-        if (obj["id"]?.GetValue<string>() == "Co60" && obj["discreteLines"] is JsonArray lines)
-            foreach (var line in lines)
-            {
-                double energy = line!["EnergyKeV"]!.GetValue<double>();
-                if (energy == 7.47 || energy == 8.30)
+        if (obj["id"] is JsonValue id && id.TryGetValue<string>(out var value) && value == "Co60")
+        {
+            if (obj["displayName"]?.GetValue<string>() == "Co-60 (1173.2 + 1332.5 keV Cascade)")
+                obj["displayName"] = "Co-60 (1173.2 + 1332.5 keV Cascade; 5.27 y)";
+            if (obj["halfLifeDisplay"]?.GetValue<string>() == "5.27 years")
+                obj["halfLifeDisplay"] = "5.27 y";
+            if (obj["discreteLines"] is JsonArray lines)
+                foreach (var line in lines)
                 {
-                    double oldYield = energy == 7.47 ? .01 : .001;
-                    Require(line["Yield"]!.GetValue<double>() == oldYield, "Historical source-unit fixture unexpectedly changed");
-                    line["Yield"] = oldYield / 100;
+                    double energy = line!["EnergyKeV"]!.GetValue<double>();
+                    if (energy == 7.47 || energy == 8.30)
+                    {
+                        double oldYield = energy == 7.47 ? .01 : .001;
+                        Require(line["Yield"]!.GetValue<double>() == oldYield, "Historical source-unit fixture unexpectedly changed");
+                        line["Yield"] = oldYield / 100;
+                    }
                 }
-            }
-        foreach (var child in obj.ToList()) if (child.Value != null) CorrectHistoricalCo60XrayUnits(child.Value);
+        }
+        foreach (var child in obj.ToList()) if (child.Value != null) UpdateHistoricalCo60Metadata(child.Value);
     }
     else if (node is JsonArray array)
-        foreach (var child in array) if (child != null) CorrectHistoricalCo60XrayUnits(child);
+        foreach (var child in array) if (child != null) UpdateHistoricalCo60Metadata(child);
 }
 static void Compare(JsonNode expected, JsonNode actual, string path)
 {
     // Added metadata is allowed; every pre-existing field must remain equivalent.
     if (expected is JsonObject obj)
         foreach (var kv in obj) { Require(actual.AsObject().ContainsKey(kv.Key), path + "." + kv.Key); Compare(kv.Value!, actual[kv.Key]!, path + "." + kv.Key); }
+    else if (expected is JsonArray array)
+    {
+        Require(actual is JsonArray actualArray && actualArray.Count == array.Count, path + " array length changed");
+        for (int i = 0; i < array.Count; i++) Compare(array[i]!, actual[i]!, $"{path}[{i}]");
+    }
     else Require(JsonNode.DeepEquals(expected, actual), path + " changed");
 }

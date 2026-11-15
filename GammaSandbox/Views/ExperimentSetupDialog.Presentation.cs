@@ -286,7 +286,7 @@ public partial class ExperimentSetupDialog
             var section = Enum.TryParse<SetupSection>(tab?.Name?.Replace("Tab", ""), out var found) ? found : SelectedSection;
             _settingsIssues.Add((new(section, field, field == "MassFractionPercent" ? "Enter a finite number ≥ 0." : $"{field}: enter a valid value."), control));
         }
-        SaveButton.IsEnabled = _settingsIssues.Count == 0;
+        SaveButton.IsEnabled = CanEditTemplates && _settingsIssues.Count == 0;
         SaveDetectorButton.IsEnabled = !_settingsIssues.Any(i => i.Issue.Section is SetupSection.Detector or SetupSection.Materials);
         foreach (var group in _settingsIssues.Where(i => i.Field != null).GroupBy(i => i.Field!))
         {

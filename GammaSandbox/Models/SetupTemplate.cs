@@ -373,6 +373,12 @@ public sealed record SetupTemplateSummary(
     int CustomMaterialCount,
     IReadOnlyList<string> CustomMaterialNames);
 
+public sealed record SetupTemplateLibraryIssue(string FilePath, string Reason);
+
+public sealed record SetupTemplateLibraryListing(
+    IReadOnlyList<SetupTemplateSummary> Templates,
+    IReadOnlyList<SetupTemplateLibraryIssue> Issues);
+
 /// <summary>
 /// Describes a differing custom material definition with the same ID between workspace and template.
 /// </summary>

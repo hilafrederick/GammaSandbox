@@ -1,0 +1,303 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:GammaSandbox.ViewModels"
+             x:Class="GammaSandbox.Views.SpectrumThemePickerControl"
+             x:DataType="vm:MainViewModel"
+             Width="404">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.section-hdr">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Opacity" Value="0.78"/>
+            <Setter Property="Margin" Value="0,6,0,4"/>
+        </Style>
+        <Style Selector="TextBlock.prop-lbl">
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBlock.slider-val">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontFamily" Value="Consolas, Monospace"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="Opacity" Value="0.82"/>
+        </Style>
+        <Style Selector="Button.swatch-btn">
+            <Setter Property="Padding" Value="2"/>
+            <Setter Property="MinHeight" Value="22"/>
+            <Setter Property="MinWidth" Value="30"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="#64748B"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBox.hex-input">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontFamily" Value="Consolas, Monospace"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="MinHeight" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="MaxLength" Value="9"/>
+        </Style>
+        <Style Selector="ComboBoxItem.preset-group-header">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Opacity" Value="0.65"/>
+            <Setter Property="MinHeight" Value="20"/>
+            <Setter Property="Padding" Value="8,4,8,2"/>
+        </Style>
+        <Style Selector="Slider.compact-slider">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="6,0"/>
+        </Style>
+    </UserControl.Styles>
+
+    <StackPanel Spacing="8" Margin="4">
+        <!-- Header & Preset Selector -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="Spectrum Theme" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+            <Button Grid.Column="1" Content="Reset Default"
+                    Click="OnResetDefaultsClicked"
+                    FontSize="11" Padding="8,3" MinHeight="24"
+                    ToolTip.Tip="Restore the default Clean White laboratory palette"/>
+        </Grid>
+
+        <ComboBox x:Name="PresetComboBox"
+                  HorizontalAlignment="Stretch"
+                  FontSize="12"
+                  SelectionChanged="OnPresetSelectionChanged"/>
+
+        <!-- Categorized Editors -->
+        <TabControl Padding="0,6,0,0" MaxHeight="430">
+            <TabItem Header="Canvas &amp; Axes" FontSize="12">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="380" Padding="0,0,8,0">
+                    <StackPanel Spacing="6">
+                        <TextBlock Classes="section-hdr" Text="Figure &amp; Plot Surfaces"/>
+                        <Grid ColumnDefinitions="*,Auto,82" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+                            <TextBlock Classes="prop-lbl" Grid.Row="0" Grid.Column="0" Text="Outer Figure Background"/>
+                            <Button Classes="swatch-btn" Grid.Row="0" Grid.Column="1" Tag="FigureBackgroundColorHex|Outer Figure Background" Click="OnColorSwatchClicked">
+                                <Border Width="24" Height="14" CornerRadius="3">
+                                    <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.FigureBackgroundColor}"/></Border.Background>
+                                </Border>
+                            </Button>
+                            <TextBox Classes="hex-input" Grid.Row="0" Grid.Column="2" Text="{Binding SpectrumColors.FigureBackgroundColorHex, Mode=TwoWay}"/>
+
+                            <TextBlock Classes="prop-lbl" Grid.Row="1" Grid.Column="0" Text="Plot Data Background"/>
+                            <Button Classes="swatch-btn" Grid.Row="1" Grid.Column="1" Tag="DataBackgroundColorHex|Plot Data Background" Click="OnColorSwatchClicked">
+                                <Border Width="24" Height="14" CornerRadius="3">
+                                    <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.DataBackgroundColor}"/></Border.Background>
+                                </Border>
+                            </Button>
+                            <TextBox Classes="hex-input" Grid.Row="1" Grid.Column="2" Text="{Binding SpectrumColors.DataBackgroundColorHex, Mode=TwoWay}"/>
+                        </Grid>
+
+                        <TextBlock Classes="section-hdr" Text="Axes &amp; Coordinate Grid"/>
+                        <Grid ColumnDefinitions="*,Auto,82" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+                            <TextBlock Classes="prop-lbl" Grid.Row="0" Grid.Column="0" Text="Axis Frame &amp; Ticks"/>
+                            <Button Classes="swatch-btn" Grid.Row="0" Grid.Column="1" Tag="AxisColorHex|Axis Frame &amp; Ticks" Click="OnColorSwatchClicked">
+                                <Border Width="24" Height="14" CornerRadius="3">
+                                    <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.AxisColor}"/></Border.Background>
+                                </Border>
+                            </Button>
+                            <TextBox Classes="hex-input" Grid.Row="0" Grid.Column="2" Text="{Binding SpectrumColors.AxisColorHex, Mode=TwoWay}"/>
+
+                            <TextBlock Classes="prop-lbl" Grid.Row="1" Grid.Column="0" Text="Axis Labels &amp; Numbers"/>
+                            <Button Classes="swatch-btn" Grid.Row="1" Grid.Column="1" Tag="AxisTextColorHex|Axis Labels &amp; Numbers" Click="OnColorSwatchClicked">
+                                <Border Width="24" Height="14" CornerRadius="3">
+                                    <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.AxisTextColor}"/></Border.Background>
+                                </Border>
+                            </Button>
+                            <TextBox Classes="hex-input" Grid.Row="1" Grid.Column="2" Text="{Binding SpectrumColors.AxisTextColorHex, Mode=TwoWay}"/>
+
+                            <CheckBox Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3"
+                                      IsChecked="{Binding SpectrumColors.ShowGridlines, Mode=TwoWay}"
+                                      Content="Show coordinate gridlines" FontSize="11.5"/>
+
+                            <TextBlock Classes="prop-lbl" Grid.Row="3" Grid.Column="0" Text="Gridline Color"/>
+                            <Button Classes="swatch-btn" Grid.Row="3" Grid.Column="1" Tag="GridColorHex|Gridline Color" Click="OnColorSwatchClicked">
+                                <Border Width="24" Height="14" CornerRadius="3">
+                                    <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.GridColor}"/></Border.Background>
+                                </Border>
+                            </Button>
+                            <TextBox Classes="hex-input" Grid.Row="3" Grid.Column="2" Text="{Binding SpectrumColors.GridColorHex, Mode=TwoWay}"/>
+
+                            <Grid Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3" ColumnDefinitions="115,*,42">
+                                <TextBlock Classes="prop-lbl" Text="Grid Opacity"/>
+                                <Slider Classes="compact-slider" Grid.Column="1" Minimum="0.05" Maximum="0.85" TickFrequency="0.05"
+                                        Value="{Binding SpectrumColors.GridOpacity, Mode=TwoWay}"/>
+                                <TextBlock Classes="slider-val" Grid.Column="2" Text="{Binding SpectrumColors.GridOpacity, StringFormat={}{0:P0}}"/>
+                            </Grid>
+                        </Grid>
+
+                        <TextBlock Classes="section-hdr" Text="Plot Legend Card"/>
+                        <Grid ColumnDefinitions="*,Auto,82" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+                            <TextBlock Classes="prop-lbl" Grid.Row="0" Grid.Column="0" Text="Legend Background"/>
+                            <Button Classes="swatch-btn" Grid.Row="0" Grid.Column="1" Tag="LegendBackgroundColorHex|Legend Background" Click="OnColorSwatchClicked">
+                                <Border Width="24" Height="14" CornerRadius="3">
+                                    <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.LegendBackgroundColor}"/></Border.Background>
+                                </Border>
+                            </Button>
+                            <TextBox Classes="hex-input" Grid.Row="0" Grid.Column="2" Text="{Binding SpectrumColors.LegendBackgroundColorHex, Mode=TwoWay}"/>
+
+                            <TextBlock Classes="prop-lbl" Grid.Row="1" Grid.Column="0" Text="Legend Border"/>
+                            <Button Classes="swatch-btn" Grid.Row="1" Grid.Column="1" Tag="LegendBorderColorHex|Legend Border" Click="OnColorSwatchClicked">
+                                <Border Width="24" Height="14" CornerRadius="3">
+                                    <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.LegendBorderColor}"/></Border.Background>
+                                </Border>
+                            </Button>
+                            <TextBox Classes="hex-input" Grid.Row="1" Grid.Column="2" Text="{Binding SpectrumColors.LegendBorderColorHex, Mode=TwoWay}"/>
+
+                            <TextBlock Classes="prop-lbl" Grid.Row="2" Grid.Column="0" Text="Legend Text"/>
+                            <Button Classes="swatch-btn" Grid.Row="2" Grid.Column="1" Tag="LegendTextColorHex|Legend Text" Click="OnColorSwatchClicked">
+                                <Border Width="24" Height="14" CornerRadius="3">
+                                    <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.LegendTextColor}"/></Border.Background>
+                                </Border>
+                            </Button>
+                            <TextBox Classes="hex-input" Grid.Row="2" Grid.Column="2" Text="{Binding SpectrumColors.LegendTextColorHex, Mode=TwoWay}"/>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Series &amp; Overlays" FontSize="12">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="380" Padding="0,0,8,0">
+                    <StackPanel Spacing="6">
+                        <TextBlock Classes="section-hdr" Text="Spectrum Traces"/>
+                        <Grid ColumnDefinitions="*,Auto,82" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+                            <TextBlock Classes="prop-lbl" Grid.Row="0" Grid.Column="0" Text="Broadened MC Stroke"/>
+                            <Button Classes="swatch-btn" Grid.Row="0" Grid.Column="1" Tag="BroadenedStrokeColorHex|Broadened MC Stroke" Click="OnColorSwatchClicked">
+                                <Border Width="24" Height="14" CornerRadius="3">
+                                    <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.BroadenedStrokeColor}"/></Border.Background>
+                                </Border>
+                            </Button>
+                            <TextBox Classes="hex-input" Grid.Row="0" Grid.Column="2" Text="{Binding SpectrumColors.BroadenedStrokeColorHex, Mode=TwoWay}"/>
+
+                            <TextBlock Classes="prop-lbl" Grid.Row="1" Grid.Column="0" Text="Broadened Area Fill"/>
+                            <Button Classes="swatch-btn" Grid.Row="1" Grid.Column="1" Tag="BroadenedFillColorHex|Broadened Area Fill" Click="OnColorSwatchClicked">
+                                <Border Width="24" Height="14" CornerRadius="3">
+                                    <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.BroadenedFillColor}"/></Border.Background>
+                                </Border>
+                            </Button>
+                            <TextBox Classes="hex-input" Grid.Row="1" Grid.Column="2" Text="{Binding SpectrumColors.BroadenedFillColorHex, Mode=TwoWay}"/>
+
+                            <Grid Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" ColumnDefinitions="115,*,42">
+                                <TextBlock Classes="prop-lbl" Text="Broadened Width"/>
+                                <Slider Classes="compact-slider" Grid.Column="1" Minimum="0.5" Maximum="5.0" TickFrequency="0.1"
+                                        Value="{Binding SpectrumColors.BroadenedLineWidth, Mode=TwoWay}"/>
+                                <TextBlock Classes="slider-val" Grid.Column="2" Text="{Binding SpectrumColors.BroadenedLineWidth, StringFormat={}{0:F1} px}"/>
+                            </Grid>
+
+                            <Grid Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" ColumnDefinitions="115,*,42">
+                                <TextBlock Classes="prop-lbl" Text="Area Fill Opacity"/>
+                                <Slider Classes="compact-slider" Grid.Column="1" Minimum="0.0" Maximum="0.65" TickFrequency="0.05"
+                                        Value="{Binding SpectrumColors.BroadenedFillOpacity, Mode=TwoWay}"/>
+                                <TextBlock Classes="slider-val" Grid.Column="2" Text="{Binding SpectrumColors.BroadenedFillOpacity, StringFormat={}{0:P0}}"/>
+                            </Grid>
+
+                            <TextBlock Classes="prop-lbl" Grid.Row="4" Grid.Column="0" Text="Raw Deposition Stroke"/>
+                            <Button Classes="swatch-btn" Grid.Row="4" Grid.Column="1" Tag="RawStrokeColorHex|Raw Deposition Stroke" Click="OnColorSwatchClicked">
+                                <Border Width="24" Height="14" CornerRadius="3">
+                                    <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.RawStrokeColor}"/></Border.Background>
+                                </Border>
+                            </Button>
+                            <TextBox Classes="hex-input" Grid.Row="4" Grid.Column="2" Text="{Binding SpectrumColors.RawStrokeColorHex, Mode=TwoWay}"/>
+
+                            <Grid Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="3" ColumnDefinitions="115,*,42">
+                                <TextBlock Classes="prop-lbl" Text="Raw Line Width"/>
+                                <Slider Classes="compact-slider" Grid.Column="1" Minimum="0.5" Maximum="5.0" TickFrequency="0.1"
+                                        Value="{Binding SpectrumColors.RawLineWidth, Mode=TwoWay}"/>
+                                <TextBlock Classes="slider-val" Grid.Column="2" Text="{Binding SpectrumColors.RawLineWidth, StringFormat={}{0:F1} px}"/>
+                            </Grid>
+                        </Grid>
+
+                        <TextBlock Classes="section-hdr" Text="Cursor, ROIs &amp; Gaussian Fits"/>
+                        <Grid ColumnDefinitions="*,Auto,82" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+                            <TextBlock Classes="prop-lbl" Grid.Row="0" Grid.Column="0" Text="Channel Cursor Line"/>
+                            <Button Classes="swatch-btn" Grid.Row="0" Grid.Column="1" Tag="CursorColorHex|Channel Cursor Line" Click="OnColorSwatchClicked">
+                                <Border Width="24" Height="14" CornerRadius="3">
+                                    <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.CursorColor}"/></Border.Background>
+                                </Border>
+                            </Button>
+                            <TextBox Classes="hex-input" Grid.Row="0" Grid.Column="2" Text="{Binding SpectrumColors.CursorColorHex, Mode=TwoWay}"/>
+
+                            <TextBlock Classes="prop-lbl" Grid.Row="1" Grid.Column="0" Text="ROI Label Text"/>
+                            <Button Classes="swatch-btn" Grid.Row="1" Grid.Column="1" Tag="RoiLabelTextColorHex|ROI Label Text" Click="OnColorSwatchClicked">
+                                <Border Width="24" Height="14" CornerRadius="3">
+                                    <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.RoiLabelTextColor}"/></Border.Background>
+                                </Border>
+                            </Button>
+                            <TextBox Classes="hex-input" Grid.Row="1" Grid.Column="2" Text="{Binding SpectrumColors.RoiLabelTextColorHex, Mode=TwoWay}"/>
+
+                            <Grid Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" ColumnDefinitions="115,*,42">
+                                <TextBlock Classes="prop-lbl" Text="Gaussian Fit Width"/>
+                                <Slider Classes="compact-slider" Grid.Column="1" Minimum="1.0" Maximum="5.0" TickFrequency="0.2"
+                                        Value="{Binding SpectrumColors.GaussianFitLineWidth, Mode=TwoWay}"/>
+                                <TextBlock Classes="slider-val" Grid.Column="2" Text="{Binding SpectrumColors.GaussianFitLineWidth, StringFormat={}{0:F1} px}"/>
+                            </Grid>
+
+                            <Grid Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" ColumnDefinitions="115,*,42">
+                                <TextBlock Classes="prop-lbl" Text="Gaussian Fit Opacity"/>
+                                <Slider Classes="compact-slider" Grid.Column="1" Minimum="0.25" Maximum="1.0" TickFrequency="0.05"
+                                        Value="{Binding SpectrumColors.GaussianFitOpacity, Mode=TwoWay}"/>
+                                <TextBlock Classes="slider-val" Grid.Column="2" Text="{Binding SpectrumColors.GaussianFitOpacity, StringFormat={}{0:P0}}"/>
+                            </Grid>
+
+                            <Grid Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3" ColumnDefinitions="115,*,42">
+                                <TextBlock Classes="prop-lbl" Text="ROI Fill Opacity"/>
+                                <Slider Classes="compact-slider" Grid.Column="1" Minimum="0.03" Maximum="0.40" TickFrequency="0.02"
+                                        Value="{Binding SpectrumColors.RoiSpanFillOpacity, Mode=TwoWay}"/>
+                                <TextBlock Classes="slider-val" Grid.Column="2" Text="{Binding SpectrumColors.RoiSpanFillOpacity, StringFormat={}{0:P0}}"/>
+                            </Grid>
+                        </Grid>
+
+                        <TextBlock Classes="section-hdr" Text="Expected Lines &amp; Readability Guard"/>
+                        <Grid ColumnDefinitions="*,Auto,82" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+                            <TextBlock Classes="prop-lbl" Grid.Row="0" Grid.Column="0" Text="Default Line Accent"/>
+                            <Button Classes="swatch-btn" Grid.Row="0" Grid.Column="1" Tag="ExpectedLineColorHex|Expected Line Default Accent" Click="OnColorSwatchClicked">
+                                <Border Width="24" Height="14" CornerRadius="3">
+                                    <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.ExpectedLineColor}"/></Border.Background>
+                                </Border>
+                            </Button>
+                            <TextBox Classes="hex-input" Grid.Row="0" Grid.Column="2" Text="{Binding SpectrumColors.ExpectedLineColorHex, Mode=TwoWay}"/>
+
+                            <TextBlock Classes="prop-lbl" Grid.Row="1" Grid.Column="0" Text="Badge Background"/>
+                            <Button Classes="swatch-btn" Grid.Row="1" Grid.Column="1" Tag="ExpectedBadgeBackgroundColorHex|Expected Badge Background" Click="OnColorSwatchClicked">
+                                <Border Width="24" Height="14" CornerRadius="3">
+                                    <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.ExpectedBadgeBackgroundColor}"/></Border.Background>
+                                </Border>
+                            </Button>
+                            <TextBox Classes="hex-input" Grid.Row="1" Grid.Column="2" Text="{Binding SpectrumColors.ExpectedBadgeBackgroundColorHex, Mode=TwoWay}"/>
+
+                            <TextBlock Classes="prop-lbl" Grid.Row="2" Grid.Column="0" Text="Badge Text"/>
+                            <Button Classes="swatch-btn" Grid.Row="2" Grid.Column="1" Tag="ExpectedBadgeTextColorHex|Expected Badge Text" Click="OnColorSwatchClicked">
+                                <Border Width="24" Height="14" CornerRadius="3">
+                                    <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.ExpectedBadgeTextColor}"/></Border.Background>
+                                </Border>
+                            </Button>
+                            <TextBox Classes="hex-input" Grid.Row="2" Grid.Column="2" Text="{Binding SpectrumColors.ExpectedBadgeTextColorHex, Mode=TwoWay}"/>
+
+                            <Grid Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" ColumnDefinitions="115,*,42">
+                                <TextBlock Classes="prop-lbl" Text="Line Opacity"/>
+                                <Slider Classes="compact-slider" Grid.Column="1" Minimum="0.25" Maximum="1.0" TickFrequency="0.05"
+                                        Value="{Binding SpectrumColors.ExpectedLineOpacity, Mode=TwoWay}"/>
+                                <TextBlock Classes="slider-val" Grid.Column="2" Text="{Binding SpectrumColors.ExpectedLineOpacity, StringFormat={}{0:P0}}"/>
+                            </Grid>
+
+                            <Grid Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3" ColumnDefinitions="115,*,42">
+                                <TextBlock Classes="prop-lbl" Text="Min Overlay Contrast"/>
+                                <Slider Classes="compact-slider" Grid.Column="1" Minimum="3.0" Maximum="7.5" TickFrequency="0.2"
+                                        Value="{Binding SpectrumColors.OverlayMinContrast, Mode=TwoWay}"/>
+                                <TextBlock Classes="slider-val" Grid.Column="2" Text="{Binding SpectrumColors.OverlayMinContrast, StringFormat={}{0:F1}:1}"/>
+                            </Grid>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </StackPanel>
+</UserControl>

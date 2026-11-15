@@ -7,15 +7,18 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using GammaSandbox.Models;
+using GammaSandbox.Services;
 using GammaSandbox.ViewModels;
 
 namespace GammaSandbox.Views;
 
-internal sealed record TemplateMetadataPromptResult(string Name, string Description, SetupTemplateScope Scope);
+internal sealed record TemplateMetadataPromptResult(
+    string Name, string Description, SetupTemplateScope Scope, string Author, IReadOnlyList<string> Tags);
 
 internal sealed record TemplateApplyWorkflowOutcome(bool Cancelled, bool Succeeded, SetupTemplateApplyResult? ApplyResult);
 
@@ -132,6 +135,76 @@ internal static class TemplatePromptDialogs
         return await reader.ReadToEndAsync();
     }
 
+    public static void RegisterTemplateDropTarget(
+        Window owner,
+        Func<bool> canEdit,
+        Func<IStorageFile, Task> openFile)
+    {
+        DragDrop.SetAllowDrop(owner, true);
+        owner.AddHandler(DragDrop.DragEnterEvent, UpdateEffects, RoutingStrategies.Bubble, handledEventsToo: true);
+        owner.AddHandler(DragDrop.DragOverEvent, UpdateEffects, RoutingStrategies.Bubble, handledEventsToo: true);
+        owner.AddHandler(DragDrop.DropEvent, OnDrop, RoutingStrategies.Bubble, handledEventsToo: true);
+
+        void UpdateEffects(object? sender, DragEventArgs e)
+        {
+            var items = e.DataTransfer.TryGetFiles();
+            if (items == null) return;
+            e.Handled = true;
+            e.DragEffects = canEdit() && items is [IStorageFile]
+                ? e.DragEffects & DragDropEffects.Copy
+                : DragDropEffects.None;
+        }
+
+        async void OnDrop(object? sender, DragEventArgs e)
+        {
+            var items = e.DataTransfer.TryGetFiles();
+            if (items == null) return;
+            e.Handled = true;
+            if (!canEdit() || items is not [IStorageFile file])
+            {
+                e.DragEffects = DragDropEffects.None;
+                return;
+            }
+
+            e.DragEffects &= DragDropEffects.Copy;
+            if (e.DragEffects == DragDropEffects.Copy)
+                await openFile(file);
+        }
+    }
+
+    public static string GetTemplateFileLabel(IStorageFile file) => file.TryGetLocalPath() ?? file.Name;
+
+    public static async Task OpenTemplateFileInteractivelyAsync(
+        Window owner,
+        SetupTemplateService service,
+        string fileName,
+        Func<Task<string>> readFile,
+        Func<SetupTemplateDocument, Task> applyTemplate,
+        bool sharedOnly = false,
+        SetupTemplateScope? expectedScope = null)
+    {
+        try
+        {
+            string json = await readFile();
+            var document = sharedOnly
+                ? service.DeserializeSharedFile(json, fileName)
+                : service.Deserialize(json, allowLegacyDetectorJson: expectedScope is null or SetupTemplateScope.Detector);
+            if (expectedScope is { } scope && document.Scope != scope)
+            {
+                throw new InvalidDataException(
+                    $"Expected a {FormatScopeLabel(scope)} template. \"{document.Name}\" has scope {FormatScopeLabel(document.Scope)}. " +
+                    "Use File > Load Setup Template… to open it.");
+            }
+
+            await applyTemplate(document);
+        }
+        catch (Exception ex)
+        {
+            await ShowMessageDialogAsync(
+                owner, "Open Setup Template Failed", $"Could not open \"{fileName}\"", ex.Message, isError: true);
+        }
+    }
+
     public static Task<TemplateMetadataPromptResult?> ShowSaveTemplateMetadataDialogAsync(
         Window owner,
         SetupTemplateScope defaultScope,
@@ -149,7 +222,9 @@ internal static class TemplatePromptDialogs
             defaultScope: defaultScope,
             allowScopeSelection: allowScopeSelection,
             initialName: initialName ?? string.Empty,
-            initialDescription: initialDescription ?? string.Empty);
+            initialDescription: initialDescription ?? string.Empty,
+            initialAuthor: string.Empty,
+            initialTags: Array.Empty<string>());
 
     public static Task<TemplateMetadataPromptResult?> ShowRenameTemplateDialogAsync(
         Window owner,
@@ -162,7 +237,9 @@ internal static class TemplatePromptDialogs
             defaultScope: existing.Scope,
             allowScopeSelection: false,
             initialName: existing.Name,
-            initialDescription: existing.Description);
+            initialDescription: existing.Description,
+            initialAuthor: existing.Author,
+            initialTags: existing.Tags);
 
     private static async Task<TemplateMetadataPromptResult?> ShowMetadataEditorDialogAsync(
         Window owner,
@@ -172,7 +249,9 @@ internal static class TemplatePromptDialogs
         SetupTemplateScope defaultScope,
         bool allowScopeSelection,
         string initialName,
-        string initialDescription)
+        string initialDescription,
+        string initialAuthor,
+        IReadOnlyList<string> initialTags)
     {
         var dialog = new Window
         {
@@ -197,6 +276,9 @@ internal static class TemplatePromptDialogs
             TextWrapping = TextWrapping.Wrap,
             Height = 76
         };
+
+        var authorBox = new TextBox { Text = initialAuthor };
+        var tagsBox = new TextBox { Text = string.Join(", ", initialTags) };
 
         var scopeCombo = new ComboBox
         {
@@ -231,7 +313,10 @@ internal static class TemplatePromptDialogs
                 ? opt.Scope
                 : defaultScope;
             string trimmedDesc = descriptionBox.Text?.Trim() ?? string.Empty;
-            outcome = new TemplateMetadataPromptResult(trimmedName, trimmedDesc, selectedScope);
+            string author = authorBox.Text?.Trim() ?? string.Empty;
+            var tags = (tagsBox.Text ?? string.Empty)
+                .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            outcome = new TemplateMetadataPromptResult(trimmedName, trimmedDesc, selectedScope, author, tags);
             dialog.Close();
         }
 
@@ -276,7 +361,11 @@ internal static class TemplatePromptDialogs
                 new TextBlock { Text = "Template Name *", FontSize = 12, FontWeight = FontWeight.SemiBold },
                 nameBox,
                 new TextBlock { Text = "Description (optional)", FontSize = 12, FontWeight = FontWeight.SemiBold },
-                descriptionBox
+                descriptionBox,
+                new TextBlock { Text = "Author (optional)", FontSize = 12, FontWeight = FontWeight.SemiBold },
+                authorBox,
+                new TextBlock { Text = "Tags (optional, comma-separated)", FontSize = 12, FontWeight = FontWeight.SemiBold },
+                tagsBox
             }
         };
 
@@ -364,7 +453,7 @@ internal static class TemplatePromptDialogs
                 },
                 new TextBlock
                 {
-                    Text = $"Scope: {FormatScopeLabel(template.Scope)}\nThis permanently deletes the template JSON file from your local template library.",
+                    Text = $"Scope: {FormatScopeLabel(template.Scope)}\nThis permanently deletes the following file:\n{template.FilePath}",
                     FontSize = 12,
                     TextWrapping = TextWrapping.Wrap,
                     LineHeight = 17

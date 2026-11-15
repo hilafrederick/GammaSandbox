@@ -13,7 +13,7 @@ namespace GammaSandbox
         [STAThread]
         public static void Main(string[] args)
         {
-            if (args.Length > 0 && args[0] == "--test-ipc")
+            if (IsIpcTestRequested(args))
             {
                 Console.WriteLine("[IPC Test] Executing Geant4SimulationService end-to-end verification...");
                 var service = new Services.Geant4SimulationService();
@@ -2073,6 +2073,14 @@ namespace GammaSandbox
 
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
+
+        internal static bool IsIpcTestRequested(string[] args) => args is ["--test-ipc", ..];
+
+        internal static string? GetStartupTemplatePath(string[]? args)
+            => args is [var path] && !string.IsNullOrWhiteSpace(path) &&
+               !path.StartsWith("--", StringComparison.Ordinal)
+                ? path
+                : null;
 
         // Avalonia configuration, don't remove; also used by visual designer.
         public static AppBuilder BuildAvaloniaApp()

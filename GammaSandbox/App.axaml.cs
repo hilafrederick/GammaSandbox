@@ -15,7 +15,10 @@ namespace GammaSandbox
         {
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
-                desktop.MainWindow = new MainWindow();
+                var window = new MainWindow();
+                desktop.MainWindow = window;
+                if (Program.GetStartupTemplatePath(desktop.Args) is { } path)
+                    window.Opened += async (_, _) => await window.OpenSharedTemplateAtStartupAsync(path);
             }
 
             base.OnFrameworkInitializationCompleted();

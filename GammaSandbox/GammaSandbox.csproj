@@ -30,6 +30,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ExperimentSetupTransactionalRegression" />
+    <InternalsVisibleTo Include="DetectorLibraryRegression" />
     <InternalsVisibleTo Include="EnvironmentCustomObjectsRegression" />
   </ItemGroup>
 
@@ -37,6 +38,14 @@
     <AvaloniaResource Include="Assets\**" Exclude="Assets\gammasandbox_logo.png" />
     <None Update="data\radionuclides.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="data\examples\*.gsx.json;data\examples\USER_MODELS.md">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+    <None Update="data\presets\*.json;data\presets\README.md">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </None>
   </ItemGroup>
 </Project>

@@ -125,6 +125,9 @@ namespace GammaSandbox.Views
 
         public bool IsOrthographic { get; set; } = false;
 
+        public Rect LastAxisGizmoBounds { get; private set; }
+        public Rect LastMouseGuideBounds { get; private set; }
+
         public void ToggleProjection()
         {
             IsOrthographic = !IsOrthographic;
@@ -531,6 +534,8 @@ namespace GammaSandbox.Views
         public override void Render(DrawingContext context)
         {
             base.Render(context);
+            LastAxisGizmoBounds = default;
+            LastMouseGuideBounds = default;
 
             var bounds = Bounds;
             double w = bounds.Width;
@@ -3171,19 +3176,31 @@ namespace GammaSandbox.Views
             bool isLight = (bgColor.R * 0.299 + bgColor.G * 0.587 + bgColor.B * 0.114) > 130;
 
             // X Axis: Red
+            var xFmt = CreateFormattedText("X", 10, isLight ? Brushes.Crimson : Brushes.Coral);
             context.DrawLine(new Pen(PaletteBrush(Color.Parse("#EF4444")), 2.0), center, pX);
-            DrawText(context, "X", new Point(pX.X + 3, pX.Y - 7), 10, isLight ? Brushes.Crimson : Brushes.Coral);
+            var xLabelPos = new Point(pX.X + 3, pX.Y - 7);
+            context.DrawText(xFmt, xLabelPos);
 
             // Y Axis: Green
+            var yFmt = CreateFormattedText("Y", 10, isLight ? Brushes.DarkGreen : Brushes.LightGreen);
             context.DrawLine(new Pen(PaletteBrush(Color.Parse("#22C55E")), 2.0), center, pY);
-            DrawText(context, "Y", new Point(pY.X + 3, pY.Y - 7), 10, isLight ? Brushes.DarkGreen : Brushes.LightGreen);
+            var yLabelPos = new Point(pY.X + 3, pY.Y - 7);
+            context.DrawText(yFmt, yLabelPos);
 
             // Z Axis: Sky Blue (Detector Beam / Symmetry Axis)
+            var zFmt = CreateFormattedText("Z (Axis)", 10, isLight ? PaletteBrush(Color.Parse("#0369A1")) : Brushes.DeepSkyBlue);
             context.DrawLine(new Pen(PaletteBrush(isLight ? Color.Parse("#0284C7") : Color.Parse("#38BDF8")), 2.4), center, pZ);
-            DrawText(context, "Z (Axis)", new Point(pZ.X + 3, pZ.Y - 7), 10, isLight ? PaletteBrush(Color.Parse("#0369A1")) : Brushes.DeepSkyBlue);
+            var zLabelPos = new Point(pZ.X + 3, pZ.Y - 7);
+            context.DrawText(zFmt, zLabelPos);
 
             // Origin hub
             context.DrawEllipse(PaletteBrush(Color.Parse("#94A3B8")), null, center, 3, 3);
+
+            double minX = Math.Min(center.X - 4, Math.Min(pX.X, Math.Min(pY.X, pZ.X)));
+            double minY = Math.Min(center.Y - 4, Math.Min(xLabelPos.Y, Math.Min(yLabelPos.Y, zLabelPos.Y)));
+            double maxX = Math.Max(center.X + 4, Math.Max(xLabelPos.X + xFmt.Width, Math.Max(yLabelPos.X + yFmt.Width, zLabelPos.X + zFmt.Width)));
+            double maxY = Math.Max(center.Y + 4, Math.Max(xLabelPos.Y + xFmt.Height, Math.Max(yLabelPos.Y + yFmt.Height, zLabelPos.Y + zFmt.Height)));
+            LastAxisGizmoBounds = new Rect(minX, minY, Math.Max(0, maxX - minX), Math.Max(0, maxY - minY));
         }
 
         private static Color GetHighContrastTextColor(Color c)
@@ -3244,9 +3261,25 @@ namespace GammaSandbox.Views
             // Top-right: Floating Particle Legend HUD Card
             RenderParticleLegendCard(context, w, vm, isLight);
 
-            // Bottom-right: Mouse Controls Guide
-            string guide = $"Mouse: Left-Drag: Orbit | Right-Drag: Pan | Wheel: Zoom | Double-Click: Reset | Mode: {(IsOrthographic ? "Orthographic" : "Perspective")}";
-            DrawText(context, guide, new Point(Math.Max(14, w - 540), h - 20), 10.0, isLight ? PaletteBrush(Color.Parse("#475569")) : Brushes.Gray);
+            // Bottom-right: Compact two-line Mouse Controls Guide flush right, safely clear of bottom-center HUD dock
+            var guideBrush = isLight ? PaletteBrush(Color.Parse("#475569")) : PaletteBrush(Color.Parse("#94A3B8"));
+            var guideLine1 = CreateFormattedText("L-Drag: Orbit · R-Drag: Pan", 10.5, guideBrush);
+            var guideLine2 = CreateFormattedText("Wheel: Zoom · 2×Click: Reset", 10.5, guideBrush);
+            double rightEdge = w - 14.0;
+            double maxGuideW = Math.Max(guideLine1.Width, guideLine2.Width);
+            double line2Y = h - 14.0 - guideLine2.Height;
+            double line1Y = line2Y - 3.0 - guideLine1.Height;
+
+            if (rightEdge - maxGuideW >= 14.0 && line1Y >= 14.0)
+            {
+                context.DrawText(guideLine1, new Point(rightEdge - guideLine1.Width, line1Y));
+                context.DrawText(guideLine2, new Point(rightEdge - guideLine2.Width, line2Y));
+                LastMouseGuideBounds = new Rect(
+                    rightEdge - maxGuideW,
+                    line1Y,
+                    maxGuideW,
+                    (line2Y + guideLine2.Height) - line1Y);
+            }
         }
 
         private void RenderParticleLegendCard(DrawingContext context, double w, MainViewModel? vm, bool isLight = false)
@@ -3387,16 +3420,20 @@ namespace GammaSandbox.Views
             });
         }
 
-        private void DrawText(DrawingContext context, string text, Point origin, double fontSize, IBrush brush, bool bold = false)
+        private FormattedText CreateFormattedText(string text, double fontSize, IBrush brush, bool bold = false)
         {
-            var formatted = new FormattedText(
+            return new FormattedText(
                 text,
                 CultureInfo.InvariantCulture,
                 FlowDirection.LeftToRight,
                 new Typeface("Segoe UI, -apple-system, Roboto, sans-serif", FontStyle.Normal, bold ? FontWeight.SemiBold : FontWeight.Normal),
                 fontSize,
                 PaletteTextBrush(brush));
-            context.DrawText(formatted, origin);
+        }
+
+        private void DrawText(DrawingContext context, string text, Point origin, double fontSize, IBrush brush, bool bold = false)
+        {
+            context.DrawText(CreateFormattedText(text, fontSize, brush, bold), origin);
         }
 
         #endregion

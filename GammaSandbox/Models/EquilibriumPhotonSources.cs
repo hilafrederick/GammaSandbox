@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Globalization;
 
 namespace GammaSandbox.Models;
 
@@ -28,7 +29,8 @@ public sealed record EquilibriumPhotonDefinition(string Id, int Revision, string
     {
         Id = Id, Name = Name,
         Description = "Representative equilibrium lines; one independent photon per history. Source betas, omitted lines, cascade summing and random pileup are excluded.",
-        Lines = Lines.Select(l => new DiscreteLineItem(l.EnergyKeV, l.PhotonsPerParentDecay, $"{l.EmitterId} {l.EnergyKeV:G7} keV")).ToList()
+        Lines = Lines.Select(l => new DiscreteLineItem(l.EnergyKeV, l.PhotonsPerParentDecay,
+            string.Create(CultureInfo.InvariantCulture, $"{l.EmitterId} {l.EnergyKeV:G7} keV"))).ToList()
     };
 }
 
@@ -36,11 +38,17 @@ public sealed record EquilibriumPhotonDefinition(string Id, int Revision, string
 // Values and evaluation dates are pinned; see docs/decay-series-stage2.md for the audit.
 public static class EquilibriumPhotonLibrary
 {
+    public static EquilibriumPhotonDefinition Thorium => Services.PresetCatalogs.Sources.EquilibriumPhotons
+        .First(p => p.Id == "th232_eq_photon_lines_5");
+
+    public static EquilibriumPhotonDefinition Radium => Services.PresetCatalogs.Sources.EquilibriumPhotons
+        .First(p => p.Id == "ra226_eq_lower_photon_lines_7");
+
     private static EvaluatedPhotonLine Line(string id, double energy, double yield, double uncertainty,
         string date, int page, double ratio = 1) => new(id, energy, yield, uncertainty, ratio, date,
             $"https://www.lnhb.fr/nuclides/{id.Insert(id.TakeWhile(char.IsLetter).Count(), "-")}_tables.pdf", page);
 
-    public static readonly EquilibriumPhotonDefinition Thorium = new("th232_eq_photon_lines_5", 1,
+    private static readonly EquilibriumPhotonDefinition DefaultThorium = new("th232_eq_photon_lines_5", 1,
         "Th-232 Equilibrium: 5 Representative Photon Lines", "Th232", 4.43e17,
         "Selected equilibrium emitter ratios 1:1:0.3594; Bi-212 alpha branch from RadioactiveDecay6.1.2/z83.a212",
         Array.AsReadOnly(new[] {
@@ -51,7 +59,7 @@ public static class EquilibriumPhotonLibrary
             Line("Tl208", 2614.511, .99755, .00004, "2016-05-31", 6, .3594)
         }));
 
-    public static readonly EquilibriumPhotonDefinition Radium = new("ra226_eq_lower_photon_lines_7", 1,
+    private static readonly EquilibriumPhotonDefinition DefaultRadium = new("ra226_eq_lower_photon_lines_7", 1,
         "Ra-226 Lower-Chain Equilibrium: 7 Representative Photon Lines", "Ra226", 5.049e10,
         "Selected lower-chain emitter activity ratios 1:1:1; retained radon and established equilibrium assumed",
         Array.AsReadOnly(new[] {
@@ -64,7 +72,10 @@ public static class EquilibriumPhotonLibrary
             Line("Bi214", 2204.21, .04913, .00023, "2010-12-15", 17)
         }));
 
-    public static EquilibriumPhotonDefinition? Find(string id) => id == Thorium.Id ? Thorium : id == Radium.Id ? Radium : null;
+    internal static List<EquilibriumPhotonDefinition> CreateDefaults() => new() { DefaultThorium, DefaultRadium };
+
+    public static EquilibriumPhotonDefinition? Find(string id) =>
+        Services.PresetCatalogs.Sources.EquilibriumPhotons.FirstOrDefault(p => p.Id == id);
 }
 
 public sealed record PhotonSourceSettings(string PresetId, int Revision, PhotonNormalization Normalization,

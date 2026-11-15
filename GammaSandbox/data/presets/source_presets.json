@@ -1,0 +1,680 @@
+{
+  "Schema": "gammasandbox.preset_catalog",
+  "SchemaVersion": 1,
+  "Catalog": "source_presets",
+  "Data": {
+    "Cocktails": [
+      {
+        "Id": "cs137_co60",
+        "Support": null,
+        "Name": "Cs-137 \u002B Co-60 Standard Benchmark",
+        "Description": "Cs-137 (37 kBq) \u002B Co-60 (18.5 kBq) standard calibration mixture.",
+        "Components": [
+          {
+            "NuclideId": "Cs137",
+            "ActivityKBq": 37
+          },
+          {
+            "NuclideId": "Co60",
+            "ActivityKBq": 18.5
+          }
+        ]
+      },
+      {
+        "Id": "triple_calibration",
+        "Support": null,
+        "Name": "Triple Calibration Standard (Am-241 \u002B Cs-137 \u002B Co-60)",
+        "Description": "Full-range 59.5, 661.7, 1173.2, 1332.5 keV laboratory calibration standard.",
+        "Components": [
+          {
+            "NuclideId": "Am241",
+            "ActivityKBq": 37
+          },
+          {
+            "NuclideId": "Cs137",
+            "ActivityKBq": 37
+          },
+          {
+            "NuclideId": "Co60",
+            "ActivityKBq": 18.5
+          }
+        ]
+      },
+      {
+        "Id": "th232_eq_gamma_roots",
+        "Support": {
+          "PresetId": "th232_eq_gamma_roots",
+          "Revision": 2,
+          "ParentNuclideId": "Th232",
+          "ParentHalfLifeSeconds": 4.43E+17,
+          "NuclearData": "RadioactiveDecay6.1.2; Bi-212 alpha branch=0.3594"
+        },
+        "Name": "Th-232 Equilibrium: Selected Gamma Emitters",
+        "Description": "Ac-228, Pb-212 and Tl-208 supported by 100 kBq parent-equivalent Th-232; ratios 1:1:0.3594. Reduced gamma inventory with local decay-block timing; no random pileup.",
+        "Components": [
+          {
+            "NuclideId": "Ac228",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Pb212",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Tl208",
+            "ActivityKBq": 35.94
+          }
+        ]
+      },
+      {
+        "Id": "ra226_eq_lower_gamma_roots",
+        "Support": {
+          "PresetId": "ra226_eq_lower_gamma_roots",
+          "Revision": 2,
+          "ParentNuclideId": "Ra226",
+          "ParentHalfLifeSeconds": 50490000000,
+          "NuclearData": "RadioactiveDecay6.1.2"
+        },
+        "Name": "Ra-226 Equilibrium: Selected Lower-Chain Gamma Emitters",
+        "Description": "Ra-226, Pb-214 and Bi-214 supported by 100 kBq parent-equivalent Ra-226; assumes retained radon and established equilibrium. Reduced lower-chain inventory with local decay-block timing; no random pileup.",
+        "Components": [
+          {
+            "NuclideId": "Ra226",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Pb214",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Bi214",
+            "ActivityKBq": 100
+          }
+        ]
+      },
+      {
+        "Id": "environmental_mix",
+        "Support": null,
+        "Name": "Environmental Mix (K-40 \u002B Cs-137 \u002B Tl-208)",
+        "Description": "Common natural and anthropogenic isotopes in soil and environmental samples.",
+        "Components": [
+          {
+            "NuclideId": "K40",
+            "ActivityKBq": 50
+          },
+          {
+            "NuclideId": "Cs137",
+            "ActivityKBq": 20
+          },
+          {
+            "NuclideId": "Tl208",
+            "ActivityKBq": 10
+          }
+        ]
+      },
+      {
+        "Id": "th232_eq_extended_main_branches",
+        "Support": {
+          "PresetId": "th232_eq_extended_main_branches",
+          "Revision": 2,
+          "ParentNuclideId": "Th232",
+          "ParentHalfLifeSeconds": 4.418064E+17,
+          "NuclearData": "RadioactiveDecay6.1.2 / PhotonEvaporation6.1.2 / ENSDFSTATE3.0; dominant-chain equilibrium; Bi212 alpha=0.3594; trace branch inventories omitted"
+        },
+        "Name": "Th-232 Equilibrium: Extended Main-Branch Inventory",
+        "Description": "Closed, retained-daughter equilibrium at 100 kBq parent activity. Ten sampled roots include alpha/beta emitters and Bi-212; Po-212 stays in its Bi-212 decay block. Tl-208 activity is 35.94 kBq. Gamma-response model with one source distribution; correlations across sampled roots, radon migration, chain aging, random pileup, and trace-branch inventories are excluded.",
+        "Components": [
+          {
+            "NuclideId": "Th232",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Ra228",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Ac228",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Th228",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Ra224",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Rn220",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Po216",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Pb212",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Bi212",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Tl208",
+            "ActivityKBq": 35.94
+          }
+        ]
+      },
+      {
+        "Id": "u238_eq_extended_main_branches",
+        "Support": {
+          "PresetId": "u238_eq_extended_main_branches",
+          "Revision": 2,
+          "ParentNuclideId": "U238",
+          "ParentHalfLifeSeconds": 1.409994E+17,
+          "NuclearData": "RadioactiveDecay6.1.2 / PhotonEvaporation6.1.2 / ENSDFSTATE3.0; dominant-chain equilibrium; Pa234m IT=0.0016; trace branch inventories omitted"
+        },
+        "Name": "U-238 Equilibrium: Extended Main-Branch Inventory",
+        "Description": "Closed-system main-branch gamma-response model at 100 kBq U-238 activity, from U-238 through Po-210. Includes Th-234, Pa-234m (\u002BX state), and 0.16 kBq Pa-234 ground state. Po-214 stays in its Bi-214 decay block; decays after the window are omitted, so total alpha activity is incomplete. Trace-branch inventories (including Po-218 beta 0.02%) and correlations across sampled roots are excluded. Assumes retained radon and one source distribution; no chain aging or random pileup.",
+        "Components": [
+          {
+            "NuclideId": "U238",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Th234",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Pa234m",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Pa234",
+            "ActivityKBq": 0.16
+          },
+          {
+            "NuclideId": "U234",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Th230",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Ra226",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Rn222",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Po218",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Pb214",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Bi214",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Pb210",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Bi210",
+            "ActivityKBq": 100
+          },
+          {
+            "NuclideId": "Po210",
+            "ActivityKBq": 100
+          }
+        ]
+      }
+    ],
+    "PhotonLines": [
+      {
+        "Id": "cs137_mono",
+        "Name": "Cs-137 Photopeak (661.66 keV)",
+        "Description": "Pure single photon emission at 661.66 keV for standard peak efficiency calibration.",
+        "Lines": [
+          {
+            "EnergyKeV": 661.657,
+            "Intensity": 1,
+            "Description": "Cs-137 661.7 keV"
+          }
+        ]
+      },
+      {
+        "Id": "co60_uncoded",
+        "Name": "Co-60 Discrete Lines (1173.2 \u002B 1332.5 keV, No Summing)",
+        "Description": "Independent, uncorrelated single photons sampled from Co-60 lines. Prevents true coincidence summing.",
+        "Lines": [
+          {
+            "EnergyKeV": 1173.228,
+            "Intensity": 0.9985,
+            "Description": "Co-60 \u03B3\u2081 (1173.2 keV)"
+          },
+          {
+            "EnergyKeV": 1332.492,
+            "Intensity": 0.9998,
+            "Description": "Co-60 \u03B3\u2082 (1332.5 keV)"
+          }
+        ]
+      },
+      {
+        "Id": "multi_calib",
+        "Name": "Standard Broad-Range Efficiency Set (60 \u2013 1836 keV)",
+        "Description": "Widely used 7-line calibration set: Am-241, Co-57, Ba-133, Cs-137, Co-60, and Y-88.",
+        "Lines": [
+          {
+            "EnergyKeV": 59.54,
+            "Intensity": 1,
+            "Description": "Am-241 (59.5 keV)"
+          },
+          {
+            "EnergyKeV": 122.06,
+            "Intensity": 1,
+            "Description": "Co-57 (122.1 keV)"
+          },
+          {
+            "EnergyKeV": 356.01,
+            "Intensity": 1,
+            "Description": "Ba-133 (356.0 keV)"
+          },
+          {
+            "EnergyKeV": 661.66,
+            "Intensity": 1,
+            "Description": "Cs-137 (661.7 keV)"
+          },
+          {
+            "EnergyKeV": 1173.23,
+            "Intensity": 1,
+            "Description": "Co-60 \u03B3\u2081 (1173.2 keV)"
+          },
+          {
+            "EnergyKeV": 1332.49,
+            "Intensity": 1,
+            "Description": "Co-60 \u03B3\u2082 (1332.5 keV)"
+          },
+          {
+            "EnergyKeV": 1836.06,
+            "Intensity": 1,
+            "Description": "Y-88 (1836.1 keV)"
+          }
+        ]
+      },
+      {
+        "Id": "eu152_lines",
+        "Name": "Eu-152 Line Calibration (121.8 \u2013 1408.0 keV)",
+        "Description": "Europium-152 multi-line standard without coincidence summing cascades.",
+        "Lines": [
+          {
+            "EnergyKeV": 121.78,
+            "Intensity": 0.286,
+            "Description": "121.8 keV (28.6%)"
+          },
+          {
+            "EnergyKeV": 244.7,
+            "Intensity": 0.076,
+            "Description": "244.7 keV (7.6%)"
+          },
+          {
+            "EnergyKeV": 344.28,
+            "Intensity": 0.265,
+            "Description": "344.3 keV (26.5%)"
+          },
+          {
+            "EnergyKeV": 778.9,
+            "Intensity": 0.129,
+            "Description": "778.9 keV (12.9%)"
+          },
+          {
+            "EnergyKeV": 964.08,
+            "Intensity": 0.146,
+            "Description": "964.1 keV (14.6%)"
+          },
+          {
+            "EnergyKeV": 1112.07,
+            "Intensity": 0.136,
+            "Description": "1112.1 keV (13.6%)"
+          },
+          {
+            "EnergyKeV": 1408.01,
+            "Intensity": 0.21,
+            "Description": "1408.0 keV (21.0%)"
+          }
+        ]
+      },
+      {
+        "Id": "xray_fluorescence",
+        "Name": "Characteristic X-Ray Fluorescence Series (6 \u2013 75 keV)",
+        "Description": "Low-energy calibration lines from characteristic K-shell fluorescence: Fe, Cu, Ag, Cs, and Pb.",
+        "Lines": [
+          {
+            "EnergyKeV": 6.4,
+            "Intensity": 1,
+            "Description": "Fe K\u03B1 (6.4 keV)"
+          },
+          {
+            "EnergyKeV": 8.04,
+            "Intensity": 1,
+            "Description": "Cu K\u03B1 (8.0 keV)"
+          },
+          {
+            "EnergyKeV": 22.16,
+            "Intensity": 1,
+            "Description": "Ag K\u03B1 (22.2 keV)"
+          },
+          {
+            "EnergyKeV": 30.85,
+            "Intensity": 1,
+            "Description": "Cs K\u03B1 (30.9 keV)"
+          },
+          {
+            "EnergyKeV": 74.97,
+            "Intensity": 1,
+            "Description": "Pb K\u03B1\u2081 (75.0 keV)"
+          }
+        ]
+      }
+    ],
+    "SpectrumBins": [
+      {
+        "Id": "xray_100kvp",
+        "Name": "100 kVp X-Ray Tube Bremsstrahlung (W target, 2.5 mm Al filter)",
+        "Description": "Realistic diagnostic X-ray tube spectrum: Kramers bremsstrahlung continuum attenuated by 2.5 mm Al inherent filtration.",
+        "Bins": [
+          {
+            "EMinKeV": 20,
+            "EMaxKeV": 30,
+            "Weight": 3.2
+          },
+          {
+            "EMinKeV": 30,
+            "EMaxKeV": 40,
+            "Weight": 9.8
+          },
+          {
+            "EMinKeV": 40,
+            "EMaxKeV": 50,
+            "Weight": 15.4
+          },
+          {
+            "EMinKeV": 50,
+            "EMaxKeV": 60,
+            "Weight": 18.6
+          },
+          {
+            "EMinKeV": 60,
+            "EMaxKeV": 70,
+            "Weight": 24.1
+          },
+          {
+            "EMinKeV": 70,
+            "EMaxKeV": 80,
+            "Weight": 16.5
+          },
+          {
+            "EMinKeV": 80,
+            "EMaxKeV": 90,
+            "Weight": 9.2
+          },
+          {
+            "EMinKeV": 90,
+            "EMaxKeV": 100,
+            "Weight": 3.2
+          }
+        ]
+      },
+      {
+        "Id": "xray_50kvp",
+        "Name": "50 kVp Soft X-Ray Tube (Be window)",
+        "Description": "Low-energy X-ray source with minimal filtration, peak emission around 25\u201335 keV.",
+        "Bins": [
+          {
+            "EMinKeV": 5,
+            "EMaxKeV": 15,
+            "Weight": 5
+          },
+          {
+            "EMinKeV": 15,
+            "EMaxKeV": 25,
+            "Weight": 18
+          },
+          {
+            "EMinKeV": 25,
+            "EMaxKeV": 35,
+            "Weight": 28
+          },
+          {
+            "EMinKeV": 35,
+            "EMaxKeV": 45,
+            "Weight": 16
+          },
+          {
+            "EMinKeV": 45,
+            "EMaxKeV": 50,
+            "Weight": 4
+          }
+        ]
+      },
+      {
+        "Id": "white_continuum",
+        "Name": "Uniform Flat Continuum (50 \u2013 1500 keV)",
+        "Description": "Constant spectral density flat white photon background across entire gamma detector range.",
+        "Bins": [
+          {
+            "EMinKeV": 50,
+            "EMaxKeV": 300,
+            "Weight": 25
+          },
+          {
+            "EMinKeV": 300,
+            "EMaxKeV": 600,
+            "Weight": 30
+          },
+          {
+            "EMinKeV": 600,
+            "EMaxKeV": 900,
+            "Weight": 30
+          },
+          {
+            "EMinKeV": 900,
+            "EMaxKeV": 1200,
+            "Weight": 30
+          },
+          {
+            "EMinKeV": 1200,
+            "EMaxKeV": 1500,
+            "Weight": 30
+          }
+        ]
+      },
+      {
+        "Id": "beta_brems_sr90",
+        "Name": "Sr-90 / Y-90 Beta Bremsstrahlung Continuum (0 \u2013 2280 keV)",
+        "Description": "Exponentially decreasing bremsstrahlung continuum generated by high-energy beta stopping in shielding.",
+        "Bins": [
+          {
+            "EMinKeV": 20,
+            "EMaxKeV": 100,
+            "Weight": 45
+          },
+          {
+            "EMinKeV": 100,
+            "EMaxKeV": 300,
+            "Weight": 30
+          },
+          {
+            "EMinKeV": 300,
+            "EMaxKeV": 600,
+            "Weight": 16
+          },
+          {
+            "EMinKeV": 600,
+            "EMaxKeV": 1000,
+            "Weight": 8
+          },
+          {
+            "EMinKeV": 1000,
+            "EMaxKeV": 1600,
+            "Weight": 3.5
+          },
+          {
+            "EMinKeV": 1600,
+            "EMaxKeV": 2280,
+            "Weight": 1
+          }
+        ]
+      }
+    ],
+    "EquilibriumPhotons": [
+      {
+        "Id": "th232_eq_photon_lines_5",
+        "Revision": 1,
+        "Name": "Th-232 Equilibrium: 5 Representative Photon Lines",
+        "ParentNuclideId": "Th232",
+        "ParentHalfLifeSeconds": 4.43E+17,
+        "RatioProvenance": "Selected equilibrium emitter ratios 1:1:0.3594; Bi-212 alpha branch from RadioactiveDecay6.1.2/z83.a212",
+        "Lines": [
+          {
+            "EmitterId": "Pb212",
+            "EnergyKeV": 238.632,
+            "PhotonsPerEmitterDecay": 0.4326,
+            "YieldStandardUncertainty": 0.0042,
+            "ActivityRatio": 1,
+            "EvaluationDate": "2025-05-31",
+            "ReferenceUrl": "https://www.lnhb.fr/nuclides/Pb-212_tables.pdf",
+            "PdfPage": 4
+          },
+          {
+            "EmitterId": "Tl208",
+            "EnergyKeV": 583.187,
+            "PhotonsPerEmitterDecay": 0.85,
+            "YieldStandardUncertainty": 0.003,
+            "ActivityRatio": 0.3594,
+            "EvaluationDate": "2016-05-31",
+            "ReferenceUrl": "https://www.lnhb.fr/nuclides/Tl-208_tables.pdf",
+            "PdfPage": 5
+          },
+          {
+            "EmitterId": "Ac228",
+            "EnergyKeV": 911.196,
+            "PhotonsPerEmitterDecay": 0.262,
+            "YieldStandardUncertainty": 0.008,
+            "ActivityRatio": 1,
+            "EvaluationDate": "2010-01-12",
+            "ReferenceUrl": "https://www.lnhb.fr/nuclides/Ac-228_tables.pdf",
+            "PdfPage": 15
+          },
+          {
+            "EmitterId": "Ac228",
+            "EnergyKeV": 968.96,
+            "PhotonsPerEmitterDecay": 0.159,
+            "YieldStandardUncertainty": 0.005,
+            "ActivityRatio": 1,
+            "EvaluationDate": "2010-01-12",
+            "ReferenceUrl": "https://www.lnhb.fr/nuclides/Ac-228_tables.pdf",
+            "PdfPage": 15
+          },
+          {
+            "EmitterId": "Tl208",
+            "EnergyKeV": 2614.511,
+            "PhotonsPerEmitterDecay": 0.99755,
+            "YieldStandardUncertainty": 4E-05,
+            "ActivityRatio": 0.3594,
+            "EvaluationDate": "2016-05-31",
+            "ReferenceUrl": "https://www.lnhb.fr/nuclides/Tl-208_tables.pdf",
+            "PdfPage": 6
+          }
+        ]
+      },
+      {
+        "Id": "ra226_eq_lower_photon_lines_7",
+        "Revision": 1,
+        "Name": "Ra-226 Lower-Chain Equilibrium: 7 Representative Photon Lines",
+        "ParentNuclideId": "Ra226",
+        "ParentHalfLifeSeconds": 50490000000,
+        "RatioProvenance": "Selected lower-chain emitter activity ratios 1:1:1; retained radon and established equilibrium assumed",
+        "Lines": [
+          {
+            "EmitterId": "Ra226",
+            "EnergyKeV": 186.211,
+            "PhotonsPerEmitterDecay": 0.03555,
+            "YieldStandardUncertainty": 0.00019,
+            "ActivityRatio": 1,
+            "EvaluationDate": "2007-06-01",
+            "ReferenceUrl": "https://www.lnhb.fr/nuclides/Ra-226_tables.pdf",
+            "PdfPage": 3
+          },
+          {
+            "EmitterId": "Pb214",
+            "EnergyKeV": 295.224,
+            "PhotonsPerEmitterDecay": 0.18414,
+            "YieldStandardUncertainty": 0.00036,
+            "ActivityRatio": 1,
+            "EvaluationDate": "2010-12-15",
+            "ReferenceUrl": "https://www.lnhb.fr/nuclides/Pb-214_tables.pdf",
+            "PdfPage": 5
+          },
+          {
+            "EmitterId": "Pb214",
+            "EnergyKeV": 351.932,
+            "PhotonsPerEmitterDecay": 0.356,
+            "YieldStandardUncertainty": 0.0007,
+            "ActivityRatio": 1,
+            "EvaluationDate": "2010-12-15",
+            "ReferenceUrl": "https://www.lnhb.fr/nuclides/Pb-214_tables.pdf",
+            "PdfPage": 5
+          },
+          {
+            "EmitterId": "Bi214",
+            "EnergyKeV": 609.312,
+            "PhotonsPerEmitterDecay": 0.4549,
+            "YieldStandardUncertainty": 0.0019,
+            "ActivityRatio": 1,
+            "EvaluationDate": "2010-12-15",
+            "ReferenceUrl": "https://www.lnhb.fr/nuclides/Bi-214_tables.pdf",
+            "PdfPage": 15
+          },
+          {
+            "EmitterId": "Bi214",
+            "EnergyKeV": 1120.287,
+            "PhotonsPerEmitterDecay": 0.1491,
+            "YieldStandardUncertainty": 0.0003,
+            "ActivityRatio": 1,
+            "EvaluationDate": "2010-12-15",
+            "ReferenceUrl": "https://www.lnhb.fr/nuclides/Bi-214_tables.pdf",
+            "PdfPage": 16
+          },
+          {
+            "EmitterId": "Bi214",
+            "EnergyKeV": 1764.494,
+            "PhotonsPerEmitterDecay": 0.1531,
+            "YieldStandardUncertainty": 0.0005,
+            "ActivityRatio": 1,
+            "EvaluationDate": "2010-12-15",
+            "ReferenceUrl": "https://www.lnhb.fr/nuclides/Bi-214_tables.pdf",
+            "PdfPage": 17
+          },
+          {
+            "EmitterId": "Bi214",
+            "EnergyKeV": 2204.21,
+            "PhotonsPerEmitterDecay": 0.04913,
+            "YieldStandardUncertainty": 0.00023,
+            "ActivityRatio": 1,
+            "EvaluationDate": "2010-12-15",
+            "ReferenceUrl": "https://www.lnhb.fr/nuclides/Bi-214_tables.pdf",
+            "PdfPage": 17
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -93,7 +93,9 @@ namespace GammaSandbox.Models
 
     public static class ContainerPresetLibrary
     {
-        public static readonly IReadOnlyList<ContainerPreset> Presets = new List<ContainerPreset>
+        public static IReadOnlyList<ContainerPreset> Presets => Services.PresetCatalogs.Containers;
+
+        internal static List<ContainerPreset> CreateDefaults() => new()
         {
             new ContainerPreset
             {
@@ -308,7 +310,9 @@ namespace GammaSandbox.Models
 
     public static class EncapsulationPresetLibrary
     {
-        public static readonly IReadOnlyList<EncapsulationPreset> Presets = new List<EncapsulationPreset>
+        public static IReadOnlyList<EncapsulationPreset> Presets => Services.PresetCatalogs.Encapsulations;
+
+        internal static List<EncapsulationPreset> CreateDefaults() => new()
         {
             new EncapsulationPreset
             {
@@ -525,7 +529,10 @@ namespace GammaSandbox.Models
 
     public static class EnvironmentOptionsLibrary
     {
-        public static readonly IReadOnlyList<ShieldEnclosureOption> ShieldEnclosures = new List<ShieldEnclosureOption>
+        public static IReadOnlyList<ShieldEnclosureOption> ShieldEnclosures => Services.PresetCatalogs.Environments.ShieldEnclosures;
+        public static IReadOnlyList<SurroundingsOption> Surroundings => Services.PresetCatalogs.Environments.Surroundings;
+
+        internal static List<ShieldEnclosureOption> CreateDefaultShieldEnclosures() => new()
         {
             new ShieldEnclosureOption
             {
@@ -562,7 +569,7 @@ namespace GammaSandbox.Models
             }
         };
 
-        public static readonly IReadOnlyList<SurroundingsOption> Surroundings = new List<SurroundingsOption>
+        internal static List<SurroundingsOption> CreateDefaultSurroundings() => new()
         {
             new SurroundingsOption
             {
@@ -627,7 +634,9 @@ namespace GammaSandbox.Models
 
     public static class EnvironmentPresetLibrary
     {
-        public static readonly IReadOnlyList<EnvironmentPreset> Presets = new List<EnvironmentPreset>
+        public static IReadOnlyList<EnvironmentPreset> Presets => Services.PresetCatalogs.Environments.Presets;
+
+        internal static List<EnvironmentPreset> CreateDefaults() => new()
         {
             new EnvironmentPreset
             {
@@ -951,6 +960,7 @@ namespace GammaSandbox.Models
 
         public DiscreteLineItem() { }
 
+        [JsonConstructor]
         public DiscreteLineItem(double energyKeV, double intensity, string description = "")
         {
             _energyKeV = energyKeV;
@@ -1020,10 +1030,11 @@ namespace GammaSandbox.Models
 
         public SpectrumBinItem() { }
 
-        public SpectrumBinItem(double emin, double emax, double weight)
+        [JsonConstructor]
+        public SpectrumBinItem(double eMinKeV, double eMaxKeV, double weight)
         {
-            _eMinKeV = emin;
-            _eMaxKeV = emax;
+            _eMinKeV = eMinKeV;
+            _eMaxKeV = eMaxKeV;
             _weight = weight;
         }
 
@@ -1041,7 +1052,9 @@ namespace GammaSandbox.Models
 
     public static class DiscreteLinesPresetLibrary
     {
-        public static readonly IReadOnlyList<DiscreteLinesPreset> Presets = new List<DiscreteLinesPreset>
+        public static IReadOnlyList<DiscreteLinesPreset> Presets => Services.PresetCatalogs.Sources.DiscreteLines;
+
+        internal static List<DiscreteLinesPreset> CreateDefaults() => new()
         {
             new DiscreteLinesPreset
             {
@@ -1109,9 +1122,7 @@ namespace GammaSandbox.Models
                     new DiscreteLineItem(30.85, 1.0, "Cs Kα (30.9 keV)"),
                     new DiscreteLineItem(74.97, 1.0, "Pb Kα₁ (75.0 keV)")
                 }
-            },
-            EquilibriumPhotonLibrary.Thorium.ToPreset(),
-            EquilibriumPhotonLibrary.Radium.ToPreset()
+            }
         };
     }
 
@@ -1125,7 +1136,9 @@ namespace GammaSandbox.Models
 
     public static class SpectrumBinsPresetLibrary
     {
-        public static readonly IReadOnlyList<SpectrumBinsPreset> Presets = new List<SpectrumBinsPreset>
+        public static IReadOnlyList<SpectrumBinsPreset> Presets => Services.PresetCatalogs.Sources.SpectrumBins;
+
+        internal static List<SpectrumBinsPreset> CreateDefaults() => new()
         {
             new SpectrumBinsPreset
             {
@@ -1191,18 +1204,26 @@ namespace GammaSandbox.Models
         };
     }
 
+    public sealed record NuclideCocktailComponent(string NuclideId, double ActivityKBq)
+    {
+        public static implicit operator NuclideCocktailComponent((string NuclideId, double ActivityKBq) value)
+            => new(value.NuclideId, value.ActivityKBq);
+    }
+
     public class NuclideCocktailPreset
     {
         public string Id { get; set; } = string.Empty;
         public ActivitySupport? Support { get; set; }
         public string Name { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
-        public List<(string NuclideId, double ActivityKBq)> Components { get; set; } = new();
+        public List<NuclideCocktailComponent> Components { get; set; } = new();
     }
 
     public static class NuclideCocktailPresetLibrary
     {
-        public static readonly IReadOnlyList<NuclideCocktailPreset> Presets = new List<NuclideCocktailPreset>
+        public static IReadOnlyList<NuclideCocktailPreset> Presets => Services.PresetCatalogs.Sources.Cocktails;
+
+        internal static List<NuclideCocktailPreset> CreateDefaults() => new List<NuclideCocktailPreset>
         {
             new NuclideCocktailPreset
             {
@@ -1241,7 +1262,7 @@ namespace GammaSandbox.Models
                 Description = "Common natural and anthropogenic isotopes in soil and environmental samples.",
                 Components = new() { ("K40", 50.0), ("Cs137", 20.0), ("Tl208", 10.0) }
             }
-        }.Concat(ExtendedDecaySeries.Presets).ToList();
+        }.Concat(ExtendedDecaySeries.CreateDefaults()).ToList();
     }
 
     public class GammaLine

@@ -250,6 +250,20 @@ if not exist "%STAGING_DIR%\data\radionuclides.json" (
     echo [ERROR] dotnet publish did not stage data\radionuclides.json!
     exit /b 1
 )
+for %%f in (detector-nai.gsx.json source-cs137.gsx.json environment-shield.gsx.json USER_MODELS.md) do (
+    if not exist "%STAGING_DIR%\data\examples\%%f" (
+        echo [ERROR] dotnet publish did not stage data\examples\%%f!
+        exit /b 1
+    )
+)
+echo    * Verified published user models and guide in data\examples.
+for %%f in (detectors.json environments.json containers.json encapsulations.json source_presets.json README.md) do (
+    if not exist "%STAGING_DIR%\data\presets\%%f" (
+        echo [ERROR] dotnet publish did not stage data\presets\%%f!
+        exit /b 1
+    )
+)
+echo    * Verified published preset catalogs and guide in data\presets.
 
 :: 4.4 Documentation and License
 if exist "%ROOT_DIR%\README.md" (

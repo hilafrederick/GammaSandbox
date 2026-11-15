@@ -536,29 +536,93 @@
 
                     <!-- Row 2: Plot and separate channel cursor readout -->
                     <Grid x:Name="McaPlotContainer" Grid.Row="2" MinHeight="220" RowDefinitions="*,Auto">
-                        <Grid Background="White">
+                        <Grid x:Name="McaPlotSurface" Background="White">
                             <sp:AvaPlot x:Name="PlotControl" MinHeight="220" Margin="0,32,0,0" Focusable="True" />
-                            <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
-                                    Background="#CCF1F5F9" BorderBrush="#CBD5E1" BorderThickness="1"
-                                    CornerRadius="16" Padding="3,2">
-                                <StackPanel Orientation="Horizontal" Spacing="1">
-                                    <StackPanel.Styles>
-                                        <Style Selector="Button, ToggleButton">
-                                            <Setter Property="Height" Value="24"/>
-                                            <Setter Property="MinWidth" Value="24"/>
-                                            <Setter Property="Padding" Value="6,0"/>
-                                            <Setter Property="FontSize" Value="11"/>
-                                            <Setter Property="Background" Value="Transparent"/>
-                                            <Setter Property="BorderThickness" Value="0"/>
-                                            <Setter Property="CornerRadius" Value="12"/>
-                                            <Setter Property="VerticalContentAlignment" Value="Center"/>
-                                        </Style>
-                                    </StackPanel.Styles>
-                                    <Button Content="⟲ Fit" Click="OnResetViewClicked" ToolTip.Tip="Autoscale View (A)"/>
-                                    <Button Content="+" Click="OnZoomInXClicked" ToolTip.Tip="Zoom In Energy Axis (+)"/>
-                                    <Button Content="−" Click="OnZoomOutXClicked" ToolTip.Tip="Zoom Out Energy Axis (-)"/>
-                                    <ToggleButton Content="{Binding LogScaleButtonText}" IsChecked="{Binding IsLogScale, Mode=TwoWay}"
+                            <Border x:Name="McaPlotToolbar"
+                                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
+                                    Background="{DynamicResource McaToolbarSurfaceBrush}"
+                                    BorderBrush="{DynamicResource McaToolbarBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="17" Padding="5,3">
+                                <Border.Resources>
+                                    <SolidColorBrush x:Key="McaToolbarSurfaceBrush" Color="#DCF1F5F9"/>
+                                    <SolidColorBrush x:Key="McaToolbarBorderBrush" Color="#CBD5E1"/>
+                                    <SolidColorBrush x:Key="McaToolbarForegroundBrush" Color="#0F172A"/>
+                                    <SolidColorBrush x:Key="McaToolbarHoverBrush" Color="#1A0F172A"/>
+                                    <SolidColorBrush x:Key="McaToolbarPressedBrush" Color="#2E0F172A"/>
+                                    <SolidColorBrush x:Key="McaToolbarDividerBrush" Color="#94A3B8"/>
+                                    <SolidColorBrush x:Key="McaToolbarCheckedBrush" Color="#0284C7"/>
+                                    <SolidColorBrush x:Key="McaToolbarCheckedForegroundBrush" Color="#FFFFFF"/>
+                                    <SolidColorBrush x:Key="McaToolbarSwatchBrush" Color="#0284C7"/>
+                                    <SolidColorBrush x:Key="McaToolbarSwatchRingBrush" Color="#64748B"/>
+                                </Border.Resources>
+                                <Border.Styles>
+                                    <Style Selector="Button.mca-pill-btn, ToggleButton.mca-pill-toggle">
+                                        <Setter Property="Height" Value="25"/>
+                                        <Setter Property="MinHeight" Value="25"/>
+                                        <Setter Property="MinWidth" Value="26"/>
+                                        <Setter Property="Padding" Value="7,0"/>
+                                        <Setter Property="FontSize" Value="11.5"/>
+                                        <Setter Property="FontWeight" Value="Medium"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource McaToolbarForegroundBrush}"/>
+                                        <Setter Property="Background" Value="Transparent"/>
+                                        <Setter Property="BorderThickness" Value="0"/>
+                                        <Setter Property="CornerRadius" Value="13"/>
+                                        <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                                        <Setter Property="Cursor" Value="Hand"/>
+                                    </Style>
+                                    <Style Selector="Button.mca-pill-btn /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.mca-pill-toggle /template/ ContentPresenter#PART_ContentPresenter">
+                                        <Setter Property="Background" Value="Transparent"/>
+                                        <Setter Property="CornerRadius" Value="13"/>
+                                    </Style>
+                                    <Style Selector="Button.mca-pill-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.mca-pill-toggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+                                        <Setter Property="Background" Value="{DynamicResource McaToolbarHoverBrush}"/>
+                                        <Setter Property="TextBlock.Foreground" Value="{DynamicResource McaToolbarForegroundBrush}"/>
+                                    </Style>
+                                    <Style Selector="Button.mca-pill-btn:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.mca-pill-toggle:pressed /template/ ContentPresenter#PART_ContentPresenter">
+                                        <Setter Property="Background" Value="{DynamicResource McaToolbarPressedBrush}"/>
+                                        <Setter Property="TextBlock.Foreground" Value="{DynamicResource McaToolbarForegroundBrush}"/>
+                                    </Style>
+                                    <Style Selector="ToggleButton.mca-pill-toggle:checked /template/ ContentPresenter#PART_ContentPresenter">
+                                        <Setter Property="Background" Value="{DynamicResource McaToolbarCheckedBrush}"/>
+                                        <Setter Property="TextBlock.Foreground" Value="{DynamicResource McaToolbarCheckedForegroundBrush}"/>
+                                    </Style>
+                                    <Style Selector="ToggleButton.mca-pill-toggle:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+                                        <Setter Property="Background" Value="{DynamicResource McaToolbarCheckedBrush}"/>
+                                        <Setter Property="TextBlock.Foreground" Value="{DynamicResource McaToolbarCheckedForegroundBrush}"/>
+                                    </Style>
+                                    <Style Selector="Border.mca-pill-divider">
+                                        <Setter Property="Width" Value="1"/>
+                                        <Setter Property="Height" Value="15"/>
+                                        <Setter Property="Margin" Value="3,0"/>
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                        <Setter Property="Background" Value="{DynamicResource McaToolbarDividerBrush}"/>
+                                    </Style>
+                                </Border.Styles>
+                                <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                    <Button Classes="mca-pill-btn" Content="⟲ Fit" Click="OnResetViewClicked" ToolTip.Tip="Autoscale View (A)"/>
+                                    <Button Classes="mca-pill-btn" Content="+" Click="OnZoomInXClicked" ToolTip.Tip="Zoom In Energy Axis (+)"/>
+                                    <Button Classes="mca-pill-btn" Content="−" Click="OnZoomOutXClicked" ToolTip.Tip="Zoom Out Energy Axis (-)"/>
+                                    <ToggleButton Classes="mca-pill-toggle" Content="{Binding LogScaleButtonText}" IsChecked="{Binding IsLogScale, Mode=TwoWay}"
                                                   ToolTip.Tip="Toggle Logarithmic/Linear Counts (L)"/>
+                                    <Border Classes="mca-pill-divider"/>
+                                    <Button x:Name="BtnSpectrumThemeColors" Classes="mca-pill-btn"
+                                            ToolTip.Tip="Customize MCA spectrum plot theme, axes, gridlines &amp; series colors">
+                                        <Button.Flyout>
+                                            <Flyout Placement="BottomEdgeAlignedRight">
+                                                <views:SpectrumThemePickerControl/>
+                                            </Flyout>
+                                        </Button.Flyout>
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <Border x:Name="McaPlotThemeSwatch" Width="10" Height="10" CornerRadius="5"
+                                                    VerticalAlignment="Center"
+                                                    Background="{DynamicResource McaToolbarSwatchBrush}"
+                                                    BorderBrush="{DynamicResource McaToolbarSwatchRingBrush}"
+                                                    BorderThickness="1.2"/>
+                                            <TextBlock Text="Theme &amp; colors" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
                                 </StackPanel>
                             </Border>
                         </Grid>
@@ -569,22 +633,22 @@
                                     ToolTip.Tip="Channel Cursor: Left-Click chart canvas to snap, Left/Right arrow keys to nudge (-1/+1, Shift = x10)">
                                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                        <Border Background="#DC2626" CornerRadius="4" Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,2,0"/>
-                                        <TextBlock Text="Cursor:" FontSize="11" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center"/>
+                                        <Border x:Name="CursorSwatchDot" Background="#DC2626" CornerRadius="4" Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,2,0"/>
+                                        <TextBlock x:Name="CursorTitleLabel" Text="Cursor:" FontSize="11" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                        <TextBlock Text="Ch:" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding MarkerChannelDisplay}" FontSize="11" FontWeight="Bold" Foreground="#0284C7" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorChannelTitle" Text="Ch:" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorChannelValue" Text="{Binding MarkerChannelDisplay}" FontSize="11" FontWeight="Bold" Foreground="#0284C7" VerticalAlignment="Center"/>
                                     </StackPanel>
-                                    <TextBlock Text="|" FontSize="10" Foreground="#CBD5E1" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="CursorSep1" Text="|" FontSize="10" Foreground="#CBD5E1" VerticalAlignment="Center"/>
                                     <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                        <TextBlock Text="Energy:" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding MarkerEnergyDisplay}" FontSize="11" FontWeight="Bold" Foreground="#D97706" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorEnergyTitle" Text="Energy:" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorEnergyValue" Text="{Binding MarkerEnergyDisplay}" FontSize="11" FontWeight="Bold" Foreground="#D97706" VerticalAlignment="Center"/>
                                     </StackPanel>
-                                    <TextBlock Text="|" FontSize="10" Foreground="#CBD5E1" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="CursorSep2" Text="|" FontSize="10" Foreground="#CBD5E1" VerticalAlignment="Center"/>
                                     <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                        <TextBlock Text="Counts:" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding MarkerCountsDisplay}" FontSize="11" FontWeight="Bold" Foreground="#059669" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorCountsTitle" Text="Counts:" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorCountsValue" Text="{Binding MarkerCountsDisplay}" FontSize="11" FontWeight="Bold" Foreground="#059669" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </StackPanel>
                         </Border>
@@ -1006,7 +1070,7 @@
 
             <!-- Tab 2: 3D Particle Trajectory & Geometry Viewport -->
             <TabItem Header="🌐 3D Event Display &amp; Geometry">
-                <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="4,6,4,4">
+                <Grid RowDefinitions="Auto,Auto,*" Margin="4,6,4,4">
                     <!-- Row 0: Dedicated Trajectory Simulation Run Action Bar -->
                     <Border Grid.Row="0" Classes="ActionBar" Margin="0,0,0,6" Padding="8,6" Height="42" Background="{DynamicResource CardBackground}">
                         <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
@@ -1124,61 +1188,35 @@
                         </WrapPanel>
                     </Border>
 
-                    <Border x:Name="GeometryCameraToolbar" Grid.Row="2" Classes="viewport-toolbar" Margin="0,0,0,6">
-                        <WrapPanel Orientation="Horizontal">
-                            <Button x:Name="BtnProjectionToggle" Content="Perspective" Margin="0,0,8,0" Padding="10,5" Click="On3DProjectionToggleClicked"
-                                    ToolTip.Tip="Switch perspective / orthographic projection"/>
-                            <Button Content="Camera views ▾" Padding="10,5" Margin="0,0,8,0">
-                                <Button.Flyout>
-                                    <MenuFlyout>
-                                        <MenuItem Header="Isometric" Click="On3DIsometricClicked"/>
-                                        <MenuItem Header="Top (XY · +Z)" Click="On3DTopClicked"/>
-                                        <MenuItem Header="Bottom (XY · −Z)" Click="On3DBottomClicked"/>
-                                        <MenuItem Header="Side (YZ)" Click="On3DSideClicked"/>
-                                        <MenuItem Header="Front (XZ)" Click="On3DFrontClicked"/>
-                                    </MenuFlyout>
-                                </Button.Flyout>
-                            </Button>
-                            <Button Content="Reset view" Padding="10,5" Margin="0,0,16,0" Click="On3DResetClicked" ToolTip.Tip="Reset camera pan, orbit and zoom"/>
-                            <Button Content="Theme &amp; colors" Padding="10,5">
-                                <Button.Flyout>
-                                    <Flyout Placement="BottomEdgeAlignedRight"><views:ColorThemePickerControl /></Flyout>
-                                </Button.Flyout>
-                            </Button>
-                        </WrapPanel>
-                    </Border>
-
-                    <!-- Interactive 3D Perspective Control -->
-                    <views:EventDisplay3DControl Grid.Row="3" x:Name="EventDisplay3D"
-                                                HorizontalAlignment="Stretch" 
-                                                VerticalAlignment="Stretch"/>
+                    <!-- Interactive 3D Perspective Control + Unified Floating HUD Dock -->
+                    <Grid Grid.Row="2" ClipToBounds="True">
+                        <views:EventDisplay3DControl x:Name="EventDisplay3D"
+                                                     HorizontalAlignment="Stretch"
+                                                     VerticalAlignment="Stretch"/>
+                        <views:ViewportHudDock x:Name="ViewportDock3D"
+                                               ShowCameraControls="True"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Bottom"
+                                               Margin="0,0,0,14"
+                                               ResetViewRequested="On3DResetClicked"
+                                               ProjectionToggled="On3DProjectionToggleClicked"
+                                               CameraPresetSelected="On3DCameraPresetSelected"/>
+                    </Grid>
                 </Grid>
             </TabItem>
 
             <!-- Tab 3: 2D Geometry Schematic -->
             <TabItem Header="📐 2D Geometry Schematic">
-                <Grid RowDefinitions="Auto,*" Margin="4,8,4,4">
-                    <Border Grid.Row="0" Classes="viewport-toolbar" Margin="0,0,0,6">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <TextBlock Text="Cross-Sectional Elevation Schematic" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"/>
-
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <Button Content="Reset view" Padding="7,4" FontSize="11" Click="On2DResetClicked"
-                                        ToolTip.Tip="Reset 2D schematic zoom and pan to default"/>
-                                <Button Content="Theme &amp; colors" Padding="7,4" FontSize="11"
-                                        ToolTip.Tip="Customize geometry schematic theme and color palettes">
-                                    <Button.Flyout>
-                                        <Flyout Placement="BottomEdgeAlignedRight">
-                                            <views:ColorThemePickerControl />
-                                        </Flyout>
-                                    </Button.Flyout>
-                                </Button>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                    <views:DetectorSchematicControl Grid.Row="1" x:Name="DetectorSchematic" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+                <Grid Margin="4,6,4,4" ClipToBounds="True">
+                    <views:DetectorSchematicControl x:Name="DetectorSchematic"
+                                                    HorizontalAlignment="Stretch"
+                                                    VerticalAlignment="Stretch"/>
+                    <views:ViewportHudDock x:Name="ViewportDock2D"
+                                           ShowCameraControls="False"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Bottom"
+                                           Margin="0,0,0,14"
+                                           ResetViewRequested="On2DResetClicked"/>
                 </Grid>
             </TabItem>
 

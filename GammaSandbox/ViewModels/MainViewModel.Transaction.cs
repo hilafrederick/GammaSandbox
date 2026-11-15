@@ -934,6 +934,7 @@ public partial class MainViewModel
         copy.ApplyConfigurationSnapshot(snapshot);
         copy._configurationSpectrumPhysicsSummary = SpectrumPhysicsSummary;
         copy.ColorSettings = ColorSettings.Clone();
+        copy.SpectrumColors = SpectrumColors.Clone();
         return copy;
     }
 
@@ -944,6 +945,11 @@ public partial class MainViewModel
         _colorSettings = workingCopy.ColorSettings.Clone();
         _colorSettings.PropertyChanged += OnColorSettingsPropertyChanged;
         OnPropertyChanged(nameof(ColorSettings));
+        _spectrumColors.PropertyChanged -= OnSpectrumColorsPropertyChanged;
+        _spectrumColors = workingCopy.SpectrumColors.Clone();
+        _spectrumColors.PropertyChanged += OnSpectrumColorsPropertyChanged;
+        OnPropertyChanged(nameof(SpectrumColors));
+        SpectrumThemeChanged?.Invoke();
         var normalized = workingCopy.CreateConfigurationWorkingCopy();
         foreach (var material in normalized.CustomMaterials)
             if (material.CanNormalize && !material.IsNormalized) material.AutoNormalize();

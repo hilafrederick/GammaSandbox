@@ -45,22 +45,33 @@ public partial class DetectorSchematicControl
         var background = PaletteBrush(vm.ColorSettings.BackgroundColor);
         double lengthMm = NiceMetricLength(Math.Clamp(width * 0.2, 60, 120) / scale);
         double pixels = lengthMm * scale;
-        double left = width - 168, top = height - 69;
-        context.DrawRectangle(background, new Pen(foreground, 0.6), new Rect(left, top, 154, 55), 5);
-        DrawText(context, ZoomReadout, new Point(left + 10, top + 5), 11, foreground);
-        double x = left + 10, y = top + 41;
-        var ruler = new Pen(foreground, 1);
+
+        var zoomFmt = CreateFormattedText(ZoomReadout, 12.5, foreground, FontWeight.SemiBold);
+        var scaleFmt = CreateFormattedText(MetricLength(lengthMm), 11.5, foreground, FontWeight.SemiBold);
+        double contentW = Math.Max(pixels, Math.Max(zoomFmt.Width, scaleFmt.Width));
+        double cardW = Math.Max(164.0, contentW + 24.0);
+        const double cardH = 64.0;
+        double left = width - cardW - 14.0;
+        double top = height - cardH - 14.0;
+        var navRect = new Rect(left, top, cardW, cardH);
+        LastNavigationHudBounds = navRect;
+
+        context.DrawRectangle(background, new Pen(foreground, 0.7), navRect, 6);
+        context.DrawText(zoomFmt, new Point(left + 12.0, top + 7.0));
+        double x = left + 12.0;
+        double y = top + 50.0;
+        var ruler = new Pen(foreground, 1.1);
         context.DrawLine(ruler, new Point(x, y), new Point(x + pixels, y));
         context.DrawLine(ruler, new Point(x, y - 4), new Point(x, y + 4));
         context.DrawLine(ruler, new Point(x + pixels, y - 4), new Point(x + pixels, y + 4));
-        DrawText(context, MetricLength(lengthMm), new Point(x, y - 17), 10, foreground);
+        context.DrawText(scaleFmt, new Point(x, y - scaleFmt.Height - 4.0));
     }
 
     private void DrawFoilMeasurements(DrawingContext context, Func<double, double, Point> screen,
         Matrix sourceTransform, SourceDisplayDimensions dimensions, double frontZ, MainViewModel vm,
         double width, double height, bool isLight)
     {
-        var viewport = new Rect(12, 12, width - 24, Math.Max(1, height - 100));
+        var viewport = new Rect(12, 12, width - 24, Math.Max(1, height - 104));
         var visible = new List<(int Index, double Top, double Bottom, double Left, double Right, bool Horizontal)>();
         double upper = dimensions.BodyThickness;
         for (int i = 0; i < TypeMFoilDisk.Layers.Count; i++)
@@ -85,24 +96,53 @@ public partial class DetectorSchematicControl
         if (visible.Count == 0) return;
         var text = PaletteBrush(isLight ? Color.Parse("#242424") : Color.Parse("#E2E8F0"));
         var background = PaletteBrush(vm.ColorSettings.BackgroundColor);
-        context.DrawRectangle(background, new Pen(text, 0.6), new Rect(12, 12, Math.Min(294, width - 24), 29 + visible.Count * 19), 5);
-        DrawText(context, "Visible foil section · true physical scale", new Point(22, 19), 11, text);
-        int row = 0;
+
+        var headerFmt = CreateFormattedText("Visible foil section · true physical scale", 12.0, text, FontWeight.Bold);
+        var layerFmts = new List<FormattedText>(visible.Count);
+        double maxTextW = headerFmt.Width;
         foreach (var layer in visible)
         {
             var definition = TypeMFoilDisk.Layers[layer.Index];
-            DrawText(context, $"{definition.Name}: {MetricLength(definition.ThicknessMm)}", new Point(22, 39 + row++ * 19), 10, text);
+            var fmt = CreateFormattedText($"{definition.Name}: {MetricLength(definition.ThicknessMm)}", 11.0, text, FontWeight.SemiBold);
+            maxTextW = Math.Max(maxTextW, fmt.Width);
+            layerFmts.Add(fmt);
+        }
+
+        double foilCardW = Math.Min(width - 24.0, Math.Max(294.0, maxTextW + 24.0));
+        const double lineStride = 18.0;
+        const double topPad = 6.0;
+        const double headerGap = 3.0;
+        const double bottomPad = 6.0;
+        double firstRowY = 12.0 + topPad + headerFmt.Height + headerGap;
+        double lastRowBottom = visible.Count > 0
+            ? firstRowY + (visible.Count - 1) * lineStride + layerFmts[visible.Count - 1].Height
+            : firstRowY;
+        double foilCardH = (lastRowBottom + bottomPad) - 12.0;
+        var foilRect = new Rect(12, 12, foilCardW, foilCardH);
+        LastFoilCardBounds = foilRect;
+
+        context.DrawRectangle(background, new Pen(text, 0.7), foilRect, 6);
+        context.DrawText(headerFmt, new Point(24, 12.0 + topPad));
+        for (int row = 0; row < visible.Count; row++)
+        {
+            var layer = visible[row];
+            var definition = TypeMFoilDisk.Layers[layer.Index];
+            context.DrawText(layerFmts[row], new Point(24, firstRowY + row * lineStride));
             // Draw full-thickness calipers only when both actual boundaries fit.
             // Partial layers still have their complete thickness stated in the card.
-            if (!layer.Horizontal || layer.Top < 16 || layer.Bottom > height - 90 || layer.Bottom - layer.Top < 22) continue;
+            if (!layer.Horizontal || layer.Top < 16 || layer.Bottom > height - 96 || layer.Bottom - layer.Top < 22) continue;
             double x = width - 28;
             if (x < layer.Left || x > layer.Right) continue;
             var pen = new Pen(text, 1);
             context.DrawLine(pen, new Point(x, layer.Top), new Point(x, layer.Bottom));
             context.DrawLine(pen, new Point(x - 5, layer.Top), new Point(x + 5, layer.Top));
             context.DrawLine(pen, new Point(x - 5, layer.Bottom), new Point(x + 5, layer.Bottom));
-            context.DrawRectangle(background, null, new Rect(x - 92, (layer.Top + layer.Bottom) / 2 - 9, 82, 18), 2);
-            DrawText(context, MetricLength(definition.ThicknessMm), new Point(x - 87, (layer.Top + layer.Bottom) / 2 - 7), 10, text);
+            var labelFmt = CreateFormattedText(MetricLength(definition.ThicknessMm), 11.0, text, FontWeight.SemiBold);
+            double labelW = Math.Max(82.0, labelFmt.Width + 14.0);
+            double labelH = Math.Max(20.0, labelFmt.Height + 4.0);
+            double pillY = (layer.Top + layer.Bottom - labelH) * 0.5;
+            context.DrawRectangle(background, null, new Rect(x - labelW - 10.0, pillY, labelW, labelH), 3);
+            context.DrawText(labelFmt, new Point(x - labelW - 3.0, pillY + (labelH - labelFmt.Height) * 0.5));
         }
     }
 

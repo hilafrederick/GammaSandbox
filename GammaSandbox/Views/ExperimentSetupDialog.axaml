@@ -151,7 +151,7 @@
                                FontSize="11.5" Opacity="0.75"/>
                 </StackPanel>
                 <Border x:Name="UserTemplatesBar" Background="{DynamicResource SystemChromeMediumColor}" CornerRadius="6" Padding="10,6" IsEnabled="{Binding CanEditParameters}">
-                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="5">
                         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="User Templates" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <TextBlock x:Name="UserTemplatesScopeText" Text="(Full Setup + Source)" FontSize="11" Opacity="0.7" VerticalAlignment="Center"/>
@@ -167,6 +167,13 @@
                         <Button x:Name="SaveUserTemplateButton" Grid.Column="3" Content="Save Current as Template…" Click="OnSaveCurrentAsTemplateClicked" VerticalAlignment="Center"/>
                         <Button x:Name="RenameUserTemplateButton" Grid.Column="4" Content="Rename" Click="OnRenameUserTemplateClicked" VerticalAlignment="Center"/>
                         <Button x:Name="DeleteUserTemplateButton" Grid.Column="5" Content="Delete" Click="OnDeleteUserTemplateClicked" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Row="1" Grid.ColumnSpan="6" Orientation="Horizontal" Spacing="6">
+                            <Button Content="Import to Library…" Click="OnImportUserTemplateClicked"/>
+                            <Button x:Name="ExportUserTemplateButton" Content="Export Selected…" Click="OnExportUserTemplateClicked"/>
+                            <Button Content="Open Folder" Click="OnOpenUserTemplatesFolderClicked"/>
+                            <Button Content="Refresh" Click="OnRefreshUserTemplatesClicked"/>
+                            <Button x:Name="UserTemplateLibraryIssuesButton" Click="OnShowUserTemplateLibraryIssuesClicked" IsVisible="False"/>
+                        </StackPanel>
                     </Grid>
                 </Border>
             </StackPanel>

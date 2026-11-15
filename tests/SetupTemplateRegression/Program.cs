@@ -23,7 +23,102 @@ internal static class Program
             throw new InvalidOperationException($"ASSERTION FAILED ({message}): expected {expected}, got {actual}");
     }
 
+    private static TException ExpectException<TException>(Action action) where TException : Exception
+    {
+        try { action(); }
+        catch (TException ex) { return ex; }
+        throw new InvalidOperationException($"Expected {typeof(TException).Name}.");
+    }
+
     private static MainViewModel CreateWorkingCopy() => new(isWorkingCopy: true);
+
+    private static readonly (string FileName, SetupTemplateScope Scope)[] StarterModels =
+    {
+        ("detector-nai.gsx.json", SetupTemplateScope.Detector),
+        ("source-cs137.gsx.json", SetupTemplateScope.Source),
+        ("environment-shield.gsx.json", SetupTemplateScope.Environment)
+    };
+
+    private static void ExportStarterModels(SetupTemplateService service, string directory)
+    {
+        var detector = CreateWorkingCopy();
+        detector.DetectorRadiusMm = 35;
+        WriteStarter(detector, 0, "70 mm NaI(Tl) detector", "A cylindrical NaI(Tl) crystal with a 70 mm diameter.");
+
+        var source = CreateWorkingCopy();
+        source.SelectedNuclideIndex = source.Nuclides.ToList().FindIndex(n => n.Id == "Cs137");
+        source.ActivityKBq = 18.5;
+        source.StandoffDistanceMm = 25;
+        WriteStarter(source, 1, "Cs-137 check source", "An 18.5 kBq Cs-137 disk source placed 25 mm from the detector.");
+
+        var environment = CreateWorkingCopy();
+        environment.SelectedEnvironmentPresetIndex = 0;
+        var material = MakeMaterial("example_borated_polyethylene", "Example borated polyethylene",
+            1.05, "C", 82, "H", 13, "Shielding");
+        material.AddElement(new MaterialElementFraction("B", 5));
+        environment.CustomMaterials.Add(material);
+        environment.EnvironmentCustomObjects.Add(new EnvironmentCustomObject
+        {
+            Id = "example_shield_panel",
+            Name = "Offset shield panel",
+            Shape = EnvironmentObjectShapes.Box,
+            MaterialId = material.Id,
+            SizeXMm = 20,
+            SizeYMm = 120,
+            SizeZMm = 160,
+            XMm = 160,
+            ZMm = 20,
+            ColorHex = "#0F766E"
+        });
+        WriteStarter(environment, 2, "Open-air setup with a shield panel",
+            "An offset shield panel made from a bundled example borated polyethylene composition.");
+
+        void WriteStarter(MainViewModel vm, int index, string name, string description)
+        {
+            var (fileName, scope) = StarterModels[index];
+            var doc = service.CreateFromViewModel(vm, scope, name, description, "GammaSandbox",
+                new[] { "example", scope.ToString().ToLowerInvariant() }, Path.GetFileNameWithoutExtension(
+                    Path.GetFileNameWithoutExtension(fileName)));
+            service.SaveToFile(doc, Path.Combine(directory, fileName));
+        }
+    }
+
+    private static void TestShippedStarterModels(SetupTemplateService service, string tempDir)
+    {
+        string examples = Path.Combine(AppContext.BaseDirectory, "data", "examples");
+        Assert(File.Exists(Path.Combine(examples, "USER_MODELS.md")), "User model guide must be copied to build output");
+        string library = Path.Combine(tempDir, "starter-models");
+        foreach (var (fileName, scope) in StarterModels)
+        {
+            string json = File.ReadAllText(Path.Combine(examples, fileName));
+            var document = service.Deserialize(json, allowLegacyDetectorJson: false);
+            Assert(document.Scope == scope && document.Author == "GammaSandbox", $"Incorrect metadata for {fileName}");
+            var imported = service.ImportToLibrary(json, library);
+            var vm = CreateWorkingCopy();
+            var loaded = service.LoadLibraryFile(imported.FilePath, library);
+            var result = vm.ApplySetupTemplate(loaded);
+            Assert(result.Succeeded, $"Starter model {fileName} failed to apply: {result.ErrorMessage}");
+            switch (scope)
+            {
+                case SetupTemplateScope.Detector:
+                    AssertClose(35, vm.DetectorRadiusMm, "Starter detector radius");
+                    break;
+                case SetupTemplateScope.Source:
+                    AssertClose(18.5, vm.ActivityKBq, "Starter source activity");
+                    Assert(vm.SelectedNuclide.Id == "Cs137", "Starter source must select Cs-137");
+                    AssertClose(25, vm.StandoffDistanceMm, "Starter source standoff");
+                    break;
+                case SetupTemplateScope.Environment:
+                    var panel = vm.EnvironmentCustomObjects.Single();
+                    Assert(panel.Shape == EnvironmentObjectShapes.Box &&
+                           vm.CustomMaterials.Single(m => m.Id == panel.MaterialId).Elements.Count == 3,
+                        "Starter environment must include a box and its bundled material");
+                    AssertClose(160, panel.XMm, "Starter shield panel position");
+                    break;
+            }
+        }
+        Console.WriteLine("Shipped user model guide and all three starter models verified.");
+    }
 
     private static CustomMaterialDefinition MakeMaterial(
         string id,
@@ -632,6 +727,82 @@ internal static class Program
                "SaveToFileAsync / LoadFromFileAsync round-trip mismatch");
     }
 
+    private static void TestNestedLibraryDiscoveryAndIdentity(SetupTemplateService service, string tempDir)
+    {
+        string root = Path.Combine(tempDir, "nested");
+        string firstPath = Path.Combine(root, "first", "detector.json");
+        string secondPath = Path.Combine(root, "second", "deeper", "detector.gsx.json");
+        var vm = CreateWorkingCopy();
+        var first = service.CreateFromViewModel(vm, SetupTemplateScope.Detector, "Shared detector", templateId: "shared-id");
+        var second = first.Clone();
+        second.Detector!.DetectorRadiusMm = 48.0;
+        service.SaveToFile(first, firstPath);
+        service.SaveToFile(second, secondPath);
+        string firstJson = File.ReadAllText(firstPath);
+        string secondJson = File.ReadAllText(secondPath);
+
+        string malformed = Path.Combine(root, "first", "bad.gsx.json");
+        string unsupported = Path.Combine(root, "second", "future.json");
+        string missingVersion = Path.Combine(root, "second", "missing-version.json");
+        string invalidLists = Path.Combine(root, "first", "invalid-lists.json");
+        string unreadable = Path.Combine(root, "second", "locked.json");
+        File.WriteAllText(malformed, "{ bad");
+        var future = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(firstJson)!;
+        future["SchemaVersion"] = JsonSerializer.SerializeToElement(999);
+        File.WriteAllText(unsupported, JsonSerializer.Serialize(future));
+        future.Remove("SchemaVersion");
+        File.WriteAllText(missingVersion, JsonSerializer.Serialize(future));
+        future["SchemaVersion"] = JsonSerializer.SerializeToElement(1);
+        future["CustomMaterials"] = JsonSerializer.SerializeToElement<object?>(null);
+        File.WriteAllText(invalidLists, JsonSerializer.Serialize(future));
+        File.WriteAllText(unreadable, firstJson);
+        SetupTemplateLibraryListing listing;
+        using (File.Open(unreadable, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            listing = service.ScanLibrary(root);
+        File.Delete(unreadable);
+
+        Assert(listing.Templates.Select(t => t.FilePath).ToHashSet().SetEquals(new[] { firstPath, secondPath }),
+            "Recursive discovery should keep both valid templates visible");
+        var issues = listing.Issues.ToDictionary(i => i.FilePath, i => i.Reason);
+        Assert(issues.Count == 5 && issues[malformed].Contains("Invalid JSON") &&
+               issues[unsupported].Contains("999") && issues[missingVersion].Contains("both Schema and SchemaVersion") &&
+               issues[invalidLists].Contains("Custom materials must be a list") &&
+               !string.IsNullOrWhiteSpace(issues[unreadable]),
+            "Scan should report full paths and reasons for malformed, unsupported, and unreadable files");
+        ExpectException<InvalidDataException>(() => service.ImportToLibrary(File.ReadAllText(malformed), root));
+        ExpectException<InvalidDataException>(() => service.ImportToLibrary(File.ReadAllText(unsupported), root));
+        Assert(Directory.GetFiles(root).Length == 0, "Invalid imports must leave the library unchanged");
+
+        foreach (Action idOnlyAction in new Action[]
+        {
+            () => service.LoadFromLibrary(first.Id, root),
+            () => service.RenameInLibrary(first.Id, "Ambiguous", templatesDirectory: root),
+            () => service.DeleteFromLibrary(first.Id, root),
+            () => service.SaveToLibrary(first, root)
+        })
+        {
+            var ex = ExpectException<InvalidOperationException>(idOnlyAction);
+            Assert(ex.Message.Contains("ambiguous") && ex.Message.Contains(firstPath) && ex.Message.Contains(secondPath),
+                "ID-only operations must identify every ambiguous match");
+        }
+        var (imported, importedPath) = service.ImportToLibrary(secondJson, root);
+        Assert(imported.Id != second.Id && File.Exists(importedPath) &&
+               File.ReadAllText(firstPath) == firstJson && File.ReadAllText(secondPath) == secondJson,
+            "Importing a duplicate ID should save a new library file and preserve both existing files");
+
+        service.RenameLibraryFile(secondPath, "Renamed nested detector", templatesDirectory: root);
+        Assert(service.LoadLibraryFile(secondPath, root).Name == "Renamed nested detector" &&
+               File.ReadAllText(firstPath) == firstJson,
+            "Path-based rename must save back to the selected nested file");
+        service.DeleteLibraryFile(secondPath, root);
+        Assert(!File.Exists(secondPath) && File.ReadAllText(firstPath) == firstJson,
+            "Path-based delete must leave the other duplicate intact");
+        ExpectException<FileNotFoundException>(() => service.LoadLibraryFile(secondPath, root));
+        ExpectException<FileNotFoundException>(() => service.RenameLibraryFile(secondPath, "Missing", templatesDirectory: root));
+        ExpectException<FileNotFoundException>(() => service.DeleteLibraryFile(secondPath, root));
+        ExpectException<ArgumentException>(() => service.LoadLibraryFile(Path.Combine(root, "..", "outside.json"), root));
+    }
+
     private static void TestInvalidRejectionAndTransactionalRollback(SetupTemplateService service)
     {
         // Unsupported version / bad schema / missing required section
@@ -738,6 +909,20 @@ internal static class Program
         catch (InvalidDataException) { strictThrew = true; }
         Assert(strictThrew, "Deserialize with allowLegacyDetectorJson=false should reject legacy format");
 
+        string legacyLibrary = Path.Combine(tempDir, "legacy-library");
+        Directory.CreateDirectory(legacyLibrary);
+        string legacyInLibrary = Path.Combine(legacyLibrary, "detector.json");
+        File.Copy(legacyPath, legacyInLibrary);
+        var legacyListing = service.ScanLibrary(legacyLibrary);
+        Assert(legacyListing.Templates.Count == 0 && legacyListing.Issues.Single().FilePath == legacyInLibrary &&
+               legacyListing.Issues.Single().Reason.Contains("Import to Library"),
+            "Legacy detector files should require explicit import");
+        var (converted, convertedPath) = service.ImportToLibrary(legacyJson, legacyLibrary);
+        var versioned = service.LoadFromFile(convertedPath, allowLegacyDetectorJson: false);
+        Assert(convertedPath.EndsWith(".gsx.json") && versioned.Id == converted.Id &&
+               versioned.Scope == SetupTemplateScope.Detector && File.ReadAllText(legacyInLibrary) == legacyJson,
+            "Explicit legacy import must save a separate versioned Detector template");
+
         // Applying imported template onto clean VM succeeds and leaves non-detector sections alone
         var targetVm = new MainViewModel();
         targetVm.TotalEvents = 88_888;
@@ -749,9 +934,14 @@ internal static class Program
             "Custom material from legacy detector.json merged into workspace");
     }
 
-    public static int Main()
+    public static int Main(string[] args)
     {
         var service = new SetupTemplateService();
+        if (args is ["--export-starter-models", var directory])
+        {
+            ExportStarterModels(service, directory);
+            return 0;
+        }
         string tempDir = Path.Combine(Path.GetTempPath(), "GammaSandbox_SetupTemplateTests_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempDir);
 
@@ -762,8 +952,10 @@ internal static class Program
             TestCustomMaterialBundling(service);
             TestConflictAnalysisAndAllResolutions(service);
             TestAppLibraryPersistenceAndFileIo(service, tempDir);
+            TestNestedLibraryDiscoveryAndIdentity(service, tempDir);
             TestInvalidRejectionAndTransactionalRollback(service);
             TestLegacyDetectorJsonCompatibility(service, tempDir);
+            TestShippedStarterModels(service, tempDir);
 
             Console.WriteLine("SetupTemplateRegression: ALL TESTS PASSED");
             return 0;

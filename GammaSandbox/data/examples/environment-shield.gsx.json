@@ -1,0 +1,101 @@
+{
+  "Schema": "gammasandbox.setup_template",
+  "SchemaVersion": 1,
+  "Id": "environment-shield",
+  "Name": "Open-air setup with a shield panel",
+  "Description": "An offset shield panel made from a bundled example borated polyethylene composition.",
+  "Author": "GammaSandbox",
+  "Tags": [
+    "example",
+    "environment"
+  ],
+  "Scope": "Environment",
+  "CreatedUtc": "2026-11-14T18:37:51.8604662+00:00",
+  "ModifiedUtc": "2026-11-14T18:37:51.8604662+00:00",
+  "AppVersion": "1.0.0\u002B7801ec1aeb3d5da368852574bd641f3caa408c81",
+  "Environment": {
+    "EnvironmentPresetId": "bare",
+    "ShieldEnclosureMode": "none",
+    "SurroundingsMode": "open_atmosphere",
+    "SelectedEnvironmentPresetIndex": 0,
+    "SelectedAtmosphereIndex": 0,
+    "EnvironmentEdited": true,
+    "EnvironmentProvenance": "custom (edited preset)",
+    "IsGradedShieldEnabled": false,
+    "RememberedTinThicknessMm": 1.5,
+    "RememberedCopperThicknessMm": 1,
+    "EnvironmentLeadThicknessMm": 0,
+    "EnvironmentCavityRadiusMm": 100,
+    "EnvironmentCavityHeightMm": 350,
+    "EnvironmentTinThicknessMm": 0,
+    "EnvironmentCopperThicknessMm": 0,
+    "EnvironmentTableThicknessMm": 25,
+    "EnvironmentTableHeightMm": 750,
+    "EnvironmentRoomDistanceM": 1.8,
+    "EnvironmentCeilingHeightM": 3.6,
+    "EnvironmentTableWidthMm": 800,
+    "EnvironmentWallThicknessMm": 150,
+    "EnvironmentShieldMaterial": "G4_Pb",
+    "EnvironmentTinLinerMaterial": "G4_Sn",
+    "EnvironmentCopperLinerMaterial": "G4_Cu",
+    "EnvironmentTableMaterial": "G4_Al",
+    "EnvironmentWallMaterial": "G4_CONCRETE",
+    "CustomObjects": [
+      {
+        "id": "example_shield_panel",
+        "name": "Offset shield panel",
+        "enabled": true,
+        "color_hex": "#0F766E",
+        "shape": "box",
+        "material": "example_borated_polyethylene",
+        "radius_mm": 0,
+        "inner_radius_mm": 0,
+        "outer_radius_mm": 0,
+        "height_mm": 0,
+        "start_phi_deg": 0,
+        "delta_phi_deg": 360,
+        "inner_radius_bottom_mm": 0,
+        "outer_radius_bottom_mm": 0,
+        "inner_radius_top_mm": 0,
+        "outer_radius_top_mm": 0,
+        "size_x_mm": 20,
+        "size_y_mm": 120,
+        "size_z_mm": 160,
+        "outer_size_x_mm": 0,
+        "outer_size_y_mm": 0,
+        "outer_size_z_mm": 0,
+        "wall_thickness_mm": 0,
+        "open_ends": "none",
+        "x_mm": 160,
+        "y_mm": 0,
+        "z_mm": 20,
+        "rot_x_deg": 0,
+        "rot_y_deg": 0,
+        "rot_z_deg": 0
+      }
+    ]
+  },
+  "CustomMaterials": [
+    {
+      "id": "example_borated_polyethylene",
+      "name": "Example borated polyethylene",
+      "densityGcm3": 1.05,
+      "category": "Shielding",
+      "elements": [
+        {
+          "elementSymbol": "C",
+          "massFractionPercent": 82
+        },
+        {
+          "elementSymbol": "H",
+          "massFractionPercent": 13
+        },
+        {
+          "elementSymbol": "B",
+          "massFractionPercent": 5
+        }
+      ],
+      "IsNormalized": true
+    }
+  ]
+}

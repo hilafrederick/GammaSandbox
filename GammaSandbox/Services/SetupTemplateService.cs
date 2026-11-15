@@ -22,6 +22,8 @@ public sealed class SetupTemplateService
     private const double DensityComparisonTolerance = 1e-6;
     private const double ElementFractionComparisonTolerance = 1e-4;
 
+    private enum FileWriteMode { Overwrite, Create, Replace }
+
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         WriteIndented = true,
@@ -159,6 +161,17 @@ public sealed class SetupTemplateService
             errors.Add("Template name is required.");
         }
 
+        if (template.Tags == null || template.Tags.Any(tag => tag == null))
+            errors.Add("Template tags must be a list of strings.");
+
+        if (template.Source is { } source &&
+            (source.ActiveNuclides == null || source.ActiveNuclides.Any(n => n == null) ||
+             source.DiscreteLines == null || source.DiscreteLines.Any(line => line == null) ||
+             source.SpectrumBins == null || source.SpectrumBins.Any(bin => bin == null)))
+        {
+            errors.Add("Source nuclides, discrete lines, and spectrum bins must be lists without null entries.");
+        }
+
         if (!Enum.IsDefined(template.Scope))
         {
             errors.Add($"Unsupported template scope '{template.Scope}'.");
@@ -227,6 +240,12 @@ public sealed class SetupTemplateService
             }
         }
 
+        if (template.CustomMaterials == null)
+        {
+            errors.Add("Custom materials must be a list.");
+            return errors;
+        }
+
         var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var material in template.CustomMaterials)
         {
@@ -271,6 +290,12 @@ public sealed class SetupTemplateService
     /// Deserializes a template document from JSON, optionally importing legacy <c>detector.json</c> files.
     /// </summary>
     public SetupTemplateDocument Deserialize(string json, bool allowLegacyDetectorJson = true)
+        => Deserialize(json, allowLegacyDetectorJson, sharedFileName: null);
+
+    internal SetupTemplateDocument DeserializeSharedFile(string json, string fileName)
+        => Deserialize(json, allowLegacyDetectorJson: false, sharedFileName: fileName);
+
+    private SetupTemplateDocument Deserialize(string json, bool allowLegacyDetectorJson, string? sharedFileName)
     {
         if (string.IsNullOrWhiteSpace(json))
             throw new InvalidDataException("Template JSON content is empty.");
@@ -290,26 +315,33 @@ public sealed class SetupTemplateService
             if (jsonDoc.RootElement.ValueKind != JsonValueKind.Object)
                 throw new InvalidDataException("Template root JSON value must be an object.");
 
-            bool hasSchemaFields = HasPropertyIgnoreCase(jsonDoc.RootElement, "Schema") ||
-                                   HasPropertyIgnoreCase(jsonDoc.RootElement, "SchemaVersion");
+            bool hasSchema = HasPropertyIgnoreCase(jsonDoc.RootElement, "Schema");
+            bool hasVersion = HasPropertyIgnoreCase(jsonDoc.RootElement, "SchemaVersion");
 
-            if (!hasSchemaFields)
+            if (!hasSchema && !hasVersion && LooksLikeLegacyDetectorConfig(jsonDoc.RootElement))
             {
-                if (allowLegacyDetectorJson && LooksLikeLegacyDetectorConfig(jsonDoc.RootElement))
+                if (!allowLegacyDetectorJson)
                 {
-                    try
-                    {
-                        return ImportLegacyDetectorConfiguration(json);
-                    }
-                    catch (Exception ex) when (ex is ArgumentException or JsonException)
-                    {
-                        throw new InvalidDataException("Invalid legacy detector configuration: " + ex.Message, ex);
-                    }
+                    throw new InvalidDataException(sharedFileName != null
+                        ? "This is a legacy detector configuration. Open it with File > Load Setup Template…."
+                        : "Legacy detector configuration. Use Import to Library to convert it.");
                 }
 
-                throw new InvalidDataException(
-                    "Unrecognized template JSON: missing Schema / SchemaVersion fields.");
+                try
+                {
+                    return ImportLegacyDetectorConfiguration(json);
+                }
+                catch (Exception ex) when (ex is ArgumentException or JsonException)
+                {
+                    throw new InvalidDataException("Invalid legacy detector configuration: " + ex.Message, ex);
+                }
             }
+
+            if (sharedFileName != null && !sharedFileName.EndsWith(".gsx.json", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Opening a shared template this way requires a .gsx.json file.");
+
+            if (!hasSchema || !hasVersion)
+                throw new InvalidDataException("Versioned templates require both Schema and SchemaVersion fields.");
         }
 
         SetupTemplateDocument? template;
@@ -320,6 +352,11 @@ public sealed class SetupTemplateService
         catch (JsonException ex)
         {
             throw new InvalidDataException("Failed to deserialize setup template: " + ex.Message, ex);
+        }
+        catch (NullReferenceException ex)
+        {
+            // Model setters can reject null entries while the serializer populates nested objects.
+            throw new InvalidDataException("Setup template contains an invalid null value in its data.", ex);
         }
 
         var errors = ValidateTemplate(template, allowMaterialNormalization: true);
@@ -479,50 +516,77 @@ public sealed class SetupTemplateService
     }
 
     /// <summary>
-    /// Enumerates valid setup templates in the library folder, skipping corrupt or unrelated JSON files safely.
+    /// Enumerates valid setup templates, optionally filtered by scope.
     /// </summary>
     public IReadOnlyList<SetupTemplateSummary> ListTemplates(
         SetupTemplateScope? scopeFilter = null,
         string? templatesDirectory = null)
-    {
-        string dir = ResolveDirectory(templatesDirectory);
-        if (!Directory.Exists(dir))
-            return Array.Empty<SetupTemplateSummary>();
+        => ScanLibrary(templatesDirectory).Templates
+            .Where(s => scopeFilter == null || s.Scope == scopeFilter)
+            .ToArray();
 
+    /// <summary>
+    /// Discovers versioned JSON templates and reports failures without hiding valid files.
+    /// </summary>
+    public SetupTemplateLibraryListing ScanLibrary(string? templatesDirectory = null)
+    {
+        string root = ResolveDirectory(templatesDirectory);
         var summaries = new List<SetupTemplateSummary>();
-        foreach (string path in Directory.EnumerateFiles(dir, "*.json", SearchOption.TopDirectoryOnly))
+        var issues = new List<SetupTemplateLibraryIssue>();
+        ScanDirectory(root);
+
+        return new SetupTemplateLibraryListing(
+            summaries.OrderByDescending(s => s.ModifiedUtc)
+                .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(s => s.FilePath, LibraryPathComparer)
+                .ToArray(),
+            issues.OrderBy(i => i.FilePath, LibraryPathComparer).ToArray());
+
+        void ScanDirectory(string directory)
         {
+            string[] entries;
             try
             {
-                string json = File.ReadAllText(path, Encoding.UTF8);
-                var doc = Deserialize(json, allowLegacyDetectorJson: false);
-                if (scopeFilter.HasValue && doc.Scope != scopeFilter.Value)
-                    continue;
-
-                summaries.Add(new SetupTemplateSummary(
-                    doc.Id,
-                    doc.Name,
-                    doc.Description,
-                    doc.Author,
-                    doc.Tags.ToArray(),
-                    doc.Scope,
-                    doc.SchemaVersion,
-                    doc.CreatedUtc,
-                    doc.ModifiedUtc,
-                    path,
-                    doc.CustomMaterials.Count,
-                    doc.CustomMaterials.Select(m => m.Name).ToArray()));
+                entries = Directory.GetFileSystemEntries(directory);
             }
-            catch
+            catch (DirectoryNotFoundException) when (LibraryPathComparer.Equals(directory, root))
             {
-                // Ignore corrupt or non-template files so one bad file does not break library discovery.
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                issues.Add(new SetupTemplateLibraryIssue(directory, ex.Message));
+                return;
+            }
+
+            foreach (string path in entries)
+            {
+                try
+                {
+                    var attributes = File.GetAttributes(path);
+                    bool isDirectory = attributes.HasFlag(FileAttributes.Directory);
+                    if (!isDirectory && !IsTemplateFile(path))
+                        continue;
+
+                    EnsureNotLinked(path, attributes);
+                    if (isDirectory)
+                    {
+                        ScanDirectory(path);
+                        continue;
+                    }
+
+                    var doc = ReadLibraryFile(path);
+                    summaries.Add(new SetupTemplateSummary(
+                        doc.Id, doc.Name, doc.Description ?? string.Empty, doc.Author ?? string.Empty,
+                        doc.Tags.ToArray(), doc.Scope, doc.SchemaVersion, doc.CreatedUtc, doc.ModifiedUtc,
+                        path, doc.CustomMaterials.Count, doc.CustomMaterials.Select(m => m.Name).ToArray()));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    issues.Add(new SetupTemplateLibraryIssue(path, ex.Message));
+                }
             }
         }
-
-        return summaries
-            .OrderByDescending(s => s.ModifiedUtc)
-            .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
     }
 
     /// <summary>
@@ -534,23 +598,43 @@ public sealed class SetupTemplateService
     {
         ArgumentNullException.ThrowIfNull(template);
         string dir = ResolveDirectory(templatesDirectory);
-        Directory.CreateDirectory(dir);
+        var errors = ValidateTemplate(template);
+        if (errors.Count > 0)
+            throw new ArgumentException("Cannot save invalid template: " + string.Join("; ", errors), nameof(template));
 
         var toSave = template.Clone();
         DateTimeOffset now = DateTimeOffset.UtcNow;
         if (string.IsNullOrWhiteSpace(toSave.Id))
             toSave.Id = GenerateTemplateId(toSave.Name);
-        else
-            toSave.Id = SanitizeIdentifier(toSave.Id.Trim());
 
         if (toSave.CreatedUtc == default)
             toSave.CreatedUtc = now;
         toSave.ModifiedUtc = now;
 
         string? existingPath = FindLibraryFileById(dir, toSave.Id);
-        string targetPath = existingPath ?? Path.Combine(dir, SanitizeFileName(toSave.Id) + ".json");
-        SaveToFile(toSave, targetPath);
-        return (toSave, targetPath);
+        if (existingPath == null)
+            return (toSave, SaveNewLibraryFile(toSave, dir));
+
+        WriteAtomicTextFile(ResolveLibraryFilePath(existingPath, dir), Serialize(toSave), FileWriteMode.Replace);
+        return (toSave, existingPath);
+    }
+
+    /// <summary>
+    /// Saves a validated copy of a shared template or a converted legacy detector configuration.
+    /// </summary>
+    public (SetupTemplateDocument SavedDocument, string FilePath) ImportToLibrary(
+        string json,
+        string? templatesDirectory = null)
+    {
+        var doc = Deserialize(json, allowLegacyDetectorJson: true);
+        string dir = ResolveDirectory(templatesDirectory);
+        var usedIds = ScanLibrary(dir).Templates.Select(t => t.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(doc.Id) || usedIds.Contains(doc.Id))
+        {
+            do { doc.Id = GenerateTemplateId(doc.Name); } while (usedIds.Contains(doc.Id));
+        }
+
+        return (doc, SaveNewLibraryFile(doc, dir));
     }
 
     public SetupTemplateDocument LoadFromLibrary(string templateId, string? templatesDirectory = null)
@@ -563,7 +647,7 @@ public sealed class SetupTemplateService
         if (path == null)
             throw new FileNotFoundException($"Setup template '{templateId}' was not found in '{dir}'.");
 
-        return LoadFromFile(path, allowLegacyDetectorJson: false);
+        return LoadLibraryFile(path, dir);
     }
 
     public bool DeleteFromLibrary(string templateId, string? templatesDirectory = null)
@@ -573,10 +657,10 @@ public sealed class SetupTemplateService
 
         string dir = ResolveDirectory(templatesDirectory);
         string? path = FindLibraryFileById(dir, templateId);
-        if (path == null || !File.Exists(path))
+        if (path == null)
             return false;
 
-        File.Delete(path);
+        DeleteLibraryFile(path, dir);
         return true;
     }
 
@@ -586,17 +670,46 @@ public sealed class SetupTemplateService
         string? newDescription = null,
         string? templatesDirectory = null)
     {
+        if (string.IsNullOrWhiteSpace(templateId))
+            throw new ArgumentException("Template ID is required.", nameof(templateId));
         if (string.IsNullOrWhiteSpace(newName))
             throw new ArgumentException("New template name is required.", nameof(newName));
 
-        var doc = LoadFromLibrary(templateId, templatesDirectory);
+        string dir = ResolveDirectory(templatesDirectory);
+        string path = FindLibraryFileById(dir, templateId)
+            ?? throw new FileNotFoundException($"Setup template '{templateId}' was not found in '{dir}'.");
+        return RenameLibraryFile(path, newName, newDescription, templatesDirectory: dir);
+    }
+
+    public SetupTemplateDocument LoadLibraryFile(string filePath, string? templatesDirectory = null)
+        => ReadLibraryFile(ResolveLibraryFilePath(filePath, templatesDirectory));
+
+    public void DeleteLibraryFile(string filePath, string? templatesDirectory = null)
+        => File.Delete(ResolveLibraryFilePath(filePath, templatesDirectory));
+
+    public SetupTemplateDocument RenameLibraryFile(
+        string filePath,
+        string newName,
+        string? newDescription = null,
+        string? author = null,
+        IEnumerable<string>? tags = null,
+        string? templatesDirectory = null)
+    {
+        if (string.IsNullOrWhiteSpace(newName))
+            throw new ArgumentException("New template name is required.", nameof(newName));
+
+        string path = ResolveLibraryFilePath(filePath, templatesDirectory);
+        var doc = ReadLibraryFile(path);
         doc.Name = newName.Trim();
         if (newDescription != null)
             doc.Description = newDescription.Trim();
+        if (author != null)
+            doc.Author = author.Trim();
+        if (tags != null)
+            doc.Tags = NormalizeTags(tags);
         doc.ModifiedUtc = DateTimeOffset.UtcNow;
-
-        var (saved, _) = SaveToLibrary(doc, templatesDirectory);
-        return saved;
+        WriteAtomicTextFile(path, Serialize(doc), FileWriteMode.Replace);
+        return doc;
     }
 
     /// <summary>
@@ -756,8 +869,7 @@ public sealed class SetupTemplateService
         ArgumentNullException.ThrowIfNull(template);
         options ??= new SetupTemplateApplyOptions();
 
-        var doc = template.Clone();
-        var templateErrors = ValidateTemplate(doc, allowMaterialNormalization: options.AutoNormalizeMaterials);
+        var templateErrors = ValidateTemplate(template, allowMaterialNormalization: options.AutoNormalizeMaterials);
         if (templateErrors.Count > 0)
         {
             return (new SetupTemplateApplyResult
@@ -768,6 +880,7 @@ public sealed class SetupTemplateService
             }, null);
         }
 
+        var doc = template.Clone();
         TemplateMaterialMergeMode mergeMode = ResolveEffectiveMergeMode(doc.Scope, options);
         var resolutions = new List<MaterialResolutionRecord>();
         var unresolvedConflicts = new List<MaterialConflict>();
@@ -1626,38 +1739,89 @@ public sealed class SetupTemplateService
     }
 
     private static string ResolveDirectory(string? overrideDir)
-        => string.IsNullOrWhiteSpace(overrideDir) ? GetDefaultTemplatesDirectory() : overrideDir;
+        => Path.TrimEndingDirectorySeparator(Path.GetFullPath(
+            string.IsNullOrWhiteSpace(overrideDir) ? GetDefaultTemplatesDirectory() : overrideDir));
+
+    internal static StringComparer LibraryPathComparer { get; } =
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    private static bool IsTemplateFile(string path)
+        => string.Equals(Path.GetExtension(path), ".json", StringComparison.OrdinalIgnoreCase);
+
+    private static void EnsureNotLinked(string path, FileAttributes attributes)
+    {
+        if (attributes.HasFlag(FileAttributes.ReparsePoint))
+            throw new IOException($"Linked entries are skipped in the template library: '{path}'.");
+    }
+
+    private static string ResolveLibraryFilePath(string filePath, string? templatesDirectory)
+    {
+        string root = ResolveDirectory(templatesDirectory);
+        string path = Path.GetFullPath(filePath, root);
+        string relativePath = Path.GetRelativePath(root, path);
+        var segments = relativePath.Split(Path.DirectorySeparatorChar);
+        if (Path.IsPathRooted(relativePath) || segments[0] == ".." || !IsTemplateFile(path))
+            throw new ArgumentException($"Template file must be a JSON file within '{root}'.", nameof(filePath));
+
+        string entry = root;
+        try
+        {
+            FileAttributes attributes = default;
+            foreach (string segment in segments)
+            {
+                entry = Path.Combine(entry, segment);
+                attributes = File.GetAttributes(entry);
+                EnsureNotLinked(entry, attributes);
+            }
+
+            if (attributes.HasFlag(FileAttributes.Directory))
+                throw new FileNotFoundException();
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw new FileNotFoundException($"Setup template file '{path}' was not found.", path, ex);
+        }
+
+        return path;
+    }
+
+    private SetupTemplateDocument ReadLibraryFile(string path)
+    {
+        var doc = LoadFromFile(path, allowLegacyDetectorJson: false);
+        if (string.IsNullOrWhiteSpace(doc.Id))
+            throw new InvalidDataException("Template ID is required.");
+        return doc;
+    }
 
     private string? FindLibraryFileById(string dir, string templateId)
     {
-        if (!Directory.Exists(dir))
-            return null;
+        var matches = ScanLibrary(dir).Templates
+            .Where(t => string.Equals(t.Id, templateId, StringComparison.OrdinalIgnoreCase))
+            .Select(t => t.FilePath)
+            .ToArray();
 
-        string? stemFallback = null;
-        string targetStem = SanitizeFileName(templateId);
+        if (matches.Length > 1)
+            throw new InvalidOperationException($"Template ID '{templateId}' is ambiguous. Matching files: {string.Join(", ", matches)}.");
+        return matches.FirstOrDefault();
+    }
 
-        foreach (string path in Directory.EnumerateFiles(dir, "*.json", SearchOption.TopDirectoryOnly))
+    private string SaveNewLibraryFile(SetupTemplateDocument doc, string dir)
+    {
+        string json = Serialize(doc);
+        string stem = SanitizeFileName(doc.Id);
+        string path = Path.Combine(dir, stem + ".gsx.json");
+        while (true)
         {
             try
             {
-                string json = File.ReadAllText(path, Encoding.UTF8);
-                var doc = Deserialize(json, allowLegacyDetectorJson: false);
-                if (string.Equals(doc.Id, templateId, StringComparison.OrdinalIgnoreCase))
-                    return path;
-
-                if (stemFallback == null &&
-                    string.Equals(Path.GetFileNameWithoutExtension(path), targetStem, StringComparison.OrdinalIgnoreCase))
-                {
-                    stemFallback = path;
-                }
+                WriteAtomicTextFile(path, json, FileWriteMode.Create);
+                return path;
             }
-            catch
+            catch (IOException) when (Path.Exists(path))
             {
-                // Skip non-template or corrupted files.
+                path = Path.Combine(dir, $"{stem}-{Guid.NewGuid():N}.gsx.json");
             }
         }
-
-        return stemFallback;
     }
 
     private static bool HasPropertyIgnoreCase(JsonElement obj, string name)
@@ -1754,11 +1918,12 @@ public sealed class SetupTemplateService
         }
     }
 
-    private static void WriteAtomicTextFile(string filePath, string content)
+    private static void WriteAtomicTextFile(
+        string filePath, string content, FileWriteMode mode = FileWriteMode.Overwrite)
     {
         string fullPath = Path.GetFullPath(filePath);
         string? dir = Path.GetDirectoryName(fullPath);
-        if (!string.IsNullOrEmpty(dir))
+        if (mode != FileWriteMode.Replace && !string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
 
         string tempPath = Path.Combine(
@@ -1768,7 +1933,10 @@ public sealed class SetupTemplateService
         try
         {
             File.WriteAllText(tempPath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            File.Move(tempPath, fullPath, overwrite: true);
+            if (mode == FileWriteMode.Replace)
+                File.Replace(tempPath, fullPath, destinationBackupFileName: null);
+            else
+                File.Move(tempPath, fullPath, overwrite: mode == FileWriteMode.Overwrite);
         }
         finally
         {
