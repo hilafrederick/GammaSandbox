@@ -197,7 +197,7 @@ if not exist "%CSPROJ_PATH%" (
 :: and disable shared Roslyn/MSBuild compiler servers to prevent CS2012 file-lock races.
 set "Platform="
 :: Enforce English-Only Resources: pass SatelliteResourceLanguages=en-US
-dotnet publish "%CSPROJ_PATH%" -c Release -r win-x64 --self-contained true --disable-build-servers -m:1 -p:UseSharedCompilation=false -p:SatelliteResourceLanguages=en-US -o "%STAGING_DIR%"
+dotnet publish "%CSPROJ_PATH%" -c Release -r win-x64 --self-contained true --disable-build-servers -m:1 -p:UseSharedCompilation=false -p:SatelliteResourceLanguages=en-US -p:Version="%APP_VERSION%" -o "%STAGING_DIR%"
 if errorlevel 1 (
     echo [ERROR] dotnet publish failed!
     exit /b 1

@@ -106,7 +106,7 @@ namespace GammaSandbox
             PlotControl.Plot.Grid.YAxisStyle.IsVisible = false;
         }
 
-        private bool _continuousYLimitsLocked = false;
+        private double _axisMaxEnergyKeV;
         private bool _wasContinuousAcquiring = false;
 
         static MainWindow()
@@ -299,7 +299,7 @@ namespace GammaSandbox
 
                 PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
                 PlotControl.Plot.Axes.Left.Label.Text = "Counts";
-                PlotControl.Plot.Axes.SetLimits(0, _viewModel.MaxEnergyKeV, 0, 100);
+                FitSpectrumAxes(_viewModel.MaxEnergyKeV, 100);
                 PlotControl.Plot.Legend.Alignment = Alignment.UpperRight;
                 _markerPlottable = null;
 
@@ -656,7 +656,6 @@ namespace GammaSandbox
                 RequestSpectrumRender();
                 return;
             }
-            _continuousYLimitsLocked = false;
             bool isLog = _viewModel.IsLogScale;
 
             // Changing log scale requires recalculating plotted values and axes.
@@ -730,7 +729,7 @@ namespace GammaSandbox
                     ConfigureAxisRules();
                     PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
                     PlotControl.Plot.Axes.Left.Label.Text = "Counts";
-                    PlotControl.Plot.Axes.SetLimits(0, _viewModel.MaxEnergyKeV, 0, 100);
+                    FitSpectrumAxes(_viewModel.MaxEnergyKeV, 100);
                     PlotControl.Plot.Legend.Alignment = Alignment.UpperRight;
                     _plotStructureValid = false;
                     _rawPlottable = null;
@@ -763,10 +762,6 @@ namespace GammaSandbox
             {
                 // Continuous acquisition just stopped: force full rebuild for final ROI spectrometry and peak fitting
                 _plotStructureValid = false;
-            }
-            if (!_wasContinuousAcquiring && _viewModel.IsContinuousAcquiring)
-            {
-                _continuousYLimitsLocked = false;
             }
             _wasContinuousAcquiring = _viewModel.IsContinuousAcquiring;
 
@@ -860,7 +855,7 @@ namespace GammaSandbox
                 ? (maxBroadened > 0 ? maxBroadened * 1.15 : 1.0) 
                 : Math.Max(10.0, maxBroadened * 1.15);
 
-            ApplyAxisLimits(spectrum, yUpper, isLog);
+            ApplyAxisLimits(spectrum.MaxEnergyKeV, yUpper);
 
             RebuildRoiAndFitPlottables(spectrum, isLog, maxBroadened, deltaE);
             RebuildExpectedLinePlottables();
@@ -949,7 +944,7 @@ namespace GammaSandbox
                 ? (maxBroadened > 0 ? maxBroadened * 1.15 : 1.0) 
                 : Math.Max(10.0, maxBroadened * 1.15);
 
-            ApplyAxisLimits(spectrum, yUpper, isLog);
+            ApplyAxisLimits(spectrum.MaxEnergyKeV, yUpper);
             RebuildExpectedLinePlottables();
 
             _markerPlottable = null;
@@ -1376,32 +1371,25 @@ namespace GammaSandbox
             }
         }
 
-        private void ApplyAxisLimits(McaSpectrum spectrum, double yUpper, bool isLog)
+        private void ApplyAxisLimits(double maxEnergyKeV, double yUpper)
         {
             if (!_viewModel.IsContinuousAcquiring)
             {
-                _continuousYLimitsLocked = false;
-                PlotControl.Plot.Axes.SetLimits(0, spectrum.MaxEnergyKeV, 0, yUpper);
+                FitSpectrumAxes(maxEnergyKeV, yUpper);
             }
-            else
+            else if (_axisMaxEnergyKeV != maxEnergyKeV)
             {
-                // In Continuous Mode: maintain the fixed/locked Y-axis upper limit
-                // rather than auto-expanding as peaks grow, mimicking a real MCA display.
-                if (!_continuousYLimitsLocked)
-                {
-                    double currentTop = PlotControl.Plot.Axes.GetLimits().Top;
-                    double initialYMax = currentTop > 1.0 
-                        ? currentTop 
-                        : (isLog ? Math.Max(1.0, yUpper) : Math.Max(100.0, yUpper * 1.25));
-                    PlotControl.Plot.Axes.SetLimits(0, spectrum.MaxEnergyKeV, 0, initialYMax);
-                    _continuousYLimitsLocked = true;
-                }
-                // Do not recalculate or expand Y-axis upper limit automatically.
-                // Peaks visibly climb towards the ceiling like a physical MCA display.
-                // Manual adjustments (Autoscale button, mouse zoom/pan) remain fully functional.
+                // Live count and ROI updates preserve the viewport. A new energy range needs new X limits.
+                PlotControl.Plot.Axes.SetLimitsX(0, maxEnergyKeV);
+                _axisMaxEnergyKeV = maxEnergyKeV;
             }
         }
 
+        private void FitSpectrumAxes(double maxEnergyKeV, double yUpper)
+        {
+            PlotControl.Plot.Axes.SetLimits(0, maxEnergyKeV, 0, yUpper);
+            _axisMaxEnergyKeV = maxEnergyKeV;
+        }
 
         private void OnResetViewClicked(object? sender, RoutedEventArgs e)
         {
@@ -1410,7 +1398,7 @@ namespace GammaSandbox
                 var spectrum = _viewModel.CurrentSpectrum;
                 if (spectrum == null)
                 {
-                    PlotControl.Plot.Axes.SetLimits(0, _viewModel.MaxEnergyKeV, 0, 100);
+                    FitSpectrumAxes(_viewModel.MaxEnergyKeV, 100);
                 }
                 else
                 {
@@ -1429,11 +1417,7 @@ namespace GammaSandbox
                         if (_viewModel.ShowRawOverlay && yR > maxB) maxB = yR;
                     }
                     double yUpper = maxB > 0 ? maxB * 1.15 : 1.0;
-                    PlotControl.Plot.Axes.SetLimits(0, spectrum.MaxEnergyKeV, 0, yUpper);
-                    if (_viewModel.IsContinuousAcquiring)
-                    {
-                        _continuousYLimitsLocked = true;
-                    }
+                    FitSpectrumAxes(spectrum.MaxEnergyKeV, yUpper);
                 }
                 RebuildExpectedLinePlottables();
                 GuardAllPlottables();
@@ -1459,7 +1443,6 @@ namespace GammaSandbox
                 {
                     PlotControl.Plot.Axes.SetLimitsY(0, Math.Max(1, limits.Top / factor));
                 }
-                _continuousYLimitsLocked = true;
                 GuardAllPlottables();
             }
             SafeRefreshPlot(force: true);
@@ -1613,7 +1596,6 @@ namespace GammaSandbox
                     {
                         PlotControl.Plot.Axes.SetLimitsY(0, Math.Max(1, _axisDragStartYMax * scaleFactor));
                     }
-                    _continuousYLimitsLocked = true;
                     GuardAllPlottables();
                 }
                 SafeRefreshPlot(force: true);

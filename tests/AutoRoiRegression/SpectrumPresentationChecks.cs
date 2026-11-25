@@ -87,7 +87,8 @@ internal static class SpectrumPresentationChecks
 
         void Render() => typeof(MainWindow).GetMethod("RenderSpectrum", PrivateInstance)!.Invoke(window, null);
         Render();
-        var plot = window.FindControl<ScottPlot.Avalonia.AvaPlot>("PlotControl")!.Plot;
+        var plotControl = window.FindControl<ScottPlot.Avalonia.AvaPlot>("PlotControl")!;
+        var plot = plotControl.Plot;
         foreach (bool continuous in new[] { false, true })
         {
             typeof(MainViewModel).GetProperty(nameof(MainViewModel.IsContinuousAcquiring))!.SetValue(vm, continuous);
@@ -105,13 +106,26 @@ internal static class SpectrumPresentationChecks
                 "Log-to-Lin retained logarithmic axis limits");
             if (continuous)
             {
-                plot.Axes.SetLimitsY(0, 4321);
-                Render();
-                Require(plot.Axes.GetLimits().Top == 4321, "Ordinary acquisition updates no longer preserve a manually adjusted Y axis");
+                typeof(MainWindow).GetMethod("ZoomX", PrivateInstance)!.Invoke(window, new object[] { 1.25 });
+                var beforeWheel = plot.Axes.GetLimits();
+                plotControl.RaiseEvent(new PointerWheelEventArgs(plotControl, new Avalonia.Input.Pointer(1, PointerType.Mouse, true),
+                    window, default, 0, new PointerPointProperties(), KeyModifiers.None, new Vector(0, 1)));
+                var zoomed = plot.Axes.GetLimits();
+                Require(zoomed.Right - zoomed.Left < 3000 && zoomed.Top < beforeWheel.Top,
+                    "The energy zoom and count-axis wheel controls did not rescale the live plot");
+                for (int i = 0; i < 3; i++)
+                {
+                    spectrum.SmearedCounts[(int)(661.66 / delta)] += 1000;
+                    vm.RecalculateRois();
+                    Render();
+                    var live = plot.Axes.GetLimits();
+                    Require(live.Left == zoomed.Left && live.Right == zoomed.Right && live.Bottom == 0 && live.Top == zoomed.Top,
+                        "A live spectrum and ROI update reset the manually adjusted axis limits");
+                }
             }
         }
         typeof(MainViewModel).GetProperty(nameof(MainViewModel.IsContinuousAcquiring))!.SetValue(vm, false);
-        Console.WriteLine("PASS Lin/Log auto-Fit in stopped and continuous modes, with ordinary acquisition Y-lock preserved.");
+        Console.WriteLine("PASS Lin/Log auto-Fit in stopped and continuous modes, and manual X/Y scaling across live updates.");
 
 
     }
