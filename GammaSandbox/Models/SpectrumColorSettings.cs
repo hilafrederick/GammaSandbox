@@ -27,10 +27,11 @@ public enum SpectrumThemePreset
     CyberSlate,
     ColorblindSafeDark,
     Custom,
-    CommercialMcaNavy,
+    SolidMcaNavy,
     ClassicNimCrtGreen,
     ClassicNimCrtAmber,
-    CleanOutlineTechnical
+    CleanOutlineTechnical,
+    SolidMcaLight
 }
 
 /// <summary>
@@ -62,10 +63,11 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
         "Cyber Slate (Midnight Studio)",
         "Colorblind-Safe Dark (Okabe-Ito)",
         "Custom Palette",
-        "Commercial MCA Navy (Cyan / Red)",
+        "Solid-Fill MCA Navy (Cyan / Red)",
         "Classic NIM CRT (Phosphor Green)",
         "Classic NIM CRT (Phosphor Amber)",
-        "Clean Outline Technical (No Fill)"
+        "Clean Outline Technical (No Fill)",
+        "Solid-Fill MCA Light (Blue / Red)"
     };
 
     public SpectrumColorSettings() => ApplyPreset(DefaultPreset);
@@ -661,7 +663,7 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
                 _expectedBadgeTextColorHex = "#F0F6FC";
                 break;
 
-            case SpectrumThemePreset.CommercialMcaNavy:
+            case SpectrumThemePreset.SolidMcaNavy:
                 _figureBackgroundColorHex = "#030B2E";
                 _dataBackgroundColorHex = "#061447";
                 _axisColorHex = "#93C5FD";
@@ -770,6 +772,34 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
                 _gaussianFitOpacity = 0.95;
                 _expectedLineColorHex = "#0369A1";
                 _expectedBadgeBackgroundColorHex = "#F8FAFC";
+                _expectedBadgeTextColorHex = "#0F172A";
+                break;
+
+            case SpectrumThemePreset.SolidMcaLight:
+                _figureBackgroundColorHex = "#F8FAFC";
+                _dataBackgroundColorHex = "#FFFFFF";
+                _axisColorHex = "#334155";
+                _axisTextColorHex = "#0F172A";
+                _gridColorHex = "#CBD5E1";
+                _gridOpacity = 0.48;
+                _legendBackgroundColorHex = "#FFFFFF";
+                _legendBorderColorHex = "#94A3B8";
+                _legendTextColorHex = "#0F172A";
+                _broadenedStrokeColorHex = "#006EC7";
+                _broadenedFillColorHex = "#006EC7";
+                _broadenedFillOpacity = 1.0;
+                _broadenedLineWidth = 0.0;
+                _rawStrokeColorHex = "#B45309";
+                _rawLineWidth = 1.3;
+                _cursorColorHex = "#DC2626";
+                _useUniformRoiColor = true;
+                _roiPeakColorHex = "#D61F34";
+                _roiLabelTextColorHex = "#0F172A";
+                _roiSpanFillOpacity = 0.14;
+                _gaussianFitLineWidth = 2.4;
+                _gaussianFitOpacity = 1.0;
+                _expectedLineColorHex = "#0369A1";
+                _expectedBadgeBackgroundColorHex = "#EFF6FF";
                 _expectedBadgeTextColorHex = "#0F172A";
                 break;
         }

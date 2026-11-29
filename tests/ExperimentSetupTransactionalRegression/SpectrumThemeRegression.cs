@@ -29,7 +29,8 @@ internal static class SpectrumThemeRegression
         SpectrumThemePreset.DarkObsidian,
         SpectrumThemePreset.DeepNavyBlueprint,
         SpectrumThemePreset.PureBlackClassic,
-        SpectrumThemePreset.CommercialMcaNavy,
+        SpectrumThemePreset.SolidMcaLight,
+        SpectrumThemePreset.SolidMcaNavy,
         SpectrumThemePreset.ClassicNimCrtGreen,
         SpectrumThemePreset.ClassicNimCrtAmber,
         SpectrumThemePreset.CleanOutlineTechnical
@@ -73,7 +74,7 @@ internal static class SpectrumThemeRegression
             SpectrumThemePreset.PureBlackClassic,
             SpectrumThemePreset.CyberSlate,
             SpectrumThemePreset.ColorblindSafeDark,
-            SpectrumThemePreset.CommercialMcaNavy,
+            SpectrumThemePreset.SolidMcaNavy,
             SpectrumThemePreset.ClassicNimCrtGreen,
             SpectrumThemePreset.ClassicNimCrtAmber
         };
@@ -91,7 +92,8 @@ internal static class SpectrumThemeRegression
             SpectrumThemePreset.CoolLabSlate,
             SpectrumThemePreset.MonochromePrint,
             SpectrumThemePreset.ColorblindSafeLight,
-            SpectrumThemePreset.CleanOutlineTechnical
+            SpectrumThemePreset.CleanOutlineTechnical,
+            SpectrumThemePreset.SolidMcaLight
         };
         foreach (var preset in lightPresets)
         {
@@ -103,14 +105,22 @@ internal static class SpectrumThemeRegression
         settings.ApplyPreset(SpectrumThemePreset.MonochromePrint);
         Require(settings.IsMonochrome, "MonochromePrint must set IsMonochrome == true");
 
-        // Verify commercial MCA & CRT solid-fill / borderless / outline-only preset defaults
-        settings.ApplyPreset(SpectrumThemePreset.CommercialMcaNavy);
-        Require(Math.Abs(settings.BroadenedFillOpacity - 1.0) < 0.001, "CommercialMcaNavy must use 100% solid fill (1.0)");
-        Require(Math.Abs(settings.BroadenedLineWidth - 0.0) < 0.001, "CommercialMcaNavy must use 0.0 px borderless outline");
-        Require(settings.UseUniformRoiColor, "CommercialMcaNavy must enable UseUniformRoiColor");
-        Require(settings.RoiPeakColorHex == "#FF3344", "CommercialMcaNavy must set vibrant red RoiPeakColorHex #FF3344");
+        // Verify solid-fill MCA & CRT / borderless / outline-only preset defaults
+        settings.ApplyPreset(SpectrumThemePreset.SolidMcaLight);
+        Require(settings.IsLightCanvas && settings.IsLightFigure, "SolidMcaLight must use light canvas and figure backgrounds");
+        Require(Math.Abs(settings.BroadenedFillOpacity - 1.0) < 0.001, "SolidMcaLight must use 100% solid fill (1.0)");
+        Require(Math.Abs(settings.BroadenedLineWidth - 0.0) < 0.001, "SolidMcaLight must use 0.0 px borderless outline");
+        Require(settings.UseUniformRoiColor, "SolidMcaLight must enable UseUniformRoiColor");
         Require(SpectrumColorSettings.ContrastRatio(settings.RoiPeakColor, settings.DataBackgroundColor) >= 4.5,
-            "CommercialMcaNavy RoiPeakColor must achieve >= 4.5:1 contrast against navy DataBackgroundColor");
+            "SolidMcaLight RoiPeakColor must achieve >= 4.5:1 contrast against white DataBackgroundColor");
+
+        settings.ApplyPreset(SpectrumThemePreset.SolidMcaNavy);
+        Require(Math.Abs(settings.BroadenedFillOpacity - 1.0) < 0.001, "SolidMcaNavy must use 100% solid fill (1.0)");
+        Require(Math.Abs(settings.BroadenedLineWidth - 0.0) < 0.001, "SolidMcaNavy must use 0.0 px borderless outline");
+        Require(settings.UseUniformRoiColor, "SolidMcaNavy must enable UseUniformRoiColor");
+        Require(settings.RoiPeakColorHex == "#FF3344", "SolidMcaNavy must set vibrant red RoiPeakColorHex #FF3344");
+        Require(SpectrumColorSettings.ContrastRatio(settings.RoiPeakColor, settings.DataBackgroundColor) >= 4.5,
+            "SolidMcaNavy RoiPeakColor must achieve >= 4.5:1 contrast against navy DataBackgroundColor");
 
         settings.ApplyPreset(SpectrumThemePreset.ClassicNimCrtGreen);
         Require(settings.DataBackgroundColorHex == "#000000", "ClassicNimCrtGreen must use pure black data canvas");
@@ -286,8 +296,14 @@ internal static class SpectrumThemeRegression
         Require(combo.SelectedItem is ComboBoxItem sel && sel.Tag is SpectrumThemePreset.Custom,
             "Promoting SpectrumColors to Custom must sync PresetComboBox back to Custom Palette");
 
-        Require(headers.Contains("COMMERCIAL MCA & CRT"),
-            $"PresetComboBox must include Commercial MCA & CRT header; found [{string.Join(", ", headers)}]");
+        Require(headers.Contains("SOLID-FILL MCA & CRT"),
+            $"PresetComboBox must include Solid-Fill MCA & CRT header; found [{string.Join(", ", headers)}]");
+        Require(presetItems.Any(i => (SpectrumThemePreset)i.Tag! == SpectrumThemePreset.SolidMcaLight),
+            "PresetComboBox must include SolidMcaLight");
+        Require(SpectrumColorSettings.PresetOptions.All(opt => !opt.Contains("Commercial", StringComparison.OrdinalIgnoreCase)),
+            "PresetOptions must not contain 'Commercial' branding wording");
+        Require(headers.All(h => h == null || !h.Contains("Commercial", StringComparison.OrdinalIgnoreCase)),
+            "PresetComboBox group headers must not contain 'Commercial' branding wording");
     }
 
     private static void VerifySwatchColorPickerAndOwnerResolution()
@@ -344,7 +360,7 @@ internal static class SpectrumThemeRegression
             _ = FindSwatchButton(picker, nameof(SpectrumColorSettings.FigureBackgroundColorHex));
 
             // 1. Preset -> Switch to Tab 1 ("Series & Overlays") -> Swatch click -> Live preview -> Cancel -> Rollback hex & preset
-            vm.SpectrumColors.ApplyPreset(SpectrumThemePreset.CommercialMcaNavy);
+            vm.SpectrumColors.ApplyPreset(SpectrumThemePreset.SolidMcaNavy);
             SelectTab(picker, 1);
 
             var broadFillBtn = FindSwatchButton(picker, nameof(SpectrumColorSettings.BroadenedFillColorHex));
@@ -371,15 +387,15 @@ internal static class SpectrumThemeRegression
             Require(cancelPreviewHex == "#FF00FF", $"Live preview during dialog must update BroadenedFillColorHex to #FF00FF, got {cancelPreviewHex}");
             Require(vm.SpectrumColors.BroadenedFillColorHex == "#00E5FF",
                 $"Cancel rollback must restore BroadenedFillColorHex to #00E5FF, got {vm.SpectrumColors.BroadenedFillColorHex}");
-            Require(vm.SpectrumColors.Preset == SpectrumThemePreset.CommercialMcaNavy,
-                $"Cancel rollback must restore Preset to CommercialMcaNavy, got {vm.SpectrumColors.Preset}");
+            Require(vm.SpectrumColors.Preset == SpectrumThemePreset.SolidMcaNavy,
+                $"Cancel rollback must restore Preset to SolidMcaNavy, got {vm.SpectrumColors.Preset}");
 
             // 2. Re-open Flyout -> Swatch click -> Live preview -> Apply -> Commit edit without losing custom state
             flyout.ShowAt(themeBtn);
             Dispatcher.UIThread.RunJobs();
             var combo = picker.FindControl<ComboBox>("PresetComboBox")!;
-            Require(combo.SelectedItem is ComboBoxItem selCommercial && selCommercial.Tag is SpectrumThemePreset.CommercialMcaNavy,
-                "Re-opening Flyout must re-attach and sync PresetComboBox to CommercialMcaNavy");
+            Require(combo.SelectedItem is ComboBoxItem selSolidNavy && selSolidNavy.Tag is SpectrumThemePreset.SolidMcaNavy,
+                "Re-opening Flyout must re-attach and sync PresetComboBox to SolidMcaNavy");
 
             SelectTab(picker, 1);
             broadFillBtn = FindSwatchButton(picker, nameof(SpectrumColorSettings.BroadenedFillColorHex));
@@ -602,26 +618,27 @@ internal static class SpectrumThemeRegression
         Require(Math.Abs(broadenedScatter.LineWidth - 2.0f) < 0.01f, "BroadenedLineWidth 2.0 must set LineWidth = 2.0");
         Require(plotControl.Plot.Legend.ManualItems.Count == 0, "Stroked spectrum must clear ManualItems legend fallback");
 
-        // Verify CommercialMcaNavy and ClassicNimCrt presets: 0px outline, 100% solid fill, raw overlay z-order, red uniform ROI peaks
-        foreach (var commercialPreset in new[]
+        // Verify Solid-Fill MCA and Classic NIM CRT presets: 0px outline, 100% solid fill, raw overlay z-order, uniform ROI peaks
+        foreach (var solidPreset in new[]
         {
-            SpectrumThemePreset.CommercialMcaNavy,
+            SpectrumThemePreset.SolidMcaLight,
+            SpectrumThemePreset.SolidMcaNavy,
             SpectrumThemePreset.ClassicNimCrtGreen,
             SpectrumThemePreset.ClassicNimCrtAmber
         })
         {
-            vm.SpectrumColors.ApplyPreset(commercialPreset);
+            vm.SpectrumColors.ApplyPreset(solidPreset);
             Dispatcher.UIThread.RunJobs();
 
             broadenedScatter = (ScottPlot.Plottables.Scatter)broadenedField.GetValue(window)!;
             rawScatter = (ScottPlot.Plottables.Scatter)rawField.GetValue(window)!;
-            Require(!broadenedScatter.LineStyle.IsVisible, $"{commercialPreset}: LineStyle.IsVisible must be false for borderless solid fill");
-            Require(broadenedScatter.FillYColor.Alpha == 255, $"{commercialPreset}: FillYColor must be 100% opaque");
+            Require(!broadenedScatter.LineStyle.IsVisible, $"{solidPreset}: LineStyle.IsVisible must be false for borderless solid fill");
+            Require(broadenedScatter.FillYColor.Alpha == 255, $"{solidPreset}: FillYColor must be 100% opaque");
 
             int broadenedIdx = plotControl.Plot.PlottableList.IndexOf(broadenedScatter);
             int rawIdx = plotControl.Plot.PlottableList.IndexOf(rawScatter);
             Require(broadenedIdx >= 0 && rawIdx > broadenedIdx,
-                $"{commercialPreset}: _rawPlottable (idx {rawIdx}) must render above _broadenedPlottable (idx {broadenedIdx})");
+                $"{solidPreset}: _rawPlottable (idx {rawIdx}) must render above _broadenedPlottable (idx {broadenedIdx})");
 
             var expectedRoiColor = SpectrumColorSettings.ToScottPlot(
                 vm.SpectrumColors.EnsureReadableAgainstData(vm.SpectrumColors.RoiPeakColor),
@@ -631,11 +648,11 @@ internal static class SpectrumThemeRegression
                 .Where(s => !string.IsNullOrEmpty(s.LegendText))
                 .ToList();
             Require(fitPlottables.Count == initialRoiCount,
-                $"{commercialPreset}: expected {initialRoiCount} Gaussian fit curves, got {fitPlottables.Count}");
+                $"{solidPreset}: expected {initialRoiCount} Gaussian fit curves, got {fitPlottables.Count}");
             foreach (var fit in fitPlottables)
             {
                 Require(fit.Color == expectedRoiColor,
-                    $"{commercialPreset}: Gaussian fit curve must use uniform RoiPeakColor {vm.SpectrumColors.RoiPeakColorHex}");
+                    $"{solidPreset}: Gaussian fit curve must use uniform RoiPeakColor {vm.SpectrumColors.RoiPeakColorHex}");
             }
 
             var roiPolys = ((List<IPlottable>)roiField.GetValue(window)!)
@@ -643,7 +660,7 @@ internal static class SpectrumThemeRegression
                 .ToList();
             // Each ROI produces a peak polygon + a background trapezoid polygon
             Require(roiPolys.Count >= initialRoiCount * 2,
-                $"{commercialPreset}: expected prominent ROI peak polygons + trapezoids, got {roiPolys.Count}");
+                $"{solidPreset}: expected prominent ROI peak polygons + trapezoids, got {roiPolys.Count}");
         }
 
         // Restore full spectrum energy range before exporting visual verification PNGs
@@ -672,19 +689,22 @@ internal static class SpectrumThemeRegression
                 $"{preset}: Composite UI snapshot {uiPng} must produce non-empty image");
         }
 
-        // Also export CommercialMcaNavy without Raw overlay and fitted Y scale so broadened peaks & red ROI highlights fill the vertical scale cleanly
+        // Also export SolidMcaNavy and SolidMcaLight without Raw overlay and fitted Y scale so broadened peaks & red ROI highlights fill the vertical scale cleanly
         vm.ShowRawOverlay = false;
-        vm.SpectrumColors.ApplyPreset(SpectrumThemePreset.CommercialMcaNavy);
-        Dispatcher.UIThread.RunJobs();
-        string navyBroadenedPng = Path.Combine(artifacts, "spectrum_plot_CommercialMcaNavy_broadenedOnly.png");
-        lock (plotControl.Plot.Sync)
+        foreach (var broadenedOnlyPreset in new[] { SpectrumThemePreset.SolidMcaNavy, SpectrumThemePreset.SolidMcaLight })
         {
-            plotControl.Plot.Axes.SetLimits(0, 2048, 0, 6800);
-            MainWindow.ApplySpectrumPlotThemeCore(plotControl.Plot, vm.SpectrumColors);
-            plotControl.Plot.SavePng(navyBroadenedPng, 1280, 720);
+            vm.SpectrumColors.ApplyPreset(broadenedOnlyPreset);
+            Dispatcher.UIThread.RunJobs();
+            string broadenedOnlyPng = Path.Combine(artifacts, $"spectrum_plot_{broadenedOnlyPreset}_broadenedOnly.png");
+            lock (plotControl.Plot.Sync)
+            {
+                plotControl.Plot.Axes.SetLimits(0, 2048, 0, 6800);
+                MainWindow.ApplySpectrumPlotThemeCore(plotControl.Plot, vm.SpectrumColors);
+                plotControl.Plot.SavePng(broadenedOnlyPng, 1280, 720);
+            }
+            Require(File.Exists(broadenedOnlyPng) && new FileInfo(broadenedOnlyPng).Length > 10_000,
+                $"{broadenedOnlyPreset} broadened-only export must produce non-empty image");
         }
-        Require(File.Exists(navyBroadenedPng) && new FileInfo(navyBroadenedPng).Length > 10_000,
-            "CommercialMcaNavy broadened-only export must produce non-empty image");
         vm.ShowRawOverlay = true;
     }
 
@@ -758,7 +778,7 @@ internal static class SpectrumThemeRegression
             // Dark/Navy/Black MCA presets automatically switch app chrome to Dark
             foreach (var darkPreset in new[]
             {
-                SpectrumThemePreset.CommercialMcaNavy,
+                SpectrumThemePreset.SolidMcaNavy,
                 SpectrumThemePreset.DarkObsidian,
                 SpectrumThemePreset.PureBlackClassic,
                 SpectrumThemePreset.ClassicNimCrtGreen
@@ -777,7 +797,8 @@ internal static class SpectrumThemeRegression
             {
                 SpectrumThemePreset.CleanWhite,
                 SpectrumThemePreset.PaperJournal,
-                SpectrumThemePreset.CleanOutlineTechnical
+                SpectrumThemePreset.CleanOutlineTechnical,
+                SpectrumThemePreset.SolidMcaLight
             })
             {
                 vm.SpectrumColors.ApplyPreset(lightPreset);
@@ -790,10 +811,10 @@ internal static class SpectrumThemeRegression
 
             // Manual Light override stays Light even when selecting Dark/Navy spectrum
             vm.AppearanceMode = AppAppearanceMode.Light;
-            vm.SpectrumColors.ApplyPreset(SpectrumThemePreset.CommercialMcaNavy);
+            vm.SpectrumColors.ApplyPreset(SpectrumThemePreset.SolidMcaNavy);
             Dispatcher.UIThread.RunJobs();
             Require(Equals(app.RequestedThemeVariant, ThemeVariant.Light),
-                "AppAppearanceMode.Light override must keep window Light despite CommercialMcaNavy spectrum");
+                "AppAppearanceMode.Light override must keep window Light despite SolidMcaNavy spectrum");
 
             // Manual Dark override stays Dark even when selecting CleanWhite spectrum
             vm.AppearanceMode = AppAppearanceMode.Dark;
@@ -832,10 +853,10 @@ internal static class SpectrumThemeRegression
             SeedActiveSpectrumScene(vm);
             Dispatcher.UIThread.RunJobs();
 
-            // Capture full MainWindow (Tabs 1, 2, 3) & ExperimentSetupDialog in Light (CleanWhite) and Dark (CommercialMcaNavy)
-            foreach (var modePreset in new[] { SpectrumThemePreset.CleanWhite, SpectrumThemePreset.CommercialMcaNavy })
+            // Capture full MainWindow (Tabs 1, 2, 3) & ExperimentSetupDialog in Light (CleanWhite) and Dark (SolidMcaNavy)
+            foreach (var modePreset in new[] { SpectrumThemePreset.CleanWhite, SpectrumThemePreset.SolidMcaNavy })
             {
-                string tag = modePreset == SpectrumThemePreset.CleanWhite ? "light_CleanWhite" : "dark_CommercialMcaNavy";
+                string tag = modePreset == SpectrumThemePreset.CleanWhite ? "light_CleanWhite" : "dark_SolidMcaNavy";
                 vm.SpectrumColors.ApplyPreset(modePreset);
                 window.ApplySpectrumThemeNow();
                 typeof(MainWindow).GetMethod("RenderSpectrum", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);

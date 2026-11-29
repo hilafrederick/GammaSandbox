@@ -22,8 +22,9 @@ public partial class SpectrumThemePickerControl : UserControl
 
     private static readonly (string? GroupHeader, SpectrumThemePreset? Preset)[] GroupedPresets =
     {
-        ("Commercial MCA & CRT", null),
-        (null, SpectrumThemePreset.CommercialMcaNavy),
+        ("Solid-Fill MCA & CRT", null),
+        (null, SpectrumThemePreset.SolidMcaLight),
+        (null, SpectrumThemePreset.SolidMcaNavy),
         (null, SpectrumThemePreset.ClassicNimCrtGreen),
         (null, SpectrumThemePreset.ClassicNimCrtAmber),
         ("Light Themes", null),
