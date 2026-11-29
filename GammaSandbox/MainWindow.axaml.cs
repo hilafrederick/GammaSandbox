@@ -2531,10 +2531,11 @@ namespace GammaSandbox
 
         private async void OnAboutClicked(object? sender, RoutedEventArgs e)
         {
+            string releaseVersion = AppVersion.Informational.Split('+', 2)[0];
             await ShowInfoDialogAsync(
                 "About GammaSandbox",
                 "🔬 GammaSandbox — MCA Gamma-Ray Spectroscopy",
-                "GammaSandbox Version 1.0.0\n" +
+                $"GammaSandbox Version {releaseVersion}\n" +
                 "A high-fidelity Monte Carlo gamma spectroscopy sandbox built on:\n\n" +
                 "• CERN Geant4 v11.4.3 native C++ simulation worker\n" +
                 "• Avalonia UI cross-platform desktop interface\n" +
@@ -2594,7 +2595,7 @@ namespace GammaSandbox
             };
             Grid.SetRow(headerBlock, 0);
 
-            var contentBlock = new TextBlock
+            var contentBlock = new SelectableTextBlock
             {
                 Text = content,
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,

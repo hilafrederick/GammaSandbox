@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -29,14 +28,6 @@ public sealed class SetupTemplateService
         WriteIndented = true,
         PropertyNameCaseInsensitive = true
     };
-
-    private static string ResolveAppVersion()
-    {
-        var asm = typeof(SetupTemplateService).Assembly;
-        return asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-               ?? asm.GetName().Version?.ToString()
-               ?? "1.0.0";
-    }
 
     /// <summary>
     /// Returns the default app-managed templates folder matching <see cref="WindowSettingsService"/> storage discovery
@@ -124,7 +115,7 @@ public sealed class SetupTemplateService
             Scope = scope,
             CreatedUtc = now,
             ModifiedUtc = now,
-            AppVersion = ResolveAppVersion(),
+            AppVersion = AppVersion.Informational,
             Source = source,
             Detector = detector,
             Environment = environment,
@@ -468,7 +459,7 @@ public sealed class SetupTemplateService
             Scope = SetupTemplateScope.Detector,
             CreatedUtc = now,
             ModifiedUtc = now,
-            AppVersion = ResolveAppVersion(),
+            AppVersion = AppVersion.Informational,
             Detector = detector,
             CustomMaterials = bundledMaterials
         };
