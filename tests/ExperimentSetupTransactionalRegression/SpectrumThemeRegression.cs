@@ -69,6 +69,7 @@ internal static class SpectrumThemeRegression
         var settings = new SpectrumColorSettings();
         Require(settings.Preset == SpectrumThemePreset.CleanWhite, "Default spectrum theme must be CleanWhite");
         Require(settings.SelectedPresetIndex == 0, "Default SelectedPresetIndex must be 0");
+        Require(settings.BroadenedLineWidth == 1.0, "CleanWhite must start with a 1.0 px broadened stroke");
 
         // Verify dark vs light preset canvas classification
         var darkPresets = new[]
@@ -188,6 +189,7 @@ internal static class SpectrumThemeRegression
 
         settings.ResetToDefaults();
         Require(settings.Preset == SpectrumThemePreset.CleanWhite, "ResetToDefaults must restore CleanWhite");
+        Require(settings.BroadenedLineWidth == 1.0, "ResetToDefaults must restore the 1.0 px broadened stroke");
         Require(!settings.ShowGridlines, "ResetToDefaults must restore ShowGridlines = false");
         Require(!settings.UseUniformRoiColor, "ResetToDefaults must restore UseUniformRoiColor = false");
     }

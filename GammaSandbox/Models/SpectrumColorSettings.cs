@@ -448,23 +448,25 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
             case SpectrumThemePreset.CleanWhite:
                 _figureBackgroundColorHex = "#FFFFFF";
                 _dataBackgroundColorHex = "#FFFFFF";
-                _axisColorHex = "#64748B";
+                _axisColorHex = "#748196";
                 _axisTextColorHex = "#0F172A";
                 _gridColorHex = "#E2E8F0";
                 _gridOpacity = 0.75;
-                _legendBackgroundColorHex = "#F8FAFC";
-                _legendBorderColorHex = "#CBD5E1";
+                _legendBackgroundColorHex = "#FAFBFC";
+                _legendBorderColorHex = "#E2E8F0";
                 _legendTextColorHex = "#0F172A";
-                _broadenedStrokeColorHex = "#1A73E8";
-                _broadenedFillColorHex = "#38BDF8";
-                _broadenedFillOpacity = 0.22;
-                _broadenedLineWidth = 1.9;
-                _rawStrokeColorHex = "#059669";
-                _rawLineWidth = 1.2;
+                _broadenedStrokeColorHex = "#1F5FBF";
+                _broadenedFillColorHex = "#3B82F6";
+                _broadenedFillOpacity = 0.12;
+                _broadenedLineWidth = 1.0;
+                _rawStrokeColorHex = "#04776C";
+                _rawLineWidth = 1.0;
                 _cursorColorHex = "#E11D48";
                 _roiLabelTextColorHex = "#0F172A";
-                _expectedLineColorHex = "#0284C7";
-                _expectedBadgeBackgroundColorHex = "#F0F9FF";
+                _gaussianFitLineWidth = 1.6;
+                _roiSpanFillOpacity = 0.09;
+                _expectedLineColorHex = "#475569";
+                _expectedBadgeBackgroundColorHex = "#F8FAFC";
                 _expectedBadgeTextColorHex = "#0F172A";
                 break;
 
