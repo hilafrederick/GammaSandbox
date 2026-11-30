@@ -1155,16 +1155,21 @@ namespace GammaSandbox
 
                 if (roi.CanShowPeakShape && fitAmp > 0 && fitSigma > 0 && roi.UpperEnergyKeV > roi.LowerEnergyKeV)
                 {
-                    int fitPts = 60;
+                    const int fitPts = 60;
                     double[] fitXs = new double[fitPts];
                     double[] fitYs = new double[fitPts];
                     double eSpan = roi.UpperEnergyKeV - roi.LowerEnergyKeV;
+                    // Keep the ROI endpoints and sample the Gaussian mean exactly.
+                    double meanFraction = (fitMean - roi.LowerEnergyKeV) / eSpan;
+                    int meanSample = meanFraction > 0.0 && meanFraction < 1.0
+                        ? Math.Clamp((int)Math.Round(meanFraction * (fitPts - 1)), 1, fitPts - 2)
+                        : -1;
 
                     for (int p = 0; p < fitPts; p++)
                     {
-                        double e = roi.LowerEnergyKeV + (p / (double)(fitPts - 1)) * eSpan;
+                        double e = p == meanSample ? fitMean : roi.LowerEnergyKeV + (p / (double)(fitPts - 1)) * eSpan;
                         fitXs[p] = e;
-                        double frac = eSpan > 0 ? (e - roi.LowerEnergyKeV) / eSpan : 0.0;
+                        double frac = (e - roi.LowerEnergyKeV) / eSpan;
                         double bLin = yL_lin + frac * (yR_lin - yL_lin);
                         double gLin = fitAmp * Math.Exp(-0.5 * Math.Pow((e - fitMean) / fitSigma, 2));
                         double totalLin = bLin + gLin;

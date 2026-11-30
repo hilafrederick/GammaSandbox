@@ -1695,7 +1695,7 @@ namespace GammaSandbox
                 // Check Gaussian ROI Centroid across resolution-broadened peak (FWHM ~48 ch, sigma ~20 ch)
                 var roi20 = spec20.CalculateRoi(expectedPeakChannel - 25, expectedPeakChannel + 25, 3, useSmeared: true, snapToValleys: false);
                 double roiCentroidDelta = Math.Abs(roi20.CentroidEnergyKeV - 661.66);
-                int roiCentroidChannel = (int)Math.Round(roi20.CentroidEnergyKeV / expectedBinWidth);
+                int roiCentroidChannel = (int)Math.Round(roi20.CentroidChannel);
                 int centroidChDelta = Math.Abs(roiCentroidChannel - expectedPeakChannel);
                 Console.WriteLine($"   * ROI Centroid = {roi20.CentroidEnergyKeV:F2} keV (~channel {roiCentroidChannel}, delta = {centroidChDelta} ch), FWHM = {roi20.FwhmKeV:F2} keV (Energy delta: {roiCentroidDelta:F2} keV)");
                 if (roiCentroidDelta > 3.0)

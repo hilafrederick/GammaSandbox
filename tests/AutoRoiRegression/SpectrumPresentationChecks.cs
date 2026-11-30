@@ -7,6 +7,7 @@ using GammaSandbox;
 using GammaSandbox.Models;
 using GammaSandbox.ViewModels;
 using GammaSandbox.Views;
+using ScottPlot.Plottables;
 
 internal static class SpectrumPresentationChecks
 {
@@ -127,7 +128,41 @@ internal static class SpectrumPresentationChecks
         typeof(MainViewModel).GetProperty(nameof(MainViewModel.IsContinuousAcquiring))!.SetValue(vm, false);
         Console.WriteLine("PASS Lin/Log auto-Fit in stopped and continuous modes, and manual X/Y scaling across live updates.");
 
+        VerifyGaussianFitCenter(window);
+    }
 
+    private static void VerifyGaussianFitCenter(MainWindow window)
+    {
+        const int peakChannel = 121;
+        var counts = new long[256];
+        counts[peakChannel - 1] = counts[peakChannel + 1] = 1500;
+        counts[peakChannel] = 10000;
+        var spectrum = new McaSpectrum(new SimulationResult
+        {
+            Metadata = new SpectrumMetadata { Channels = counts.Length, MaxEnergyKeV = 256 },
+            EdepRaw = counts,
+            EdepSmeared = counts
+        }, 0.001, 0, 0, nuclide: new NuclideDefinition());
+        var roi = spectrum.CalculateRoi(peakChannel - 4, peakChannel + 4);
+        var vm = (MainViewModel)window.DataContext!;
+        typeof(MainViewModel).GetField("_currentSpectrum", PrivateInstance)!.SetValue(vm, spectrum);
+        vm.Rois.Clear();
+        vm.Rois.Add(roi);
+        typeof(MainWindow).GetMethod("RenderSpectrum", PrivateInstance)!.Invoke(window, null);
+        vm.ShowGaussianFits = true;
+
+        var plot = window.FindControl<ScottPlot.Avalonia.AvaPlot>("PlotControl")!.Plot;
+        var histogram = plot.PlottableList.OfType<Scatter>().Single(s => s.LegendText == "Broadened Spectrum (MC Sampled)");
+        var bins = histogram.Data.GetScatterPoints();
+        double binCenter = (bins[peakChannel].X + bins[peakChannel + 1].X) / 2;
+        Require(roi.CentroidChannel == peakChannel, "Symmetric peak centroid must retain its channel index");
+        Require(roi.CentroidEnergyKeV == binCenter && roi.FitMeanEnergyKeV == binCenter,
+            $"A symmetric peak in channel {peakChannel} is centered at {binCenter} keV, got {roi.FitMeanEnergyKeV} keV");
+
+        var fit = plot.PlottableList.OfType<Scatter>().Single(s => s.LegendText == $"{roi.Label} Gaussian Fit");
+        Require(fit.IsVisible && fit.Data.GetScatterPoints().MaxBy(p => p.Y).X == binCenter,
+            $"Gaussian fits must plot the apex at {binCenter} keV for a symmetric peak on a flat background");
+        Console.WriteLine($"PASS Gaussian fit and ROI centroid at the {binCenter} keV histogram bin center.");
     }
 
     private static void Require(bool condition, string message)

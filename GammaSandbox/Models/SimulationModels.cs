@@ -3803,9 +3803,10 @@ namespace GammaSandbox.Models
         private bool HasLocalPeakEvidence(double energyKeV, bool useSmeared, bool centroidCoordinate)
         {
             long[] counts = useSmeared ? SmearedCounts : RawCounts;
-            // Library energies identify physical bins; measured centroids are
-            // fractional channel coordinates and must use the nearest channel.
-            int center = (int)(centroidCoordinate ? Math.Round(energyKeV / KeVPerChannel) : Math.Floor(energyKeV / KeVPerChannel));
+            // For a measured centroid, round to the nearest channel center.
+            // For a library energy, find the channel whose edges contain it.
+            double channel = energyKeV / KeVPerChannel;
+            int center = (int)(centroidCoordinate ? Math.Round(channel - 0.5) : Math.Floor(channel));
             double fwhm = CalculateFwhmKeV(energyKeV, CoeffA, CoeffB, CoeffC);
             if (fwhm <= 0) fwhm = 0.075 * energyKeV;
             double fwhmChannels = fwhm / KeVPerChannel;
@@ -3873,7 +3874,7 @@ namespace GammaSandbox.Models
 
                 if (peakMax > 0)
                 {
-                    double peakE = (peakCh + 0.5) * KeVPerChannel;
+                    double peakE = GetChannelCenterEnergy(peakCh);
                     double expFwhm = CalculateFwhmKeV(peakE, CoeffA, CoeffB, CoeffC);
                     if (expFwhm <= 0) expFwhm = 0.075 * peakE;
                     double expFwhmCh = Math.Max(3.0, expFwhm / KeVPerChannel);
@@ -4006,7 +4007,7 @@ namespace GammaSandbox.Models
             }
 
             double centroidCh = sumNet > 0 ? (sumNetMoment / sumNet) : ((L + R) / 2.0);
-            double centroidEnergy = centroidCh * KeVPerChannel;
+            double centroidEnergy = GetChannelCenterEnergy(centroidCh);
 
             // 7. FWHM: compute both moment-derived Gaussian width and linear interpolation
             double sigmaCh = 0.0;
@@ -4094,7 +4095,7 @@ namespace GammaSandbox.Models
 
                 for (int i = L; i <= R; i++)
                 {
-                    double eCh = (i + 0.5) * KeVPerChannel;
+                    double eCh = GetChannelCenterEnergy(i);
                     double g = Math.Exp(-0.5 * Math.Pow((eCh - fitMeanKeV) / fitSigmaKeV, 2));
                     double bi = BaselineAt(i);
                     double model = bi + fitAmplitude * g;
@@ -4556,7 +4557,7 @@ namespace GammaSandbox.Models
             foreach (var pc in peakCentroids)
             {
                 int ch = pc.Channel;
-                double peakEnergy = (ch + 0.5) * keVCh;
+                double peakEnergy = GetChannelCenterEnergy(ch);
                 double actualFwhm = CalculateFwhmKeV(peakEnergy, CoeffA, CoeffB, CoeffC);
                 RoiRecord roi;
                 if (actualFwhm > 0 && UseFixedPeakWindow(peakEnergy, actualFwhm))
@@ -4744,6 +4745,8 @@ namespace GammaSandbox.Models
         }
 
         public double GetChannelEnergy(int channel) => channel * KeVPerChannel;
+
+        private double GetChannelCenterEnergy(double channel) => (channel + 0.5) * KeVPerChannel;
     }
 
     public record SimulationProgress(double Percent, double ElapsedSeconds);
