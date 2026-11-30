@@ -29,6 +29,7 @@ public partial class SpectrumThemePickerControl : UserControl
         (null, SpectrumThemePreset.ClassicNimCrtAmber),
         ("Light Themes", null),
         (null, SpectrumThemePreset.CleanWhite),
+        (null, SpectrumThemePreset.StudioIndigo),
         (null, SpectrumThemePreset.PaperJournal),
         (null, SpectrumThemePreset.CoolLabSlate),
         (null, SpectrumThemePreset.CleanOutlineTechnical),

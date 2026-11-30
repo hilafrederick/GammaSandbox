@@ -26,6 +26,8 @@ internal static class SpectrumThemeRegression
     private static readonly SpectrumThemePreset[] VisualCheckPresets =
     {
         SpectrumThemePreset.CleanWhite,
+        SpectrumThemePreset.StudioIndigo,
+        SpectrumThemePreset.ColorblindSafeLight,
         SpectrumThemePreset.PaperJournal,
         SpectrumThemePreset.CoolLabSlate,
         SpectrumThemePreset.DarkObsidian,
@@ -95,7 +97,8 @@ internal static class SpectrumThemeRegression
             SpectrumThemePreset.MonochromePrint,
             SpectrumThemePreset.ColorblindSafeLight,
             SpectrumThemePreset.CleanOutlineTechnical,
-            SpectrumThemePreset.SolidMcaLight
+            SpectrumThemePreset.SolidMcaLight,
+            SpectrumThemePreset.StudioIndigo
         };
         foreach (var preset in lightPresets)
         {

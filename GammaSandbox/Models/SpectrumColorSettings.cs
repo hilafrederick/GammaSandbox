@@ -31,7 +31,8 @@ public enum SpectrumThemePreset
     ClassicNimCrtGreen,
     ClassicNimCrtAmber,
     CleanOutlineTechnical,
-    SolidMcaLight
+    SolidMcaLight,
+    StudioIndigo
 }
 
 /// <summary>
@@ -67,7 +68,8 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
         "Classic NIM CRT (Phosphor Green)",
         "Classic NIM CRT (Phosphor Amber)",
         "Clean Outline Technical (No Fill)",
-        "Solid-Fill MCA Light (Blue / Red)"
+        "Solid-Fill MCA Light (Blue / Red)",
+        "Studio Indigo (Indigo / Teal)"
     };
 
     public SpectrumColorSettings() => ApplyPreset(DefaultPreset);
@@ -446,20 +448,22 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
             case SpectrumThemePreset.CleanWhite:
                 _figureBackgroundColorHex = "#FFFFFF";
                 _dataBackgroundColorHex = "#FFFFFF";
-                _axisColorHex = "#334155";
+                _axisColorHex = "#64748B";
                 _axisTextColorHex = "#0F172A";
-                _gridColorHex = "#CBD5E1";
-                _gridOpacity = 0.58;
-                _legendBackgroundColorHex = "#FFFFFF";
+                _gridColorHex = "#E2E8F0";
+                _gridOpacity = 0.75;
+                _legendBackgroundColorHex = "#F8FAFC";
                 _legendBorderColorHex = "#CBD5E1";
                 _legendTextColorHex = "#0F172A";
-                _broadenedStrokeColorHex = "#0369A1";
-                _broadenedFillColorHex = "#0EA5E9";
-                _broadenedFillOpacity = 0.15;
-                _rawStrokeColorHex = "#1D4ED8";
-                _cursorColorHex = "#DC2626";
+                _broadenedStrokeColorHex = "#1A73E8";
+                _broadenedFillColorHex = "#38BDF8";
+                _broadenedFillOpacity = 0.22;
+                _broadenedLineWidth = 1.9;
+                _rawStrokeColorHex = "#059669";
+                _rawLineWidth = 1.2;
+                _cursorColorHex = "#E11D48";
                 _roiLabelTextColorHex = "#0F172A";
-                _expectedLineColorHex = "#0369A1";
+                _expectedLineColorHex = "#0284C7";
                 _expectedBadgeBackgroundColorHex = "#F0F9FF";
                 _expectedBadgeTextColorHex = "#0F172A";
                 break;
@@ -800,6 +804,29 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
                 _gaussianFitOpacity = 1.0;
                 _expectedLineColorHex = "#0369A1";
                 _expectedBadgeBackgroundColorHex = "#EFF6FF";
+                _expectedBadgeTextColorHex = "#0F172A";
+                break;
+
+            case SpectrumThemePreset.StudioIndigo:
+                _figureBackgroundColorHex = "#FFFFFF";
+                _dataBackgroundColorHex = "#FFFFFF";
+                _axisColorHex = "#64748B";
+                _axisTextColorHex = "#0F172A";
+                _gridColorHex = "#E2E8F0";
+                _gridOpacity = 0.75;
+                _legendBackgroundColorHex = "#F8FAFC";
+                _legendBorderColorHex = "#CBD5E1";
+                _legendTextColorHex = "#0F172A";
+                _broadenedStrokeColorHex = "#4F46E5";
+                _broadenedFillColorHex = "#6366F1";
+                _broadenedFillOpacity = 0.22;
+                _broadenedLineWidth = 1.8;
+                _rawStrokeColorHex = "#0D9488";
+                _rawLineWidth = 1.2;
+                _cursorColorHex = "#E11D48";
+                _roiLabelTextColorHex = "#0F172A";
+                _expectedLineColorHex = "#0284C7";
+                _expectedBadgeBackgroundColorHex = "#F0F9FF";
                 _expectedBadgeTextColorHex = "#0F172A";
                 break;
         }
