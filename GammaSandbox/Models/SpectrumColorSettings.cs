@@ -146,7 +146,7 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
         set { if (SetColorField(ref _axisTextColorHex, value)) OnPropertyChanged(nameof(AxisTextColor)); }
     }
 
-    private bool _showGridlines = true;
+    private bool _showGridlines = false;
     public bool ShowGridlines
     {
         get => _showGridlines;
@@ -430,7 +430,7 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
 
         _preset = preset;
         _monochrome = false;
-        _showGridlines = true;
+        _showGridlines = false;
         _useUniformRoiColor = false;
         _roiPeakColorHex = "#FF3344";
         _broadenedLineWidth = 1.6;
@@ -465,7 +465,7 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
                 break;
 
             case SpectrumThemePreset.PaperJournal:
-                _figureBackgroundColorHex = "#F6EFE2";
+                _figureBackgroundColorHex = "#FAF4E8";
                 _dataBackgroundColorHex = "#FBF7EE";
                 _axisColorHex = "#57473A";
                 _axisTextColorHex = "#2A2118";
@@ -486,7 +486,7 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
                 break;
 
             case SpectrumThemePreset.CoolLabSlate:
-                _figureBackgroundColorHex = "#E2E8F0";
+                _figureBackgroundColorHex = "#F1F5F9";
                 _dataBackgroundColorHex = "#F8FAFC";
                 _axisColorHex = "#475569";
                 _axisTextColorHex = "#0F172A";

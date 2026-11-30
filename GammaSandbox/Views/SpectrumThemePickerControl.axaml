@@ -216,8 +216,8 @@
                                 <TextBlock Classes="slider-val" Grid.Column="2" Text="{Binding SpectrumColors.BroadenedFillOpacity, StringFormat={}{0:P0}}"/>
                             </Grid>
 
-                            <TextBlock Classes="prop-lbl" Grid.Row="4" Grid.Column="0" Text="Raw Deposition Stroke"/>
-                            <Button Classes="swatch-btn" Grid.Row="4" Grid.Column="1" Tag="RawStrokeColorHex|Raw Deposition Stroke" Click="OnColorSwatchClicked">
+                            <TextBlock Classes="prop-lbl" Grid.Row="4" Grid.Column="0" Text="Raw (Unbroadened) Stroke"/>
+                            <Button Classes="swatch-btn" Grid.Row="4" Grid.Column="1" Tag="RawStrokeColorHex|Raw (Unbroadened) Stroke" Click="OnColorSwatchClicked">
                                 <Border Width="24" Height="14" CornerRadius="3">
                                     <Border.Background><SolidColorBrush Color="{Binding SpectrumColors.RawStrokeColor}"/></Border.Background>
                                 </Border>

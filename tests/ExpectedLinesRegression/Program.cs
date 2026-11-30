@@ -29,8 +29,10 @@ internal static class Program
             Render();
         }
 
-        Require(plot.PlottableList.Count == 0 && !plot.Grid.IsVisible &&
-            !plot.Grid.XAxisStyle.IsVisible && !plot.Grid.YAxisStyle.IsVisible, "Startup canvas must be empty with gridlines disabled");
+        bool showGrid = vm.SpectrumColors.ShowGridlines;
+        Require(plot.PlottableList.Count == 0 && plot.Grid.IsVisible == showGrid &&
+            plot.Grid.XAxisStyle.IsVisible == showGrid && plot.Grid.YAxisStyle.IsVisible == showGrid,
+            "Startup canvas must be empty with gridlines matching SpectrumColors.ShowGridlines");
         Require(vm.ExpectedEmissionLines.All(l => l.ExpectedDecays == 0 && l.EmittedPhotons == 0 && l.EmittedPhotonsDisplay == "—"),
             "Startup table must not show photons from requested histories");
         vm.ShowExpectedLines = false;
@@ -58,7 +60,10 @@ internal static class Program
             Require(vm.ExpectedEmissionLines.Where(l => l.TransitionType == "Photopeak").All(l => l.EmittedPhotons > 0),
                 $"{source}: acquired photons did not populate");
             Require(plot.PlottableList.OfType<Scatter>().Count() == 2, "Only raw and sampled spectra should be plotted");
-            Require(!plot.Grid.IsVisible, "Acquisition re-enabled coordinate gridlines");
+            Require(plot.Grid.IsVisible == vm.SpectrumColors.ShowGridlines &&
+                plot.Grid.XAxisStyle.IsVisible == vm.SpectrumColors.ShowGridlines &&
+                plot.Grid.YAxisStyle.IsVisible == vm.SpectrumColors.ShowGridlines,
+                "Acquisition altered coordinate gridlines unexpectedly");
             if (source == "Co-60")
             {
                 Require(Lines().Count(l => l.Text == "1173.2" || l.Text == "1332.5") == 2,

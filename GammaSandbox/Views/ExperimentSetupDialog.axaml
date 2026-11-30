@@ -349,7 +349,7 @@
                                                             <ListBox x:Name="NuclidePickerList"
                                                                      Classes="nuclide-picker"
                                                                      Tag="SelectedAddNuclideIndex"
-                                                                     Height="148"
+                                                                     Height="270"
                                                                      ItemsSource="{Binding FilteredNuclidePickerEntries}"
                                                                      SelectedItem="{Binding SelectedNuclidePickerEntry, Mode=OneWay}"
                                                                      SelectionChanged="OnNuclidePickerSelectionChanged"

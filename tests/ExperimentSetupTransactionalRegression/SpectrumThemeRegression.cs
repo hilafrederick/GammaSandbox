@@ -26,6 +26,8 @@ internal static class SpectrumThemeRegression
     private static readonly SpectrumThemePreset[] VisualCheckPresets =
     {
         SpectrumThemePreset.CleanWhite,
+        SpectrumThemePreset.PaperJournal,
+        SpectrumThemePreset.CoolLabSlate,
         SpectrumThemePreset.DarkObsidian,
         SpectrumThemePreset.DeepNavyBlueprint,
         SpectrumThemePreset.PureBlackClassic,
@@ -151,7 +153,7 @@ internal static class SpectrumThemeRegression
         Require(settings.Preset == SpectrumThemePreset.Custom, "Editing BroadenedStrokeColorHex must promote Preset to Custom");
 
         settings.ApplyPreset(SpectrumThemePreset.DarkObsidian);
-        settings.ShowGridlines = false;
+        settings.ShowGridlines = true;
         Require(settings.Preset == SpectrumThemePreset.Custom, "Toggling ShowGridlines must promote Preset to Custom");
 
         settings.ApplyPreset(SpectrumThemePreset.DeepNavyBlueprint);
@@ -183,7 +185,7 @@ internal static class SpectrumThemeRegression
 
         settings.ResetToDefaults();
         Require(settings.Preset == SpectrumThemePreset.CleanWhite, "ResetToDefaults must restore CleanWhite");
-        Require(settings.ShowGridlines, "ResetToDefaults must restore ShowGridlines = true");
+        Require(!settings.ShowGridlines, "ResetToDefaults must restore ShowGridlines = false");
         Require(!settings.UseUniformRoiColor, "ResetToDefaults must restore UseUniformRoiColor = false");
     }
 
@@ -492,6 +494,8 @@ internal static class SpectrumThemeRegression
 
         var plotContainer = window.FindControl<Grid>("McaPlotContainer")
             ?? throw new InvalidOperationException("Tab 1 must define McaPlotContainer");
+        var plotCard = window.FindControl<Border>("McaPlotCard")
+            ?? throw new InvalidOperationException("Tab 1 must define McaPlotCard");
         var plotSurface = window.FindControl<Grid>("McaPlotSurface")
             ?? throw new InvalidOperationException("Tab 1 must define McaPlotSurface");
         var toolbar = window.FindControl<Border>("McaPlotToolbar")
@@ -552,6 +556,10 @@ internal static class SpectrumThemeRegression
                 $"{preset}: Plot.DataBackground.Color did not update to {vm.SpectrumColors.DataBackgroundColorHex}");
             Require(plotControl.Plot.Grid.IsVisible == vm.SpectrumColors.ShowGridlines,
                 $"{preset}: Plot.Grid.IsVisible must match SpectrumColors.ShowGridlines");
+            Require(plotControl.Plot.Grid.XAxisStyle.IsVisible == vm.SpectrumColors.ShowGridlines,
+                $"{preset}: Plot.Grid.XAxisStyle.IsVisible must match SpectrumColors.ShowGridlines");
+            Require(plotControl.Plot.Grid.YAxisStyle.IsVisible == vm.SpectrumColors.ShowGridlines,
+                $"{preset}: Plot.Grid.YAxisStyle.IsVisible must match SpectrumColors.ShowGridlines");
 
             var legendBgAv = ToAvalonia(plotControl.Plot.Legend.BackgroundColor);
             var legendFgAv = ToAvalonia(plotControl.Plot.Legend.FontColor
@@ -559,7 +567,9 @@ internal static class SpectrumThemeRegression
             Require(SpectrumColorSettings.ContrastRatio(legendFgAv, legendBgAv) >= 4.5,
                 $"{preset}: Live Legend font vs background contrast below 4.5:1");
 
-            // 3. Surrounding Avalonia UI chrome (McaPlotSurface, McaPlotToolbar, McaCursorReadout) adapts cleanly
+            // 3. Surrounding Avalonia UI chrome (McaPlotCard, McaPlotSurface, McaPlotToolbar, McaCursorReadout) adapts cleanly
+            Require(plotCard.CornerRadius == new CornerRadius(6) && plotCard.ClipToBounds,
+                $"{preset}: McaPlotCard must retain CornerRadius=6 and ClipToBounds=true");
             var surfaceBrush = plotSurface.Background as SolidColorBrush
                 ?? throw new InvalidOperationException("McaPlotSurface.Background must be SolidColorBrush");
             Require(surfaceBrush.Color == vm.SpectrumColors.FigureBackgroundColor,
@@ -585,14 +595,21 @@ internal static class SpectrumThemeRegression
                 $"{preset}: McaCursorReadout text contrast below 4.5:1");
         }
 
-        // Verify custom live override + grid toggle + 100% solid fill + 0px borderless works live without clearing spectrum
+        // Verify custom live override + grid toggle (on & off) + 100% solid fill + 0px borderless works live without clearing spectrum
         vm.SpectrumColors.ApplyPreset(SpectrumThemePreset.PureBlackClassic);
         vm.SpectrumColors.BroadenedStrokeColorHex = "#FB7185";
-        vm.SpectrumColors.ShowGridlines = false;
+        vm.SpectrumColors.ShowGridlines = true;
         vm.SpectrumColors.BroadenedLineWidth = 2.6;
         Dispatcher.UIThread.RunJobs();
         Require(vm.SpectrumColors.Preset == SpectrumThemePreset.Custom, "Custom live tweak must set Preset=Custom");
+        Require(plotControl.Plot.Grid.IsVisible, "ShowGridlines=true must apply live to Plot.Grid.IsVisible");
+        Require(plotControl.Plot.Grid.XAxisStyle.IsVisible && plotControl.Plot.Grid.YAxisStyle.IsVisible,
+            "ShowGridlines=true must apply live to Grid XAxisStyle and YAxisStyle");
+        vm.SpectrumColors.ShowGridlines = false;
+        Dispatcher.UIThread.RunJobs();
         Require(!plotControl.Plot.Grid.IsVisible, "ShowGridlines=false must apply live to Plot.Grid.IsVisible");
+        Require(!plotControl.Plot.Grid.XAxisStyle.IsVisible && !plotControl.Plot.Grid.YAxisStyle.IsVisible,
+            "ShowGridlines=false must apply live to Grid XAxisStyle and YAxisStyle");
         Require(ReferenceEquals(vm.CurrentSpectrum, initialSpectrumRef), "Custom live tweak must keep CurrentSpectrum");
 
         var broadenedField = typeof(MainWindow).GetField("_broadenedPlottable", BindingFlags.Instance | BindingFlags.NonPublic)!;

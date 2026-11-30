@@ -100,10 +100,10 @@ namespace GammaSandbox
             PlotControl.Plot.Axes.Rules.Add(new BoundedXAxisRule(
                 PlotControl.Plot.Axes.Bottom,
                 () => _viewModel.CurrentSpectrum?.MaxEnergyKeV ?? _viewModel.MaxEnergyKeV));
-            // ScottPlot 5.0.47 controls coordinate gridlines through the axis styles.
-            PlotControl.Plot.Grid.IsVisible = false;
-            PlotControl.Plot.Grid.XAxisStyle.IsVisible = false;
-            PlotControl.Plot.Grid.YAxisStyle.IsVisible = false;
+            bool showGrid = _viewModel.SpectrumColors.ShowGridlines;
+            PlotControl.Plot.Grid.IsVisible = showGrid;
+            PlotControl.Plot.Grid.XAxisStyle.IsVisible = showGrid;
+            PlotControl.Plot.Grid.YAxisStyle.IsVisible = showGrid;
         }
 
         private double _axisMaxEnergyKeV;
@@ -478,10 +478,15 @@ namespace GammaSandbox
             {
                 axis.FrameLineStyle.Color = axisFrameSc;
                 axis.TickLabelStyle.ForeColor = axisTextSc;
+                axis.TickLabelStyle.FontSize = 11.5f;
                 axis.Label.ForeColor = axisTextSc;
+                axis.Label.FontSize = 13.5f;
+                axis.Label.Bold = false;
             }
 
             plot.Grid.IsVisible = sc.ShowGridlines;
+            plot.Grid.XAxisStyle.IsVisible = sc.ShowGridlines;
+            plot.Grid.YAxisStyle.IsVisible = sc.ShowGridlines;
             plot.Grid.IsBeneathPlottables = true;
             plot.Grid.MajorLineColor = SpectrumColorSettings.ToScottPlot(sc.GridColor, sc.GridOpacity);
             plot.Grid.MinorLineColor = SpectrumColorSettings.ToScottPlot(sc.GridColor, sc.GridOpacity * 0.45);

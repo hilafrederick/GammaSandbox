@@ -523,11 +523,11 @@
                         <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                                 <TextBlock Text="Spectrum" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center"/>
-                                <CheckBox Content="MC spectrum"
+                                <CheckBox Content="MC spectrum (broadened)"
                                           IsChecked="{Binding ShowBroadenedSpectrum, Mode=TwoWay}"
                                           FontSize="11.5" FontWeight="SemiBold"
                                           ToolTip.Tip="Show the detector-broadened spectrum sampled event by event by Monte Carlo"/>
-                                <CheckBox Content="Raw deposition"
+                                <CheckBox Content="Raw (unbroadened)"
                                           IsChecked="{Binding ShowRawOverlay, Mode=TwoWay}" FontSize="11.5"
                                           ToolTip.Tip="Show raw, unbroadened energy deposition before detector resolution is applied"/>
                             </StackPanel>
@@ -558,96 +558,102 @@
 
                     <!-- Row 2: Plot and separate channel cursor readout -->
                     <Grid x:Name="McaPlotContainer" Grid.Row="2" MinHeight="220" RowDefinitions="*,Auto">
-                        <Grid x:Name="McaPlotSurface" Background="White">
-                            <sp:AvaPlot x:Name="PlotControl" MinHeight="220" Margin="0,32,0,0" Focusable="True" />
-                            <Border x:Name="McaPlotToolbar"
-                                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
-                                    Background="{DynamicResource McaToolbarSurfaceBrush}"
-                                    BorderBrush="{DynamicResource McaToolbarBorderBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="17" Padding="5,3">
-                                <Border.Resources>
-                                    <SolidColorBrush x:Key="McaToolbarSurfaceBrush" Color="#DCF1F5F9"/>
-                                    <SolidColorBrush x:Key="McaToolbarBorderBrush" Color="#CBD5E1"/>
-                                    <SolidColorBrush x:Key="McaToolbarForegroundBrush" Color="#0F172A"/>
-                                    <SolidColorBrush x:Key="McaToolbarHoverBrush" Color="#1A0F172A"/>
-                                    <SolidColorBrush x:Key="McaToolbarPressedBrush" Color="#2E0F172A"/>
-                                    <SolidColorBrush x:Key="McaToolbarDividerBrush" Color="#94A3B8"/>
-                                    <SolidColorBrush x:Key="McaToolbarCheckedBrush" Color="#0284C7"/>
-                                    <SolidColorBrush x:Key="McaToolbarCheckedForegroundBrush" Color="#FFFFFF"/>
-                                    <SolidColorBrush x:Key="McaToolbarSwatchBrush" Color="#0284C7"/>
-                                    <SolidColorBrush x:Key="McaToolbarSwatchRingBrush" Color="#64748B"/>
-                                </Border.Resources>
-                                <Border.Styles>
-                                    <Style Selector="Button.mca-pill-btn, ToggleButton.mca-pill-toggle">
-                                        <Setter Property="Height" Value="25"/>
-                                        <Setter Property="MinHeight" Value="25"/>
-                                        <Setter Property="MinWidth" Value="26"/>
-                                        <Setter Property="Padding" Value="7,0"/>
-                                        <Setter Property="FontSize" Value="11.5"/>
-                                        <Setter Property="FontWeight" Value="Medium"/>
-                                        <Setter Property="Foreground" Value="{DynamicResource McaToolbarForegroundBrush}"/>
-                                        <Setter Property="Background" Value="Transparent"/>
-                                        <Setter Property="BorderThickness" Value="0"/>
-                                        <Setter Property="CornerRadius" Value="13"/>
-                                        <Setter Property="VerticalContentAlignment" Value="Center"/>
-                                        <Setter Property="HorizontalContentAlignment" Value="Center"/>
-                                        <Setter Property="Cursor" Value="Hand"/>
-                                    </Style>
-                                    <Style Selector="Button.mca-pill-btn /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.mca-pill-toggle /template/ ContentPresenter#PART_ContentPresenter">
-                                        <Setter Property="Background" Value="Transparent"/>
-                                        <Setter Property="CornerRadius" Value="13"/>
-                                    </Style>
-                                    <Style Selector="Button.mca-pill-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.mca-pill-toggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-                                        <Setter Property="Background" Value="{DynamicResource McaToolbarHoverBrush}"/>
-                                        <Setter Property="TextBlock.Foreground" Value="{DynamicResource McaToolbarForegroundBrush}"/>
-                                    </Style>
-                                    <Style Selector="Button.mca-pill-btn:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.mca-pill-toggle:pressed /template/ ContentPresenter#PART_ContentPresenter">
-                                        <Setter Property="Background" Value="{DynamicResource McaToolbarPressedBrush}"/>
-                                        <Setter Property="TextBlock.Foreground" Value="{DynamicResource McaToolbarForegroundBrush}"/>
-                                    </Style>
-                                    <Style Selector="ToggleButton.mca-pill-toggle:checked /template/ ContentPresenter#PART_ContentPresenter">
-                                        <Setter Property="Background" Value="{DynamicResource McaToolbarCheckedBrush}"/>
-                                        <Setter Property="TextBlock.Foreground" Value="{DynamicResource McaToolbarCheckedForegroundBrush}"/>
-                                    </Style>
-                                    <Style Selector="ToggleButton.mca-pill-toggle:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-                                        <Setter Property="Background" Value="{DynamicResource McaToolbarCheckedBrush}"/>
-                                        <Setter Property="TextBlock.Foreground" Value="{DynamicResource McaToolbarCheckedForegroundBrush}"/>
-                                    </Style>
-                                    <Style Selector="Border.mca-pill-divider">
-                                        <Setter Property="Width" Value="1"/>
-                                        <Setter Property="Height" Value="15"/>
-                                        <Setter Property="Margin" Value="3,0"/>
-                                        <Setter Property="VerticalAlignment" Value="Center"/>
-                                        <Setter Property="Background" Value="{DynamicResource McaToolbarDividerBrush}"/>
-                                    </Style>
-                                </Border.Styles>
-                                <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                                    <Button Classes="mca-pill-btn" Content="⟲ Fit" Click="OnResetViewClicked" ToolTip.Tip="Autoscale View (A)"/>
-                                    <Button Classes="mca-pill-btn" Content="+" Click="OnZoomInXClicked" ToolTip.Tip="Zoom In Energy Axis (+)"/>
-                                    <Button Classes="mca-pill-btn" Content="−" Click="OnZoomOutXClicked" ToolTip.Tip="Zoom Out Energy Axis (-)"/>
-                                    <ToggleButton Classes="mca-pill-toggle" Content="{Binding LogScaleButtonText}" IsChecked="{Binding IsLogScale, Mode=TwoWay}"
-                                                  ToolTip.Tip="Toggle Logarithmic/Linear Counts (L)"/>
-                                    <Border Classes="mca-pill-divider"/>
-                                    <Button x:Name="BtnSpectrumThemeColors" Classes="mca-pill-btn"
-                                            ToolTip.Tip="Customize MCA spectrum plot theme, axes, gridlines &amp; series colors">
-                                        <Button.Flyout>
-                                            <Flyout Placement="BottomEdgeAlignedRight">
-                                                <views:SpectrumThemePickerControl/>
-                                            </Flyout>
-                                        </Button.Flyout>
-                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                            <Border x:Name="McaPlotThemeSwatch" Width="10" Height="10" CornerRadius="5"
-                                                    VerticalAlignment="Center"
-                                                    Background="{DynamicResource McaToolbarSwatchBrush}"
-                                                    BorderBrush="{DynamicResource McaToolbarSwatchRingBrush}"
-                                                    BorderThickness="1.2"/>
-                                            <TextBlock Text="Theme &amp; colors" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                </StackPanel>
-                            </Border>
-                        </Grid>
+                        <Border x:Name="McaPlotCard"
+                                CornerRadius="6"
+                                BorderThickness="1"
+                                BorderBrush="{DynamicResource CardBorderBrush}"
+                                ClipToBounds="True">
+                            <Grid x:Name="McaPlotSurface" Background="White">
+                                <sp:AvaPlot x:Name="PlotControl" MinHeight="220" Margin="0,32,0,0" Focusable="True" />
+                                <Border x:Name="McaPlotToolbar"
+                                        HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
+                                        Background="{DynamicResource McaToolbarSurfaceBrush}"
+                                        BorderBrush="{DynamicResource McaToolbarBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="17" Padding="5,3">
+                                    <Border.Resources>
+                                        <SolidColorBrush x:Key="McaToolbarSurfaceBrush" Color="#DCF1F5F9"/>
+                                        <SolidColorBrush x:Key="McaToolbarBorderBrush" Color="#CBD5E1"/>
+                                        <SolidColorBrush x:Key="McaToolbarForegroundBrush" Color="#0F172A"/>
+                                        <SolidColorBrush x:Key="McaToolbarHoverBrush" Color="#1A0F172A"/>
+                                        <SolidColorBrush x:Key="McaToolbarPressedBrush" Color="#2E0F172A"/>
+                                        <SolidColorBrush x:Key="McaToolbarDividerBrush" Color="#94A3B8"/>
+                                        <SolidColorBrush x:Key="McaToolbarCheckedBrush" Color="#0284C7"/>
+                                        <SolidColorBrush x:Key="McaToolbarCheckedForegroundBrush" Color="#FFFFFF"/>
+                                        <SolidColorBrush x:Key="McaToolbarSwatchBrush" Color="#0284C7"/>
+                                        <SolidColorBrush x:Key="McaToolbarSwatchRingBrush" Color="#64748B"/>
+                                    </Border.Resources>
+                                    <Border.Styles>
+                                        <Style Selector="Button.mca-pill-btn, ToggleButton.mca-pill-toggle">
+                                            <Setter Property="Height" Value="25"/>
+                                            <Setter Property="MinHeight" Value="25"/>
+                                            <Setter Property="MinWidth" Value="26"/>
+                                            <Setter Property="Padding" Value="7,0"/>
+                                            <Setter Property="FontSize" Value="11.5"/>
+                                            <Setter Property="FontWeight" Value="Medium"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource McaToolbarForegroundBrush}"/>
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Setter Property="BorderThickness" Value="0"/>
+                                            <Setter Property="CornerRadius" Value="13"/>
+                                            <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                                            <Setter Property="Cursor" Value="Hand"/>
+                                        </Style>
+                                        <Style Selector="Button.mca-pill-btn /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.mca-pill-toggle /template/ ContentPresenter#PART_ContentPresenter">
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Setter Property="CornerRadius" Value="13"/>
+                                        </Style>
+                                        <Style Selector="Button.mca-pill-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.mca-pill-toggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+                                            <Setter Property="Background" Value="{DynamicResource McaToolbarHoverBrush}"/>
+                                            <Setter Property="TextBlock.Foreground" Value="{DynamicResource McaToolbarForegroundBrush}"/>
+                                        </Style>
+                                        <Style Selector="Button.mca-pill-btn:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.mca-pill-toggle:pressed /template/ ContentPresenter#PART_ContentPresenter">
+                                            <Setter Property="Background" Value="{DynamicResource McaToolbarPressedBrush}"/>
+                                            <Setter Property="TextBlock.Foreground" Value="{DynamicResource McaToolbarForegroundBrush}"/>
+                                        </Style>
+                                        <Style Selector="ToggleButton.mca-pill-toggle:checked /template/ ContentPresenter#PART_ContentPresenter">
+                                            <Setter Property="Background" Value="{DynamicResource McaToolbarCheckedBrush}"/>
+                                            <Setter Property="TextBlock.Foreground" Value="{DynamicResource McaToolbarCheckedForegroundBrush}"/>
+                                        </Style>
+                                        <Style Selector="ToggleButton.mca-pill-toggle:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+                                            <Setter Property="Background" Value="{DynamicResource McaToolbarCheckedBrush}"/>
+                                            <Setter Property="TextBlock.Foreground" Value="{DynamicResource McaToolbarCheckedForegroundBrush}"/>
+                                        </Style>
+                                        <Style Selector="Border.mca-pill-divider">
+                                            <Setter Property="Width" Value="1"/>
+                                            <Setter Property="Height" Value="15"/>
+                                            <Setter Property="Margin" Value="3,0"/>
+                                            <Setter Property="VerticalAlignment" Value="Center"/>
+                                            <Setter Property="Background" Value="{DynamicResource McaToolbarDividerBrush}"/>
+                                        </Style>
+                                    </Border.Styles>
+                                    <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                        <Button Classes="mca-pill-btn" Content="⟲ Fit" Click="OnResetViewClicked" ToolTip.Tip="Autoscale View (A)"/>
+                                        <Button Classes="mca-pill-btn" Content="+" Click="OnZoomInXClicked" ToolTip.Tip="Zoom In Energy Axis (+)"/>
+                                        <Button Classes="mca-pill-btn" Content="−" Click="OnZoomOutXClicked" ToolTip.Tip="Zoom Out Energy Axis (-)"/>
+                                        <ToggleButton Classes="mca-pill-toggle" Content="{Binding LogScaleButtonText}" IsChecked="{Binding IsLogScale, Mode=TwoWay}"
+                                                      ToolTip.Tip="Toggle Logarithmic/Linear Counts (L)"/>
+                                        <Border Classes="mca-pill-divider"/>
+                                        <Button x:Name="BtnSpectrumThemeColors" Classes="mca-pill-btn"
+                                                ToolTip.Tip="Customize MCA spectrum plot theme, axes, gridlines &amp; series colors">
+                                            <Button.Flyout>
+                                                <Flyout Placement="BottomEdgeAlignedRight">
+                                                    <views:SpectrumThemePickerControl/>
+                                                </Flyout>
+                                            </Button.Flyout>
+                                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <Border x:Name="McaPlotThemeSwatch" Width="10" Height="10" CornerRadius="5"
+                                                        VerticalAlignment="Center"
+                                                        Background="{DynamicResource McaToolbarSwatchBrush}"
+                                                        BorderBrush="{DynamicResource McaToolbarSwatchRingBrush}"
+                                                        BorderThickness="1.2"/>
+                                                <TextBlock Text="Theme &amp; colors" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
                         <Border x:Name="McaCursorReadout" Grid.Row="1" HorizontalAlignment="Left" Margin="0,4,0,0"
                                     Background="{DynamicResource McaCursorBgBrush}"
                                     BorderBrush="{DynamicResource McaCursorBorderBrush}"
