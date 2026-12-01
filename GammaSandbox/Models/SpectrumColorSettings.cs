@@ -41,7 +41,7 @@ public enum SpectrumThemePreset
 /// </summary>
 public sealed class SpectrumColorSettings : INotifyPropertyChanged
 {
-    public const SpectrumThemePreset DefaultPreset = SpectrumThemePreset.CleanWhite;
+    public const SpectrumThemePreset DefaultPreset = SpectrumThemePreset.StudioIndigo;
 
     public static readonly IReadOnlyList<string> AppearanceModeOptions = new[]
     {
@@ -69,7 +69,7 @@ public sealed class SpectrumColorSettings : INotifyPropertyChanged
         "Classic NIM CRT (Phosphor Amber)",
         "Clean Outline Technical (No Fill)",
         "Solid-Fill MCA Light (Blue / Red)",
-        "Studio Indigo (Indigo / Teal)"
+        "Modern Light (Indigo / Teal)"
     };
 
     public SpectrumColorSettings() => ApplyPreset(DefaultPreset);

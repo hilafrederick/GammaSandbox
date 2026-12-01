@@ -67,9 +67,9 @@ internal static class SpectrumThemeRegression
         Require((int)SpectrumThemePreset.Custom == 10, "Custom enum index must remain 10");
 
         var settings = new SpectrumColorSettings();
-        Require(settings.Preset == SpectrumThemePreset.CleanWhite, "Default spectrum theme must be CleanWhite");
-        Require(settings.SelectedPresetIndex == 0, "Default SelectedPresetIndex must be 0");
-        Require(settings.BroadenedLineWidth == 1.0, "CleanWhite must start with a 1.0 px broadened stroke");
+        Require(settings.Preset == SpectrumThemePreset.StudioIndigo, "Default spectrum theme must be StudioIndigo (Modern Light)");
+        Require(settings.SelectedPresetIndex == (int)SpectrumThemePreset.StudioIndigo, "Default SelectedPresetIndex must match StudioIndigo");
+        Require(Math.Abs(settings.BroadenedLineWidth - 1.8) < 0.001, "StudioIndigo must start with a 1.8 px broadened stroke");
 
         // Verify dark vs light preset canvas classification
         var darkPresets = new[]
@@ -144,6 +144,9 @@ internal static class SpectrumThemeRegression
         Require(Math.Abs(settings.BroadenedFillOpacity - 0.0) < 0.001, "CleanOutlineTechnical must use 0% fill opacity");
         Require(settings.BroadenedLineWidth >= 1.5, "CleanOutlineTechnical must use crisp visible outline");
 
+        settings.ApplyPreset(SpectrumThemePreset.CleanWhite);
+        Require(Math.Abs(settings.BroadenedLineWidth - 1.0) < 0.001, "CleanWhite must use a 1.0 px broadened stroke");
+
         // Verify extended slider bounds (0.0..1.0 fill opacity, 0.0..5.0 line width)
         settings.ApplyPreset(SpectrumThemePreset.CleanWhite);
         settings.BroadenedFillOpacity = 1.0;
@@ -188,8 +191,8 @@ internal static class SpectrumThemeRegression
         Require(settings.FigureBackgroundColorHex != "#101820", "Mutating Clone must not affect original settings");
 
         settings.ResetToDefaults();
-        Require(settings.Preset == SpectrumThemePreset.CleanWhite, "ResetToDefaults must restore CleanWhite");
-        Require(settings.BroadenedLineWidth == 1.0, "ResetToDefaults must restore the 1.0 px broadened stroke");
+        Require(settings.Preset == SpectrumThemePreset.StudioIndigo, "ResetToDefaults must restore StudioIndigo (Modern Light)");
+        Require(Math.Abs(settings.BroadenedLineWidth - 1.8) < 0.001, "ResetToDefaults must restore the 1.8 px broadened stroke");
         Require(!settings.ShowGridlines, "ResetToDefaults must restore ShowGridlines = false");
         Require(!settings.UseUniformRoiColor, "ResetToDefaults must restore UseUniformRoiColor = false");
     }
@@ -256,7 +259,7 @@ internal static class SpectrumThemeRegression
         working.SpectrumColors.ApplyPreset(SpectrumThemePreset.DeepNavyBlueprint);
         working.SpectrumColors.BroadenedStrokeColorHex = "#38BDF8";
 
-        Require(liveVm.SpectrumColors.Preset == SpectrumThemePreset.CleanWhite,
+        Require(liveVm.SpectrumColors.Preset == SpectrumThemePreset.StudioIndigo,
             "Mutating workingCopy.SpectrumColors must not affect liveVm.SpectrumColors");
         Require(ReferenceEquals(liveVm.CurrentSpectrum, mockSpectrum),
             "Appearance edits must never clear or replace CurrentSpectrum");
@@ -291,6 +294,10 @@ internal static class SpectrumThemeRegression
             .ToList();
         Require(presetItems.Count == Enum.GetValues<SpectrumThemePreset>().Length,
             "Every SpectrumThemePreset must appear as a selectable item in PresetComboBox");
+        Require(combo.SelectedItem is ComboBoxItem initItem
+                && initItem.Tag is SpectrumThemePreset.StudioIndigo
+                && Equals(initItem.Content, "Modern Light (Indigo / Teal)"),
+            $"Initial PresetComboBox selection must be 'Modern Light (Indigo / Teal)', got {combo.SelectedItem}");
 
         // Selecting a ComboBoxItem updates ViewModel.SpectrumColors.Preset
         var navyItem = presetItems.First(i => (SpectrumThemePreset)i.Tag! == SpectrumThemePreset.DeepNavyBlueprint);
@@ -789,11 +796,13 @@ internal static class SpectrumThemeRegression
                 ?? throw new InvalidOperationException("MainTabControl must exist");
             Require(display3D != null && schematic2D != null, "3D & 2D viewport controls must be mounted");
 
-            // Default state: FollowSpectrum + CleanWhite -> Light
+            // Default state: FollowSpectrum + StudioIndigo (Modern Light) -> Light
             Require(vm.AppearanceMode == AppAppearanceMode.FollowSpectrum,
                 "Default AppearanceMode must be FollowSpectrum");
+            Require(vm.SpectrumColors.Preset == SpectrumThemePreset.StudioIndigo,
+                $"Default spectrum preset must be StudioIndigo, got {vm.SpectrumColors.Preset}");
             Require(Equals(app.RequestedThemeVariant, ThemeVariant.Light),
-                $"Default RequestedThemeVariant for CleanWhite must be Light, got {app.RequestedThemeVariant}");
+                $"Default RequestedThemeVariant for StudioIndigo must be Light, got {app.RequestedThemeVariant}");
             Require(Equals(window.ActualThemeVariant, ThemeVariant.Light),
                 $"MainWindow.ActualThemeVariant must match Light, got {window.ActualThemeVariant}");
 
@@ -817,6 +826,7 @@ internal static class SpectrumThemeRegression
             // Light MCA presets switch app chrome back to Light
             foreach (var lightPreset in new[]
             {
+                SpectrumThemePreset.StudioIndigo,
                 SpectrumThemePreset.CleanWhite,
                 SpectrumThemePreset.PaperJournal,
                 SpectrumThemePreset.CleanOutlineTechnical,
@@ -838,12 +848,12 @@ internal static class SpectrumThemeRegression
             Require(Equals(app.RequestedThemeVariant, ThemeVariant.Light),
                 "AppAppearanceMode.Light override must keep window Light despite SolidMcaNavy spectrum");
 
-            // Manual Dark override stays Dark even when selecting CleanWhite spectrum
+            // Manual Dark override stays Dark even when selecting default light spectrum
             vm.AppearanceMode = AppAppearanceMode.Dark;
-            vm.SpectrumColors.ApplyPreset(SpectrumThemePreset.CleanWhite);
+            vm.SpectrumColors.ApplyPreset(SpectrumThemePreset.StudioIndigo);
             Dispatcher.UIThread.RunJobs();
             Require(Equals(app.RequestedThemeVariant, ThemeVariant.Dark),
-                "AppAppearanceMode.Dark override must keep window Dark despite CleanWhite spectrum");
+                "AppAppearanceMode.Dark override must keep window Dark despite StudioIndigo spectrum");
 
             // Manual System override resolves to ThemeVariant.Default
             vm.AppearanceMode = AppAppearanceMode.System;
@@ -875,16 +885,16 @@ internal static class SpectrumThemeRegression
             SeedActiveSpectrumScene(vm);
             Dispatcher.UIThread.RunJobs();
 
-            // Capture full MainWindow (Tabs 1, 2, 3) & ExperimentSetupDialog in Light (CleanWhite) and Dark (SolidMcaNavy)
-            foreach (var modePreset in new[] { SpectrumThemePreset.CleanWhite, SpectrumThemePreset.SolidMcaNavy })
+            // Capture full MainWindow (Tabs 1, 2, 3) & ExperimentSetupDialog in Light (Modern Light / StudioIndigo) and Dark (SolidMcaNavy)
+            foreach (var modePreset in new[] { SpectrumThemePreset.StudioIndigo, SpectrumThemePreset.SolidMcaNavy })
             {
-                string tag = modePreset == SpectrumThemePreset.CleanWhite ? "light_CleanWhite" : "dark_SolidMcaNavy";
+                string tag = modePreset == SpectrumThemePreset.StudioIndigo ? "light_ModernLight" : "dark_SolidMcaNavy";
                 vm.SpectrumColors.ApplyPreset(modePreset);
                 window.ApplySpectrumThemeNow();
                 typeof(MainWindow).GetMethod("RenderSpectrum", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
                 Dispatcher.UIThread.RunJobs();
 
-                var expectedVariant = modePreset == SpectrumThemePreset.CleanWhite ? ThemeVariant.Light : ThemeVariant.Dark;
+                var expectedVariant = modePreset == SpectrumThemePreset.StudioIndigo ? ThemeVariant.Light : ThemeVariant.Dark;
                 Require(Equals(window.ActualThemeVariant, expectedVariant),
                     $"{tag}: MainWindow.ActualThemeVariant expected {expectedVariant}");
 
@@ -921,7 +931,7 @@ internal static class SpectrumThemeRegression
         finally
         {
             vm.AppearanceMode = AppAppearanceMode.FollowSpectrum;
-            vm.SpectrumColors.ApplyPreset(SpectrumThemePreset.CleanWhite);
+            vm.SpectrumColors.ResetToDefaults();
             window.Close();
             Dispatcher.UIThread.RunJobs();
         }

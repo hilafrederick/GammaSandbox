@@ -66,7 +66,7 @@
             <Button Grid.Column="1" Content="Reset Default"
                     Click="OnResetDefaultsClicked"
                     FontSize="11" Padding="8,3" MinHeight="24"
-                    ToolTip.Tip="Restore the default Clean White laboratory palette"/>
+                    ToolTip.Tip="Restore the default Modern Light (Indigo / Teal) palette"/>
         </Grid>
 
         <ComboBox x:Name="PresetComboBox"
