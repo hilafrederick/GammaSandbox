@@ -4633,9 +4633,19 @@ namespace GammaSandbox.ViewModels
 
         public void StartEngineWarmup()
         {
-            if (!_isWorkingCopy) _simulationService.StartBackgroundWarmup();
+            if (!_isWorkingCopy)
+            {
+                SimulationConfig? warmupConfig = null;
+                try { warmupConfig = CreateSimulationConfig(totalEvents: 1); }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[EngineWarmup] Config snapshot fallback: {ex.Message}"); }
+                _simulationService.StartBackgroundWarmup(warmupConfig);
+            }
         }
         public Task StopEngineWarmupAsync() => _isWorkingCopy ? Task.CompletedTask : _simulationService.StopBackgroundWarmupAsync();
+        public void DisposeSimulationService()
+        {
+            if (!_isWorkingCopy) _simulationService.Dispose();
+        }
 
         public int HistoriesToTrace
         {
@@ -5173,10 +5183,6 @@ namespace GammaSandbox.ViewModels
                 if (SetField(ref _appearanceMode, value))
                 {
                     OnPropertyChanged(nameof(SelectedAppearanceModeIndex));
-                    OnPropertyChanged(nameof(IsAppearanceFollowSpectrum));
-                    OnPropertyChanged(nameof(IsAppearanceLight));
-                    OnPropertyChanged(nameof(IsAppearanceDark));
-                    OnPropertyChanged(nameof(IsAppearanceSystem));
                     if (!IsWorkingCopy)
                     {
                         ApplyAppAppearance();
@@ -5196,11 +5202,6 @@ namespace GammaSandbox.ViewModels
                 }
             }
         }
-
-        public bool IsAppearanceFollowSpectrum => _appearanceMode == AppAppearanceMode.FollowSpectrum;
-        public bool IsAppearanceLight => _appearanceMode == AppAppearanceMode.Light;
-        public bool IsAppearanceDark => _appearanceMode == AppAppearanceMode.Dark;
-        public bool IsAppearanceSystem => _appearanceMode == AppAppearanceMode.System;
 
         public Avalonia.Styling.ThemeVariant ResolveEffectiveThemeVariant() => _appearanceMode switch
         {

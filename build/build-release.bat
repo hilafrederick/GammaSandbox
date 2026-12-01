@@ -233,9 +233,18 @@ if errorlevel 1 (
 :: 4.2 Minimal Geant4 Datasets (EMLOW, ENSDFSTATE, PhotonEvaporation, RadioactiveDecay)
 if not exist "%ENGINE_DATA_STAGING_DIR%" mkdir "%ENGINE_DATA_STAGING_DIR%"
 echo    * Syncing minimal Geant4 datasets to engine\data...
+set "EMLOW_SRC=%GEANT4_DIR%\install\share\Geant4\data\G4EMLOW8.8"
+set "EMLOW_EXCLUDE_DIRS="
+for %%x in (dna microelec dpwa JAEAESData pixe pixe_ANSTO XRayReflection_data fluor_ANSTO fluor_Bearden fluor_XDB_EADL) do (
+    set "EMLOW_EXCLUDE_DIRS=!EMLOW_EXCLUDE_DIRS! "%EMLOW_SRC%\%%x""
+)
 for %%d in (G4EMLOW8.8 G4ENSDFSTATE3.0 PhotonEvaporation6.1.2 RadioactiveDecay6.1.2) do (
     if exist "%GEANT4_DIR%\install\share\Geant4\data\%%d" (
-        robocopy "%GEANT4_DIR%\install\share\Geant4\data\%%d" "%ENGINE_DATA_STAGING_DIR%\%%d" /E /NFL /NDL /NJH /NJS /nc /ns /np
+        if /i "%%d"=="G4EMLOW8.8" (
+            robocopy "%GEANT4_DIR%\install\share\Geant4\data\%%d" "%ENGINE_DATA_STAGING_DIR%\%%d" /E /XD !EMLOW_EXCLUDE_DIRS! /NFL /NDL /NJH /NJS /nc /ns /np
+        ) else (
+            robocopy "%GEANT4_DIR%\install\share\Geant4\data\%%d" "%ENGINE_DATA_STAGING_DIR%\%%d" /E /NFL /NDL /NJH /NJS /nc /ns /np
+        )
         if !errorlevel! GEQ 8 (
             echo [ERROR] Failed to copy dataset %%d!
             exit /b 1

@@ -28,8 +28,8 @@ internal static class Program
             await CheckCoordination();
             CheckTrajectorySelection();
             await CheckStopResponsiveness();
-            CheckUiState();
-            if (args.Contains("--native")) await CheckNativeWorker();
+            if (!args.Contains("--native-only")) CheckUiState();
+            if (args.Contains("--native") || args.Contains("--native-only")) await CheckNativeWorker();
             Console.WriteLine("Engine startup regression checks passed.");
             return 0;
         }
@@ -537,7 +537,6 @@ internal static class Program
         byte[]? previous = File.Exists(checkpoint) ? await File.ReadAllBytesAsync(checkpoint) : null;
         var sentinel = new byte[] { 7, 42, 19 };
         string originalStatus = vm.StatusText, originalLog = vm.LogOutput;
-        var oldDirectories = Directory.GetDirectories(Path.GetTempPath(), "GammaSandbox-warmup-*").ToHashSet();
         int progress = 0, logs = 0, initialization = 0;
         service.ProgressChanged += (_, _) => Interlocked.Increment(ref progress);
         service.LogReceived += _ => Interlocked.Increment(ref logs);
@@ -553,15 +552,31 @@ internal static class Program
                 "Warm-up modified user state");
             Require(progress == 0 && logs == 0 && initialization == 0, "Warm-up emitted foreground notifications");
             Require((await File.ReadAllBytesAsync(checkpoint)).SequenceEqual(sentinel), "Warm-up modified user checkpoint");
-            Require(Directory.GetDirectories(Path.GetTempPath(), "GammaSandbox-warmup-*").All(oldDirectories.Contains),
-                "Warm-up left its private files behind");
-            Console.WriteLine($"Real isolated one-event/one-thread warm-up completed in {timer.Elapsed.TotalSeconds:F2}s.");
+            var warmedDaemon = (Process?)typeof(Geant4SimulationService).GetField("_daemonProcess", PrivateInstance)!.GetValue(service);
+            Require(warmedDaemon != null && !warmedDaemon.HasExited, "Warm-up did not leave resident daemon initialized");
+            int warmedPid = warmedDaemon!.Id;
+            var compatibleRun = await service.RunSimulationAsync(new SimulationConfig { TotalEvents = 200, Seed = 42 })
+                .WaitAsync(TimeSpan.FromSeconds(60));
+            var reusedDaemon = (Process?)typeof(Geant4SimulationService).GetField("_daemonProcess", PrivateInstance)!.GetValue(service);
+            Require(reusedDaemon != null && reusedDaemon.Id == warmedPid, "Compatible foreground run did not reuse warmed resident daemon");
+            Require(compatibleRun.Metadata.TotalEvents == 200, "Compatible reused run failed");
+            using (var coldService = new Geant4SimulationService())
+            {
+                var coldRun = await coldService.RunSimulationAsync(new SimulationConfig { TotalEvents = 200, Seed = 42 })
+                    .WaitAsync(TimeSpan.FromSeconds(60));
+                Require(compatibleRun.RawCounts.SequenceEqual(coldRun.RawCounts) &&
+                    compatibleRun.ConvolvedCounts.SequenceEqual(coldRun.ConvolvedCounts),
+                    "Warmed resident daemon run differed from cold run at identical seed and config");
+            }
+            Console.WriteLine($"Real resident daemon warm-up + reuse + exact seed equality completed in {timer.Elapsed.TotalSeconds:F2}s (PID {warmedPid}).");
 
+            using var cancelService = new Geant4SimulationService();
+            int cancelProgress = 0;
+            bool initializing = false;
+            var cancelCoordinator = typeof(Geant4SimulationService).GetField("_warmup", PrivateInstance)!.GetValue(cancelService)!;
             var oldWorkers = WorkerIds();
-            service.StartBackgroundWarmup();
-            var coordinator = typeof(Geant4SimulationService).GetField("_warmup", PrivateInstance)!.GetValue(service)!;
-            // Wait for the warm-up worker to launch, or complete, before requesting a foreground run.
-            var warmupTask = (Task)WarmupType.GetField("_completion", PrivateInstance)!.GetValue(coordinator)!;
+            cancelService.StartBackgroundWarmup(new SimulationConfig { TotalEvents = 1, Threads = 2 });
+            var warmupTask = (Task)WarmupType.GetField("_completion", PrivateInstance)!.GetValue(cancelCoordinator)!;
             int? warmupPid = null;
             for (int i = 0; i < 500 && !warmupTask.IsCompleted; i++)
             {
@@ -569,42 +584,44 @@ internal static class Program
                 if (warmupPid.HasValue) break;
                 await Task.Delay(10);
             }
+            cancelService.InitializationChanged += value => initializing = value;
+            cancelService.ProgressChanged += (_, _) =>
+            {
+                Interlocked.Increment(ref cancelProgress);
+                Require(!initializing, "Progress arrived before busy state cleared");
+            };
+            cancelService.LogReceived += _ => Require(warmupTask.IsCompleted, "Foreground launch raced warm-up exit");
+            var result = await cancelService.RunSimulationAsync(new SimulationConfig { TotalEvents = 1, Threads = 1 })
+                .WaitAsync(TimeSpan.FromSeconds(60));
+            Require(result.Metadata.TotalEvents == 1 && !initializing && cancelProgress > 0, "Foreground run/progress failed");
             if (warmupPid.HasValue)
             {
-                using var worker = Process.GetProcessById(warmupPid.Value);
-                // Priority is set immediately after Process.Start; allow that assignment to finish.
-                for (int i = 0; i < 100 && !worker.HasExited && worker.PriorityClass != ProcessPriorityClass.BelowNormal; i++)
-                    await Task.Delay(10);
-                Require(worker.HasExited || worker.PriorityClass == ProcessPriorityClass.BelowNormal, "Warm-up is not low priority");
+                try
+                {
+                    using var oldWorker = Process.GetProcessById(warmupPid.Value);
+                    Require(oldWorker.HasExited, "Incompatible foreground run did not replace warm-up worker");
+                }
+                catch (ArgumentException) { /* Old warmup process already exited. */ }
             }
-            bool initializing = false;
-            service.InitializationChanged += value => initializing = value;
-            service.ProgressChanged += (_, _) => Require(!initializing, "Progress arrived before busy state cleared");
-            service.LogReceived += _ => Require(warmupTask.IsCompleted, "Foreground launch raced warm-up exit");
-            var result = await service.RunSimulationAsync(new SimulationConfig { TotalEvents = 1, Threads = 1 })
-                .WaitAsync(TimeSpan.FromSeconds(60));
-            Require(result.Metadata.TotalEvents == 1 && !initializing && progress > 0, "Foreground run/progress failed");
-            Require(service.HasCompletedInitialization &&
-                !((string)typeof(MainViewModel).GetProperty("EngineInitializationStatus", PrivateInstance)!.GetValue(vm)!).Contains("First use"),
-                "Successful foreground run did not remove the first-use note");
+            Require(cancelService.HasCompletedInitialization,
+                "Successful foreground run did not record completed initialization");
             Require(warmupTask.IsCompleted, "Foreground did not join warm-up");
             Require((await File.ReadAllBytesAsync(checkpoint)).SequenceEqual(sentinel), "Run without checkpoint paths changed user checkpoint");
-            Require(Directory.GetDirectories(Path.GetTempPath(), "GammaSandbox-warmup-*").All(oldDirectories.Contains),
-                "Cancelled warm-up left private files behind");
             using var cancelledRun = new CancellationTokenSource();
             cancelledRun.Cancel();
             try
             {
-                await service.RunSimulationAsync(new SimulationConfig(), cancelledRun.Token);
+                await cancelService.RunSimulationAsync(new SimulationConfig(), cancelledRun.Token);
                 throw new Exception("Already-cancelled user run unexpectedly started");
             }
             catch (OperationCanceledException) { }
             Require(!initializing, "Cancellation left initialization busy state set");
-            Console.WriteLine("Passed real worker cancellation/join, low priority, progress ordering, and checkpoint/file isolation checks.");
+            Console.WriteLine("Passed resident daemon warm-up reuse, incompatible cancellation/join, progress ordering, and checkpoint isolation checks.");
         }
         finally
         {
             await service.StopBackgroundWarmupAsync();
+            service.Dispose();
             if (previous != null) await File.WriteAllBytesAsync(checkpoint, previous);
             else File.Delete(checkpoint);
         }

@@ -172,7 +172,11 @@ namespace GammaSandbox
                 this, () => _viewModel.CanEditParameters, file => OpenSetupTemplateAsync(file, sharedOnly: true));
 
             Loaded += (_, _) => _viewModel.StartEngineWarmup();
-            Closed += async (_, _) => await _viewModel.StopEngineWarmupAsync();
+            Closed += async (_, _) =>
+            {
+                await _viewModel.StopEngineWarmupAsync();
+                _viewModel.DisposeSimulationService();
+            };
 
             _viewModel.SpectrumUpdated += OnSpectrumUpdated;
             _viewModel.SpectrumDisplayOptionsChanged += OnSpectrumDisplayOptionsChanged;
@@ -2526,18 +2530,6 @@ namespace GammaSandbox
         }
 
         private void OnPhysicsSettingsClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(SetupSection.Physics);
-
-        private void OnSetAppearanceFollowSpectrumClicked(object? sender, RoutedEventArgs e) =>
-            _viewModel.AppearanceMode = AppAppearanceMode.FollowSpectrum;
-
-        private void OnSetAppearanceLightClicked(object? sender, RoutedEventArgs e) =>
-            _viewModel.AppearanceMode = AppAppearanceMode.Light;
-
-        private void OnSetAppearanceDarkClicked(object? sender, RoutedEventArgs e) =>
-            _viewModel.AppearanceMode = AppAppearanceMode.Dark;
-
-        private void OnSetAppearanceSystemClicked(object? sender, RoutedEventArgs e) =>
-            _viewModel.AppearanceMode = AppAppearanceMode.System;
 
         private async void OnAboutClicked(object? sender, RoutedEventArgs e)
         {

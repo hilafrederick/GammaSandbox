@@ -63,6 +63,21 @@ internal sealed class EngineWarmup
         }
     }
 
+    internal bool TryGetActiveCompletion(out Task completion)
+    {
+        lock (_sync)
+        {
+            if (!_started)
+            {
+                _stopped = true;
+                completion = Task.CompletedTask;
+                return false;
+            }
+            completion = _completion;
+            return true;
+        }
+    }
+
     internal async Task StopAsync()
     {
         Task completion, cancellation;

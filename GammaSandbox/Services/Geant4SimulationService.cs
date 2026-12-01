@@ -112,7 +112,13 @@ namespace GammaSandbox.Services
         public event Action<string>? LogReceived;
 
         private readonly EngineWarmup _warmup;
+        private readonly object _warmupConfigSync = new();
+        private SimulationConfig? _warmupConfig;
+        private int _warmupThreads;
+        private PhysicsConfiguration? _warmupPhysics;
+        private string? _warmupMaterialSignature;
         private volatile bool _hasCompletedInitialization;
+        private volatile bool _suppressDaemonLogs;
         public bool HasCompletedInitialization => _hasCompletedInitialization;
 
         private readonly SemaphoreSlim _daemonLock = new(1, 1);
@@ -148,35 +154,174 @@ namespace GammaSandbox.Services
             WarmupStatusChanged?.Invoke(status);
         }
 
-        public void StartBackgroundWarmup() => _ = _warmup.Start();
+        public void StartBackgroundWarmup(SimulationConfig? initialConfig = null)
+        {
+            lock (_warmupConfigSync)
+            {
+                if (_warmupConfig == null)
+                {
+                    var cfg = CreateWarmupConfig(initialConfig);
+                    _warmupConfig = cfg;
+                    _warmupThreads = Math.Max(1, cfg.Threads);
+                    _warmupPhysics = cfg.Physics;
+                    _warmupMaterialSignature = MaterialSignature(cfg);
+                }
+            }
+            _ = _warmup.Start();
+        }
+
         public Task StopBackgroundWarmupAsync() => _warmup.StopAsync();
+
+        private static SimulationConfig CreateWarmupConfig(SimulationConfig? source)
+        {
+            if (source == null)
+            {
+                return new SimulationConfig
+                {
+                    TotalEvents = 1,
+                    Source = "Co-60",
+                    Seed = 42,
+                    SaveEngineStatusPath = null,
+                    RestoreEngineStatusPath = null,
+                    RecordTrajectories = false,
+                    RecordPulses = false
+                };
+            }
+
+            var snapshot = source.DetectorSnapshot();
+            snapshot.TotalEvents = 1;
+            snapshot.AcquisitionHistoryOffset = 0;
+            snapshot.Seed = source.Seed > 0 ? source.Seed : 42;
+            snapshot.OutputPath = null;
+            snapshot.SaveEngineStatusPath = null;
+            snapshot.RestoreEngineStatusPath = null;
+            snapshot.PreservePrngState = false;
+            snapshot.RestorePrngAfterRun = false;
+            snapshot.RecordTrajectories = false;
+            snapshot.MaxRecordedTrajectories = 0;
+            snapshot.RecordPulses = false;
+            snapshot.Nuclide = source.Nuclide;
+            snapshot.PhotonSource = source.PhotonSource;
+            snapshot.NuclideMixture = source.NuclideMixture?.ToList() ?? new();
+            snapshot.DiscreteLines = source.DiscreteLines?.ToList() ?? new();
+            snapshot.SpectrumBins = source.SpectrumBins?.ToList() ?? new();
+            return snapshot;
+        }
+
+        private bool IsWarmupCompatible(SimulationConfig config)
+        {
+            lock (_warmupConfigSync)
+            {
+                if (_warmupConfig == null || _warmupPhysics == null || _warmupMaterialSignature == null)
+                    return false;
+                return _warmupThreads == Math.Max(1, config.Threads)
+                    && _warmupPhysics == config.Physics
+                    && _warmupMaterialSignature == MaterialSignature(config);
+            }
+        }
+
+        private async Task WaitForWarmupForForegroundAsync(SimulationConfig config, CancellationToken cancellationToken)
+        {
+            if (IsWarmupCompatible(config) && _warmup.TryGetActiveCompletion(out var completion))
+            {
+                try
+                {
+                    await completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    await _warmup.StopAsync().ConfigureAwait(false);
+                    throw;
+                }
+            }
+
+            await _warmup.StopAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         private async Task WarmUpCoreAsync(CancellationToken cancellationToken)
         {
-            // Never derive this config from the UI or use its random-engine checkpoint.
-            var directory = Directory.CreateTempSubdirectory("GammaSandbox-warmup-");
+            SimulationConfig config;
+            lock (_warmupConfigSync)
+            {
+                config = _warmupConfig ?? CreateWarmupConfig(null);
+            }
+
             try
             {
-                var config = new SimulationConfig
+                config.Physics.Validate();
+                SourceModel.Validate(config);
+                DetectorValidation.Validate(config);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[EngineWarmup] Falling back to default warmup configuration: {ex.Message}");
+                config = new SimulationConfig
                 {
                     TotalEvents = 1,
-                    Threads = 1,
+                    Physics = config.Physics ?? PhysicsConfiguration.Default,
+                    Threads = Math.Max(1, config.Threads),
                     Source = "Co-60",
                     Seed = 42,
-                    OutputPath = Path.Combine(directory.FullName, "spectrum.json"),
-                    SaveEngineStatusPath = null,
-                    RestoreEngineStatusPath = null,
-                    RecordTrajectories = false
+                    CustomMaterials = config.CustomMaterials?.Select(m => m.Clone()).ToList() ?? new()
                 };
-                // The result and progress belong only to this disposable warm-up.
-                var isolatedService = new Geant4SimulationService();
-                await isolatedService.RunSimulationCoreAsync(config, cancellationToken, directory.FullName).ConfigureAwait(false);
+                config.Physics.Validate();
+            }
+
+            var engine = DiscoverEngine();
+            var (nuclide, clock) = ResolveSourceAndClock(config);
+            long seedToUse = config.Seed > 0 ? config.Seed : Seed;
+            object sourceObj = BuildSourcePayload(config, nuclide, clock);
+            string materialSignature = MaterialSignature(config);
+            int threads = Math.Max(1, config.Threads);
+
+            await _daemonLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (_daemonProcess != null && !_daemonProcess.HasExited &&
+                    _daemonThreads == threads && _daemonPhysics == config.Physics &&
+                    _daemonMaterialSignature == materialSignature)
+                {
+                    return;
+                }
+
+                if (_daemonProcess != null && !_daemonProcess.HasExited)
+                {
+                    ShutdownDaemon();
+                }
+
+                _suppressDaemonLogs = true;
+                try
+                {
+                    await EnsureDaemonProcessAsync(engine, threads, cancellationToken,
+                        WorkerDiagnostics.Snapshot(config), seedToUse).ConfigureAwait(false);
+
+                    // Initialize physics tables and geometry on the resident daemon
+                    // via CONFIG only (no RUN), keeping G4Random and checkpoints untouched.
+                    await SendDaemonConfigAsync(_daemonProcess!, _daemonChannel!, _daemonDiagnostics!,
+                        config, seedToUse, sourceObj, materialSignature, cancellationToken).ConfigureAwait(false);
+                    _daemonPhysics = config.Physics;
+                }
+                catch (OperationCanceledException)
+                {
+                    KillDaemonProcess();
+                    throw;
+                }
+                catch
+                {
+                    KillDaemonProcess();
+                    throw;
+                }
+                finally
+                {
+                    _suppressDaemonLogs = false;
+                }
             }
             finally
             {
-                try { directory.Delete(recursive: true); }
-                catch (IOException ex) { Debug.WriteLine($"[EngineWarmup] Cleanup: {ex.Message}"); }
-                catch (UnauthorizedAccessException ex) { Debug.WriteLine($"[EngineWarmup] Cleanup: {ex.Message}"); }
+                _daemonLock.Release();
             }
         }
 
@@ -394,7 +539,7 @@ namespace GammaSandbox.Services
             try
             {
                 InitializationChanged?.Invoke(true);
-                await _warmup.StopAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+                await WaitForWarmupForForegroundAsync(config, cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 // Process.Start can itself stall on a cold DLL load or virus scan.
                 // Keep discovery, serialization, and process launch off the UI thread.
@@ -412,27 +557,36 @@ namespace GammaSandbox.Services
             finally { Interlocked.Exchange(ref _activeAcquisition, 0); InitializationChanged?.Invoke(false); }
         }
 
-        private async Task<McaSpectrum> RunSimulationCoreAsync(SimulationConfig config,
-            CancellationToken cancellationToken, string? warmupDirectory = null)
+        private async Task<McaSpectrum> RunSimulationCoreAsync(SimulationConfig config, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!string.IsNullOrEmpty(config.RestoreEngineStatusPath) && File.Exists(config.RestoreEngineStatusPath))
                 ValidateCheckpointPhysics(config.RestoreEngineStatusPath, config.Physics, SourceModel.Signature(config));
             var engine = DiscoverEngine();
-            string workerExe = engine.WorkerExePath;
-            string outputJson = config.OutputPath ?? Path.Combine(Path.GetTempPath(), $"g4_spec_{Guid.NewGuid():N}.json");
-            string configJson = Path.Combine(warmupDirectory ?? Path.GetTempPath(), $"g4_config_{Guid.NewGuid():N}.json");
+            var (nuclide, clock) = ResolveSourceAndClock(config);
+            if (config.AcquisitionHistoryOffset < 0 || config.TotalEvents < 1 ||
+                config.TotalEvents > clock.MaximumHistories - config.AcquisitionHistoryOffset)
+                throw new InvalidOperationException("The requested batch exceeds the remaining source inventory. Reduce +Histories or +Time.");
+            object sourceObj = BuildSourcePayload(config, nuclide, clock);
+            long seedToUse = config.Seed > 0 ? config.Seed : Seed;
 
+            return await RunDaemonSimulationCoreAsync(config, engine, nuclide, clock, seedToUse, sourceObj, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        private static (NuclideDefinition Nuclide, AcquisitionClock Clock) ResolveSourceAndClock(SimulationConfig config)
+        {
             var nuclide = config.Nuclide ?? RadionuclideLibrary.GetById(config.Source ?? "Cs137");
-
             var resolvedClock = AcquisitionClock.Create(config.EmissionMode, nuclide,
                 config.ActivityKBq, config.CoolingTimeSeconds, config.EffectiveEmissionRate, config.NuclideMixture, config.PhotonSource);
             var clock = config.AcquisitionClock ?? resolvedClock;
             if (!clock.SameSource(resolvedClock))
                 throw new InvalidOperationException("The acquisition clock does not describe the configured source activity model.");
-            if (config.AcquisitionHistoryOffset < 0 || config.TotalEvents < 1 ||
-                config.TotalEvents > clock.MaximumHistories - config.AcquisitionHistoryOffset)
-                throw new InvalidOperationException("The requested batch exceeds the remaining source inventory. Reduce +Histories or +Time.");
+            return (nuclide, clock);
+        }
+
+        private static object BuildSourcePayload(SimulationConfig config, NuclideDefinition nuclide, AcquisitionClock clock)
+        {
             object sourceObj;
             if (config.EmissionMode == SourceEmissionMode.DiscreteLines)
             {
@@ -677,8 +831,6 @@ namespace GammaSandbox.Services
                 };
             }
 
-            long seedToUse = config.Seed > 0 ? config.Seed : Seed;
-
             // All emission modes carry an explicit protocol handshake.
             var sourceNode = JsonSerializer.SerializeToNode(sourceObj)!;
             sourceNode["source_model_version"] = SourceModel.Version;
@@ -686,240 +838,55 @@ namespace GammaSandbox.Services
             sourceNode["timing_policy"] = DecayTiming.Resolve(config);
             sourceNode["record_decay_photons"] = config.RecordDecayPhotons;
             if (config.PhotonSource != null) sourceNode["photon_source"] = JsonSerializer.SerializeToNode(config.PhotonSource);
-            sourceObj = sourceNode;
-
-            if (warmupDirectory == null)
-            {
-                return await RunDaemonSimulationCoreAsync(config, engine, nuclide, clock, seedToUse, sourceObj, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-
-            // Serialize structured JSON configuration for C++ worker (isolated warm-up path)
-            var configObject = new
-            {
-                profile_transport = config.ProfileTransport,
-                physics = config.Physics,
-                run = new
-                {
-                    events = config.TotalEvents,
-                    threads = config.Threads,
-                    seed = seedToUse,
-                    save_engine_status = config.SaveEngineStatusPath ?? string.Empty,
-                    restore_engine_status = config.RestoreEngineStatusPath ?? string.Empty,
-                    coincidence_window_seconds = config.CoincidenceWindowSeconds,
-                    time_window_seconds = config.CoincidenceWindowSeconds
-                },
-                detector = DetectorPayload(config),
-                source = sourceObj,
-                environment = EnvironmentPayload(config),
-                custom_materials = config.CustomMaterials?.Select(m => new
-                {
-                    id = m.Id,
-                    name = m.Name,
-                    density_g_cm3 = m.DensityGcm3,
-                    category = m.Category,
-                    elements = m.Elements.Select(e => new
-                    {
-                        symbol = e.ElementSymbol,
-                        mass_fraction_percent = e.MassFractionPercent,
-                        mass_fraction = e.MassFractionPercent / 100.0
-                    }).ToList()
-                }).ToList() ?? new(),
-                tally = new
-                {
-                    channels = config.Channels,
-                    max_energy_kev = config.MaxEnergyKeV
-                },
-                record_trajectories = new
-                {
-                    enabled = config.RecordTrajectories,
-                    max_events = config.MaxRecordedTrajectories
-                },
-                output = outputJson,
-                progress = true
-            };
-
-            await File.WriteAllTextAsync(configJson, JsonSerializer.Serialize(configObject, new JsonSerializerOptions { WriteIndented = true }), cancellationToken);
-
-            var psi = new ProcessStartInfo
-            {
-                FileName = workerExe,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-                WorkingDirectory = warmupDirectory ?? engine.EngineDir
-            };
-
-            psi.ArgumentList.Add("--config");
-            psi.ArgumentList.Add(configJson);
-            psi.ArgumentList.Add("--output");
-            psi.ArgumentList.Add(outputJson);
-            psi.ArgumentList.Add("--threads");
-            psi.ArgumentList.Add(config.Threads.ToString());
-            psi.ArgumentList.Add("--progress");
-            if (!string.IsNullOrEmpty(config.SaveEngineStatusPath))
-            {
-                psi.ArgumentList.Add("--save-engine-status");
-                psi.ArgumentList.Add(config.SaveEngineStatusPath);
-            }
-            if (!string.IsNullOrEmpty(config.RestoreEngineStatusPath))
-            {
-                psi.ArgumentList.Add("--restore-engine-status");
-                psi.ArgumentList.Add(config.RestoreEngineStatusPath);
-            }
-
-            // Adaptive Geant4 environment configuration
-            ConfigureGeant4Environment(psi.Environment, engine);
-
-            string fullCliArgs = string.Join(" ", psi.ArgumentList.Select(a => (a.Contains(' ') || a.Contains('\"')) ? $"\"{a}\"" : a));
-            string cliLog = $"[Geant4Service] CLI: {workerExe} {fullCliArgs}";
-            LogReceived?.Invoke(cliLog);
-            System.Diagnostics.Debug.WriteLine(cliLog);
-            Console.WriteLine(cliLog);
-
-            var diagnostics = new WorkerDiagnostics(workerExe, psi.WorkingDirectory);
-            diagnostics.BeginOperation(config.Threads, WorkerDiagnostics.Snapshot(config), seedToUse);
-            diagnostics.SetWorkerConfiguration(JsonSerializer.Serialize(configObject));
-            using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
-
-            process.OutputDataReceived += (s, e) =>
-            {
-                if (string.IsNullOrEmpty(e.Data)) return;
-                diagnostics.Record("stdout", e.Data);
-
-                if (e.Data.StartsWith("PROGRESS:"))
-                {
-                    diagnostics.SetPhase("simulation");
-                    var parts = e.Data.Split(':');
-                    if (parts.Length >= 3 &&
-                        double.TryParse(parts[1], NumberStyles.Any, CultureInfo.InvariantCulture, out _) &&
-                        double.TryParse(parts[2], NumberStyles.Any, CultureInfo.InvariantCulture, out _))
-                    {
-                        return;
-                    }
-                }
-
-                LogReceived?.Invoke(e.Data);
-            };
-
-            process.ErrorDataReceived += (s, e) =>
-            {
-                if (!string.IsNullOrEmpty(e.Data))
-                {
-                    diagnostics.Record("stderr", e.Data);
-                    LogReceived?.Invoke("[STDERR] " + e.Data);
-                }
-            };
-
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                if (!process.Start())
-                    throw new InvalidOperationException("Failed to start Geant4 worker process.");
-            }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
-            {
-                var failure = await diagnostics.FailureAsync(process, ex).ConfigureAwait(false);
-                LogReceived?.Invoke("[Geant4Service] " + failure.Message);
-                throw failure;
-            }
-
-            if (warmupDirectory != null)
-            {
-                try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
-                catch (InvalidOperationException) { /* Already finished. */ }
-                catch (System.ComponentModel.Win32Exception ex) { Debug.WriteLine($"[EngineWarmup] Priority: {ex.Message}"); }
-            }
-
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
-
-            using var registration = cancellationToken.Register(() =>
-            {
-                try
-                {
-                    if (!process.HasExited)
-                    {
-                        process.Kill();
-                    }
-                }
-                catch { /* Process already exited */ }
-            });
-
-            try
-            {
-                await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                try { if (!process.HasExited) process.Kill(); }
-                catch (InvalidOperationException) { /* Cancellation callback already killed it. */ }
-                await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-                try { File.Delete(configJson); } catch { }
-                throw;
-            }
-
-            // Cleanup temp config file
-            try { File.Delete(configJson); } catch { }
-
-            if (process.ExitCode != 0)
-            {
-                var failure = await diagnostics.FailureAsync(process,
-                    new InvalidOperationException("Worker exited before completing the simulation.")).ConfigureAwait(false);
-                LogReceived?.Invoke("[Geant4Service] " + failure.Message);
-                throw failure;
-            }
-
-            if (!File.Exists(outputJson))
-            {
-                throw new FileNotFoundException($"Expected simulation output file was not found: {outputJson}");
-            }
-
-            var options = new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true
-            };
-
-            SimulationResult simResult;
-            await using (var outputStream = File.OpenRead(outputJson))
-            {
-                simResult = await JsonSerializer.DeserializeAsync<SimulationResult>(outputStream, options, cancellationToken)
-                    .ConfigureAwait(false) ?? throw new JsonException("Failed to deserialize simulation JSON output.");
-            }
-
-            if (config.OutputPath == null)
-            {
-                try { File.Delete(outputJson); } catch { }
-            }
-
-            VerifyPhysics(config.Physics, simResult.Metadata.Physics);
-            VerifySource(config, simResult.Metadata);
-            if (simResult.Metadata.AcquisitionClockVersion != 1 || (config.RecordPulses && simResult.Pulses == null))
-                throw new InvalidOperationException("The native worker does not support decay-aware acquisition. Rebuild or update g4_worker_nai.");
-            cancellationToken.ThrowIfCancellationRequested();
-            var spectrum = new McaSpectrum(
-                simResult, 
-                config.ResolutionCoeffA, 
-                config.ResolutionCoeffB, 
-                config.ResolutionCoeffC, 
-                nuclide, 
-                config.ActivityKBq, 
-                config.CoolingTimeSeconds, 
-                config.LiveTimeSeconds, 
-                config.StandoffDistanceMm,
-                config.EmissionMode,
-                config.NuclideMixture,
-                config.DiscreteLines,
-                config.SpectrumBins,
-                (int)(seedToUse & 0x7FFFFFFF),
-                config.EffectiveEmissionRate, clock, config.AcquisitionHistoryOffset, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            spectrum.Metadata.DetectorConfiguration = config.DetectorSnapshot();
-            spectrum.Metadata.PhotonSource = config.PhotonSource;
-            spectrum.Metadata.PhotonEvaluation = config.PhotonSource?.Definition;
-            return spectrum;
+            return sourceNode;
         }
+
+        private static object BuildWorkerConfigObject(SimulationConfig config, long seedToUse, object sourceObj) => new
+        {
+            profile_transport = config.ProfileTransport,
+            physics = config.Physics,
+            run = new
+            {
+                events = config.TotalEvents,
+                threads = config.Threads,
+                seed = seedToUse,
+                preserve_prng = config.PreservePrngState,
+                restore_prng_after_run = config.RestorePrngAfterRun,
+                save_engine_status = config.SaveEngineStatusPath ?? string.Empty,
+                restore_engine_status = config.RestoreEngineStatusPath ?? string.Empty,
+                coincidence_window_seconds = config.CoincidenceWindowSeconds,
+                time_window_seconds = config.CoincidenceWindowSeconds
+            },
+            detector = DetectorPayload(config),
+            source = sourceObj,
+            environment = EnvironmentPayload(config),
+            custom_materials = config.CustomMaterials?.Select(m => new
+            {
+                id = m.Id,
+                name = m.Name,
+                density_g_cm3 = m.DensityGcm3,
+                category = m.Category,
+                elements = m.Elements.Select(e => new
+                {
+                    symbol = e.ElementSymbol,
+                    mass_fraction_percent = e.MassFractionPercent,
+                    mass_fraction = e.MassFractionPercent / 100.0
+                }).ToList()
+            }).ToList() ?? new(),
+            tally = new
+            {
+                channels = config.Channels,
+                max_energy_kev = config.MaxEnergyKeV
+            },
+            record_trajectories = new
+            {
+                enabled = config.RecordTrajectories,
+                max_events = config.MaxRecordedTrajectories
+            },
+            output = config.OutputPath ?? string.Empty,
+            progress = true,
+            stream_output = true
+        };
 
         private async Task EnsureDaemonProcessAsync(EngineEnvironment engine, int threads, CancellationToken cancellationToken,
             string? configurationJson = null, long? seed = null)
@@ -976,7 +943,7 @@ namespace GammaSandbox.Services
                 if (!string.IsNullOrEmpty(e.Data))
                 {
                     diagnostics.Record("stderr", e.Data);
-                    LogReceived?.Invoke("[STDERR] " + e.Data);
+                    if (!_suppressDaemonLogs) LogReceived?.Invoke("[STDERR] " + e.Data);
                 }
             };
 
@@ -1006,7 +973,7 @@ namespace GammaSandbox.Services
                     {
                         break;
                     }
-                    LogReceived?.Invoke(line);
+                    if (!_suppressDaemonLogs) LogReceived?.Invoke(line);
                 }
             }
             catch (OperationCanceledException)
@@ -1048,7 +1015,7 @@ namespace GammaSandbox.Services
                     return new WorkerProcessException("Geant4 worker is no longer available: " + cause.Message,
                         cause, null, "communication", null);
                 var failure = await diagnostics.FailureAsync(process, cause).ConfigureAwait(false);
-                LogReceived?.Invoke("[Geant4Service] " + failure.Message);
+                if (!_suppressDaemonLogs) LogReceived?.Invoke("[Geant4Service] " + failure.Message);
                 return failure;
             }
             finally { KillDaemonProcess(); }
@@ -1208,6 +1175,43 @@ namespace GammaSandbox.Services
             }).ToArray()
         });
 
+        private async Task SendDaemonConfigAsync(
+            Process proc,
+            Channel<string> chan,
+            WorkerDiagnostics diagnostics,
+            SimulationConfig config,
+            long seedToUse,
+            object sourceObj,
+            string materialSignature,
+            CancellationToken cancellationToken)
+        {
+            var configObject = BuildWorkerConfigObject(config, seedToUse, sourceObj);
+            string inlineConfigJson = JsonSerializer.Serialize(configObject);
+            diagnostics.SetWorkerConfiguration(inlineConfigJson);
+            diagnostics.SetPhase("geometry configuration");
+
+            if (!_suppressDaemonLogs)
+                LogReceived?.Invoke($"[Geant4Service] Resident Daemon IPC: {config.TotalEvents:N0} events, {config.Threads} CPU threads, seed {seedToUse}, offset {config.AcquisitionHistoryOffset}");
+
+            await proc.StandardInput.WriteLineAsync($"CONFIG {inlineConfigJson}").ConfigureAwait(false);
+            await proc.StandardInput.FlushAsync().ConfigureAwait(false);
+
+            while (true)
+            {
+                string line = await ReadDaemonLineAsync(chan, cancellationToken).ConfigureAwait(false);
+                if (line == "OK:CONFIG")
+                {
+                    _daemonMaterialSignature = materialSignature;
+                    break;
+                }
+                if (line.StartsWith("ERROR:", StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException($"Geant4 daemon CONFIG failed: {line}");
+                }
+                if (!_suppressDaemonLogs) LogReceived?.Invoke(line);
+            }
+        }
+
         private async Task<McaSpectrum> RunDaemonSimulationCoreAsync(
             SimulationConfig config,
             EngineEnvironment engine,
@@ -1276,76 +1280,8 @@ namespace GammaSandbox.Services
                     }
                 }
 
-                var configObject = new
-                {
-                    profile_transport = config.ProfileTransport,
-                    physics = config.Physics,
-                    run = new
-                    {
-                        events = config.TotalEvents,
-                        threads = config.Threads,
-                        seed = seedToUse,
-                        preserve_prng = config.PreservePrngState,
-                        restore_prng_after_run = config.RestorePrngAfterRun,
-                        save_engine_status = config.SaveEngineStatusPath ?? string.Empty,
-                        restore_engine_status = config.RestoreEngineStatusPath ?? string.Empty,
-                    coincidence_window_seconds = config.CoincidenceWindowSeconds,
-                    time_window_seconds = config.CoincidenceWindowSeconds
-                    },
-                    detector = DetectorPayload(config),
-                source = sourceObj,
-                    environment = EnvironmentPayload(config),
-                    custom_materials = config.CustomMaterials?.Select(m => new
-                    {
-                        id = m.Id,
-                        name = m.Name,
-                        density_g_cm3 = m.DensityGcm3,
-                        category = m.Category,
-                        elements = m.Elements.Select(e => new
-                        {
-                            symbol = e.ElementSymbol,
-                            mass_fraction_percent = e.MassFractionPercent,
-                            mass_fraction = e.MassFractionPercent / 100.0
-                        }).ToList()
-                    }).ToList() ?? new(),
-                    tally = new
-                    {
-                        channels = config.Channels,
-                        max_energy_kev = config.MaxEnergyKeV
-                    },
-                    record_trajectories = new
-                    {
-                        enabled = config.RecordTrajectories,
-                        max_events = config.MaxRecordedTrajectories
-                    },
-                    output = config.OutputPath ?? string.Empty,
-                    progress = true,
-                    stream_output = true
-                };
-
-                string inlineConfigJson = JsonSerializer.Serialize(configObject);
-                diagnostics.SetWorkerConfiguration(inlineConfigJson);
-                diagnostics.SetPhase("geometry configuration");
-
-                LogReceived?.Invoke($"[Geant4Service] Resident Daemon IPC: {config.TotalEvents:N0} events, {config.Threads} CPU threads, seed {seedToUse}, offset {config.AcquisitionHistoryOffset}");
-
-                await proc.StandardInput.WriteLineAsync($"CONFIG {inlineConfigJson}").ConfigureAwait(false);
-                await proc.StandardInput.FlushAsync().ConfigureAwait(false);
-
-                while (true)
-                {
-                    string line = await ReadDaemonLineAsync(chan, cancellationToken).ConfigureAwait(false);
-                    if (line == "OK:CONFIG")
-                    {
-                        _daemonMaterialSignature = materialSignature;
-                        break;
-                    }
-                    if (line.StartsWith("ERROR:", StringComparison.Ordinal))
-                    {
-                        throw new InvalidOperationException($"Geant4 daemon CONFIG failed: {line}");
-                    }
-                    LogReceived?.Invoke(line);
-                }
+                await SendDaemonConfigAsync(proc, chan, diagnostics, config, seedToUse, sourceObj, materialSignature, cancellationToken)
+                    .ConfigureAwait(false);
 
                 bool receivedProgress = false;
                 bool cleanlyAbortedByDaemon = false;

@@ -292,30 +292,6 @@
                     <MenuItem Header="_Physics Models &amp; Transport Settings..." Click="OnPhysicsSettingsClicked"/>
                 </MenuItem>
 
-                <!-- View / Appearance Menu -->
-                <MenuItem Header="_View">
-                    <MenuItem Header="App Appearance: Match MCA Spectrum (Auto)"
-                              ToggleType="CheckBox"
-                              IsChecked="{Binding IsAppearanceFollowSpectrum, Mode=OneWay}"
-                              Click="OnSetAppearanceFollowSpectrumClicked"/>
-                    <MenuItem Header="App Appearance: Light Mode"
-                              ToggleType="CheckBox"
-                              IsChecked="{Binding IsAppearanceLight, Mode=OneWay}"
-                              Click="OnSetAppearanceLightClicked"/>
-                    <MenuItem Header="App Appearance: Dark Mode"
-                              ToggleType="CheckBox"
-                              IsChecked="{Binding IsAppearanceDark, Mode=OneWay}"
-                              Click="OnSetAppearanceDarkClicked"/>
-                    <MenuItem Header="App Appearance: Follow System (OS)"
-                              ToggleType="CheckBox"
-                              IsChecked="{Binding IsAppearanceSystem, Mode=OneWay}"
-                              Click="OnSetAppearanceSystemClicked"/>
-                    <Separator/>
-                    <MenuItem Header="MCA Plot Coordinate Gridlines"
-                              ToggleType="CheckBox"
-                              IsChecked="{Binding SpectrumColors.ShowGridlines, Mode=TwoWay}"/>
-                </MenuItem>
-
                 <!-- Help Menu -->
                 <MenuItem Header="_Help">
                     <MenuItem Header="_About GammaSandbox" Click="OnAboutClicked"/>

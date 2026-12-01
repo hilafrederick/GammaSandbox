@@ -58,6 +58,14 @@ void ResetAllRunManagers(G4RunManager* rm) {
 #include <condition_variable>
 #include <queue>
 #include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace {
 std::string Base64Decode(const std::string& in) {
@@ -95,6 +103,69 @@ std::string Base64Decode(const std::string& in) {
     }
     return out;
 }
+
+void ResetSourceForCliOverride(SourceConfig& source) {
+    source.nuclides.clear();
+    source.discrete_lines.clear();
+    source.spectrum_bins.clear();
+    source.isomer_level = 0;
+    source.isomer_energy_kev = 0;
+    source.float_level_base.clear();
+    source.evolve_activity = false;
+    source.acquisition_history_offset = 0;
+    source.source_model_version = 0;
+    source.source_signature.clear();
+}
+
+void ConfigureCo60Source(SourceConfig& source) {
+    source.source_mode = "radioactive_decay";
+    source.type = "ion";
+    source.isotope = "Co60";
+    source.z = 27;
+    source.a = 60;
+    ResetSourceForCliOverride(source);
+}
+
+void ConfigureBundledDatasetEnvironment(const char* argv0) {
+    namespace fs = std::filesystem;
+    fs::path exeDir;
+#ifdef _WIN32
+    wchar_t moduleBuf[MAX_PATH] = {};
+    DWORD len = GetModuleFileNameW(nullptr, moduleBuf, MAX_PATH);
+    if (len > 0 && len < MAX_PATH) {
+        exeDir = fs::path(moduleBuf).parent_path();
+    }
+#endif
+    if (exeDir.empty() && argv0 && argv0[0] != '\0') {
+        std::error_code ec;
+        exeDir = fs::absolute(fs::path(argv0), ec).parent_path();
+    }
+    if (exeDir.empty()) return;
+
+    const fs::path dataDir = exeDir / "data";
+    std::error_code ec;
+    if (!fs::exists(dataDir, ec)) return;
+
+    struct DatasetVar { const char* envName; const wchar_t* wEnvName; const char* folder; };
+    static constexpr DatasetVar kDatasets[] = {
+        { "G4LEDATA",          L"G4LEDATA",          "G4EMLOW8.8" },
+        { "G4LEVELGAMMADATA",  L"G4LEVELGAMMADATA",  "PhotonEvaporation6.1.2" },
+        { "G4RADIOACTIVEDATA", L"G4RADIOACTIVEDATA", "RadioactiveDecay6.1.2" },
+        { "G4ENSDFSTATEDATA",  L"G4ENSDFSTATEDATA",  "G4ENSDFSTATE3.0" }
+    };
+
+    for (const auto& ds : kDatasets) {
+        const char* existing = std::getenv(ds.envName);
+        if (existing != nullptr && existing[0] != '\0') continue;
+        const fs::path candidate = dataDir / ds.folder;
+        if (!fs::exists(candidate, ec)) continue;
+#ifdef _WIN32
+        _wputenv_s(ds.wEnvName, candidate.wstring().c_str());
+#else
+        setenv(ds.envName, candidate.string().c_str(), 0);
+#endif
+    }
+}
 } // namespace
 
 void PrintUsage(const char* progName)
@@ -103,6 +174,7 @@ void PrintUsage(const char* progName)
               << "Options:\n"
               << "  --daemon            Run in resident interactive daemon mode (listening on stdin)\n"
               << "  --interactive       Alias for --daemon\n"
+              << "  --install-warmup    Warm bundled Geant4 datasets and exit (used by installer)\n"
               << "  --stream            Stream spectrum/pulse/trajectory frames directly to stdout\n"
               << "  --config <path>     Load simulation parameters from JSON configuration file\n"
               << "  --events <N>        Number of primary events (default: 100000)\n"
@@ -124,6 +196,7 @@ int main(int argc, char** argv)
     unsigned int hw = std::thread::hardware_concurrency();
     config.nThreads = (hw > 0) ? static_cast<int>(hw) : 4;
     bool daemonMode = false;
+    bool installWarmup = false;
     bool sourceOverridden = false;
 
     // Check for --config first
@@ -143,6 +216,8 @@ int main(int argc, char** argv)
         std::string arg = argv[i];
         if (arg == "--daemon" || arg == "--interactive") {
             daemonMode = true;
+        } else if (arg == "--install-warmup") {
+            installWarmup = true;
         } else if (arg == "--stream") {
             config.streamOutput = true;
         } else if (arg == "--events" && i + 1 < argc) {
@@ -161,40 +236,25 @@ int main(int argc, char** argv)
             std::string src = argv[++i];
             auto& source = config.source;
             if (src == "cascade" || src == "co60" || src == "Co60") {
-                source.source_mode = "radioactive_decay";
-                source.type = "ion";
-                source.isotope = "Co60";
-                source.z = 27;
-                source.a = 60;
+                ConfigureCo60Source(source);
             } else if (src == "cs137" || src == "Cs137") {
                 source.source_mode = "radioactive_decay";
                 source.type = "ion";
                 source.isotope = "Cs137";
                 source.z = 55;
                 source.a = 137;
+                ResetSourceForCliOverride(source);
             } else if (src == "mono") {
                 source.source_mode = "discrete_lines";
                 source.type = "discrete";
                 source.isotope = "mono";
                 source.z = 0;
                 source.a = 0;
+                ResetSourceForCliOverride(source);
             } else {
                 std::cerr << "[ERROR] Unsupported --source: " << src << std::endl;
                 return 1;
             }
-            // A CLI source replaces a loaded inventory/energy distribution, while
-            // retaining its geometry and explicit timing policy.
-            source.nuclides.clear();
-            source.discrete_lines.clear();
-            source.spectrum_bins.clear();
-            source.isomer_level = 0;
-            source.isomer_energy_kev = 0;
-            source.float_level_base.clear();
-            source.evolve_activity = false;
-            source.acquisition_history_offset = 0;
-            // The loaded signature no longer describes this source.
-            source.source_model_version = 0;
-            source.source_signature.clear();
             sourceOverridden = true;
         } else if (arg == "--energy" && i + 1 < argc) {
             config.source.mono_energy_kev = std::stod(argv[++i]);
@@ -236,6 +296,23 @@ int main(int argc, char** argv)
             PrintUsage(argv[0]);
             return 0;
         }
+    }
+
+    if (installWarmup) {
+        ConfigureBundledDatasetEnvironment(argv[0]);
+        ConfigureCo60Source(config.source);
+        config.nEvents = 1;
+        config.nThreads = 1;
+        config.seed = 42;
+        config.outputPath.clear();
+        config.streamOutput = false;
+        config.emitProgress = false;
+        config.record_trajectories.enabled = false;
+        config.record_trajectories.max_events = 0;
+        config.saveEngineStatusPath.clear();
+        config.restoreEngineStatusPath.clear();
+        daemonMode = false;
+        sourceOverridden = false;
     }
 
     if (sourceOverridden) {
