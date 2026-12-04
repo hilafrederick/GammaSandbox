@@ -240,7 +240,6 @@ namespace GammaSandbox.Views
 
         private void OnResetDetectorPresetClicked(object? sender, RoutedEventArgs e) => ViewModel?.ResetActiveDetectorPresetToDefaults();
 
-        private void OnResetEnvironmentPresetClicked(object? sender, RoutedEventArgs e) => ViewModel?.ResetActiveEnvironmentPresetToDefaults();
 
         private void OnResetPhysicsClicked(object? sender, RoutedEventArgs e) => ViewModel?.ResetPhysicsDefaults();
 
@@ -282,6 +281,7 @@ namespace GammaSandbox.Views
         private void OnWorkingGeometryChanged()
         {
             if (_workingViewModel.IsApplyingBulkUpdate) return;
+            _templateActionStatus = null;
             DialogSchematicPreview?.InvalidateVisual();
             Dialog3DPreview?.InvalidateVisual();
             if (!_presentationClosed)

@@ -47,6 +47,19 @@ Require(!material.IsNormalized && material.ValidationErrors().Any(), "NaN compos
 Console.WriteLine("PASS default settings and material validation.");
 // Use the real desktop controls and bindings; no screenshots or native worker are required here.
 AppBuilder.Configure<GammaSandbox.App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
+var environmentDialog = new ExperimentSetupDialog(new MainViewModel { Threads = 1, TotalEvents = 37_000, Seed = 9863, MaxEnergyKeV = 3400 }, SetupSection.Environment);
+var enclosurePicker = environmentDialog.FindControl<ComboBox>("EnvironmentPresetComboBox")!;
+var accessoryPicker = environmentDialog.FindControl<ComboBox>("EnvironmentAccessoryComboBox")!;
+enclosurePicker.SelectedIndex = 1;
+accessoryPicker.SelectedIndex = 2;
+var environmentVm = environmentDialog.WorkingViewModel;
+Require(environmentVm.IsCountingRoom && environmentVm.SelectedEnvironmentAccessory.Id == "low-energy-filter"
+        && environmentVm.DetectorTiltThetaDeg == 90
+        && environmentVm.ValidateConfiguration().Count == 0,
+    "The independent settings controls must combine the room horizontally and its filter without overlaps");
+Require(environmentVm.Threads == 1 && environmentVm.TotalEvents == 37_000 && environmentVm.Seed == 9863 && environmentVm.MaxEnergyKeV == 3400,
+    "Applying either environment control must preserve acquisition settings");
+environmentDialog.Close();
 var dialog = new ExperimentSetupDialog(new MainViewModel(), SetupSection.Physics);
 Require(dialog.SelectedSection == SetupSection.Physics, "Physics route selects wrong tab");
 foreach (var section in Enum.GetValues<SetupSection>())

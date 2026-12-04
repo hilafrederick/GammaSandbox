@@ -57,6 +57,7 @@ public partial class MainViewModel
         new("G4_GRAPHITE", "Graphite / Carbon", 1.70, "C (100%)"),
         new("G4_POLYETHYLENE", "Polyethylene (PE)", 0.94, "(C₂H₄)ₙ"),
         new("G4_PLEXIGLASS", "Acrylic / Plexiglas", 1.19, "(C₅O₂H₈)ₙ"),
+        new("G4_WATER", "Water", 1.00, "H₂O"),
         new("G4_Pyrex_Glass", "Borosilicate / Pyrex Glass", 2.23, "SiO₂-B₂O₃"),
         new("G4_TEFLON", "PTFE / Teflon", 2.20, "(C₂F₄)ₙ"),
         new("G4_MYLAR", "Mylar Film", 1.40, "(C₁₀H₈O₄)ₙ"),
@@ -297,6 +298,8 @@ public partial class MainViewModel
         if (!CanEditParameters || _selectedCustomObject == null) return null;
 
         var copy = _selectedCustomObject.Clone();
+        copy.IsPresetObject = false;
+        copy.IsAccessoryObject = false;
         copy.Id = GenerateUniqueCustomObjectId("obj");
         string baseName = string.IsNullOrWhiteSpace(_selectedCustomObject.Name)
             ? "Custom Object"
@@ -525,10 +528,10 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsCustomHollowBoxSelected));
         OnPropertyChanged(nameof(IsCustomPhiSectorSupported));
         OnPropertyChanged(nameof(IsCustomHollowBoxOpenEnds));
-        OnPropertyChanged(nameof(AvailableCustomObjectMaterialOptions));
         _materialDropdownWritebackSuppressDepth++;
         try
         {
+            OnPropertyChanged(nameof(AvailableCustomObjectMaterialOptions));
             OnPropertyChanged(nameof(SelectedCustomObjectMaterialItem));
         }
         finally

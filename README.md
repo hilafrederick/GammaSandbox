@@ -121,10 +121,18 @@ Sources can be configured in three distinct emission modes:
 - **Sample Matrices**: Air, Water ($\text{H}_2\text{O}$), Soil/Silica ($\text{SiO}_2$), Concrete, Aluminum, or Lead with adjustable matrix density $\rho$ ($\text{g/cm}^3$).
 - **Shielding & Environmental Presets**:
   - **Bare / Free-in-Air** (`bare`)
-  - **Lead Shield Castle** (`lead_shield`): Configurable cylindrical $\text{Pb}$ enclosure reproducing $180^\circ$ Compton backscatter peaks and characteristic $\text{Pb}$ $K_{\alpha}/K_{\beta}$ X-ray fluorescence ($72.8\text{–}84.9\text{ keV}$).
-  - **Graded-Z Low-Background Cave** (`graded_shield`): Concentric $\text{Pb}$ outer shield lined with inner $\text{Sn}$ (Tin) and $\text{Cu}$ (Copper) layers to absorb lead X-rays and shift residual fluorescence below the low-energy threshold.
+  - **Lead Shield Castle (Cylindrical, Pb / Sn / Cu)** (`lead_shield`) uses a configurable cylindrical Pb enclosure with 100 mm walls. Use **Graded Shielding** to toggle the Sn and Cu liners for comparisons of lead fluorescence and backscatter.
   - **Laboratory Counting Room** (`counting_room`): Detector mounted over an $\text{Al}$ optical table inside a concrete room enclosure.
-  - **Surrounding Atmosphere**: Toggle between standard **Air** ($1.205\text{ mg/cm}^3$) and **Vacuum / Void** to study low-energy photon air attenuation.
+  - **Surrounding Atmosphere**: Toggle between standard **Air** ($1.205\text{ mg/cm}^3$) and **Ideal Vacuum** to study low-energy photon air attenuation.
+
+Choose an **Enclosure Preset** and an independent **Experiment Accessory** from **Environment** in the main menu or in **Experiment Setup**. Experiment Setup lets you review the working copy before clicking **Save**. Switching either selection replaces its fitted objects and keeps objects you added manually. Use **Custom 3D Objects** to change materials and toggle components.
+
+Bare, the cylindrical castle, and the brick cave start at 0° detector tilt. Counting Room starts at 90° (horizontal on the optical bench) and automatically clears the benchtop and room bounds around installed accessories while preserving the 90° pose. The brick cave adds courses and the cylindrical castle expands its cavity as needed to enclose an accessory. The plate and filter increase standoff only for external sources that have front clearance; pairing them with a Marinelli beaker or in-well source highlights a live geometry clash until resolved.
+
+- **Attenuation Plate** fits a 10 mm aluminum slab in the source-to-detector gap. Enable **Narrow-Beam Aperture** in Experiment Setup for a collimated run. Keep the aperture setting fixed when comparing against a run with the slab disabled. Try copper, lead, or concrete in the same geometry.
+- **Selective X-Ray / Low-Energy Filter** places a 0.5 mm tin plate ahead of the detector window. With a source that emits both low- and high-energy lines, compare the peaks with the filter enabled and disabled. Copper and cadmium are also available in the material picker.
+- **Backscatter Block** fits a water phantom behind the active source or container. Switch to acrylic (`G4_PLEXIGLASS`) for another low-Z sample, aluminum (`G4_Al`), iron (`G4_Fe`), stainless steel 304 (`Custom_StainlessSteel_304`), copper (`G4_Cu`), or tin (`G4_Sn`) for medium-Z, and lead (`G4_Pb`) or tungsten (`G4_W`) for high-Z. Keep the block dimensions and source position fixed to compare the Compton continuum and characteristic X-ray fluorescence across materials.
+- **Stacked Lead Brick Cave (50 mm Pb)** encloses the active assembly in a 150 × 150 mm square cavity. It adds staggered brick courses for a longer assembly and reports if the detector or source container is too wide. Disable the five **Roof brick** objects to open the top.
 
 ---
 

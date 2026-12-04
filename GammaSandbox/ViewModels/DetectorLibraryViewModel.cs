@@ -31,7 +31,7 @@ public partial class MainViewModel
         }
     }
     public IReadOnlyList<string> DetectorCategories => DetectorLibrary.Categories;
-    public IReadOnlyList<string> AvailableCrystalShapes => new[] { "cylindrical", "rectangular" };
+    public IReadOnlyList<string> AvailableCrystalShapes { get; } = new[] { "cylindrical", "rectangular" };
     public string DetectorCategory
     {
         get => _detectorCategory;

@@ -1167,9 +1167,10 @@
 
                                 <Grid ColumnDefinitions="*,*">
                                     <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
-                                        <TextBlock Text="Environment Preset:" FontSize="11.5" Opacity="0.8"/>
-                                        <ComboBox Tag="SelectedEnvironmentPresetIndex" ItemsSource="{Binding EnvironmentPresets}"
-                                                  SelectedIndex="{Binding SelectedEnvironmentPresetIndex}"
+                                        <TextBlock Text="Enclosure Preset:" FontSize="11.5" Opacity="0.8"/>
+                                        <ComboBox x:Name="EnvironmentPresetComboBox" Tag="SelectedEnvironmentPresetIndex" ItemsSource="{Binding DisplayEnvironmentPresets}"
+                                                  SelectedIndex="{Binding SelectedDisplayEnvironmentPresetIndex, Mode=OneWay}"
+                                                  SelectionChanged="OnEnvironmentPresetSelectionChanged"
                                                   HorizontalAlignment="Stretch">
                                             <ComboBox.ItemTemplate>
                                                 <DataTemplate x:DataType="models:EnvironmentPreset">
@@ -1189,7 +1190,7 @@
                                         <ComboBox Tag="SelectedAtmosphereIndex" SelectedIndex="{Binding SelectedAtmosphereIndex, Mode=TwoWay}"
                                                   HorizontalAlignment="Stretch">
                                             <ComboBoxItem Content="Air (Sea Level, 1.205 mg/cm³)"/>
-                                            <ComboBoxItem Content="Vacuum / Void (Space / Chamber)"/>
+                                            <ComboBoxItem Content="Ideal Vacuum"/>
                                         </ComboBox>
                                     </StackPanel>
                                 </Grid>
@@ -1197,6 +1198,24 @@
                                 <Border Background="{DynamicResource CardBackground}" Padding="8,6" CornerRadius="4">
                                     <TextBlock Text="{Binding EnvironmentPhysicsNote}" FontSize="11" TextWrapping="Wrap" Opacity="0.9"/>
                                 </Border>
+
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Experiment Accessory:" FontSize="11.5" Opacity="0.8"/>
+                                    <ComboBox x:Name="EnvironmentAccessoryComboBox" ItemsSource="{Binding EnvironmentAccessories}"
+                                              SelectedIndex="{Binding SelectedEnvironmentAccessoryIndex, Mode=OneWay}"
+                                              SelectionChanged="OnEnvironmentAccessorySelectionChanged" HorizontalAlignment="Stretch">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="models:EnvironmentAccessoryOption">
+                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <CheckBox x:Name="NarrowBeamApertureCheckBox" Content="Narrow-Beam Aperture"
+                                              IsVisible="{Binding IsAttenuationPlateSelected}" IsChecked="{Binding NarrowBeamApertureEnabled, Mode=OneWay}"
+                                              Click="OnNarrowBeamApertureClicked"/>
+                                    <TextBlock Text="{Binding SelectedEnvironmentAccessory.Description}" FontSize="11" TextWrapping="Wrap"
+                                               IsVisible="{Binding SelectedEnvironmentAccessory.Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                </StackPanel>
 
                                 <!-- Lead Castle & Graded Cave Dimensions -->
                                 <StackPanel Spacing="8" IsVisible="{Binding IsShieldEnclosure}">

@@ -26,7 +26,7 @@
       },
       {
         "Id": "lead_shield",
-        "Name": "Lead Shield Castle (Graded Pb / Sn / Cu)",
+        "Name": "Lead Shield Castle (Cylindrical, Pb / Sn / Cu)",
         "Description": "Heavy cylindrical virgin lead castle with graded Sn \u002B Cu Z-liners enabled by default (toggle off or set liner thicknesses to 0 for pure Pb) and configurable cavity dimensions.",
         "PhysicsNote": "Graded Z-liner (100 mm Pb outer \u002B 1.5 mm Sn intermediate \u002B 1.0 mm Cu inner) suppresses 74.9/84.9 keV Pb K X-rays and lowers 180\u00B0 backscatter. Toggle off Graded Shielding or set Sn/Cu to 0 for ungraded pure Pb.",
         "LeadThicknessMm": 100,
@@ -123,7 +123,7 @@
       },
       {
         "Id": "vacuum_chamber",
-        "Name": "Vacuum Chamber (Galactic Vacuum)",
+        "Name": "Ideal Vacuum",
         "Description": "Galactic vacuum medium for in-vacuo low-energy alpha/beta/gamma spectrometry.",
         "Atmosphere": "vacuum",
         "TableThicknessMm": 25,

@@ -905,8 +905,8 @@ namespace GammaSandbox
                     throw new Exception($"Expected metadata environment 'counting_room', got '{roomSpectrum.Metadata.Environment}'!");
                 }
 
-                // 2c. Vacuum / Void Atmosphere Simulation
-                Console.WriteLine(" - 2c. Executing Vacuum / Void Atmosphere simulation (25,000 events)...");
+                // 2c. Ideal Vacuum Atmosphere Simulation
+                Console.WriteLine(" - 2c. Executing Ideal Vacuum Atmosphere simulation (25,000 events)...");
                 var vacConfig = new Models.SimulationConfig
                 {
                     TotalEvents = 25_000,

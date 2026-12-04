@@ -105,6 +105,7 @@ namespace GammaSandbox.Views
         public const double LegendRowStride = 23.0;
 
         public Rect LastInfoCardBounds { get; private set; }
+        public Rect LastWarningBadgeBounds { get; private set; }
         public Rect LastLegendBounds { get; private set; }
         public Rect LastNavigationHudBounds { get; private set; }
         public Rect LastFoilCardBounds { get; private set; }
@@ -581,6 +582,7 @@ namespace GammaSandbox.Views
             }
 
             LastInfoCardBounds = default;
+            LastWarningBadgeBounds = default;
             LastLegendBounds = default;
             LastNavigationHudBounds = default;
             LastFoilCardBounds = default;
@@ -602,6 +604,10 @@ namespace GammaSandbox.Views
                 DrawFoilMeasurements(context, ToScreen, combinedSrcMatrix, sourceDimensions,
                     srcRefZ - vm.SourceZMm, vm, w, h, isLight);
             DrawNavigationHud(context, w, h, scale, vm, isLight);
+            if (ShowOverlays && vm.GetGeometryWarningSummary() is { HasGeometryWarning: true } warning)
+            {
+                DrawGeometryWarningOverlay(context, w, h, warning, isLight);
+            }
 
             }
         }
@@ -1820,6 +1826,34 @@ namespace GammaSandbox.Views
             DrawLegend(context, 14, h, topology, vm, w, isLight);
         }
 
+        private void DrawGeometryWarningOverlay(
+            DrawingContext context,
+            double viewWidth,
+            double viewHeight,
+            GeometryWarningSummary warning,
+            bool isLight)
+        {
+            double rightAvailW = viewWidth - 14.0 - (LastInfoCardBounds.Height > 0 ? LastInfoCardBounds.Right + 12.0 : 14.0);
+            if (rightAvailW >= 200.0)
+            {
+                double maxW = Math.Min(360.0, rightAvailW);
+                LastWarningBadgeBounds = ViewportWarningOverlay.DrawBanner(
+                    context, viewWidth - 14.0, 14.0, alignRight: true, maxW,
+                    warning.SummaryMessage, warning.Messages.Count, isLight);
+                return;
+            }
+
+            double belowTop = LastInfoCardBounds.Height > 0 ? LastInfoCardBounds.Bottom + 8.0 : 14.0;
+            double bottomLimit = LastLegendBounds.Height > 0 ? LastLegendBounds.Top - 8.0 : viewHeight - 90.0;
+            if (belowTop + 56.0 <= bottomLimit)
+            {
+                double maxW = Math.Min(360.0, viewWidth - 28.0);
+                LastWarningBadgeBounds = ViewportWarningOverlay.DrawBanner(
+                    context, 14.0, belowTop, alignRight: false, maxW,
+                    warning.SummaryMessage, warning.Messages.Count, isLight);
+            }
+        }
+
         private void DrawLegend(DrawingContext context, double x, double h, string topology, MainViewModel vm, double viewWidth, bool isLight = false)
         {
             var badges = new List<(string Label, IBrush Fill, IBrush Stroke)>();
@@ -1938,7 +1972,7 @@ namespace GammaSandbox.Views
                 badges.Add(("Counting Room (Concrete)", PaletteBrush(Color.Parse("#1E293B")), PaletteBrush(Brushes.SlateGray)));
             }
 
-            badges.Add((vm.IsVacuumAtmosphere ? "Atmosphere (Vacuum)" : "Atmosphere (Air)",
+            badges.Add((vm.IsVacuumAtmosphere ? "Atmosphere (Ideal Vacuum)" : "Atmosphere (Air)",
                        vm.IsVacuumAtmosphere ? PaletteBrush(Color.Parse("#1E293B")) : PaletteBrush(Color.Parse("#0369A1")),
                        PaletteBrush(Brushes.White)));
 
@@ -2411,6 +2445,8 @@ namespace GammaSandbox.Views
             bool isLight,
             bool projectedPass)
         {
+            var labelBounds = ShowOverlays && _zoomFactor <= 10.0 ? new List<Rect>() : null;
+            var overlappingObjects = vm.GetGeometryWarningSummary().OverlappingCustomObjects;
             foreach (var obj in vm.EnvironmentCustomObjects)
             {
                 if (obj == null || !obj.IsEnabled || !EventDisplay3DControl.HasRenderableShape(obj, out string shape))
@@ -2419,6 +2455,7 @@ namespace GammaSandbox.Views
                 bool isInPlane = IsAlignedInXZPlane(obj, shape, out bool coverRight, out bool coverLeft);
                 if (projectedPass == isInPlane) continue;
 
+                bool isOverlap = overlappingObjects.Contains(obj);
                 System.Numerics.Matrix4x4 worldMtx = EventDisplay3DControl.BuildCustomObjectTransformMatrix(obj);
                 Point ToWorldScreen(double lx, double ly, double lz)
                 {
@@ -2430,10 +2467,17 @@ namespace GammaSandbox.Views
                 Color raw = EventDisplay3DControl.ResolveCustomObjectBaseColor(obj);
                 if (!projectedPass)
                 {
-                    var wallFill = PaletteBrush(Color.FromArgb(48, raw.R, raw.G, raw.B));
-                    var wallStroke = new Pen(PaletteBrush(Color.FromArgb(215, raw.R, raw.G, raw.B)), 1.4);
-                    var wallHatch = new Pen(PaletteBrush(Color.FromArgb(95, raw.R, raw.G, raw.B)), 0.9);
-                    var boreGuide = new Pen(PaletteBrush(Color.FromArgb(120, raw.R, raw.G, raw.B)), 1.0,
+                    Color strokeRgb = isOverlap
+                        ? (isLight ? ViewportWarningOverlay.AlertRedLight : ViewportWarningOverlay.AlertRed)
+                        : raw;
+                    var wallFill = isOverlap
+                        ? PaletteBrush(Color.FromArgb(68, 239, 68, 68))
+                        : PaletteBrush(Color.FromArgb(48, raw.R, raw.G, raw.B));
+                    var wallStroke = new Pen(PaletteBrush(Color.FromArgb(isOverlap ? (byte)235 : (byte)215, strokeRgb.R, strokeRgb.G, strokeRgb.B)), isOverlap ? 1.8 : 1.4);
+                    var wallHatch = isOverlap
+                        ? new Pen(PaletteBrush(Color.FromArgb(120, 239, 68, 68)), 1.0)
+                        : new Pen(PaletteBrush(Color.FromArgb(95, raw.R, raw.G, raw.B)), 0.9);
+                    var boreGuide = new Pen(PaletteBrush(Color.FromArgb(120, strokeRgb.R, strokeRgb.G, strokeRgb.B)), 1.0,
                         new DashStyle(new double[] { 4, 3 }, 0));
 
                     void DrawXZQuad(double x0, double z0, double x1, double z1, double x2, double z2, double x3, double z3)
@@ -2608,6 +2652,28 @@ namespace GammaSandbox.Views
                             break;
                         }
                     }
+
+                    if (isOverlap && labelBounds != null &&
+                        EventDisplay3DControl.TryComputeCustomObjectWorldAabb(obj, out var bMin, out var bMax))
+                    {
+                        var pTopLeft = toScreen(bMin.X, bMax.Z);
+                        var pBotRight = toScreen(bMax.X, bMin.Z);
+                        double minX = Math.Min(pTopLeft.X, pBotRight.X);
+                        double maxX = Math.Max(pTopLeft.X, pBotRight.X);
+                        double minY = Math.Min(pTopLeft.Y, pBotRight.Y);
+                        if (maxX - minX >= 10.0 && minY > 22.0 && minY < Bounds.Height - 40.0)
+                        {
+                            var alertText = CreateFormattedText("OVERLAP", 9.5,
+                                PaletteBrush(isLight ? ViewportWarningOverlay.AlertRedLight : ViewportWarningOverlay.AlertRed), FontWeight.Bold);
+                            var origin = new Point(0.5 * (minX + maxX - alertText.Width), minY - 15.0);
+                            var rect = new Rect(origin, new Size(alertText.Width, alertText.Height)).Inflate(2.0);
+                            if (new Rect(Bounds.Size).Contains(rect) && !labelBounds.Exists(occupied => occupied.Intersects(rect)))
+                            {
+                                context.DrawText(alertText, origin);
+                                labelBounds.Add(rect);
+                            }
+                        }
+                    }
                 }
                 else
                 {
@@ -2709,20 +2775,26 @@ namespace GammaSandbox.Views
                     }
 
                     var outerHull = ComputeConvexHull2D(outerSamples);
-                    var projFill = PaletteBrush(Color.FromArgb(26, raw.R, raw.G, raw.B));
-                    var projPen = new Pen(PaletteBrush(Color.FromArgb(205, raw.R, raw.G, raw.B)), 1.4,
-                        new DashStyle(new double[] { 5, 4 }, 0));
+                    var projFill = isOverlap
+                        ? PaletteBrush(Color.FromArgb(42, 239, 68, 68))
+                        : PaletteBrush(Color.FromArgb(26, raw.R, raw.G, raw.B));
+                    var projPen = isOverlap
+                        ? new Pen(PaletteBrush(Color.FromArgb(230, 239, 68, 68)), 1.8, new DashStyle(new double[] { 5, 4 }, 0))
+                        : new Pen(PaletteBrush(Color.FromArgb(205, raw.R, raw.G, raw.B)), 1.4,
+                            new DashStyle(new double[] { 5, 4 }, 0));
                     DrawWallPolygon(context, outerHull, projFill, projPen, null);
 
                     if (innerSamples.Count >= 3)
                     {
                         var innerHull = ComputeConvexHull2D(innerSamples);
-                        var innerPen = new Pen(PaletteBrush(Color.FromArgb(135, raw.R, raw.G, raw.B)), 1.0,
-                            new DashStyle(new double[] { 2, 3 }, 0));
+                        var innerPen = isOverlap
+                            ? new Pen(PaletteBrush(Color.FromArgb(180, 239, 68, 68)), 1.1, new DashStyle(new double[] { 2, 3 }, 0))
+                            : new Pen(PaletteBrush(Color.FromArgb(135, raw.R, raw.G, raw.B)), 1.0,
+                                new DashStyle(new double[] { 2, 3 }, 0));
                         DrawWallPolygon(context, innerHull, null, innerPen, null);
                     }
 
-                    if (_zoomFactor <= 10.0 && ShowOverlays && outerHull.Length >= 3)
+                    if (labelBounds != null && outerHull.Length >= 3)
                     {
                         double minY = outerHull[0].Y;
                         double minX = outerHull[0].X;
@@ -2736,8 +2808,19 @@ namespace GammaSandbox.Views
                         if (maxX - minX >= 14.0 && minY > 22.0 && minY < Bounds.Height - 40.0)
                         {
                             string tag = BuildCustomObject2DProjectionTag(obj);
-                            var badgeBrush = PaletteBrush(Color.FromArgb(215, raw.R, raw.G, raw.B));
-                            DrawTextCentered(context, tag, 0.5 * (minX + maxX), minY - 15.0, 9.5, badgeBrush);
+                            if (isOverlap) tag = string.IsNullOrEmpty(tag) ? "OVERLAP" : $"{tag} — OVERLAP";
+                            var badgeColor = isOverlap
+                                ? (isLight ? ViewportWarningOverlay.AlertRedLight : ViewportWarningOverlay.AlertRed)
+                                : Color.FromArgb(215, raw.R, raw.G, raw.B);
+                            var badgeBrush = PaletteBrush(badgeColor);
+                            var label = CreateFormattedText(tag, 9.5, badgeBrush);
+                            var origin = new Point(0.5 * (minX + maxX - label.Width), minY - 15.0);
+                            var rect = new Rect(origin, new Size(label.Width, label.Height)).Inflate(2.0);
+                            if (new Rect(Bounds.Size).Contains(rect) && !labelBounds.Exists(occupied => occupied.Intersects(rect)))
+                            {
+                                context.DrawText(label, origin);
+                                labelBounds.Add(rect);
+                            }
                         }
                     }
                 }

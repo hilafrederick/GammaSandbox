@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using GammaSandbox.Models;
 using GammaSandbox.Services;
 using GammaSandbox.ViewModels;
@@ -934,6 +935,170 @@ internal static class Program
             "Custom material from legacy detector.json merged into workspace");
     }
 
+    private static void TestEnvironmentSetupFitting(SetupTemplateService service)
+    {
+        var setups = service.LoadMeasurementStarters();
+        Assert(setups.Count == 4 && setups.All(doc => doc.Scope == SetupTemplateScope.Environment
+            && doc.Environment?.FitToAssembly != null && doc.Source == null && doc.Detector == null
+            && doc.Acquisition == null && doc.Physics == null), "Shipped environment setups must contain only an adaptive Environment section");
+
+        var profiles = new[]
+        {
+            (Detector: "nai-2x2", Source: "point_disk", Mode: SourceEmissionMode.RadioactiveDecay, Standoff: 0.5, Tilt: 0.0, Azimuth: 0.0),
+            (Detector: "hpge-bulletized", Source: "cylinder_vial", Mode: SourceEmissionMode.DiscreteLines, Standoff: 30.0, Tilt: 48.0, Azimuth: 123.0),
+            (Detector: "hpge-bulletized", Source: "point_disk", Mode: SourceEmissionMode.HistogramSpectrum, Standoff: 210.0, Tilt: 76.0, Azimuth: 247.0)
+        };
+        foreach (var profile in profiles)
+        foreach (var setup in setups)
+        {
+            var vm = CreateWorkingCopy();
+            vm.SelectedDetectorPresetId = profile.Detector;
+            vm.DetectorXMm = 17;
+            vm.DetectorYMm = -32;
+            vm.DetectorZMm = 28;
+            vm.DetectorTiltThetaDeg = profile.Tilt;
+            vm.DetectorAzimuthPhiDeg = profile.Azimuth;
+            vm.SelectedNuclideIndex = vm.Nuclides.ToList().FindIndex(n => n.Id == "Eu152");
+            vm.SelectedEmissionMode = profile.Mode;
+            vm.SourceGeometry = profile.Source;
+            vm.SourceXMm = 8;
+            vm.SourceYMm = -4;
+            vm.SourceTiltThetaDeg = profile.Source == "cylinder_vial" ? 29 : 0;
+            vm.SourceAzimuthPhiDeg = 38;
+            vm.StandoffDistanceMm = profile.Standoff;
+            vm.Threads = Math.Min(2, vm.MaxProcessors);
+            vm.MaxEnergyKeV = 4100;
+            vm.TotalEvents = 31_000;
+            vm.Seed = 7739;
+            vm.EmConstructorIndex = 1;
+
+            var before = vm.ExportSetupTemplate(SetupTemplateScope.FullSetup, "Active experiment");
+            var (mergeResult, snapshot) = service.ApplyToSnapshot(vm.CreateConfigurationSnapshot(), setup);
+            var applied = vm.ApplySetupTemplate(service.Deserialize(service.Serialize(setup)));
+            Assert(mergeResult.Succeeded && applied.Succeeded && snapshot != null &&
+                !snapshot.HasAnyChanges(vm.CreateConfigurationSnapshot()), $"{setup.Name} must fit the same geometry on snapshot and template apply: {applied.ErrorMessage}");
+            var after = vm.ExportSetupTemplate(SetupTemplateScope.FullSetup, "Active experiment");
+            bool isPlate = setup.Id is "attenuation-plate" or "low-energy-filter";
+            bool expectedAdjustment = isPlate && profile.Standoff == 0.5;
+            Assert((applied.AdjustedSourceStandoffMm != null) == expectedAdjustment,
+                $"{setup.Name} must increase standoff only when clearance requires it");
+            if (expectedAdjustment)
+            {
+                double minimumStandoff = setup.Id == "attenuation-plate" ? 12.1 : 2.6;
+                AssertClose(minimumStandoff, vm.StandoffDistanceMm, "Exactly the required plate clearance");
+                before.Source!.StandoffDistanceMm = vm.StandoffDistanceMm;
+            }
+            if (setup.Environment!.FitToAssembly == EnvironmentSetupLayout.LeadBrickCave)
+            {
+                AssertClose(0, vm.DetectorTiltThetaDeg, "Selecting the brick cave must reset the detector upright");
+                before.Detector!.DetectorTiltThetaDeg = 0;
+            }
+            Assert(Same(before.Source, after.Source) && Same(before.Detector, after.Detector)
+                && Same(before.Acquisition, after.Acquisition) && Same(before.Physics, after.Physics),
+                $"{setup.Name} must preserve the active experiment outside its allowed standoff adjustment");
+            Assert(EnvironmentObjectGeometry.FindOverlaps(vm, EnvironmentGeometrySolver.Compute(vm)).Count == 0,
+                $"{setup.Name} overlaps the {profile.Detector} / {profile.Source} assembly at tilt {profile.Tilt}");
+            if (setup.Id == "lead-brick-cave" && profile.Standoff == 210)
+                Assert(vm.EnvironmentCustomObjects.Count > 18, "A long coaxial detector and standoff must gain brick courses");
+            if (setup.Id == "attenuation-plate" && profile.Standoff == 210)
+            {
+                vm.EnvironmentCustomObjects.Single(obj => obj.Id == "attenuation_aperture").IsEnabled = true;
+                Assert(EnvironmentObjectGeometry.FindOverlaps(vm, EnvironmentGeometrySolver.Compute(vm)).Count == 0,
+                    "The optional aperture must clear the plate and detector when the active source gap can fit it");
+            }
+        }
+
+        var blocked = CreateWorkingCopy();
+        blocked.SelectedDetectorPresetId = "nai-well-3x3";
+        blocked.SourceInWell = true;
+        Reject("attenuation-plate", "well");
+        Reject("low-energy-filter", "well");
+        AssertInteractiveClash(blocked, "attenuation-plate", "well");
+        AssertInteractiveClash(blocked, "low-energy-filter", "well");
+        blocked.SourceGeometry = "marinelli";
+        blocked.MarinelliOuterRadiusMm = 100;
+        Reject("attenuation-plate", "overlaps");
+        Reject("low-energy-filter", "overlaps");
+        AssertInteractiveClash(blocked, "attenuation-plate", "overlaps");
+        AssertInteractiveClash(blocked, "low-energy-filter", "overlaps");
+        Reject("lead-brick-cave", "150 × 150 mm");
+
+        void Reject(string id, string reason)
+        {
+            var clean = blocked.CreateConfigurationWorkingCopy();
+            var before = clean.CreateConfigurationSnapshot();
+            var result = clean.ApplySetupTemplate(setups.Single(setup => setup.Id == id));
+            Assert(!result.Succeeded && result.ErrorMessage?.Contains(reason, StringComparison.OrdinalIgnoreCase) == true
+                && !clean.CreateConfigurationSnapshot().HasAnyChanges(before),
+                $"{id} strict apply must reject the incompatible geometry without mutating the experiment: {result.ErrorMessage}");
+        }
+
+        void AssertInteractiveClash(MainViewModel targetVm, string id, string expectedReason)
+        {
+            var probe = targetVm.CreateConfigurationWorkingCopy();
+            double initialStandoff = probe.StandoffDistanceMm;
+            var result = probe.ApplySetupTemplate(
+                setups.Single(setup => setup.Id == id),
+                new SetupTemplateApplyOptions { AllowGeometryWarnings = true });
+            Assert(result.Succeeded && Math.Abs(probe.StandoffDistanceMm - initialStandoff) < 1e-6,
+                $"{id} interactive clash apply must place without shifting Marinelli/well standoff: {result.ErrorMessage}");
+            var summary = probe.GetGeometryWarningSummary();
+            Assert(summary.HasGeometryWarning && summary.SummaryMessage.Contains(expectedReason, StringComparison.OrdinalIgnoreCase)
+                && probe.ValidateConfiguration().Any(i => i.Section == SetupSection.Environment),
+                $"{id} interactive apply must surface a live geometry clash warning and keep Save/Run blocked: {summary.SummaryMessage}");
+        }
+
+        static bool Same<T>(T before, T after) => JsonNode.DeepEquals(
+            JsonSerializer.SerializeToNode(before), JsonSerializer.SerializeToNode(after));
+    }
+
+    private static void TestComposedEnvironmentRoundTrip(SetupTemplateService service)
+    {
+        var vm = CreateWorkingCopy();
+        vm.SelectedEnvironmentPresetIndex = 1;
+        vm.StandoffDistanceMm = 220;
+        var backscatter = service.LoadMeasurementStarters().Single(template => template.Id == "backscatter-block");
+        Assert(vm.ApplySetupTemplate(backscatter).Succeeded && vm.EnvironmentPresetId == "lead_shield" && vm.EnvironmentCavityHeightMm > 350,
+            "Applying an adaptive accessory template must retain and expand the active castle");
+        var document = service.Deserialize(service.Serialize(vm.ExportSetupTemplate(SetupTemplateScope.FullSetup, "Castle and backscatter")));
+        var restored = CreateWorkingCopy();
+        Assert(restored.ApplySetupTemplate(document).Succeeded && restored.SelectedEnvironmentAccessory.Id == "backscatter-block"
+            && !restored.CreateConfigurationSnapshot().HasAnyChanges(vm.CreateConfigurationSnapshot()),
+            "A full template must round-trip both selections and their fitted dimensions");
+
+        var legacy = vm.ExportSetupTemplate(SetupTemplateScope.Environment, "Legacy single accessory");
+        legacy.Environment!.EnvironmentPresetId = "backscatter-block";
+        legacy.Environment.Accessory = null;
+        legacy.Environment.ShieldEnclosureMode = "none";
+        legacy.Environment.SelectedEnvironmentPresetIndex = 4;
+        foreach (var obj in legacy.Environment.CustomObjects) obj.IsAccessoryObject = false;
+        Assert(restored.ApplySetupTemplate(legacy).Succeeded && restored.EnvironmentPresetId == "bare"
+            && restored.SelectedEnvironmentAccessory.Id == "backscatter-block" && restored.EnvironmentCustomObjects.Single().IsAccessoryObject,
+            "Templates from the combined preset selector must restore their insert as an independent accessory");
+    }
+
+    private static void TestThreadClamping(SetupTemplateService service)
+    {
+        var snapshotTarget = CreateWorkingCopy();
+        var templateTarget = new MainViewModel();
+        var template = service.CreateFromViewModel(snapshotTarget, SetupTemplateScope.Acquisition, "Acquisition threads");
+        int maxThreads = templateTarget.MaxProcessors;
+
+        foreach (var (requested, expected) in new[] { (0, 1), (int.MaxValue, maxThreads), (Math.Min(2, maxThreads), Math.Min(2, maxThreads)) })
+        {
+            template.Acquisition!.Threads = requested;
+            var (result, snapshot) = service.ApplyToSnapshot(snapshotTarget.CreateConfigurationSnapshot(), template);
+            Assert(result.Succeeded && snapshot?.Threads == requested, $"Template must carry the requested thread count {requested}");
+            snapshotTarget.ApplyConfigurationSnapshot(snapshot!);
+            Assert(snapshotTarget.Threads == expected && snapshotTarget.SelectedThreadOption?.Threads == expected,
+                $"Applying a snapshot with {requested} threads must select {expected} threads");
+
+            var applied = templateTarget.ApplySetupTemplate(template);
+            Assert(applied.Succeeded && templateTarget.Threads == expected && templateTarget.SelectedThreadOption?.Threads == expected,
+                $"Applying a template with {requested} threads must select {expected} threads");
+        }
+    }
+
     public static int Main(string[] args)
     {
         var service = new SetupTemplateService();
@@ -948,6 +1113,9 @@ internal static class Program
         try
         {
             TestFullSetupRoundTrip(service);
+            TestThreadClamping(service);
+            TestEnvironmentSetupFitting(service);
+            TestComposedEnvironmentRoundTrip(service);
             TestScopedTemplateIsolation(service);
             TestCustomMaterialBundling(service);
             TestConflictAnalysisAndAllResolutions(service);

@@ -220,11 +220,26 @@ public sealed class DetectorTemplateData
     public DetectorTemplateData Clone() => (DetectorTemplateData)MemberwiseClone();
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum EnvironmentSetupLayout
+{
+    AttenuationPlate,
+    LowEnergyFilter,
+    BackscatterBlock,
+    LeadBrickCave
+}
+
 /// <summary>
 /// Serialized shielding enclosure, graded liner, atmosphere, and counting-room configuration.
 /// </summary>
 public sealed class EnvironmentTemplateData
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EnvironmentSetupLayout? FitToAssembly { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EnvironmentSetupLayout? Accessory { get; set; }
+
     public string EnvironmentPresetId { get; set; } = "shielded_lead_castle";
     public string ShieldEnclosureMode { get; set; } = "none";
     public string SurroundingsMode { get; set; } = "open_atmosphere";
@@ -420,6 +435,7 @@ public sealed class SetupTemplateApplyOptions
     public Func<MaterialConflict, MaterialConflictResolution>? ConflictResolver { get; set; }
     public bool AutoNormalizeMaterials { get; set; } = true;
     public bool ValidateResult { get; set; } = true;
+    public bool AllowGeometryWarnings { get; set; }
     public bool CommitChanges { get; set; } = true;
 }
 
@@ -429,6 +445,7 @@ public sealed class SetupTemplateApplyOptions
 public sealed class SetupTemplateApplyResult
 {
     public bool Succeeded { get; init; }
+    public double? AdjustedSourceStandoffMm { get; init; }
     public bool AbortedDueToMaterialConflicts { get; init; }
     public IReadOnlyList<MaterialConflict> UnresolvedConflicts { get; init; } = Array.Empty<MaterialConflict>();
     public IReadOnlyList<MaterialResolutionRecord> MaterialResolutions { get; init; } = Array.Empty<MaterialResolutionRecord>();

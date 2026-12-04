@@ -147,6 +147,7 @@ namespace GammaSandbox.Views
 
         public Rect LastAxisGizmoBounds { get; private set; }
         public Rect LastMouseGuideBounds { get; private set; }
+        public Rect LastWarningBadgeBounds { get; private set; }
 
         public void ToggleProjection()
         {
@@ -570,6 +571,7 @@ namespace GammaSandbox.Views
             base.Render(context);
             LastAxisGizmoBounds = default;
             LastMouseGuideBounds = default;
+            LastWarningBadgeBounds = default;
 
             var bounds = Bounds;
             double w = bounds.Width;
@@ -851,7 +853,10 @@ namespace GammaSandbox.Views
             float ZFloor,
             float ZCeiling,
             float SceneRadiusMm,
-            bool HasShieldOverlap);
+            bool HasShieldOverlap,
+            bool HasTableOverlap,
+            bool HasRoomWallOverlap,
+            bool HasRoomCeilingOverlap);
 
         private static Environment3DBounds ComputeEnvironment3DBounds(MainViewModel vm)
         {
@@ -914,7 +919,11 @@ namespace GammaSandbox.Views
                 tCu, tSn, tPb, visCu, visSn,
                 rShieldOuter, zShieldBot, zShieldTop,
                 xTableMin, xTableMax, yTableMin, yTableMax, zTableBot, zTableTop,
-                dRoom, tWall, zFloor, zCeiling, sceneRadius, bounds.HasShieldOverlap);
+                dRoom, tWall, zFloor, zCeiling, sceneRadius,
+                bounds.HasShieldOverlap,
+                bounds.HasTableHeightOverlap || bounds.HasTableWidthOverlap,
+                bounds.HasRoomWallOverlap,
+                bounds.HasRoomCeilingOverlap);
         }
 
         #region Compass & HUD Overlays
@@ -1042,11 +1051,31 @@ namespace GammaSandbox.Views
                 }
             }
 
-            if(vm != null && vm.SelectedDetectorPresetId is not ("nai-3x3" or "hpge-bulletized"))
-                DrawText(context, $"{GammaSandbox.Models.DetectorLibrary.GetMaterial(vm.DetectorMaterial).Label} · {vm.CrystalShape} · {vm.BrowserDetectorPreset?.DimensionsLabel}",new Point(14,67),10.5, isLight ? PaletteBrush(Color.Parse("#0369A1")) : (GetCachedPen(GetCrystalThemeColors(vm).contourPenKey).Brush ?? Brushes.SlateGray));
+            double nextHudY = 67.0;
+            if (vm != null && vm.SelectedDetectorPresetId is not ("nai-3x3" or "hpge-bulletized"))
+            {
+                DrawText(context, $"{GammaSandbox.Models.DetectorLibrary.GetMaterial(vm.DetectorMaterial).Label} · {vm.CrystalShape} · {vm.BrowserDetectorPreset?.DimensionsLabel}", new Point(14, nextHudY), 10.5, isLight ? PaletteBrush(Color.Parse("#0369A1")) : (GetCachedPen(GetCrystalThemeColors(vm).contourPenKey).Brush ?? Brushes.SlateGray));
+                nextHudY += 18.0;
+            }
             if (vm?.IsCompositeFoilSource == true)
+            {
                 DrawText(context, "Composite foil disc: Pt 25.4 · Kapton 65 · Al 25.4 · Mylar 254 µm | planar Ø3 mm deposit",
-                    new Point(14, 85), 10.5, isLight ? Brushes.DarkSlateGray : Brushes.LightGray);
+                    new Point(14, nextHudY), 10.5, isLight ? Brushes.DarkSlateGray : Brushes.LightGray);
+                nextHudY += 18.0;
+            }
+            if (vm?.GetGeometryWarningSummary() is { HasGeometryWarning: true } warning)
+            {
+                double legendCardX = w - 225.0 - 14.0;
+                double maxBannerW = legendCardX >= 260.0
+                    ? Math.Min(420.0, legendCardX - 28.0)
+                    : Math.Min(420.0, w - 28.0);
+                if (nextHudY + 56.0 < h - 90.0)
+                {
+                    LastWarningBadgeBounds = ViewportWarningOverlay.DrawBanner(
+                        context, 14.0, nextHudY + 2.0, alignRight: false, maxBannerW,
+                        warning.SummaryMessage, warning.Messages.Count, isLight);
+                }
+            }
             // Top-right: Floating Particle Legend HUD Card
             RenderParticleLegendCard(context, w, vm, isLight);
 

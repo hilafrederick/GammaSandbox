@@ -735,8 +735,41 @@ internal static class TemplatePromptDialogs
             ? $"Applied {FormatScopeLabel(template.Scope)} template \"{template.Name}\" (review and click Save to commit)"
             : $"Loaded setup template \"{template.Name}\" ({FormatScopeLabel(template.Scope)})";
 
+        return AppendApplyDetails(prefix, result);
+    }
+
+    internal static async Task<string?> ReportEnvironmentSelectionAsync(
+        Window owner, string name, SetupTemplateApplyResult result, bool isWorkingCopy, bool isAccessory = false)
+    {
+        string option = isAccessory ? "experiment accessory" : "enclosure preset";
+        if (!result.Succeeded)
+        {
+            await ShowMessageDialogAsync(owner, "Environment Selection Failed", $"Could not apply \"{name}\"",
+                result.ErrorMessage ?? $"The {option} could not be applied to the current experiment setup.", isError: true);
+            return null;
+        }
+
+        MainViewModel? targetVm = owner switch
+        {
+            MainWindow mainWindow => mainWindow.DataContext as MainViewModel,
+            ExperimentSetupDialog setupDialog => setupDialog.WorkingViewModel,
+            _ => null
+        };
+        if (targetVm?.GetGeometryWarningSummary() is { HasGeometryWarning: true } warning)
+            return $"⚠ Geometry clash: {warning.SummaryMessage}";
+
+        string status = $"Applied {option} \"{name}\"";
+        if (isWorkingCopy) status += " (review and click Save to commit)";
+        return AppendApplyDetails(status, result);
+    }
+
+    private static string AppendApplyDetails(string prefix, SetupTemplateApplyResult result)
+    {
+        if (result.AdjustedSourceStandoffMm is { } standoff)
+            prefix += $" · Source standoff increased to {standoff:0.###} mm for clearance";
+
         if (result.RemappedMaterialIds.Count > 0)
-            return $"{prefix} · {result.RemappedMaterialIds.Count} material(s) imported as copy";
+            prefix += $" · {result.RemappedMaterialIds.Count} material(s) imported as copy";
 
         return prefix;
     }

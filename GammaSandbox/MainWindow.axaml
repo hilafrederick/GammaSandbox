@@ -143,6 +143,29 @@
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
         </Style>
 
+        <!-- Geometry Clash Alert Pill Styling -->
+        <Style Selector="Button.warning-pill">
+            <Setter Property="Background" Value="#FEE2E2"/>
+            <Setter Property="BorderBrush" Value="#EF4444"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="8,2"/>
+            <Setter Property="MinHeight" Value="22"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.warning-pill:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#FECACA"/>
+            <Setter Property="BorderBrush" Value="#DC2626"/>
+        </Style>
+        <Style Selector="Button.warning-pill > TextBlock">
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#991B1B"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
         <!-- MCA Bottom Pane Spectrometry Table: Muted, gentle neutral highlight on hover and selection -->
         <Style Selector="Border#McaBottomPane TabItem">
             <Setter Property="MinHeight" Value="42"/>
@@ -266,14 +289,16 @@
 
                 <!-- Environment Menu -->
                 <MenuItem Header="_Environment" IsEnabled="{Binding CanEditParameters}">
-                    <MenuItem Header="_Presets">
+                    <MenuItem x:Name="EnvironmentPresetsMenuItem" Header="_Enclosure Presets" IsEnabled="{Binding CanEditParameters}">
                         <MenuItem Header="Bare / Floating" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="bare"/>
-                        <MenuItem Header="Lead Shield Castle (Graded Pb / Sn / Cu)" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="lead_shield"/>
                         <MenuItem Header="Counting Room on Table (Concrete + Al Bench)" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="counting_room"/>
+                        <Separator/>
+                        <MenuItem Header="Lead Shield Castle (Cylindrical, Pb / Sn / Cu)" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="lead_shield"/>
                     </MenuItem>
+                    <MenuItem x:Name="EnvironmentAccessoriesMenuItem" Header="Experiment _Accessory" IsEnabled="{Binding CanEditParameters}"/>
                     <MenuItem Header="_Atmosphere Medium">
                         <MenuItem Header="Air (Sea Level, 1.205 mg/cm³)" Click="OnSelectAtmosphereMenuItemClicked" Tag="0"/>
-                        <MenuItem Header="Vacuum / Void (Chamber)" Click="OnSelectAtmosphereMenuItemClicked" Tag="1"/>
+                        <MenuItem Header="Ideal Vacuum" Click="OnSelectAtmosphereMenuItemClicked" Tag="1"/>
                     </MenuItem>
                     <Separator/>
                     <MenuItem Header="Materials &amp; Media..." Click="OnOpenMaterialsSetupClicked"/>
@@ -303,15 +328,22 @@
         <!-- Shared status remains visible while initializing in any workspace. -->
         <Border DockPanel.Dock="Bottom" Padding="12,7" Background="{DynamicResource StatusBarBackground}"
                 BorderBrush="{DynamicResource StatusBarBorderBrush}" BorderThickness="0,1,0,0">
-            <Grid ColumnDefinitions="Auto,*,Auto">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto">
                 <ProgressBar x:Name="EngineStatusProgress" Width="100" Height="6" Margin="0,0,12,0" VerticalAlignment="Center"
                              Minimum="0" Maximum="100" Value="{Binding ProgressValue}"
                              IsIndeterminate="{Binding IsStatusIndeterminate}"
                              IsVisible="{Binding IsStatusBusy}"/>
-                <TextBlock x:Name="EngineStatusText" Grid.Column="1" Text="{Binding StatusText}" FontSize="11.5"
+                <Button x:Name="FooterGeometryWarningBadge" Grid.Column="1" Classes="warning-pill"
+                        Margin="0,0,10,0"
+                        IsVisible="{Binding HasGeometryWarning}"
+                        Click="OnGeometryWarningBadgeClicked"
+                        ToolTip.Tip="{Binding GeometryWarningBannerText}">
+                    <TextBlock Text="⚠ Geometry Clash"/>
+                </Button>
+                <TextBlock x:Name="EngineStatusText" Grid.Column="2" Text="{Binding StatusText}" FontSize="11.5"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                            ToolTip.Tip="{Binding StatusText}"/>
-                <TextBlock Grid.Column="2" Margin="12,0,0,0" Text="{Binding CumulativeAcquisitionText}" FontSize="11" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Margin="12,0,0,0" Text="{Binding CumulativeAcquisitionText}" FontSize="11" VerticalAlignment="Center"/>
             </Grid>
         </Border>
 
@@ -475,6 +507,14 @@
                                          Value="{Binding ProgressValue}" Minimum="0" Maximum="100"
                                          IsIndeterminate="{Binding IsEngineInitializing}"
                                          IsVisible="{Binding IsSimulationBusy}"/>
+
+                            <Button x:Name="McaGeometryWarningBadge" Grid.Column="4" Classes="warning-pill"
+                                    HorizontalAlignment="Right" Margin="0,0,8,0" MaxWidth="280"
+                                    IsVisible="{Binding HasGeometryWarning}"
+                                    Click="OnGeometryWarningBadgeClicked"
+                                    ToolTip.Tip="{Binding GeometryWarningBannerText}">
+                                <TextBlock Text="⚠ Geometry Clash — Simulation Blocked"/>
+                            </Button>
 
                             <!-- 5. Live Acquisition Status Badge -->
                             <Border Grid.Column="5" Classes="HeaderBadge status-badge" VerticalAlignment="Center" Padding="8,2" CornerRadius="10">
@@ -1157,6 +1197,14 @@
                                        IsVisible="{Binding IsTracingTrajectories}"
                                        VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" 
                                        Foreground="{DynamicResource SystemAccentColor}" Margin="0,0,12,0"/>
+
+                            <Button x:Name="TrajectoryGeometryWarningBadge" Grid.Column="3" Classes="warning-pill"
+                                    HorizontalAlignment="Right" Margin="0,0,8,0" MaxWidth="260"
+                                    IsVisible="{Binding HasGeometryWarning}"
+                                    Click="OnGeometryWarningBadgeClicked"
+                                    ToolTip.Tip="{Binding GeometryWarningBannerText}">
+                                <TextBlock Text="⚠ Geometry Clash — Trace Blocked"/>
+                            </Button>
 
                             <Border x:Name="TrajectoryStatusBadge" Grid.Column="4" Classes="HeaderBadge status-badge" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="8,2" CornerRadius="10">
                                 <TextBlock Text="{Binding TrajectorySummaryText}" ToolTip.Tip="{Binding TrajectorySummaryText}" VerticalAlignment="Center"/>

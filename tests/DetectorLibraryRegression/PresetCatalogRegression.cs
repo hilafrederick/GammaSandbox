@@ -32,6 +32,12 @@ internal static class PresetCatalogRegression
         }
         Require(sources.Any(p => p.Id == ExtendedDecaySeries.UraniumId) && EquilibriumPhotonLibrary.Thorium.Lines.Count == 5,
             "Source-series presets must be present on first access.");
+        var environments = EnvironmentPresetLibrary.Presets;
+        Require(environments.Select(p => p.Id).SequenceEqual(new[] { "bare", "lead_shield", "counting_room", "lead_brick_cave" }) &&
+                environments.Select(p => p.DefaultDetectorTiltDeg).SequenceEqual(new[] { 0d, 0d, 90d, 0d }) &&
+                EnvironmentAccessoryLibrary.Options.Select(p => p.Id).SequenceEqual(new[] { "none", "attenuation-plate", "low-energy-filter", "backscatter-block" }) &&
+                environments[1].Name == "Lead Shield Castle (Cylindrical, Pb / Sn / Cu)" && builtIns.Environments.Presets.Count == 3,
+            "Enclosures must retain the original catalog indices, with the cave and independent accessory catalog available.");
 
         string root = Path.Combine(Path.GetTempPath(), "GammaSandbox-preset-regression-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);

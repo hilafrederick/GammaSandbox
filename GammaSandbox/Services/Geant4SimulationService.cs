@@ -495,6 +495,7 @@ namespace GammaSandbox.Services
                     id = o.Id ?? string.Empty,
                     name = o.Name ?? string.Empty,
                     enabled = o.IsEnabled,
+                    accessory_object = o.IsPresetObject && o.IsAccessoryObject,
                     shape = EnvironmentObjectShapes.Normalize(o.Shape),
                     material = o.MaterialId ?? string.Empty,
                     radius_mm = o.RadiusMm,

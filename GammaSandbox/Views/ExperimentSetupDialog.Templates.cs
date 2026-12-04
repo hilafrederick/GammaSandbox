@@ -33,6 +33,7 @@ public partial class ExperimentSetupDialog
     private IReadOnlyList<SetupTemplateLibraryIssue> _userTemplateLibraryIssues = Array.Empty<SetupTemplateLibraryIssue>();
     private bool _templateSupportInitialized;
     private bool _isRefreshingUserTemplates;
+    private string? _templateActionStatus;
 
     internal string? TemplatesDirectoryOverride { get; set; }
     private string TemplatesDirectory => TemplatesDirectoryOverride ?? SetupTemplateService.GetDefaultTemplatesDirectory();
@@ -355,7 +356,8 @@ public partial class ExperimentSetupDialog
     {
         if (_settingsIssues.Count == 0 && ValidationStatus != null)
         {
-            ValidationStatus.Text = actionText;
+            _templateActionStatus = actionText;
+            ValidationStatus.Text = _templateActionStatus;
             App.BindDynamicResource(ValidationStatus, TextBlock.ForegroundProperty, "AppTextMuted");
         }
     }
@@ -580,10 +582,74 @@ public partial class ExperimentSetupDialog
             () => TemplatePromptDialogs.ReadStorageFileUtf8Async(file),
             ApplyTemplateInteractivelyToWorkingCopyAsync, sharedOnly, expectedScope);
 
+    private async void OnEnvironmentPresetSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (ViewModel == null || !CanEditTemplates || _workingViewModel.IsApplyingBulkUpdate
+            || !ReferenceEquals(e.Source, EnvironmentPresetComboBox)) return;
+
+        if (EnvironmentPresetComboBox.SelectedItem is EnvironmentPreset preset)
+        {
+            int canonicalIndex = EnvironmentPresetLibrary.ResolvePresetIndex(preset.Id);
+            if (canonicalIndex >= 0 && canonicalIndex != _workingViewModel.SelectedEnvironmentPresetIndex)
+                await ApplyEnvironmentPresetAsync(canonicalIndex);
+        }
+    }
+
+    private async void OnResetEnvironmentPresetClicked(object? sender, RoutedEventArgs e)
+    {
+        if (CanEditTemplates)
+            await ApplyEnvironmentPresetAsync(_workingViewModel.SelectedEnvironmentPresetIndex, reset: true);
+    }
+
+    private async void OnEnvironmentAccessorySelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (ViewModel == null || !CanEditTemplates || _workingViewModel.IsApplyingBulkUpdate
+            || !ReferenceEquals(e.Source, EnvironmentAccessoryComboBox)) return;
+
+        int index = EnvironmentAccessoryComboBox.SelectedIndex;
+        if (index < 0 || index == _workingViewModel.SelectedEnvironmentAccessoryIndex) return;
+        var option = _workingViewModel.EnvironmentAccessories[index];
+        await CompleteEnvironmentSelectionAsync(option.Name, _workingViewModel.ApplyEnvironmentAccessorySelection(index), isAccessory: true);
+    }
+
+    private async void OnNarrowBeamApertureClicked(object? sender, RoutedEventArgs e)
+    {
+        if (!CanEditTemplates) return;
+        bool enabled = NarrowBeamApertureCheckBox.IsChecked == true;
+        string name = enabled ? "Narrow-Beam Aperture" : "Attenuation Plate without Aperture";
+        await CompleteEnvironmentSelectionAsync(name, _workingViewModel.ApplyNarrowBeamAperture(enabled), isAccessory: true);
+    }
+
+    private async Task ApplyEnvironmentPresetAsync(int index, bool reset = false)
+    {
+        var preset = _workingViewModel.EnvironmentPresets[index];
+        await CompleteEnvironmentSelectionAsync(preset.Name, _workingViewModel.ApplyEnvironmentPresetSelection(index, reset));
+    }
+
+    private async Task CompleteEnvironmentSelectionAsync(string name, SetupTemplateApplyResult result, bool isAccessory = false)
+    {
+        if (result.Succeeded)
+            SyncAfterTemplateApplied();
+        else
+        {
+            EnvironmentPresetComboBox.SetCurrentValue(ComboBox.SelectedIndexProperty, _workingViewModel.SelectedDisplayEnvironmentPresetIndex);
+            EnvironmentAccessoryComboBox.SetCurrentValue(ComboBox.SelectedIndexProperty, _workingViewModel.SelectedEnvironmentAccessoryIndex);
+            NarrowBeamApertureCheckBox.SetCurrentValue(CheckBox.IsCheckedProperty, _workingViewModel.NarrowBeamApertureEnabled);
+        }
+
+        string? status = await TemplatePromptDialogs.ReportEnvironmentSelectionAsync(this, name, result, isWorkingCopy: true, isAccessory);
+        if (status != null) UpdateValidationBannerAfterTemplateAction(status);
+    }
+
     private async Task ApplyTemplateInteractivelyToWorkingCopyAsync(SetupTemplateDocument document)
     {
         var outcome = await TemplatePromptDialogs.ApplyTemplateInteractivelyAsync(
             this, _workingViewModel, document, applyExecutor: ApplyTemplateToWorkingCopy, commitChanges: false);
+        UpdateTemplateApplyStatus(document, outcome);
+    }
+
+    private void UpdateTemplateApplyStatus(SetupTemplateDocument document, TemplateApplyWorkflowOutcome outcome)
+    {
         if (outcome.Succeeded && outcome.ApplyResult != null)
         {
             UpdateValidationBannerAfterTemplateAction(

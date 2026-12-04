@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using GammaSandbox;
@@ -28,6 +29,7 @@ internal static class ViewportHudLayoutRegression
         VerifyDockContrastAcrossAllPresets();
         Verify2DDynamicCardsAndZeroOverlap(artifacts);
         Verify3DHudZeroOverlap(artifacts);
+        VerifyGeometryClashWarnings(artifacts);
 
         Console.WriteLine($"ViewportHudLayoutRegression passed (artifacts saved to {artifacts}).");
     }
@@ -401,6 +403,132 @@ internal static class ViewportHudLayoutRegression
         finally
         {
             window.Content = null;
+            window.Close();
+        }
+    }
+
+    private static void VerifyGeometryClashWarnings(string artifacts)
+    {
+        var window = new MainWindow();
+        try
+        {
+            var vm = (MainViewModel)window.DataContext!;
+            var footerBadge = window.FindControl<Button>("FooterGeometryWarningBadge")!;
+            var mcaBadge = window.FindControl<Button>("McaGeometryWarningBadge")!;
+            var traceBadge = window.FindControl<Button>("TrajectoryGeometryWarningBadge")!;
+            Require(!vm.HasGeometryWarning && !footerBadge.IsVisible && !mcaBadge.IsVisible && !traceBadge.IsVisible,
+                "Clean baseline must keep geometry clash badges hidden");
+
+            var accessoryMenu = window.FindControl<MenuItem>("EnvironmentAccessoriesMenuItem")!;
+            var plateItem = accessoryMenu.Items.OfType<MenuItem>()
+                .Single(m => m.Tag is EnvironmentAccessoryOption { Id: "attenuation-plate" });
+            plateItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+
+            var sourceMenuItems = window.GetLogicalDescendants().OfType<MenuItem>()
+                .Where(m => Equals(m.Tag, "2") || Equals(m.Tag, "0")).ToArray();
+            var marinelliItem = sourceMenuItems.First(m => Equals(m.Tag, "2") && (m.Header?.ToString()?.Contains("Marinelli", StringComparison.Ordinal) == true));
+            marinelliItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            var warning = vm.GetGeometryWarningSummary();
+            Require(vm.HasGeometryWarning && warning.OverlappingCustomObjects.Count == 1
+                    && vm.StatusText.Contains("Geometry clash", StringComparison.OrdinalIgnoreCase)
+                    && footerBadge.IsVisible && mcaBadge.IsVisible && traceBadge.IsVisible,
+                $"Switching to Marinelli over an active attenuation plate must surface clash alerts everywhere (status='{vm.StatusText}')");
+
+            foreach (var preset in new[] { DisplayThemePreset.CyberSlate, DisplayThemePreset.LightPublication })
+            {
+                vm.ColorSettings.ApplyPreset(preset);
+                var sz2d = new Size(1176, 580);
+                var schematic = new DetectorSchematicControl { DataContext = vm, ShowOverlays = true };
+                var dock2d = new ViewportHudDock
+                {
+                    DataContext = vm,
+                    ShowCameraControls = false,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    Margin = new Thickness(0, 0, 0, ViewportHudDock.DockBottomMargin)
+                };
+                var host2d = CreateViewportHost(schematic, dock2d);
+                RenderComposite(host2d, sz2d, Path.Combine(artifacts, $"clash-2d-{preset}.png"));
+                AssertRectInsideViewport(schematic.LastWarningBadgeBounds, sz2d, "2D Clash Banner", preset.ToString());
+                AssertNoOverlap(schematic.LastWarningBadgeBounds, schematic.LastInfoCardBounds, $"{preset}: 2D Clash vs InfoCard");
+                AssertNoOverlap(schematic.LastWarningBadgeBounds, schematic.LastLegendBounds, $"{preset}: 2D Clash vs Legend");
+                AssertNoOverlap(schematic.LastWarningBadgeBounds, schematic.LastNavigationHudBounds, $"{preset}: 2D Clash vs NavHud");
+                AssertNoOverlap(schematic.LastWarningBadgeBounds, dock2d.Bounds, $"{preset}: 2D Clash vs Dock");
+
+                var preview2d = new DetectorSchematicControl { DataContext = vm, ShowOverlays = false };
+                RenderComposite(preview2d, new Size(460, 320), null);
+                Require(preview2d.LastWarningBadgeBounds == default, "Setup dialog 2D preview must keep HUD warning banner hidden");
+
+                var sz3d = new Size(1176, 492);
+                var display3d = new EventDisplay3DControl { DataContext = vm, IsPureGeometryPreview = false };
+                var dock3d = new ViewportHudDock
+                {
+                    DataContext = vm,
+                    ShowCameraControls = true,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    Margin = new Thickness(0, 0, 0, ViewportHudDock.DockBottomMargin)
+                };
+                var host3d = CreateViewportHost(display3d, dock3d);
+                RenderComposite(host3d, sz3d, Path.Combine(artifacts, $"clash-3d-{preset}.png"));
+                AssertRectInsideViewport(display3d.LastWarningBadgeBounds, sz3d, "3D Clash Banner", preset.ToString());
+                AssertNoOverlap(display3d.LastWarningBadgeBounds, display3d.LastAxisGizmoBounds, $"{preset}: 3D Clash vs AxisGizmo");
+                AssertNoOverlap(display3d.LastWarningBadgeBounds, display3d.LastMouseGuideBounds, $"{preset}: 3D Clash vs MouseGuide");
+                AssertNoOverlap(display3d.LastWarningBadgeBounds, dock3d.Bounds, $"{preset}: 3D Clash vs Dock");
+                var legendCardBounds = new Rect(sz3d.Width - 225 - 14, 14, 225, 176);
+                AssertNoOverlap(display3d.LastWarningBadgeBounds, legendCardBounds, $"{preset}: 3D Clash vs ParticleLegend");
+
+                var preview3d = new EventDisplay3DControl { DataContext = vm, IsPureGeometryPreview = true };
+                RenderComposite(preview3d, new Size(460, 320), null);
+                Require(preview3d.LastWarningBadgeBounds == default, "Setup dialog 3D preview must keep HUD warning banner hidden");
+            }
+
+            var diskItem = sourceMenuItems.First(m => Equals(m.Tag, "0") && (m.Header?.ToString()?.Contains("Disk", StringComparison.Ordinal) == true));
+            diskItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Require(!vm.HasGeometryWarning && vm.GetGeometryWarningSummary().OverlappingCustomObjects.Count == 0
+                    && !footerBadge.IsVisible && !mcaBadge.IsVisible && !traceBadge.IsVisible,
+                "Returning to Point/Disk must clear geometry clash badges");
+
+            // Reverse order: Marinelli Beaker first, then Attenuation Plate via Menu Bar -> live red clash without modal popup
+            var noneItem = accessoryMenu.Items.OfType<MenuItem>()
+                .Single(m => m.Tag is EnvironmentAccessoryOption { Id: "none" });
+            noneItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            vm.StandoffDistanceMm = 5.0;
+            marinelliItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            plateItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Require(vm.HasGeometryWarning && Math.Abs(vm.StandoffDistanceMm - 5.0) < 1e-6
+                    && vm.GetGeometryWarningSummary().OverlappingCustomObjects.Count == 1
+                    && vm.StatusText.Contains("Geometry clash", StringComparison.OrdinalIgnoreCase)
+                    && footerBadge.IsVisible && mcaBadge.IsVisible && traceBadge.IsVisible,
+                $"Selecting Plate over active Marinelli must surface red clash UI cleanly without shifting Marinelli standoff (status='{vm.StatusText}')");
+
+            // Also verify in ExperimentSetupDialog: Marinelli first, then Low-Energy Filter disables Save and flags red banner without popup
+            noneItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            var setupDlg = new ExperimentSetupDialog(vm, SetupSection.Environment);
+            try
+            {
+                setupDlg.Show();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                var accBox = setupDlg.FindControl<ComboBox>("EnvironmentAccessoryComboBox")!;
+                int filterIdx = vm.EnvironmentAccessories.ToList().FindIndex(a => a.Id == "low-energy-filter");
+                accBox.SelectedIndex = filterIdx;
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Require(setupDlg.WorkingViewModel.HasGeometryWarning
+                        && !setupDlg.FindControl<Button>("SaveButton")!.IsEnabled
+                        && setupDlg.FindControl<Border>("CustomObjectsValidationBanner")!.IsVisible,
+                    "Selecting Filter over Marinelli in ExperimentSetupDialog must display red validation clash and disable Save without popup");
+            }
+            finally
+            {
+                setupDlg.Close();
+            }
+        }
+        finally
+        {
             window.Close();
         }
     }

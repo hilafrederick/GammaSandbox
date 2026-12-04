@@ -296,7 +296,9 @@ public partial class ExperimentSetupDialog
             foreach (var panel in group.Key.GetLogicalAncestors().OfType<Expander>()) RevealDisclosure(panel);
         }
         ShowErrorsButton.IsVisible = _settingsIssues.Count > 0;
-        ValidationStatus.Text = _settingsIssues.Count == 0 ? "Changes are buffered. Save commits; Cancel discards." : $"{_settingsIssues.Count} problem(s). " + _settingsIssues[0].Issue.Message;
+        ValidationStatus.Text = _settingsIssues.Count == 0
+            ? _templateActionStatus ?? "Changes are buffered. Save commits; Cancel discards."
+            : $"{_settingsIssues.Count} problem(s). " + _settingsIssues[0].Issue.Message;
         App.BindDynamicResource(ValidationStatus, TextBlock.ForegroundProperty,
             _settingsIssues.Count == 0 ? "AppTextMuted" : "AppDangerTextBrush");
         if (CustomObjectsValidationBanner != null && CustomObjectsValidationText != null)

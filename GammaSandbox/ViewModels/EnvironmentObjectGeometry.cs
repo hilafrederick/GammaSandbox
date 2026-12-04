@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GammaSandbox.Models;
 using GammaSandbox.Views;
 
@@ -116,6 +117,10 @@ internal static class EnvironmentObjectGeometry
     {
         public bool IsValid => Min.X < Max.X && Min.Y < Max.Y && Min.Z < Max.Z;
 
+        public Aabb3 Union(Aabb3 other) => new(
+            new Vec3(Math.Min(Min.X, other.Min.X), Math.Min(Min.Y, other.Min.Y), Math.Min(Min.Z, other.Min.Z)),
+            new Vec3(Math.Max(Max.X, other.Max.X), Math.Max(Max.Y, other.Max.Y), Math.Max(Max.Z, other.Max.Z)));
+
         public bool Intersects(in Aabb3 o, double eps, out Aabb3 overlap)
         {
             var min = new Vec3(Math.Max(Min.X, o.Min.X), Math.Max(Min.Y, o.Min.Y), Math.Max(Min.Z, o.Min.Z));
@@ -204,7 +209,26 @@ internal static class EnvironmentObjectGeometry
         private readonly double _maxR = Math.Max(ROutBot, ROutTop);
         public double MaxR => _maxR;
         public override double BoundingRadius => Math.Sqrt(_maxR * _maxR + HalfH * HalfH);
-        public override Aabb3 WorldAabb => ComputeAabbFromLocalHalfExtents(new Vec3(_maxR, _maxR, HalfH));
+        public override Aabb3 WorldAabb
+        {
+            get
+            {
+                if (!IsFullPhi) return ComputeAabbFromLocalHalfExtents(new Vec3(_maxR, _maxR, HalfH));
+
+                // A full circular end projects onto each axis by the length of the
+                // radial part of that axis. The extrema lie on one of the two ends.
+                var radial = new Vec3(
+                    Math.Sqrt(Rot.M00 * Rot.M00 + Rot.M01 * Rot.M01),
+                    Math.Sqrt(Rot.M10 * Rot.M10 + Rot.M11 * Rot.M11),
+                    Math.Sqrt(Rot.M20 * Rot.M20 + Rot.M21 * Rot.M21));
+                var lowerCenter = Center - HalfH * Rot.Col2;
+                var upperCenter = Center + HalfH * Rot.Col2;
+                var lowerExtent = ROutBot * radial;
+                var upperExtent = ROutTop * radial;
+                return new Aabb3(lowerCenter - lowerExtent, lowerCenter + lowerExtent)
+                    .Union(new Aabb3(upperCenter - upperExtent, upperCenter + upperExtent));
+            }
+        }
 
         public (double RIn, double ROut) RadiiAtZ(double zLocal)
         {
@@ -249,8 +273,18 @@ internal static class EnvironmentObjectGeometry
     public static List<ConfigurationIssue> FindOverlaps(MainViewModel vm, EnvironmentGeometryBounds envBounds)
     {
         var issues = new List<ConfigurationIssue>();
+        CollectOverlaps(vm, envBounds, issues, overlappingObjects: null);
+        return issues;
+    }
+
+    internal static void CollectOverlaps(
+        MainViewModel vm,
+        EnvironmentGeometryBounds envBounds,
+        List<ConfigurationIssue> issues,
+        HashSet<EnvironmentCustomObject>? overlappingObjects)
+    {
         if (vm.EnvironmentCustomObjects == null || vm.EnvironmentCustomObjects.Count == 0)
-            return issues;
+            return;
 
         var validEnabledBodies = new List<(EnvironmentCustomObject Obj, int Index, SolidBody Body)>();
         for (int i = 0; i < vm.EnvironmentCustomObjects.Count; i++)
@@ -267,7 +301,7 @@ internal static class EnvironmentObjectGeometry
         }
 
         if (validEnabledBodies.Count == 0)
-            return issues;
+            return;
 
         var assemblySolids = BuildDetectorAndSourceObstacles(vm);
         var environmentSolids = BuildEnvironmentObstacles(vm, envBounds);
@@ -281,6 +315,7 @@ internal static class EnvironmentObjectGeometry
             {
                 if (BodiesIntersect(body, obstacle))
                 {
+                    overlappingObjects?.Add(obj);
                     issues.Add(new ConfigurationIssue(
                         SetupSection.Environment,
                         nameof(MainViewModel.EnvironmentCustomObjects),
@@ -294,6 +329,7 @@ internal static class EnvironmentObjectGeometry
             {
                 if (BodiesIntersect(body, obstacle))
                 {
+                    overlappingObjects?.Add(obj);
                     issues.Add(new ConfigurationIssue(
                         SetupSection.Environment,
                         nameof(MainViewModel.EnvironmentCustomObjects),
@@ -312,6 +348,8 @@ internal static class EnvironmentObjectGeometry
                 var b = validEnabledBodies[j];
                 if (BodiesIntersect(a.Body, b.Body))
                 {
+                    overlappingObjects?.Add(a.Obj);
+                    overlappingObjects?.Add(b.Obj);
                     issues.Add(new ConfigurationIssue(
                         SetupSection.Environment,
                         nameof(MainViewModel.EnvironmentCustomObjects),
@@ -320,8 +358,6 @@ internal static class EnvironmentObjectGeometry
                 }
             }
         }
-
-        return issues;
     }
 
     public static double GetBoundingRadiusMm(EnvironmentCustomObject? obj)
@@ -475,14 +511,34 @@ internal static class EnvironmentObjectGeometry
         return new SolidBody(label, primitives);
     }
 
-    private static List<SolidBody> BuildDetectorAndSourceObstacles(MainViewModel vm)
+    internal static (Aabb3 Detector, Aabb3 Source) GetDetectorLocalAssemblyBounds(MainViewModel vm)
     {
-        var bodies = new List<SolidBody>();
-        var srcDims = SourceDisplayDimensions.From(vm);
+        var (detector, source) = BuildDetectorAndSourceBodies(vm, Mat3.Identity, default);
+        return (BoundsOf(detector), BoundsOf(source));
+    }
+
+    internal static Aabb3 GetWorldAssemblyBounds(MainViewModel vm) => BuildDetectorAndSourceObstacles(vm)
+        .Select(BoundsOf).Aggregate((bounds, next) => bounds.Union(next));
+
+    internal static Aabb3 GetCustomObjectBounds(EnvironmentCustomObject obj) => BoundsOf(BuildCustomObjectBody(obj, 0));
+
+    private static Aabb3 BoundsOf(SolidBody body) => body.Primitives
+        .Select(primitive => primitive.WorldAabb)
+        .DefaultIfEmpty()
+        .Aggregate((bounds, next) => bounds.Union(next));
+
+    private static SolidBody[] BuildDetectorAndSourceObstacles(MainViewModel vm)
+    {
         var detRot = Mat3.FromYThenZDeg(vm.DetectorTiltThetaDeg, vm.DetectorAzimuthPhiDeg);
         var detPos = new Vec3(vm.DetectorXMm, vm.DetectorYMm, vm.DetectorZMm);
+        var (detector, source) = BuildDetectorAndSourceBodies(vm, detRot, detPos);
+        return [detector, source];
+    }
 
-        Vec3 ToDetWorld(Vec3 local) => detPos + detRot.Transform(local);
+    private static (SolidBody Detector, SolidBody Source) BuildDetectorAndSourceBodies(MainViewModel vm, Mat3 detRot, Vec3 detPos)
+    {
+        var srcDims = SourceDisplayDimensions.From(vm);
+        Vec3 ToPlacementFrame(Vec3 local) => detPos + detRot.Transform(local);
 
         double rCryst = vm.IsRectangular
             ? Math.Sqrt(vm.WidthMm * vm.WidthMm + vm.HeightMm * vm.HeightMm) / 2.0
@@ -506,7 +562,7 @@ internal static class EnvironmentObjectGeometry
             if (hTotal > 0 && coax.CryostatRadius > 0)
             {
                 detPrimitives.Add(new ConicalShellPrimitive(
-                    ToDetWorld(new Vec3(0, 0, zMid)), detRot, 0.5 * hTotal,
+                    ToPlacementFrame(new Vec3(0, 0, zMid)), detRot, 0.5 * hTotal,
                     0, coax.CryostatRadius, 0, coax.CryostatRadius, 0, 360));
             }
         }
@@ -519,7 +575,7 @@ internal static class EnvironmentObjectGeometry
             double zBoxMid = 0.5 * (zBoxBot + zFrontWinLocal);
             double zBoxHalfH = Math.Max(0.5, 0.5 * (zFrontWinLocal - zBoxBot));
             detPrimitives.Add(new OrientedBoxPrimitive(
-                ToDetWorld(new Vec3(0, 0, zBoxMid)), detRot, new Vec3(hx, hy, zBoxHalfH)));
+                ToPlacementFrame(new Vec3(0, 0, zBoxMid)), detRot, new Vec3(hx, hy, zBoxHalfH)));
 
             if (enablePmt)
             {
@@ -528,7 +584,7 @@ internal static class EnvironmentObjectGeometry
                 if (zBoxBot - zRearBot > 0.1 && rRear > 0)
                 {
                     detPrimitives.Add(new ConicalShellPrimitive(
-                        ToDetWorld(new Vec3(0, 0, 0.5 * (zRearBot + zBoxBot))), detRot,
+                        ToPlacementFrame(new Vec3(0, 0, 0.5 * (zRearBot + zBoxBot))), detRot,
                         0.5 * (zBoxBot - zRearBot), 0, rRear, 0, rRear, 0, 360));
                 }
             }
@@ -546,13 +602,13 @@ internal static class EnvironmentObjectGeometry
                 if (zFrontWinLocal > zWellBot)
                 {
                     detPrimitives.Add(new ConicalShellPrimitive(
-                        ToDetWorld(new Vec3(0, 0, 0.5 * (zWellBot + zFrontWinLocal))), detRot,
+                        ToPlacementFrame(new Vec3(0, 0, 0.5 * (zWellBot + zFrontWinLocal))), detRot,
                         0.5 * (zFrontWinLocal - zWellBot), rWell, rDet, rWell, rDet, 0, 360));
                 }
                 if (zWellBot > zDetBot)
                 {
                     detPrimitives.Add(new ConicalShellPrimitive(
-                        ToDetWorld(new Vec3(0, 0, 0.5 * (zDetBot + zWellBot))), detRot,
+                        ToPlacementFrame(new Vec3(0, 0, 0.5 * (zDetBot + zWellBot))), detRot,
                         0.5 * (zWellBot - zDetBot), 0, rDet, 0, rDet, 0, 360));
                 }
             }
@@ -561,19 +617,16 @@ internal static class EnvironmentObjectGeometry
                 double zMid = 0.5 * (zDetBot + zFrontWinLocal);
                 double halfH = Math.Max(0.5, 0.5 * (zFrontWinLocal - zDetBot));
                 detPrimitives.Add(new ConicalShellPrimitive(
-                    ToDetWorld(new Vec3(0, 0, zMid)), detRot, halfH, 0, rDet, 0, rDet, 0, 360));
+                    ToPlacementFrame(new Vec3(0, 0, zMid)), detRot, halfH, 0, rDet, 0, rDet, 0, 360));
             }
         }
-
-        if (detPrimitives.Count > 0)
-            bodies.Add(new SolidBody("the detector assembly", detPrimitives));
 
         // 2. Source / Container / Encapsulation solid(s)
         var srcPrimitives = new List<SolidPrimitive>();
         double standoff = Math.Max(0.0, vm.StandoffDistanceMm);
         bool inWell = vm.IsWellType && vm.SourceInWell;
         double dWellSrc = Math.Min(lCryst - 5.0, Math.Max(2.0, vm.WellDepthMm));
-        double zSrcBaseLocal = (inWell ? (zFrontWinLocal - dWellSrc + standoff) : (zFrontWinLocal + standoff)) + vm.SourceZMm;
+        double zSrcBaseLocal = (inWell ? lCryst / 2.0 - dWellSrc : srcDims.FrontWindowZ) + standoff + vm.SourceZMm;
         var srcLocalRot = Mat3.FromYThenZDeg(vm.SourceTiltThetaDeg, vm.SourceAzimuthPhiDeg);
         var srcWorldRot = Mat3.Multiply(detRot, srcLocalRot);
 
@@ -582,16 +635,16 @@ internal static class EnvironmentObjectGeometry
             double h = srcDims.VialHeight;
             double zCenter = zSrcBaseLocal + 0.5 * h;
             srcPrimitives.Add(new ConicalShellPrimitive(
-                ToDetWorld(new Vec3(vm.SourceXMm, vm.SourceYMm, zCenter)),
+                ToPlacementFrame(new Vec3(vm.SourceXMm, vm.SourceYMm, zCenter)),
                 srcWorldRot, 0.5 * h, 0, srcDims.VialRadius, 0, srcDims.VialRadius, 0, 360));
         }
         else if (vm.SourceGeometry == "marinelli")
         {
-            double zCavCeil = zFrontWinLocal + standoff + vm.SourceZMm;
+            double zCavCeil = srcDims.FrontWindowZ + standoff + vm.SourceZMm;
             double zMarBot = zCavCeil - srcDims.MarinelliDepth;
             double zMarTop = zMarBot + srcDims.MarinelliHeight;
             double zMarMid = 0.5 * (zMarBot + zMarTop);
-            Vec3 marCenterWorld = ToDetWorld(new Vec3(vm.SourceXMm, vm.SourceYMm, zMarMid));
+            Vec3 marCenterWorld = ToPlacementFrame(new Vec3(vm.SourceXMm, vm.SourceYMm, zMarMid));
 
             void AddMarPart(double zLo, double zHi, double rIn, double rOut)
             {
@@ -610,21 +663,19 @@ internal static class EnvironmentObjectGeometry
             double h = srcDims.BodyThickness;
             double zCenter = zSrcBaseLocal + 0.5 * h;
             srcPrimitives.Add(new ConicalShellPrimitive(
-                ToDetWorld(new Vec3(vm.SourceXMm, vm.SourceYMm, zCenter)),
+                ToPlacementFrame(new Vec3(vm.SourceXMm, vm.SourceYMm, zCenter)),
                 srcWorldRot, 0.5 * h, 0, srcDims.BodyRadius, 0, srcDims.BodyRadius, 0, 360));
         }
         else
         {
             // Point / disk source plaque
             srcPrimitives.Add(new ConicalShellPrimitive(
-                ToDetWorld(new Vec3(vm.SourceXMm, vm.SourceYMm, zSrcBaseLocal)),
+                ToPlacementFrame(new Vec3(vm.SourceXMm, vm.SourceYMm, zSrcBaseLocal)),
                 srcWorldRot, 0.1, 0, srcDims.DiskRadius, 0, srcDims.DiskRadius, 0, 360));
         }
 
-        if (srcPrimitives.Count > 0)
-            bodies.Add(new SolidBody("the source/container assembly", srcPrimitives));
-
-        return bodies;
+        return (new SolidBody("the detector assembly", detPrimitives),
+            new SolidBody("the source/container assembly", srcPrimitives));
     }
 
     private static List<SolidBody> BuildEnvironmentObstacles(MainViewModel vm, EnvironmentGeometryBounds b)

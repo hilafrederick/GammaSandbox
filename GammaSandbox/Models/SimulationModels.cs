@@ -581,7 +581,7 @@ namespace GammaSandbox.Models
             new SurroundingsOption
             {
                 Id = "vacuum_chamber",
-                Name = "Vacuum Chamber (Galactic Vacuum)",
+                Name = "Ideal Vacuum",
                 Description = "Galactic vacuum medium for in-vacuo low-energy alpha/beta/gamma spectrometry.",
                 Atmosphere = "vacuum"
             },
@@ -603,6 +603,7 @@ namespace GammaSandbox.Models
 
     public class EnvironmentPreset
     {
+        internal SetupTemplateDocument? Template { get; init; }
         public string Id { get; set; } = "bare";
         public string Name { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
@@ -634,7 +635,36 @@ namespace GammaSandbox.Models
 
     public static class EnvironmentPresetLibrary
     {
-        public static IReadOnlyList<EnvironmentPreset> Presets => Services.PresetCatalogs.Environments.Presets;
+        internal const string LeadBrickCaveId = "lead_brick_cave";
+        internal static IReadOnlyList<SetupTemplateDocument> FittedTemplates => s_templates.Value;
+        private static readonly Lazy<IReadOnlyList<SetupTemplateDocument>> s_templates = new(() =>
+            new Services.SetupTemplateService().LoadMeasurementStarters());
+        private static readonly Lazy<IReadOnlyList<EnvironmentPreset>> s_presets = new(() =>
+            Services.PresetCatalogs.Environments.Presets.Concat(FittedTemplates
+                .Where(template => template.Environment?.FitToAssembly == EnvironmentSetupLayout.LeadBrickCave)
+                .Select(template => new EnvironmentPreset
+                {
+                    Id = LeadBrickCaveId,
+                    Name = template.Name,
+                    Description = template.Description,
+                    PhysicsNote = template.Description,
+                    LeadThicknessMm = 0.0,
+                    Template = template
+                })).ToArray());
+
+        public static IReadOnlyList<EnvironmentPreset> Presets => s_presets.Value;
+
+        internal static int ResolvePresetIndex(string? id, int fallbackIndex = 0)
+        {
+            if (string.Equals(id, "lead-brick-cave", StringComparison.OrdinalIgnoreCase)) id = LeadBrickCaveId;
+            for (int i = 0; i < Presets.Count; i++)
+            {
+                if (string.Equals(Presets[i].Id, id, StringComparison.OrdinalIgnoreCase)) return i;
+            }
+
+            // Legacy templates without a recognized ID only addressed the parameter catalog.
+            return Math.Clamp(fallbackIndex, 0, Services.PresetCatalogs.Environments.Presets.Count - 1);
+        }
 
         internal static List<EnvironmentPreset> CreateDefaults() => new()
         {
@@ -652,7 +682,7 @@ namespace GammaSandbox.Models
             new EnvironmentPreset
             {
                 Id = "lead_shield",
-                Name = "Lead Shield Castle (Graded Pb / Sn / Cu)",
+                Name = "Lead Shield Castle (Cylindrical, Pb / Sn / Cu)",
                 Description = "Heavy cylindrical virgin lead castle with graded Sn + Cu Z-liners enabled by default (toggle off or set liner thicknesses to 0 for pure Pb) and configurable cavity dimensions.",
                 PhysicsNote = "Graded Z-liner (100 mm Pb outer + 1.5 mm Sn intermediate + 1.0 mm Cu inner) suppresses 74.9/84.9 keV Pb K X-rays and lowers 180° backscatter. Toggle off Graded Shielding or set Sn/Cu to 0 for ungraded pure Pb.",
                 LeadThicknessMm = 100.0,
@@ -679,6 +709,38 @@ namespace GammaSandbox.Models
                 DefaultDetectorTiltDeg = 90.0
             }
         };
+    }
+
+    public sealed record EnvironmentAccessoryOption(string Id, string Name, string Description, EnvironmentSetupLayout? Layout)
+    {
+        internal SetupTemplateDocument? Template { get; init; }
+    }
+
+    public static class EnvironmentAccessoryLibrary
+    {
+        private static readonly Lazy<IReadOnlyList<EnvironmentAccessoryOption>> s_options = new(() =>
+            new[] { new EnvironmentAccessoryOption("none", "None", string.Empty, null) }
+                .Concat(EnvironmentPresetLibrary.FittedTemplates
+                    .Where(template => template.Environment?.FitToAssembly is not (null or EnvironmentSetupLayout.LeadBrickCave))
+                    .OrderBy(template => template.Environment!.FitToAssembly)
+                    .Select(template => new EnvironmentAccessoryOption(template.Id, template.Name, template.Description, template.Environment!.FitToAssembly)
+                    {
+                        Template = template
+                    })).ToArray());
+
+        public static IReadOnlyList<EnvironmentAccessoryOption> Options => s_options.Value;
+
+        internal static int IndexOf(EnvironmentSetupLayout? layout)
+        {
+            for (int i = 0; i < Options.Count; i++)
+            {
+                if (Options[i].Layout == layout) return i;
+            }
+            return 0;
+        }
+
+        internal static EnvironmentSetupLayout? ResolveLegacyPreset(string id) =>
+            Options.FirstOrDefault(option => string.Equals(option.Id, id, StringComparison.OrdinalIgnoreCase))?.Layout;
     }
 
     public class DetectorPreset

@@ -196,6 +196,13 @@ public sealed class SetupTemplateService
             }
         }
 
+        if (template.Environment?.FitToAssembly is { } layout &&
+            (template.Scope != SetupTemplateScope.Environment || !Enum.IsDefined(layout)))
+            errors.Add("FitToAssembly requires an Environment template with a supported layout.");
+        if (template.Environment?.Accessory is { } accessory &&
+            (!Enum.IsDefined(accessory) || accessory == EnvironmentSetupLayout.LeadBrickCave))
+            errors.Add("The environment contains an unsupported experiment accessory.");
+
         if (template.Physics != null)
         {
             try
@@ -492,6 +499,23 @@ public sealed class SetupTemplateService
 
         string json = File.ReadAllText(filePath, Encoding.UTF8);
         return Deserialize(json, allowLegacyDetectorJson);
+    }
+
+    internal IReadOnlyList<SetupTemplateDocument> LoadMeasurementStarters()
+    {
+        var assembly = typeof(SetupTemplateService).Assembly;
+        var resourceNames = assembly.GetManifestResourceNames()
+            .Where(name => name.StartsWith("GammaSandbox.MeasurementStarters.", StringComparison.Ordinal))
+            .OrderBy(name => name, StringComparer.Ordinal);
+
+        var starters = new List<SetupTemplateDocument>();
+        foreach (string resourceName in resourceNames)
+        {
+            using var reader = new StreamReader(assembly.GetManifestResourceStream(resourceName)!);
+            starters.Add(Deserialize(reader.ReadToEnd(), allowLegacyDetectorJson: false));
+        }
+
+        return starters;
     }
 
     public async Task<SetupTemplateDocument> LoadFromFileAsync(
@@ -799,6 +823,7 @@ public sealed class SetupTemplateService
             return applyResult;
 
         MainViewModel verificationCopy = targetViewModel.CreateConfigurationWorkingCopy();
+        bool hasOnlyGeometryWarnings = false;
         try
         {
             verificationCopy.ApplyConfigurationSnapshot(mergedSnapshot);
@@ -807,15 +832,42 @@ public sealed class SetupTemplateService
                 var configErrors = verificationCopy.ValidateConfiguration(allowMaterialNormalization: false);
                 if (configErrors.Count > 0)
                 {
-                    var messages = configErrors.Select(e => e.Message).ToArray();
-                    return new SetupTemplateApplyResult
+                    if (options.AllowGeometryWarnings)
                     {
-                        Succeeded = false,
-                        ValidationErrors = messages,
-                        MaterialResolutions = applyResult.MaterialResolutions,
-                        RemappedMaterialIds = applyResult.RemappedMaterialIds,
-                        ErrorMessage = "Template produced an invalid configuration: " + string.Join("; ", messages)
-                    };
+                        var warningMessages = verificationCopy.GetGeometryWarningSummary().Messages
+                            .ToHashSet(StringComparer.Ordinal);
+                        var nonGeometryErrors = configErrors
+                            .Where(e => !warningMessages.Contains(e.Message))
+                            .Select(e => e.Message)
+                            .ToArray();
+                        if (nonGeometryErrors.Length == 0)
+                        {
+                            hasOnlyGeometryWarnings = true;
+                        }
+                        else
+                        {
+                            return new SetupTemplateApplyResult
+                            {
+                                Succeeded = false,
+                                ValidationErrors = nonGeometryErrors,
+                                MaterialResolutions = applyResult.MaterialResolutions,
+                                RemappedMaterialIds = applyResult.RemappedMaterialIds,
+                                ErrorMessage = "Template produced an invalid configuration: " + string.Join("; ", nonGeometryErrors)
+                            };
+                        }
+                    }
+                    else
+                    {
+                        var messages = configErrors.Select(e => e.Message).ToArray();
+                        return new SetupTemplateApplyResult
+                        {
+                            Succeeded = false,
+                            ValidationErrors = messages,
+                            MaterialResolutions = applyResult.MaterialResolutions,
+                            RemappedMaterialIds = applyResult.RemappedMaterialIds,
+                            ErrorMessage = "Template produced an invalid configuration: " + string.Join("; ", messages)
+                        };
+                    }
                 }
             }
         }
@@ -833,7 +885,10 @@ public sealed class SetupTemplateService
 
         if (!targetViewModel.IsWorkingCopy && options.CommitChanges)
         {
-            targetViewModel.CommitConfigurationFromWorkingCopy(verificationCopy);
+            if (hasOnlyGeometryWarnings)
+                targetViewModel.CommitConfigurationSnapshot(verificationCopy.CreateConfigurationSnapshot());
+            else
+                targetViewModel.CommitConfigurationFromWorkingCopy(verificationCopy);
         }
         else
         {
@@ -928,10 +983,47 @@ public sealed class SetupTemplateService
             RemapDocumentMaterialReferences(doc, sectionRefRewrites);
         }
 
+        double? adjustedStandoff = null;
+        if (doc.Environment is { FitToAssembly: { } layout } environment)
+        {
+            var candidate = new MainViewModel(isWorkingCopy: true);
+            candidate.ApplyConfigurationSnapshot(baseSnapshot);
+            try
+            {
+                if (layout == EnvironmentSetupLayout.LeadBrickCave)
+                    candidate.ApplyEnvironmentEnclosureDefaults(EnvironmentPresetLibrary.ResolvePresetIndex(EnvironmentPresetLibrary.LeadBrickCaveId));
+                else
+                    candidate.ActiveEnvironmentAccessory = layout;
+
+                adjustedStandoff = EnvironmentSetupFitter.Compose(candidate, environment);
+                baseSnapshot = candidate.CreateConfigurationSnapshot();
+                doc.Environment = ExtractEnvironmentData(baseSnapshot);
+            }
+            catch (InvalidDataException ex)
+            {
+                return (new SetupTemplateApplyResult { ErrorMessage = ex.Message }, null);
+            }
+        }
+        else if (doc.Environment is { } savedEnvironment)
+        {
+            // Earlier templates stored the insert as the entire environment preset.
+            if (EnvironmentAccessoryLibrary.ResolveLegacyPreset(savedEnvironment.EnvironmentPresetId) is { } legacyAccessory)
+            {
+                savedEnvironment.EnvironmentPresetId = "bare";
+                savedEnvironment.Accessory ??= legacyAccessory;
+                foreach (var obj in savedEnvironment.CustomObjects.Where(obj => obj.IsPresetObject)) obj.IsAccessoryObject = true;
+            }
+            else if (string.Equals(savedEnvironment.EnvironmentPresetId, "lead-brick-cave", StringComparison.OrdinalIgnoreCase))
+            {
+                savedEnvironment.EnvironmentPresetId = EnvironmentPresetLibrary.LeadBrickCaveId;
+            }
+        }
+
         var updated = MergeSnapshot(baseSnapshot, doc, nextMaterials);
         return (new SetupTemplateApplyResult
         {
             Succeeded = true,
+            AdjustedSourceStandoffMm = adjustedStandoff,
             MaterialResolutions = resolutions,
             RemappedMaterialIds = remappedIds
         }, updated);
@@ -1370,6 +1462,7 @@ public sealed class SetupTemplateService
         return new EnvironmentTemplateData
         {
             EnvironmentPresetId = s.EnvironmentPresetId,
+            Accessory = s.EnvironmentAccessory,
             ShieldEnclosureMode = s.ShieldEnclosureMode,
             SurroundingsMode = s.SurroundingsMode,
             SelectedEnvironmentPresetIndex = s.SelectedEnvironmentPresetIndex,
@@ -1470,7 +1563,7 @@ public sealed class SetupTemplateService
             ? ResolvePresetIndex(MainViewModel.Presets, det.SelectedDetectorPresetId, det.SelectedPresetIndex, p => p.Id, allowNegative: false)
             : b.SelectedPresetIndex;
         int resolvedEnvIdx = env != null
-            ? ResolvePresetIndex(EnvironmentPresetLibrary.Presets, env.EnvironmentPresetId, env.SelectedEnvironmentPresetIndex, p => p.Id, allowNegative: false)
+            ? EnvironmentPresetLibrary.ResolvePresetIndex(env.EnvironmentPresetId, env.SelectedEnvironmentPresetIndex)
             : b.SelectedEnvironmentPresetIndex;
 
         return new ExperimentSetupSnapshot
@@ -1609,6 +1702,7 @@ public sealed class SetupTemplateService
 
             // 6. Shielding & Environment
             EnvironmentPresetId = env?.EnvironmentPresetId ?? b.EnvironmentPresetId,
+            EnvironmentAccessory = env != null ? env.Accessory : b.EnvironmentAccessory,
             ShieldEnclosureMode = env?.ShieldEnclosureMode ?? b.ShieldEnclosureMode,
             SurroundingsMode = env?.SurroundingsMode ?? b.SurroundingsMode,
             SelectedEnvironmentPresetIndex = resolvedEnvIdx,

@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -168,6 +169,7 @@ namespace GammaSandbox
             WindowSettingsService.Manage(this);
             _viewModel = new MainViewModel();
             DataContext = _viewModel;
+            PopulateEnvironmentMenus();
             Views.TemplatePromptDialogs.RegisterTemplateDropTarget(
                 this, () => _viewModel.CanEditParameters, file => OpenSetupTemplateAsync(file, sharedOnly: true));
 
@@ -2327,63 +2329,38 @@ namespace GammaSandbox
                 {
                     _viewModel.SelectedSourceGeometryIndex = idx;
                 }
+
+                var warning = _viewModel.GetGeometryWarningSummary();
+                if (warning.HasGeometryWarning)
+                {
+                    _viewModel.StatusText = $"⚠ Geometry clash: {warning.SummaryMessage}";
+                }
             }
         }
 
-        private void OnSelectEnvironmentPresetMenuItemClicked(object? sender, RoutedEventArgs e)
+        private void OnGeometryWarningBadgeClicked(object? sender, RoutedEventArgs e)
         {
-            if (!_viewModel.CanEditParameters) return;
-            if (sender is MenuItem item && item.Tag != null)
-            {
-                string tagStr = item.Tag.ToString() ?? "";
+            _ = OpenExperimentSetupDialogAsync(_viewModel.PrimaryGeometryWarningSection);
+        }
 
-                // 0. Backward-compatible shortcut for legacy "graded_shield" menu/test tags
-                if (string.Equals(tagStr, "graded_shield", StringComparison.OrdinalIgnoreCase))
-                {
-                    int leadIdx = -1;
-                    for (int i = 0; i < _viewModel.EnvironmentPresets.Count; i++)
-                    {
-                        if (string.Equals(_viewModel.EnvironmentPresets[i].Id, "lead_shield", StringComparison.OrdinalIgnoreCase))
-                        {
-                            leadIdx = i;
-                            break;
-                        }
-                    }
-                    if (leadIdx >= 0)
-                    {
-                        _viewModel.SelectedEnvironmentPresetIndex = leadIdx;
-                        _viewModel.IsGradedShieldEnabled = true;
-                        _viewModel.StatusText = $"Applied Environment Preset: {_viewModel.EnvironmentPresets[leadIdx].Name} (Graded Z-Liner Enabled)";
-                        return;
-                    }
-                }
+        private async void OnSelectEnvironmentPresetMenuItemClicked(object? sender, RoutedEventArgs e)
+        {
+            if (!_viewModel.CanEditParameters || sender is not MenuItem { Tag: { } tag }) return;
 
-                // 1. Match by EnvironmentPreset.Id (e.g. "bare", "lead_shield", "counting_room", "custom")
-                for (int i = 0; i < _viewModel.EnvironmentPresets.Count; i++)
-                {
-                    if (string.Equals(_viewModel.EnvironmentPresets[i].Id, tagStr, StringComparison.OrdinalIgnoreCase))
-                    {
-                        _viewModel.SelectedEnvironmentPresetIndex = i;
-                        _viewModel.StatusText = $"Applied Environment Preset: {_viewModel.EnvironmentPresets[i].Name}";
-                        if (_viewModel.EnvironmentPresets[i].IsCustom)
-                        {
-                            _ = OpenExperimentSetupDialogAsync(SetupSection.Environment);
-                        }
-                        return;
-                    }
-                }
+            string? id = tag.ToString();
+            bool legacyGraded = string.Equals(id, "graded_shield", StringComparison.OrdinalIgnoreCase);
+            var presets = _viewModel.EnvironmentPresets;
+            int index = presets.ToList().FindIndex(p => string.Equals(p.Id, legacyGraded ? "lead_shield" : id, StringComparison.OrdinalIgnoreCase));
+            if (index < 0 && (!int.TryParse(id, out index) || index < 0 || index >= presets.Count)) return;
 
-                // 2. Fallback to integer index
-                if (int.TryParse(tagStr, out int idx) && idx >= 0 && idx < _viewModel.EnvironmentPresets.Count)
-                {
-                    _viewModel.SelectedEnvironmentPresetIndex = idx;
-                    _viewModel.StatusText = $"Applied Environment Preset: {_viewModel.EnvironmentPresets[idx].Name}";
-                    if (_viewModel.EnvironmentPresets[idx].IsCustom)
-                    {
-                        _ = OpenExperimentSetupDialogAsync(SetupSection.Environment);
-                    }
-                }
-            }
+            var preset = presets[index];
+            var result = _viewModel.ApplyEnvironmentPresetSelection(index);
+            if (legacyGraded && result.Succeeded) _viewModel.IsGradedShieldEnabled = true;
+            string? status = await Views.TemplatePromptDialogs.ReportEnvironmentSelectionAsync(this, preset.Name, result, isWorkingCopy: false);
+            if (status == null) return;
+
+            _viewModel.StatusText = status;
+            if (preset.IsCustom) await OpenExperimentSetupDialogAsync(SetupSection.Environment);
         }
 
         private void OnSelectAtmosphereMenuItemClicked(object? sender, RoutedEventArgs e)
@@ -2398,6 +2375,43 @@ namespace GammaSandbox
 
         private readonly SetupTemplateService _setupTemplateService = new();
         private Views.ExperimentSetupDialog? _setupDialog;
+
+        private void PopulateEnvironmentMenus()
+        {
+            int insertIndex = EnvironmentPresetsMenuItem.Items.Count;
+            for (int i = 0; i < EnvironmentPresetsMenuItem.Items.Count; i++)
+            {
+                if (EnvironmentPresetsMenuItem.Items[i] is MenuItem { Tag: "lead_shield" })
+                {
+                    insertIndex = i;
+                    break;
+                }
+            }
+            foreach (var preset in _viewModel.EnvironmentPresets.Where(p => p.Template != null))
+            {
+                var item = new MenuItem { Header = preset.Name, Tag = preset.Id };
+                item.Bind(IsEnabledProperty, new Binding(nameof(MainViewModel.CanEditParameters)) { Source = _viewModel });
+                item.Click += OnSelectEnvironmentPresetMenuItemClicked;
+                EnvironmentPresetsMenuItem.Items.Insert(insertIndex++, item);
+            }
+
+            foreach (var accessory in _viewModel.EnvironmentAccessories)
+            {
+                var item = new MenuItem { Header = accessory.Name, Tag = accessory };
+                item.Bind(IsEnabledProperty, new Binding(nameof(MainViewModel.CanEditParameters)) { Source = _viewModel });
+                item.Click += OnSelectEnvironmentAccessoryMenuItemClicked;
+                EnvironmentAccessoriesMenuItem.Items.Add(item);
+            }
+        }
+
+        private async void OnSelectEnvironmentAccessoryMenuItemClicked(object? sender, RoutedEventArgs e)
+        {
+            if (!_viewModel.CanEditParameters || sender is not MenuItem { Tag: EnvironmentAccessoryOption accessory }) return;
+            var result = _viewModel.ApplyEnvironmentAccessorySelection(EnvironmentAccessoryLibrary.IndexOf(accessory.Layout));
+            string? status = await Views.TemplatePromptDialogs.ReportEnvironmentSelectionAsync(
+                this, accessory.Name, result, isWorkingCopy: false, isAccessory: true);
+            if (status != null) _viewModel.StatusText = status;
+        }
 
         private async void OnSaveSetupTemplateClicked(object? sender, RoutedEventArgs e)
         {

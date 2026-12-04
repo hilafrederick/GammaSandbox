@@ -247,6 +247,7 @@ struct CustomEnvironmentObjectConfig {
     std::string id = "";
     std::string name = "";
     bool enabled = true;
+    bool accessory_object = false;
     std::string shape = "cylinder";
     std::string material = "G4_Pb";
     double radius_mm = 0.0;
@@ -418,6 +419,7 @@ struct CustomEnvironmentObjectConfig {
     // Geometry, dimensions, material, and transform comparison (explicitly excludes cosmetic id/name).
     bool operator==(const CustomEnvironmentObjectConfig& o) const {
         return enabled == o.enabled &&
+               accessory_object == o.accessory_object &&
                NormalizedShape() == o.NormalizedShape() &&
                material == o.material &&
                NearVal(radius_mm, o.radius_mm) &&
@@ -1190,6 +1192,7 @@ struct SimConfig {
                         if (item.has("id")) obj.id = item["id"].get_string(obj.id);
                         if (item.has("name")) obj.name = item["name"].get_string(obj.name);
                         if (item.has("enabled")) obj.enabled = item["enabled"].get_bool(obj.enabled);
+                        if (item.has("accessory_object")) obj.accessory_object = item["accessory_object"].get_bool(obj.accessory_object);
                         if (item.has("shape")) obj.shape = item["shape"].get_string(obj.shape);
                         if (item.has("material")) obj.material = item["material"].get_string(obj.material);
                         if (item.has("radius_mm")) obj.radius_mm = item["radius_mm"].get_double(obj.radius_mm);

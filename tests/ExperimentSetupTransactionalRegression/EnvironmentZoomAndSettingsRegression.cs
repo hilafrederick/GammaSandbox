@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using GammaSandbox.Models;
+using GammaSandbox.Services;
 using GammaSandbox.ViewModels;
 using GammaSandbox.Views;
 
@@ -16,6 +17,8 @@ internal static class EnvironmentZoomAndSettingsRegression
     {
         Console.WriteLine("Running EnvironmentZoomAndSettingsRegression...");
         CheckMergedShieldPresetAndToggle();
+        CheckPresetObjectCleanup();
+        CheckIdealVacuumTemplate();
         CheckCavityHeightAndCountingRoomDimensions();
         CheckGeometryOverlapValidationAndPreviewConsistency();
         CheckSchematicAnd3DZoomOutForLargeRoom();
@@ -24,12 +27,15 @@ internal static class EnvironmentZoomAndSettingsRegression
 
     private static void CheckMergedShieldPresetAndToggle()
     {
-        Require(EnvironmentPresetLibrary.Presets.Count == 3,
-            $"Expected 3 merged environment presets (bare, lead_shield, counting_room), got {EnvironmentPresetLibrary.Presets.Count}");
+        Require(EnvironmentPresetLibrary.Presets.Take(3).Select(p => p.Id).SequenceEqual(
+                new[] { "bare", "lead_shield", "counting_room" }) && EnvironmentPresetLibrary.Presets.Count == 4,
+            "The three environment presets must retain their original indices");
 
         var vm = new MainViewModel();
-        vm.SelectedEnvironmentPresetIndex = 1; // Lead Shield Castle (Graded Pb / Sn / Cu default)
+        vm.SelectedEnvironmentPresetIndex = 1; // Cylindrical lead castle
         Require(vm.EnvironmentPresetId == "lead_shield", "Preset 1 must be lead_shield");
+        Require(vm.SelectedEnvironmentPreset.Name == "Lead Shield Castle (Cylindrical, Pb / Sn / Cu)",
+            "The lead_shield preset must display the cylindrical castle name");
         Require(vm.IsShieldEnclosure, "lead_shield must enable shield enclosure");
         Require(vm.IsGradedShieldEnabled, "Graded shield must be enabled by default on Lead Shield Castle");
         Require(vm.HasLinerLayers, "HasLinerLayers must be true when graded shield is default-enabled");
@@ -72,6 +78,68 @@ internal static class EnvironmentZoomAndSettingsRegression
                 && Math.Abs(vm.EnvironmentCopperThicknessMm - 1.0) < 1e-4
                 && Math.Abs(vm.EnvironmentCavityHeightMm - 350.0) < 1e-4,
             "Resetting lead_shield must restore default cavity height and re-enable default graded shield");
+    }
+
+    private static void CheckPresetObjectCleanup()
+    {
+        var vm = new MainViewModel();
+        int caveIndex = EnvironmentPresetLibrary.ResolvePresetIndex(EnvironmentPresetLibrary.LeadBrickCaveId);
+        int plateIndex = EnvironmentAccessoryLibrary.IndexOf(EnvironmentSetupLayout.AttenuationPlate);
+        vm.SelectedEnvironmentPresetIndex = caveIndex;
+        Require(vm.EnvironmentCustomObjects.Count == 18 && vm.EnvironmentCustomObjects.All(obj => obj.IsPresetObject)
+                && vm.EnvironmentPhysicsNote.Contains("Roof brick", StringComparison.Ordinal),
+            "The active cave must own its fitted bricks and describe its removable roof");
+
+        var manual = new EnvironmentCustomObject
+        {
+            Id = "manual-block", Name = "Manual block", Shape = EnvironmentObjectShapes.Box, MaterialId = "G4_Al",
+            SizeXMm = 10, SizeYMm = 10, SizeZMm = 10, XMm = 400, ZMm = 100
+        };
+        vm.EnvironmentCustomObjects.Add(manual);
+        var service = new SetupTemplateService();
+        var saved = service.Deserialize(service.Serialize(vm.ExportSetupTemplate(SetupTemplateScope.Environment, "Cave with a manual block")));
+        var restored = new MainViewModel();
+        Require(restored.ApplySetupTemplate(saved).Succeeded && restored.SelectedEnvironmentPresetIndex == caveIndex,
+            "The template must restore its preset selection and object ownership");
+        Require(restored.ApplyEnvironmentAccessorySelection(plateIndex).Succeeded
+                && restored.EnvironmentCustomObjects.Count(obj => obj.IsPresetObject && obj.IsAccessoryObject) == 2
+                && restored.EnvironmentCustomObjects.Count(obj => obj.IsPresetObject && !obj.IsAccessoryObject) == 18
+                && restored.EnvironmentCustomObjects.Count(obj => !obj.IsPresetObject && obj.FullEquals(manual)) == 1
+                && restored.SelectedEnvironmentAccessory.Description.Contains("Narrow-Beam Aperture", StringComparison.Ordinal),
+            "Adding a plate must keep the cave and the manual object");
+
+        foreach (int baseIndex in new[] { 0, 1, 2 })
+        {
+            restored.SelectedEnvironmentPresetIndex = caveIndex;
+            Require(restored.EnvironmentCustomObjects.Count(obj => obj.IsPresetObject && !obj.IsAccessoryObject) == 18,
+                "Reapplying the cave must fit its bricks around the accessory");
+            restored.SelectedEnvironmentPresetIndex = baseIndex;
+            double expectedTilt = restored.IsCountingRoom ? 90 : 0;
+            Require(restored.SelectedEnvironmentPresetIndex == baseIndex && restored.DetectorTiltThetaDeg == expectedTilt
+                    && restored.EnvironmentCustomObjects.Count == 3
+                    && restored.EnvironmentCustomObjects.Single(obj => !obj.IsPresetObject).FullEquals(manual)
+                    && EnvironmentObjectGeometry.FindOverlaps(restored, EnvironmentGeometrySolver.Compute(restored)).Count == 0,
+                "Switching to a catalog enclosure must remove only the bricks and keep the room horizontal or bare/castle upright with a clear fit");
+        }
+        Require(restored.DisplayEnvironmentPresets.Select(p => p.Id).SequenceEqual(new[] { "bare", "counting_room", EnvironmentPresetLibrary.LeadBrickCaveId, "lead_shield" }),
+            "DisplayEnvironmentPresets must group bare and counting room before lead enclosures");
+        Require(restored.ApplyEnvironmentAccessorySelection(0).Succeeded && restored.DetectorTiltThetaDeg == 90
+                && restored.EnvironmentCustomObjects.Single().FullEquals(manual),
+            "Removing the room accessory restores the bench tilt and keeps the manual object");
+    }
+
+    private static void CheckIdealVacuumTemplate()
+    {
+        var vm = new MainViewModel { SurroundingsMode = "vacuum_chamber" };
+        var service = new SetupTemplateService();
+        var document = service.Deserialize(service.Serialize(vm.ExportSetupTemplate(SetupTemplateScope.Environment, "Ideal Vacuum")));
+        var restored = new MainViewModel();
+        Require(restored.ApplySetupTemplate(document).Succeeded, "The Ideal Vacuum environment must round-trip");
+        var config = restored.CreateEnvironmentConfig();
+        Require(config.Preset == "bare" && config.Surroundings == "vacuum_chamber"
+                && config.Atmosphere == "vacuum" && restored.AtmosphereDisplayName == "Ideal Vacuum"
+                && restored.AvailableSurroundings.Single(s => s.Id == "vacuum_chamber").Name == "Ideal Vacuum",
+            "Round-trip must preserve the vacuum IDs while displaying Ideal Vacuum");
     }
 
     private static void CheckCavityHeightAndCountingRoomDimensions()

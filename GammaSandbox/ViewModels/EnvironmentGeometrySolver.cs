@@ -204,6 +204,38 @@ namespace GammaSandbox.ViewModels
             double zTableTop;
             double zContentTop = Math.Max(zWorldMax, isShield ? zShieldTop : zWorldMax);
 
+            bool hasAccessoryBounds = false;
+            double accMinX = 0.0, accMaxX = 0.0;
+            double accMinY = 0.0, accMaxY = 0.0;
+            double accMinZ = 0.0, accMaxZ = 0.0;
+            if (vm.EnvironmentCustomObjects != null)
+            {
+                foreach (var obj in vm.EnvironmentCustomObjects)
+                {
+                    if (obj is not { IsEnabled: true, IsPresetObject: true, IsAccessoryObject: true }) continue;
+                    var bounds = EnvironmentObjectGeometry.GetCustomObjectBounds(obj);
+                    if (!hasAccessoryBounds)
+                    {
+                        hasAccessoryBounds = true;
+                        accMinX = bounds.Min.X;
+                        accMaxX = bounds.Max.X;
+                        accMinY = bounds.Min.Y;
+                        accMaxY = bounds.Max.Y;
+                        accMinZ = bounds.Min.Z;
+                        accMaxZ = bounds.Max.Z;
+                    }
+                    else
+                    {
+                        accMinX = Math.Min(accMinX, bounds.Min.X);
+                        accMaxX = Math.Max(accMaxX, bounds.Max.X);
+                        accMinY = Math.Min(accMinY, bounds.Min.Y);
+                        accMaxY = Math.Max(accMaxY, bounds.Max.Y);
+                        accMinZ = Math.Min(accMinZ, bounds.Min.Z);
+                        accMaxZ = Math.Max(accMaxZ, bounds.Max.Z);
+                    }
+                }
+            }
+
             if (isShield)
             {
                 zTableTop = zShieldBot - 1.0;
@@ -216,6 +248,12 @@ namespace GammaSandbox.ViewModels
             else
             {
                 zTableTop = zWorldMin - 2.0;
+            }
+
+            if (!isShield && hasAccessoryBounds)
+            {
+                zTableTop = Math.Min(zTableTop, accMinZ - 2.0);
+                zContentTop = Math.Max(zContentTop, accMaxZ);
             }
 
             double zTableBot = zTableTop - Math.Max(0.0, tTable);
@@ -232,10 +270,22 @@ namespace GammaSandbox.ViewModels
             {
                 effectiveTableLengthX = Math.Max(tableLengthX, lCryst + Math.Max(0.0, standoff) + 300.0);
             }
+            if (!isShield && hasAccessoryBounds)
+            {
+                double xLo = Math.Min(tableCenterX - 0.5 * effectiveTableLengthX, accMinX - 50.0);
+                double xHi = Math.Max(tableCenterX + 0.5 * effectiveTableLengthX, accMaxX + 50.0);
+                tableCenterX = 0.5 * (xLo + xHi);
+                effectiveTableLengthX = xHi - xLo;
+                double halfY = Math.Max(Math.Abs(accMinY), Math.Abs(accMaxY)) + 50.0;
+                effectiveTableWidthY = Math.Max(effectiveTableWidthY, 2.0 * halfY);
+            }
 
             double minHalfX = Math.Abs(tableCenterX) + effectiveTableLengthX / 2.0 + TableToRoomClearanceMm;
             double minHalfY = effectiveTableWidthY / 2.0 + TableToRoomClearanceMm;
-            double radialContentOuter = isShield ? Math.Max(rShieldOuter, rWorldMax) : rWorldMax;
+            double accRadialOuter = (!isShield && hasAccessoryBounds)
+                ? Math.Max(Math.Max(Math.Abs(accMinX), Math.Abs(accMaxX)), Math.Max(Math.Abs(accMinY), Math.Abs(accMaxY)))
+                : 0.0;
+            double radialContentOuter = Math.Max(isShield ? Math.Max(rShieldOuter, rWorldMax) : rWorldMax, accRadialOuter);
             double minRoomWallDist = Math.Max(Math.Max(minHalfX, minHalfY), radialContentOuter + TableToRoomClearanceMm);
             double minCeilingHeight = (zContentTop - zFloor) + AssemblyToCeilingClearanceMm;
 

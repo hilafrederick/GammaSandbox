@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Avalonia;
@@ -26,10 +27,311 @@ internal static class SetupTemplateUiRegression
         CheckTemplateApplyPreviewValidationAndCancelVsSave();
         CheckConflictResolutionAndInvalidApplyNoMutation();
         CheckHeaderLibraryScopeFilteringCrudAndEditLock();
+        CheckEnvironmentPresetSelector();
+        CheckMainWindowEnvironmentPresetsMenu();
         CheckSharedLibraryTemplates();
         CheckSharedFileOpening();
         CheckMainWindowFileMenuAndPickerHelpers();
         Console.WriteLine("SetupTemplateUiRegression passed.");
+    }
+
+    private static void CheckEnvironmentPresetSelector()
+    {
+        var liveVm = new MainViewModel();
+        ConfigureEnvironmentSetupTarget(liveVm, "nai-2x2", "point_disk", tilt: 0);
+        var workspaceMaterial = liveVm.CustomMaterials.First().Clone();
+        workspaceMaterial.Id = "measurement_workspace_material";
+        workspaceMaterial.Name = "Measurement workspace material";
+        liveVm.CustomMaterials.Add(workspaceMaterial);
+        var liveBefore = liveVm.CreateConfigurationSnapshot();
+
+        var dialog = new ExperimentSetupDialog(liveVm, SetupSection.Environment);
+        try
+        {
+            dialog.Show();
+            Dispatcher.UIThread.RunJobs();
+            var selector = dialog.FindControl<ComboBox>("EnvironmentPresetComboBox")!;
+            var presets = selector.Items.OfType<EnvironmentPreset>().ToArray();
+            var accessories = dialog.FindControl<ComboBox>("EnvironmentAccessoryComboBox")!;
+            var options = accessories.Items.OfType<EnvironmentAccessoryOption>().ToArray();
+            Require(presets.Select(preset => preset.Id).SequenceEqual(new[] { "bare", "counting_room", "lead_brick_cave", "lead_shield" })
+                    && options.Select(option => option.Id).SequenceEqual(new[] { "none", "attenuation-plate", "low-energy-filter", "backscatter-block" })
+                    && selector.GetLogicalAncestors().OfType<TabItem>().Any(tab => tab.Name == "EnvironmentTab"),
+                "The Environment tab must expose four enclosures in UI order and four accessory choices");
+            var templatesBar = dialog.FindControl<Border>("UserTemplatesBar")!;
+            Require(templatesBar.Child is Grid { RowDefinitions.Count: 2 } && dialog.FindControl<ItemsControl>("MeasurementStartersList") == null,
+                "User Templates must have two rows and no duplicate environment presets");
+
+            var service = new SetupTemplateService();
+            var vm = dialog.WorkingViewModel;
+            var choices = new[] { (Selector: selector, Index: 2, Template: presets[2].Template!) }
+                .Concat(options.Skip(1).Select((option, index) => (Selector: accessories, Index: index + 1, Template: option.Template!)));
+            foreach (var (picker, index, starter) in choices)
+            {
+                accessories.SelectedIndex = 0;
+                selector.SelectedIndex = 0;
+                vm.StandoffDistanceMm = 0.5;
+                var before = vm.ExportSetupTemplate(SetupTemplateScope.FullSetup, "Before apply");
+                picker.SelectedIndex = index;
+                Dispatcher.UIThread.RunJobs();
+                string status = dialog.FindControl<TextBlock>("ValidationStatus")!.Text!;
+                Require(dialog.FindControl<Button>("SaveButton")!.IsEnabled, $"{starter.Name} must produce a valid setup: {status}");
+                CheckEnvironmentApply(starter, before, vm, status);
+                Require(vm.CustomMaterials.Any(material => material.Id == workspaceMaterial.Id),
+                    $"{starter.Name} must preserve workspace materials");
+                Require(!liveVm.CreateConfigurationSnapshot().HasAnyChanges(liveBefore),
+                    $"{starter.Name} must stay buffered until Save");
+
+                foreach (var obj in vm.EnvironmentCustomObjects)
+                {
+                    vm.SelectedCustomObject = obj;
+                    Require(!vm.HasUnresolvedCustomObjectMaterial && vm.SelectedCustomObjectMaterialItem?.Id == obj.MaterialId,
+                        $"{obj.Name} must resolve its material in the editor");
+                }
+
+                CheckMeasurementGeometry(starter, vm);
+                CheckMeasurementPreviews(starter, vm);
+
+                var exported = vm.ExportSetupTemplate(SetupTemplateScope.FullSetup, starter.Name);
+                var restored = new MainViewModel();
+                Require(exported.Environment?.FitToAssembly == null
+                        && restored.ApplySetupTemplate(service.Deserialize(service.Serialize(exported))).Succeeded
+                        && !restored.CreateConfigurationSnapshot().HasGeometryChanges(vm.CreateConfigurationSnapshot())
+                        && restored.EnvironmentCustomObjects.Count == vm.EnvironmentCustomObjects.Count
+                        && restored.EnvironmentCustomObjects.Zip(vm.EnvironmentCustomObjects).All(pair => pair.First.FullEquals(pair.Second)),
+                    $"{starter.Name} must round-trip the entire measurement geometry");
+            }
+
+            liveVm.CommitConfigurationFromWorkingCopy(vm);
+            Require(!liveVm.CreateConfigurationSnapshot().HasAnyChanges(vm.CreateConfigurationSnapshot()),
+                "Saving must commit the fitted geometry and any standoff adjustment together");
+
+            accessories.SelectedIndex = 1;
+            var aperture = dialog.FindControl<CheckBox>("NarrowBeamApertureCheckBox")!;
+            double beforeAperture = vm.StandoffDistanceMm;
+            aperture.IsChecked = true;
+            aperture.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(vm.NarrowBeamApertureEnabled && vm.StandoffDistanceMm > beforeAperture,
+                "The narrow-beam option must fit its aperture and increase standoff when necessary");
+            const int caveIndex = 2;
+            foreach (int destination in new[] { 0, 1, 3 })
+            {
+                selector.SelectedIndex = caveIndex;
+                Require(vm.EnvironmentCustomObjects.Count(obj => !obj.IsAccessoryObject) >= 18,
+                    "Selecting the brick cave must install its fitted bricks around the accessory");
+                selector.SelectedIndex = destination;
+                var expectedPreset = presets[destination];
+                Require(vm.EnvironmentPresetId == expectedPreset.Id && vm.NarrowBeamApertureEnabled
+                        && vm.EnvironmentCustomObjects.Count == 2 && vm.EnvironmentCustomObjects.All(obj => obj.IsAccessoryObject)
+                        && (!vm.IsCountingRoom || vm.DetectorTiltThetaDeg == 90)
+                        && EnvironmentObjectGeometry.FindOverlaps(vm, EnvironmentGeometrySolver.Compute(vm)).Count == 0,
+                    "The selector must remove the cave while keeping the aperture and plate clear in each enclosure");
+            }
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    private static void ConfigureEnvironmentSetupTarget(MainViewModel vm, string detector, string sourceGeometry, double tilt)
+    {
+        vm.SelectedDetectorPresetId = detector;
+        vm.SelectedNuclideIndex = vm.Nuclides.ToList().FindIndex(n => n.Id == "Eu152");
+        vm.ActivityKBq = 23;
+        vm.SourceGeometry = sourceGeometry;
+        vm.SourceXMm = 4;
+        vm.SourceYMm = -6;
+        vm.DetectorXMm = 24;
+        vm.DetectorYMm = -13;
+        vm.DetectorZMm = 25;
+        vm.DetectorTiltThetaDeg = tilt;
+        vm.DetectorAzimuthPhiDeg = 71;
+        vm.StandoffDistanceMm = 0.5;
+        vm.Threads = Math.Min(2, vm.MaxProcessors);
+        vm.MaxEnergyKeV = 3500;
+        vm.TotalEvents = 37_500;
+        vm.Seed = 7630;
+        vm.EmConstructorIndex = 1;
+    }
+
+    private static void CheckEnvironmentApply(SetupTemplateDocument setup, SetupTemplateDocument before, MainViewModel vm, string status)
+    {
+        bool adjusted = setup.Id is "attenuation-plate" or "low-energy-filter";
+        Require(status.Contains(setup.Name, StringComparison.Ordinal)
+                && status.Contains("Source standoff increased", StringComparison.Ordinal) == adjusted,
+            $"Applying {setup.Name} must report success and any standoff adjustment: {status}");
+        if (adjusted)
+        {
+            Require(vm.StandoffDistanceMm > before.Source!.StandoffDistanceMm, $"{setup.Name} must clear the tight source gap");
+            before.Source.StandoffDistanceMm = vm.StandoffDistanceMm;
+        }
+        var after = vm.ExportSetupTemplate(SetupTemplateScope.FullSetup, "After apply");
+        Require(Same(before.Source, after.Source) && Same(before.Detector, after.Detector)
+                && Same(before.Physics, after.Physics) && Same(before.Acquisition, after.Acquisition),
+            $"{setup.Name} must preserve the source, detector, physics, and acquisition beyond any standoff adjustment");
+        bool correctSelection = setup.Environment!.FitToAssembly == EnvironmentSetupLayout.LeadBrickCave
+            ? vm.SelectedEnvironmentPreset.Id == EnvironmentPresetLibrary.LeadBrickCaveId
+            : vm.SelectedEnvironmentAccessory.Id == setup.Id;
+        Require(correctSelection && vm.SelectedThreadOption?.Threads == vm.Threads && vm.EnvironmentCustomObjects.Count > 0
+                && vm.EnvironmentCustomObjects.All(obj => obj.IsPresetObject && obj.RotXDeg == 0 && obj.RotYDeg == vm.DetectorTiltThetaDeg
+                    && obj.RotZDeg == vm.DetectorAzimuthPhiDeg)
+                && EnvironmentObjectGeometry.FindOverlaps(vm, EnvironmentGeometrySolver.Compute(vm)).Count == 0,
+            $"{setup.Name} must place valid objects in the detector frame with no overlaps");
+
+        static bool Same<T>(T before, T after) => JsonNode.DeepEquals(
+            JsonSerializer.SerializeToNode(before), JsonSerializer.SerializeToNode(after));
+    }
+
+    private static void CheckMeasurementGeometry(SetupTemplateDocument starter, MainViewModel vm)
+    {
+        if (starter.Id == "lead-brick-cave")
+        {
+            var bricks = vm.EnvironmentCustomObjects;
+            Require(!vm.IsShieldEnclosure && bricks.Count == 18
+                    && bricks.All(brick => brick.IsEnabled && brick.Shape == EnvironmentObjectShapes.Box && brick.MaterialId == "G4_Pb"),
+                "The cave must use 18 individual lead bricks around the source and detector");
+            Require(bricks.Count(brick => brick.Id.StartsWith("floor_", StringComparison.Ordinal) && brick.SizeZMm == 50) == 5
+                    && bricks.Count(brick => brick.Name.StartsWith("Roof brick", StringComparison.Ordinal) && brick.SizeZMm == 50) == 5
+                    && bricks.Count(brick => brick.Id.StartsWith("wall_course_", StringComparison.Ordinal)
+                        && brick.SizeZMm == 100 && Math.Min(brick.SizeXMm, brick.SizeYMm) == 50) == 8,
+                "The cave must have 50 mm floor, wall, and removable roof bricks");
+            return;
+        }
+
+        var target = vm.EnvironmentCustomObjects.Single(obj => obj.IsEnabled);
+        var (detectorBounds, sourceBounds) = EnvironmentObjectGeometry.GetDetectorLocalAssemblyBounds(vm);
+        var rotation = EnvironmentObjectGeometry.Mat3.FromYThenZDeg(vm.DetectorTiltThetaDeg, vm.DetectorAzimuthPhiDeg);
+        var center = rotation.TransformTranspose(new EnvironmentObjectGeometry.Vec3(
+            target.XMm - vm.DetectorXMm, target.YMm - vm.DetectorYMm, target.ZMm - vm.DetectorZMm));
+        double nearFace = center.Z - target.SizeZMm / 2;
+        double farFace = center.Z + target.SizeZMm / 2;
+        if (starter.Id == "backscatter-block")
+        {
+            Require(target.MaterialId == "G4_WATER" && Math.Abs(nearFace - sourceBounds.Max.Z - 12) < 1e-6
+                    && Math.Abs(center.X - vm.SourceXMm) < 1e-6 && Math.Abs(center.Y - vm.SourceYMm) < 1e-6,
+                "The water phantom must sit behind the offset source with 12 mm of clearance");
+            vm.SelectedCustomObject = target;
+            foreach (var material in new[] { "G4_PLEXIGLASS", "G4_Al", "G4_Fe", "Custom_StainlessSteel_304", "G4_Cu", "G4_Sn", "G4_Pb", "G4_W", "G4_WATER" })
+            {
+                vm.SelectedCustomObjectMaterialItem = vm.AvailableCustomObjectMaterialOptions.Single(option => option.Id == material);
+                Require(target.MaterialId == material && !vm.HasUnresolvedCustomObjectMaterial,
+                    $"Backscatter experiment must support material {material}");
+            }
+            return;
+        }
+
+        Require(nearFace > detectorBounds.Max.Z && farFace < sourceBounds.Min.Z,
+            $"{starter.Name} must fit between the entrance window and the source");
+    }
+
+    private static void CheckMeasurementPreviews(SetupTemplateDocument starter, MainViewModel vm)
+    {
+        var schematic = new DetectorSchematicControl { DataContext = vm };
+        var eventDisplay = new EventDisplay3DControl { DataContext = vm };
+        schematic.ResetView();
+        eventDisplay.ResetView();
+        var withSchematicObject = RenderMeasurementPreview(schematic);
+        var withEventDisplayObject = RenderMeasurementPreview(eventDisplay);
+
+        if (starter.Id == "lead-brick-cave")
+        {
+            var roof = vm.EnvironmentCustomObjects.Where(obj => obj.Id.StartsWith("roof_", StringComparison.Ordinal)).ToArray();
+            foreach (var brick in roof) brick.IsEnabled = false;
+            Require(roof.Length == 5 && EnvironmentObjectGeometry.FindOverlaps(vm, EnvironmentGeometrySolver.Compute(vm)).Count == 0,
+                "The open-top lead brick cave must have zero overlaps");
+            Require(!withSchematicObject.SequenceEqual(RenderMeasurementPreview(schematic))
+                    && !withEventDisplayObject.SequenceEqual(RenderMeasurementPreview(eventDisplay)),
+                "Removing the cave roof must update both previews");
+            foreach (var brick in roof) brick.IsEnabled = true;
+        }
+
+        schematic.ShowCustomEnvironmentObjects = false;
+        eventDisplay.ShowCustomEnvironmentObjects = false;
+        Require(!withSchematicObject.SequenceEqual(RenderMeasurementPreview(schematic))
+                && !withEventDisplayObject.SequenceEqual(RenderMeasurementPreview(eventDisplay)),
+            $"{starter.Name} must change the rendered 2D and 3D previews when its objects are visible");
+    }
+
+    private static void CheckMainWindowEnvironmentPresetsMenu()
+    {
+        var window = new GammaSandbox.MainWindow();
+        try
+        {
+            var vm = (MainViewModel)window.DataContext!;
+            ConfigureEnvironmentSetupTarget(vm, "hpge-bulletized", "cylinder_vial", tilt: 53);
+            var workspaceMaterial = vm.CustomMaterials.First().Clone();
+            workspaceMaterial.Id = "measurement_menu_material";
+            workspaceMaterial.Name = "Measurement menu material";
+            vm.CustomMaterials.Add(workspaceMaterial);
+
+            var menu = window.FindControl<MenuItem>("EnvironmentPresetsMenuItem")!;
+            var accessoryMenu = window.FindControl<MenuItem>("EnvironmentAccessoriesMenuItem")!;
+            Require(Equals(menu.Header, "_Enclosure Presets") && menu.GetLogicalParent() is MenuItem { Header: "_Environment" }
+                    && ReferenceEquals(menu.GetLogicalParent(), accessoryMenu.GetLogicalParent())
+                    && window.FindControl<MenuItem>("MeasurementStartersMenuItem") == null,
+                "The Environment menu must present separate sibling submenus");
+            var items = menu.Items.OfType<MenuItem>().ToArray();
+            var insertItems = accessoryMenu.Items.OfType<MenuItem>().ToArray();
+            Require(items.Select(item => item.Tag as string).SequenceEqual(new[] { "bare", "counting_room", "lead_brick_cave", "lead_shield" })
+                    && insertItems.Select(item => ((EnvironmentAccessoryOption)item.Tag!).Id)
+                        .SequenceEqual(new[] { "none", "attenuation-plate", "low-energy-filter", "backscatter-block" }),
+                "The two menus must expose the same choices in UI order as the Environment tab");
+
+            vm.IsRunning = true;
+            Require(!menu.IsEnabled && !accessoryMenu.IsEnabled && insertItems.All(item => !item.IsEnabled), "Environment actions must disable while running");
+            insertItems[1].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Require(vm.EnvironmentCustomObjects.Count == 0, "A blocked menu action must leave the live setup unchanged");
+            vm.IsRunning = false;
+            Require(menu.IsEnabled && accessoryMenu.IsEnabled && insertItems.All(item => item.IsEnabled), "Environment actions must re-enable when idle");
+
+            foreach (var item in insertItems.Skip(1))
+            {
+                var starter = ((EnvironmentAccessoryOption)item.Tag!).Template!;
+                vm.StandoffDistanceMm = 0.5;
+                var before = vm.ExportSetupTemplate(SetupTemplateScope.FullSetup, "Before apply");
+                item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                CheckEnvironmentApply(starter, before, vm, vm.StatusText);
+                Require(vm.CustomMaterials.Any(material => material.Id == workspaceMaterial.Id),
+                    $"The {starter.Name} menu action must preserve workspace materials");
+            }
+
+            items[1].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Require(vm.IsCountingRoom && vm.DetectorTiltThetaDeg == 90 && vm.SelectedEnvironmentAccessory.Id == "backscatter-block"
+                    && EnvironmentObjectGeometry.FindOverlaps(vm, EnvironmentGeometrySolver.Compute(vm)).Count == 0,
+                "The room menu item must fit its retained accessory horizontally on the table without overlaps");
+            insertItems[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Require(vm.DetectorTiltThetaDeg == 90 && vm.EnvironmentCustomObjects.Count == 0,
+                "Removing the room accessory must preserve the sideways room orientation");
+            foreach (int destination in new[] { 0, 3 })
+            {
+                items[2].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Require(vm.DetectorTiltThetaDeg == 0 && vm.EnvironmentCustomObjects.Count >= 18,
+                    "The cave menu item must reset the tilt and install the fitted bricks");
+                items[destination].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                string expectedId = (string)items[destination].Tag!;
+                Require(vm.EnvironmentPresetId == expectedId && vm.EnvironmentCustomObjects.Count == 0
+                        && EnvironmentObjectGeometry.FindOverlaps(vm, EnvironmentGeometrySolver.Compute(vm)).Count == 0,
+                    "The menu must cleanly switch from the cave to Bare or Lead Shield Castle");
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static byte[] RenderMeasurementPreview(Control control)
+    {
+        var size = new Size(800, 600);
+        control.Measure(size);
+        control.Arrange(new Rect(size));
+        using var target = new RenderTargetBitmap(new PixelSize(800, 600), new Vector(96, 96));
+        target.Render(control);
+        using var stream = new MemoryStream();
+        target.Save(stream);
+        return stream.ToArray();
     }
 
     private static void CheckTemplateApplyPreviewValidationAndCancelVsSave()

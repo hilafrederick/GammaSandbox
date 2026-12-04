@@ -117,6 +117,14 @@ public sealed class EnvironmentCustomObject : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    [JsonPropertyName("preset_object")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsPresetObject { get; set; }
+
+    [JsonPropertyName("accessory_object")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsAccessoryObject { get; set; }
+
     [JsonPropertyName("id")]
     public string Id
     {
@@ -377,6 +385,8 @@ public sealed class EnvironmentCustomObject : INotifyPropertyChanged
 
     public EnvironmentCustomObject Clone() => new()
     {
+        IsPresetObject = IsPresetObject,
+        IsAccessoryObject = IsAccessoryObject,
         _id = _id,
         _name = _name,
         _isEnabled = _isEnabled,
@@ -451,7 +461,7 @@ public sealed class EnvironmentCustomObject : INotifyPropertyChanged
         if (other is null) return false;
         if (ReferenceEquals(this, other)) return true;
 
-        return _isEnabled == other._isEnabled &&
+        return IsPresetObject == other.IsPresetObject && IsAccessoryObject == other.IsAccessoryObject && _isEnabled == other._isEnabled &&
                string.Equals(_id, other._id, StringComparison.Ordinal) &&
                string.Equals(_name, other._name, StringComparison.Ordinal) &&
                string.Equals(_colorHex, other._colorHex, StringComparison.Ordinal) &&

@@ -1591,14 +1591,18 @@ public partial class EventDisplay3DControl
 
     private static void BakeCustomEnvironmentObjectsFacets(CachedStaticScene scene, MainViewModel vm)
     {
+        var overlapping = vm.GetGeometryWarningSummary().OverlappingCustomObjects;
         foreach (var obj in vm.EnvironmentCustomObjects)
         {
             if (obj == null || !obj.IsEnabled || !HasRenderableShape(obj, out string shape)) continue;
 
+            bool isOverlap = overlapping.Contains(obj);
             Matrix4x4 transform = BuildCustomObjectTransformMatrix(obj);
             Color raw = ResolveCustomObjectBaseColor(obj);
-            byte fillAlpha = raw.A < 255 ? raw.A : (byte)85;
-            Color fillColor = Color.FromArgb(fillAlpha, raw.R, raw.G, raw.B);
+            byte fillAlpha = isOverlap ? (byte)115 : (raw.A < 255 ? raw.A : (byte)85);
+            Color fillColor = isOverlap
+                ? Color.FromArgb(fillAlpha, 239, 68, 68)
+                : Color.FromArgb(fillAlpha, raw.R, raw.G, raw.B);
 
             switch (shape)
             {
@@ -2019,7 +2023,9 @@ public partial class EventDisplay3DControl
         float zFloor = env.ZFloor;
         float zCeiling = env.ZCeiling;
 
-        var tablePen = MakePalettePenKey(vm, Color.FromArgb(160, 148, 163, 184), 1.2);
+        var tablePen = env.HasTableOverlap
+            ? MakePalettePenKey(vm, Color.FromArgb(235, 239, 68, 68), 1.8)
+            : MakePalettePenKey(vm, Color.FromArgb(160, 148, 163, 184), 1.2);
         BakeBoxWireframe(scene, env.XTableMin, env.XTableMax, env.YTableMin, env.YTableMax, env.ZTableBot, env.ZTableTop, tablePen, null, 2);
 
         if (env.ZTableBot > zFloor + 1.0f)
@@ -2044,7 +2050,9 @@ public partial class EventDisplay3DControl
             scene.WireSegments.Add(new CachedWorldSegment(new Vector3(-dRoom, g, zFloor), new Vector3(dRoom, g, zFloor), seamPen, 2));
         }
 
-        var framePen = MakePalettePenKey(vm, Color.FromArgb(75, 148, 163, 184), 1.0, dashed: true);
+        var framePen = (env.HasRoomWallOverlap || env.HasRoomCeilingOverlap)
+            ? MakePalettePenKey(vm, Color.FromArgb(220, 239, 68, 68), 1.6, dashed: true)
+            : MakePalettePenKey(vm, Color.FromArgb(75, 148, 163, 184), 1.0, dashed: true);
         Vector3 cSW_bot = new(-dRoom, -dRoom, zFloor), cSW_top = new(-dRoom, -dRoom, zCeiling);
         Vector3 cSE_bot = new(dRoom, -dRoom, zFloor), cSE_top = new(dRoom, -dRoom, zCeiling);
         Vector3 cNE_bot = new(dRoom, dRoom, zFloor), cNE_top = new(dRoom, dRoom, zCeiling);
@@ -2062,14 +2070,20 @@ public partial class EventDisplay3DControl
 
     private void BakeCustomEnvironmentObjectsWireframes(CachedStaticScene scene, MainViewModel vm)
     {
+        var overlapping = vm.GetGeometryWarningSummary().OverlappingCustomObjects;
         foreach (var obj in vm.EnvironmentCustomObjects)
         {
             if (obj == null || !obj.IsEnabled || !HasRenderableShape(obj, out string shape)) continue;
 
+            bool isOverlap = overlapping.Contains(obj);
             Matrix4x4 transform = BuildCustomObjectTransformMatrix(obj);
             Color raw = ResolveCustomObjectBaseColor(obj);
-            var edgePen = MakePalettePenKey(vm, Color.FromArgb(205, raw.R, raw.G, raw.B), 1.3);
-            var innerPen = MakePalettePenKey(vm, Color.FromArgb(145, raw.R, raw.G, raw.B), 1.0, dashed: true);
+            var edgePen = isOverlap
+                ? MakePalettePenKey(vm, Color.FromArgb(240, 239, 68, 68), 2.0)
+                : MakePalettePenKey(vm, Color.FromArgb(205, raw.R, raw.G, raw.B), 1.3);
+            var innerPen = isOverlap
+                ? MakePalettePenKey(vm, Color.FromArgb(180, 239, 68, 68), 1.3, dashed: true)
+                : MakePalettePenKey(vm, Color.FromArgb(145, raw.R, raw.G, raw.B), 1.0, dashed: true);
 
             switch (shape)
             {

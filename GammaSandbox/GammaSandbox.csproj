@@ -7,7 +7,7 @@
     <ApplicationIcon>Assets\gammasandbox_logo.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <SatelliteResourceLanguages>en-US</SatelliteResourceLanguages>
-    <Version>1.0.0-alpha.3</Version>
+    <Version>1.0.0-alpha.4</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -30,10 +30,13 @@
     <InternalsVisibleTo Include="ExperimentSetupTransactionalRegression" />
     <InternalsVisibleTo Include="DetectorLibraryRegression" />
     <InternalsVisibleTo Include="EnvironmentCustomObjectsRegression" />
+    <InternalsVisibleTo Include="SetupTemplateRegression" />
   </ItemGroup>
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" Exclude="Assets\gammasandbox_logo.png" />
+    <EmbeddedResource Include="data\measurement-starters\*.gsx.json"
+                      LogicalName="GammaSandbox.MeasurementStarters.%(Filename)%(Extension)" />
     <None Update="data\radionuclides.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

@@ -7,8 +7,91 @@ namespace GammaSandbox.ViewModels;
 
 public sealed record ConfigurationIssue(SetupSection Section, string Property, string Message, string? MaterialId = null, string? CustomObjectId = null);
 
+public sealed record GeometryWarningSummary(
+    bool HasGeometryWarning,
+    string SummaryMessage,
+    IReadOnlyList<string> Messages,
+    IReadOnlySet<EnvironmentCustomObject> OverlappingCustomObjects,
+    SetupSection PrimarySection = SetupSection.Environment)
+{
+    public static GeometryWarningSummary None { get; } = new(
+        false,
+        string.Empty,
+        Array.Empty<string>(),
+        new HashSet<EnvironmentCustomObject>(ReferenceEqualityComparer.Instance));
+}
+
 public partial class MainViewModel
 {
+    private GeometryWarningSummary? _cachedGeometryWarning;
+
+    public bool HasGeometryWarning => GetGeometryWarningSummary().HasGeometryWarning;
+    public string GeometryWarningBannerText => GetGeometryWarningSummary().SummaryMessage;
+    public SetupSection PrimaryGeometryWarningSection => GetGeometryWarningSummary().PrimarySection;
+
+    internal void InvalidateGeometryWarningCache()
+    {
+        bool hadWarning = _cachedGeometryWarning?.HasGeometryWarning ?? false;
+        string? prevText = _cachedGeometryWarning?.SummaryMessage;
+        _cachedGeometryWarning = null;
+        if (Avalonia.Application.Current != null && !Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(NotifyGeometryWarningProperties);
+            return;
+        }
+        NotifyGeometryWarningProperties(hadWarning, prevText);
+    }
+
+    private void NotifyGeometryWarningProperties() => NotifyGeometryWarningProperties(hadWarning: null, prevText: null);
+
+    private void NotifyGeometryWarningProperties(bool? hadWarning, string? prevText)
+    {
+        // Recompute once if listeners exist or state may have changed so HUD/status bar stay synchronized.
+        var current = GetGeometryWarningSummary();
+        if (hadWarning != current.HasGeometryWarning || !string.Equals(prevText, current.SummaryMessage, StringComparison.Ordinal))
+        {
+            OnPropertyChanged(nameof(HasGeometryWarning));
+            OnPropertyChanged(nameof(GeometryWarningBannerText));
+            OnPropertyChanged(nameof(PrimaryGeometryWarningSection));
+        }
+    }
+
+    public GeometryWarningSummary GetGeometryWarningSummary()
+    {
+        if (_cachedGeometryWarning != null)
+            return _cachedGeometryWarning;
+
+        var issues = new List<ConfigurationIssue>();
+        var overlappingObjects = new HashSet<EnvironmentCustomObject>(ReferenceEqualityComparer.Instance);
+        var envBounds = ComputeEnvironmentGeometryBounds();
+        CollectEnvironmentDimensionIssues(envBounds, issues);
+        CollectCustomObjectIssues(envBounds, knownMaterials: null, issues, overlappingObjects);
+
+        // Also capture physical container/detector dimension errors that prevent valid transport.
+        try { DetectorValidation.Validate(CreateSimulationConfig()); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OverflowException)
+        {
+            issues.Add(new(SetupSection.Detector, nameof(DetectorRadiusMm), ex.Message));
+        }
+        CollectSourceContainerDimensionIssues(issues);
+
+        if (issues.Count == 0)
+        {
+            _cachedGeometryWarning = GeometryWarningSummary.None;
+            return _cachedGeometryWarning;
+        }
+
+        var distinctMessages = issues.Select(i => i.Message).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct().ToArray();
+        string summary = distinctMessages.Length switch
+        {
+            0 => string.Empty,
+            1 => distinctMessages[0],
+            _ => $"{distinctMessages[0]} (+{distinctMessages.Length - 1} more)"
+        };
+        _cachedGeometryWarning = new GeometryWarningSummary(
+            true, summary, distinctMessages, overlappingObjects, issues[0].Section);
+        return _cachedGeometryWarning;
+    }
     /// <summary>Validates the complete proposed transaction, including definitions not currently selected.</summary>
     public IReadOnlyList<ConfigurationIssue> ValidateConfiguration(bool allowMaterialNormalization = false)
     {
@@ -89,62 +172,29 @@ public partial class MainViewModel
         {
             Numbers(SetupSection.Source, "MatrixDensityGcm3 MatrixFillHeightMm", true);
             Numbers(SetupSection.Source, "ContainerWallMm");
-            if (IsVial)
-            {
-                Numbers(SetupSection.Source, "VialOuterRadiusMm VialHeightMm", true);
-                if (MatrixFillHeightMm + ContainerWallMm > VialHeightMm || ContainerWallMm >= VialOuterRadiusMm)
-                    issues.Add(new(SetupSection.Source, nameof(MatrixFillHeightMm), "The sample and container wall must fit inside the vial."));
-            }
-            if (IsMarinelli)
-            {
-                Numbers(SetupSection.Source, "MarinelliOuterRadiusMm MarinelliTotalHeightMm MarinelliWellDepthMm", true);
-                Numbers(SetupSection.Source, "MarinelliAnnularGapMm");
-                if (MarinelliWellDepthMm >= MarinelliTotalHeightMm || MatrixFillHeightMm > MarinelliTotalHeightMm)
-                    issues.Add(new(SetupSection.Source, nameof(MarinelliWellDepthMm), "Marinelli well depth and fill must fit within the total height."));
-            }
+            CollectSourceContainerDimensionIssues(issues);
         }
         if (EncapsulationEnabled)
         {
             Numbers(SetupSection.Source, "EncapsulationBodyDiameterMm EncapsulationBodyThicknessMm EncapsulationActiveDiameterMm", true);
             Numbers(SetupSection.Source, "EncapsulationActiveThicknessMm", !IsCompositeFoilSource);
             Numbers(SetupSection.Source, "EncapsulationWindowThicknessMm EncapsulationBackingThicknessMm EncapsulationWellDiameterMm");
-            if (EncapsulationActiveDiameterMm > EncapsulationBodyDiameterMm || EncapsulationWellDiameterMm > EncapsulationBodyDiameterMm || EncapsulationActiveThicknessMm > EncapsulationBodyThicknessMm)
-                issues.Add(new(SetupSection.Source, nameof(EncapsulationBodyDiameterMm), "Encapsulation contents must fit inside its body."));
         }
         var envBounds = ComputeEnvironmentGeometryBounds();
         if (IsShieldEnclosure || ShieldEnclosureMode != "none")
         {
             Numbers(SetupSection.Environment, "EnvironmentLeadThicknessMm EnvironmentTinThicknessMm EnvironmentCopperThicknessMm");
             Numbers(SetupSection.Environment, "EnvironmentCavityRadiusMm EnvironmentCavityHeightMm", true);
-            if (IsShieldEnclosure)
-            {
-                if (double.IsFinite(EnvironmentCavityRadiusMm) && EnvironmentCavityRadiusMm > 0 && envBounds.HasCavityRadiusOverlap)
-                    issues.Add(new(SetupSection.Environment, nameof(EnvironmentCavityRadiusMm),
-                        $"Cavity radius ({EnvironmentCavityRadiusMm:F1} mm) overlaps the detector/source assembly (minimum {envBounds.MinCavityRadiusMm:F1} mm required)."));
-                if (double.IsFinite(EnvironmentCavityHeightMm) && EnvironmentCavityHeightMm > 0 && envBounds.HasCavityHeightOverlap)
-                    issues.Add(new(SetupSection.Environment, nameof(EnvironmentCavityHeightMm),
-                        $"Cavity height ({EnvironmentCavityHeightMm:F1} mm) overlaps the detector/source assembly (minimum {envBounds.MinCavityHeightMm:F1} mm required)."));
-            }
         }
         if (SurroundingsMode != "open_atmosphere")
         {
             Numbers(SetupSection.Environment, "EnvironmentTableThicknessMm EnvironmentTableWidthMm EnvironmentTableHeightMm", true);
-            if (envBounds.HasTableHeightOverlap)
-                issues.Add(new(SetupSection.Environment, nameof(EnvironmentTableHeightMm), "Table height must exceed the benchtop thickness."));
-            if (IsCountingRoom && double.IsFinite(EnvironmentTableWidthMm) && EnvironmentTableWidthMm > 0 && envBounds.HasTableWidthOverlap)
-                issues.Add(new(SetupSection.Environment, nameof(EnvironmentTableWidthMm),
-                    $"Table width ({EnvironmentTableWidthMm:F1} mm) is narrower than the setup footprint (minimum {envBounds.MinTableWidthMm:F1} mm required)."));
         }
         if (IsCountingRoom)
         {
             Numbers(SetupSection.Environment, "EnvironmentRoomDistanceM EnvironmentCeilingHeightM EnvironmentWallThicknessMm", true);
-            if (double.IsFinite(EnvironmentRoomDistanceM) && EnvironmentRoomDistanceM > 0 && envBounds.HasRoomWallOverlap)
-                issues.Add(new(SetupSection.Environment, nameof(EnvironmentRoomDistanceM),
-                    $"Wall distance ({EnvironmentRoomDistanceM:F2} m) overlaps the bench or assembly (minimum {envBounds.MinRoomWallDistanceMm / 1000.0:F2} m required)."));
-            if (double.IsFinite(EnvironmentCeilingHeightM) && EnvironmentCeilingHeightM > 0 && envBounds.HasRoomCeilingOverlap)
-                issues.Add(new(SetupSection.Environment, nameof(EnvironmentCeilingHeightM),
-                    $"Ceiling height ({EnvironmentCeilingHeightM:F2} m) overlaps the bench, shield, or detector (minimum {envBounds.MinCeilingHeightMm / 1000.0:F2} m required)."));
         }
+        CollectEnvironmentDimensionIssues(envBounds, issues);
 
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var material in CustomMaterials)
@@ -182,34 +232,114 @@ public partial class MainViewModel
                 issues.Add(new(section, field, "Select an existing material: " + name));
         }
 
-        if (EnvironmentCustomObjects != null && EnvironmentCustomObjects.Count > 0)
+        CollectCustomObjectIssues(envBounds, knownMaterials, issues, overlappingObjects: null);
+        return issues;
+    }
+
+    private void CollectSourceContainerDimensionIssues(List<ConfigurationIssue> issues)
+    {
+        if (!IsPointDisk)
+        {
+            if (IsVial && double.IsFinite(VialOuterRadiusMm) && double.IsFinite(VialHeightMm)
+                && double.IsFinite(ContainerWallMm) && double.IsFinite(MatrixFillHeightMm)
+                && (MatrixFillHeightMm + ContainerWallMm > VialHeightMm || ContainerWallMm >= VialOuterRadiusMm))
+            {
+                issues.Add(new(SetupSection.Source, nameof(MatrixFillHeightMm), "The sample and container wall must fit inside the vial."));
+            }
+            if (IsMarinelli && double.IsFinite(MarinelliTotalHeightMm) && double.IsFinite(MarinelliWellDepthMm)
+                && double.IsFinite(MatrixFillHeightMm)
+                && (MarinelliWellDepthMm >= MarinelliTotalHeightMm || MatrixFillHeightMm > MarinelliTotalHeightMm))
+            {
+                issues.Add(new(SetupSection.Source, nameof(MarinelliWellDepthMm), "Marinelli well depth and fill must fit within the total height."));
+            }
+        }
+        if (EncapsulationEnabled
+            && double.IsFinite(EncapsulationBodyDiameterMm) && double.IsFinite(EncapsulationActiveDiameterMm)
+            && double.IsFinite(EncapsulationWellDiameterMm) && double.IsFinite(EncapsulationBodyThicknessMm)
+            && double.IsFinite(EncapsulationActiveThicknessMm)
+            && (EncapsulationActiveDiameterMm > EncapsulationBodyDiameterMm || EncapsulationWellDiameterMm > EncapsulationBodyDiameterMm || EncapsulationActiveThicknessMm > EncapsulationBodyThicknessMm))
+        {
+            issues.Add(new(SetupSection.Source, nameof(EncapsulationBodyDiameterMm), "Encapsulation contents must fit inside its body."));
+        }
+    }
+
+    private void CollectEnvironmentDimensionIssues(EnvironmentGeometryBounds envBounds, List<ConfigurationIssue> issues)
+    {
+        if (IsShieldEnclosure)
+        {
+            if (double.IsFinite(EnvironmentCavityRadiusMm) && EnvironmentCavityRadiusMm > 0 && envBounds.HasCavityRadiusOverlap)
+                issues.Add(new(SetupSection.Environment, nameof(EnvironmentCavityRadiusMm),
+                    $"Cavity radius ({EnvironmentCavityRadiusMm:F1} mm) overlaps the detector/source assembly (minimum {envBounds.MinCavityRadiusMm:F1} mm required)."));
+            if (double.IsFinite(EnvironmentCavityHeightMm) && EnvironmentCavityHeightMm > 0 && envBounds.HasCavityHeightOverlap)
+                issues.Add(new(SetupSection.Environment, nameof(EnvironmentCavityHeightMm),
+                    $"Cavity height ({EnvironmentCavityHeightMm:F1} mm) overlaps the detector/source assembly (minimum {envBounds.MinCavityHeightMm:F1} mm required)."));
+        }
+        if (SurroundingsMode != "open_atmosphere")
+        {
+            if (envBounds.HasTableHeightOverlap)
+                issues.Add(new(SetupSection.Environment, nameof(EnvironmentTableHeightMm), "Table height must exceed the benchtop thickness."));
+            if (IsCountingRoom && double.IsFinite(EnvironmentTableWidthMm) && EnvironmentTableWidthMm > 0 && envBounds.HasTableWidthOverlap)
+                issues.Add(new(SetupSection.Environment, nameof(EnvironmentTableWidthMm),
+                    $"Table width ({EnvironmentTableWidthMm:F1} mm) is narrower than the setup footprint (minimum {envBounds.MinTableWidthMm:F1} mm required)."));
+        }
+        if (IsCountingRoom)
+        {
+            if (double.IsFinite(EnvironmentRoomDistanceM) && EnvironmentRoomDistanceM > 0 && envBounds.HasRoomWallOverlap)
+                issues.Add(new(SetupSection.Environment, nameof(EnvironmentRoomDistanceM),
+                    $"Wall distance ({EnvironmentRoomDistanceM:F2} m) overlaps the bench or assembly (minimum {envBounds.MinRoomWallDistanceMm / 1000.0:F2} m required)."));
+            if (double.IsFinite(EnvironmentCeilingHeightM) && EnvironmentCeilingHeightM > 0 && envBounds.HasRoomCeilingOverlap)
+                issues.Add(new(SetupSection.Environment, nameof(EnvironmentCeilingHeightM),
+                    $"Ceiling height ({EnvironmentCeilingHeightM:F2} m) overlaps the bench, shield, or detector (minimum {envBounds.MinCeilingHeightMm / 1000.0:F2} m required)."));
+        }
+    }
+
+    private void CollectCustomObjectIssues(
+        EnvironmentGeometryBounds envBounds,
+        IReadOnlySet<string>? knownMaterials,
+        List<ConfigurationIssue> issues,
+        HashSet<EnvironmentCustomObject>? overlappingObjects)
+    {
+        if (EnvironmentCustomObjects == null || EnvironmentCustomObjects.Count == 0)
+            return;
+
+        foreach (var obj in EnvironmentCustomObjects)
+        {
+            if (obj == null)
+            {
+                issues.Add(new(SetupSection.Environment, nameof(EnvironmentCustomObjects), "Environment custom object entry cannot be null."));
+                continue;
+            }
+
+            foreach (var objErr in obj.ValidateParameters(knownMaterials))
+            {
+                string fieldProp = objErr.PropertyName switch
+                {
+                    nameof(EnvironmentCustomObject.MaterialId) => nameof(SelectedCustomObjectMaterialItem),
+                    nameof(EnvironmentCustomObject.Shape) => nameof(SelectedCustomObjectShapeOption),
+                    nameof(EnvironmentCustomObject.OpenEnds) => nameof(SelectedCustomObjectOpenEndOption),
+                    _ => $"SelectedCustomObject.{objErr.PropertyName}"
+                };
+                issues.Add(new(SetupSection.Environment, fieldProp, objErr.Message, CustomObjectId: obj.Id));
+            }
+        }
+
+        EnvironmentObjectGeometry.CollectOverlaps(this, envBounds, issues, overlappingObjects);
+
+        if (IsWellType && SourceInWell)
         {
             foreach (var obj in EnvironmentCustomObjects)
             {
-                if (obj == null)
+                if (obj is { IsEnabled: true, IsPresetObject: true, IsAccessoryObject: true } &&
+                    (obj.Id.StartsWith("attenuation_", StringComparison.Ordinal) ||
+                     obj.Id.StartsWith("low_energy_filter", StringComparison.Ordinal)))
                 {
-                    issues.Add(new(SetupSection.Environment, nameof(EnvironmentCustomObjects), "Environment custom object entry cannot be null."));
-                    continue;
+                    overlappingObjects?.Add(obj);
+                    string label = string.IsNullOrWhiteSpace(obj.Name) ? obj.Id : obj.Name;
+                    issues.Add(new(SetupSection.Environment, nameof(EnvironmentCustomObjects),
+                        $"Custom object '{label}' sits outside the well opening and cannot intercept an in-well source; move the source outside the well.",
+                        CustomObjectId: obj.Id));
                 }
-
-                foreach (var objErr in obj.ValidateParameters(knownMaterials))
-                {
-                    string fieldProp = objErr.PropertyName switch
-                    {
-                        nameof(EnvironmentCustomObject.MaterialId) => nameof(SelectedCustomObjectMaterialItem),
-                        nameof(EnvironmentCustomObject.Shape) => nameof(SelectedCustomObjectShapeOption),
-                        nameof(EnvironmentCustomObject.OpenEnds) => nameof(SelectedCustomObjectOpenEndOption),
-                        _ => $"SelectedCustomObject.{objErr.PropertyName}"
-                    };
-                    issues.Add(new(SetupSection.Environment, fieldProp, objErr.Message, CustomObjectId: obj.Id));
-                }
-            }
-
-            foreach (var overlapIssue in EnvironmentObjectGeometry.FindOverlaps(this, envBounds))
-            {
-                issues.Add(overlapIssue);
             }
         }
-        return issues;
     }
 }

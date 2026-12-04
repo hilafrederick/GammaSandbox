@@ -763,12 +763,12 @@ namespace GammaSandbox.ViewModels
 
             InitializeCustomMaterials();
             InitializeEnvironmentCustomObjects();
+            GeometryChanged += InvalidateGeometryWarningCache;
             ApplyPreset(0);
             ApplyContainerPreset(0);
             _selectedEncapsulationPresetIndex = EncapsulationPresets.ToList().FindIndex(p => p.Id == "bare");
             // Keep the historical unencapsulated startup values until a preset is selected.
-            _selectedEnvironmentPresetIndex = FindEnvironmentPresetIndex("bare");
-            ApplyEnvironmentPreset(EnvironmentPresets[_selectedEnvironmentPresetIndex]);
+            ApplyEnvironmentPresetSelection(EnvironmentPresetLibrary.ResolvePresetIndex("bare"));
             SyncActiveNuclides();
             if (DiscreteLinePresets.Count > 0) ApplyDiscreteLinesPreset(DiscreteLinePresets[0]);
             if (SpectrumBinPresets.Count > 0) ApplySpectrumBinPreset(SpectrumBinPresets[0]);
@@ -953,6 +953,9 @@ namespace GammaSandbox.ViewModels
         {
             get
             {
+                if (SelectedEnvironmentPreset.Template != null)
+                    return SelectedEnvironmentPreset.Name;
+
                 string shieldPart;
                 if (IsShieldEnclosure)
                 {
@@ -960,7 +963,7 @@ namespace GammaSandbox.ViewModels
                 }
                 else
                 {
-                    shieldPart = IsVacuumAtmosphere ? "Bare (Vac)" : "Bare";
+                    shieldPart = IsVacuumAtmosphere ? "Bare (Ideal Vacuum)" : "Bare";
                 }
 
                 if (IsCountingRoom)
@@ -2501,6 +2504,33 @@ namespace GammaSandbox.ViewModels
 
         // Measurement Environment & Shielding Properties
         public IReadOnlyList<EnvironmentPreset> EnvironmentPresets => EnvironmentPresetLibrary.Presets;
+        private static readonly string[] DisplayEnvironmentPresetOrder =
+        {
+            "bare",
+            "counting_room",
+            EnvironmentPresetLibrary.LeadBrickCaveId,
+            "lead_shield"
+        };
+        private IReadOnlyList<EnvironmentPreset>? _displayEnvironmentPresets;
+
+        public IReadOnlyList<EnvironmentPreset> DisplayEnvironmentPresets => _displayEnvironmentPresets ??= BuildDisplayEnvironmentPresets();
+
+        private IReadOnlyList<EnvironmentPreset> BuildDisplayEnvironmentPresets()
+        {
+            var byId = EnvironmentPresets.ToDictionary(p => p.Id, StringComparer.OrdinalIgnoreCase);
+            var ordered = new List<EnvironmentPreset>(EnvironmentPresets.Count);
+            foreach (string id in DisplayEnvironmentPresetOrder)
+            {
+                if (byId.TryGetValue(id, out var preset))
+                    ordered.Add(preset);
+            }
+            foreach (var preset in EnvironmentPresets)
+            {
+                if (!ordered.Contains(preset))
+                    ordered.Add(preset);
+            }
+            return ordered.AsReadOnly();
+        }
         public IReadOnlyList<ShieldEnclosureOption> AvailableShieldEnclosures => EnvironmentOptionsLibrary.ShieldEnclosures;
         public IReadOnlyList<SurroundingsOption> AvailableSurroundings => EnvironmentOptionsLibrary.Surroundings;
 
@@ -2575,20 +2605,9 @@ namespace GammaSandbox.ViewModels
             get => _selectedEnvironmentPresetIndex;
             set
             {
-                if (!CanEditParameters) return;
-                if (value >= 0 && value < EnvironmentPresets.Count)
-                {
-                    if (value == _selectedEnvironmentPresetIndex && _environmentEdited)
-                    {
-                        ApplyEnvironmentPreset(EnvironmentPresets[value]);
-                        return;
-                    }
-                    _selectedEnvironmentPresetIndex = value;
-                    OnPropertyChanged();
-                    ApplyEnvironmentPreset(EnvironmentPresets[value]);
-                    OnPropertyChanged(nameof(ShieldingSummaryBadge));
-                    OnPropertyChanged(nameof(EnvironmentBadgeText));
-                }
+                if (!CanEditParameters || value < 0 || value >= EnvironmentPresets.Count) return;
+                var result = ApplyEnvironmentPresetSelection(value);
+                if (!result.Succeeded && result.ErrorMessage != null) StatusText = result.ErrorMessage;
             }
         }
 
@@ -2596,6 +2615,20 @@ namespace GammaSandbox.ViewModels
             (_selectedEnvironmentPresetIndex >= 0 && _selectedEnvironmentPresetIndex < EnvironmentPresets.Count)
                 ? EnvironmentPresets[_selectedEnvironmentPresetIndex]
                 : EnvironmentPresets[0];
+
+        public int SelectedDisplayEnvironmentPresetIndex
+        {
+            get
+            {
+                string activeId = SelectedEnvironmentPreset.Id;
+                for (int i = 0; i < DisplayEnvironmentPresets.Count; i++)
+                {
+                    if (string.Equals(DisplayEnvironmentPresets[i].Id, activeId, StringComparison.OrdinalIgnoreCase))
+                        return i;
+                }
+                return 0;
+            }
+        }
 
         public string EnvironmentPresetId
         {
@@ -2831,7 +2864,7 @@ namespace GammaSandbox.ViewModels
             set => EnvironmentAtmosphere = (value == 1) ? "vacuum" : "air";
         }
 
-        public string AtmosphereDisplayName => IsVacuumAtmosphere ? "Vacuum / Void (Space/Chamber)" : "Air (1.205 mg/cm³)";
+        public string AtmosphereDisplayName => IsVacuumAtmosphere ? "Ideal Vacuum" : "Air (1.205 mg/cm³)";
 
         public string EnvironmentPhysicsNote => SelectedEnvironmentPreset.PhysicsNote;
 
@@ -2861,7 +2894,8 @@ namespace GammaSandbox.ViewModels
                 || Math.Abs(EnvironmentRoomDistanceM - p.RoomDistanceM) > 1e-4
                 || Math.Abs(EnvironmentCeilingHeightM - p.CeilingHeightM) > 1e-4
                 || Math.Abs(EnvironmentWallThicknessMm - p.WallThicknessMm) > 1e-4
-                || Math.Abs(DetectorTiltThetaDeg - p.DefaultDetectorTiltDeg) > 1e-4;
+                || (p.Template == null && Math.Abs(DetectorTiltThetaDeg - p.DefaultDetectorTiltDeg) > 1e-4)
+                || _environmentCustomObjects.Any(obj => obj.IsEnabled && !obj.IsPresetObject);
         }
 
         private void OnEnvironmentDimensionChanged()
@@ -3067,38 +3101,26 @@ namespace GammaSandbox.ViewModels
             GeometryChanged?.Invoke();
         }
 
-        private int FindEnvironmentPresetIndex(string presetId)
-        {
-            for (int i = 0; i < EnvironmentPresets.Count; i++)
-            {
-                if (string.Equals(EnvironmentPresets[i].Id, presetId, StringComparison.OrdinalIgnoreCase))
-                {
-                    return i;
-                }
-            }
-            return 0;
-        }
-
         private void SyncLegacyPresetFromModes()
         {
             if (_surroundingsMode == "counting_room" && _shieldEnclosureMode == "none")
             {
                 _environmentPresetId = "counting_room";
-                _selectedEnvironmentPresetIndex = FindEnvironmentPresetIndex("counting_room");
             }
             else if (_shieldEnclosureMode == "graded_cave" || _shieldEnclosureMode == "lead_castle")
             {
                 _environmentPresetId = "lead_shield";
-                _selectedEnvironmentPresetIndex = FindEnvironmentPresetIndex("lead_shield");
             }
-            else
+            else if (SelectedEnvironmentPreset.Template == null)
             {
                 _environmentPresetId = "bare";
-                _selectedEnvironmentPresetIndex = FindEnvironmentPresetIndex("bare");
             }
+            _selectedEnvironmentPresetIndex = EnvironmentPresetLibrary.ResolvePresetIndex(_environmentPresetId);
             OnPropertyChanged(nameof(EnvironmentPresetId));
             OnPropertyChanged(nameof(SelectedEnvironmentPresetIndex));
+            OnPropertyChanged(nameof(SelectedDisplayEnvironmentPresetIndex));
             OnPropertyChanged(nameof(SelectedEnvironmentPreset));
+            OnPropertyChanged(nameof(EnvironmentPhysicsNote));
         }
 
         public void ResetShieldEnclosureToDefaults()
@@ -3113,19 +3135,41 @@ namespace GammaSandbox.ViewModels
             ApplySurroundingsMode(_surroundingsMode);
         }
 
-        private void ApplyEnvironmentPreset(EnvironmentPreset preset)
+        internal SetupTemplateApplyResult ApplyEnvironmentPresetSelection(int index, bool reset = false)
         {
-            if (!CanEditParameters) return;
-            ApplyEnvironmentPresetCore(preset, applyDimensions: !preset.IsCustom);
+            if (!CanEditParameters || index < 0 || index >= EnvironmentPresets.Count)
+                return new SetupTemplateApplyResult { ErrorMessage = "The environment preset cannot be applied right now." };
+
+            var preset = EnvironmentPresets[index];
+            if (preset.Template is { } template)
+                return ApplySetupTemplate(template);
+
+            if (ActiveEnvironmentAccessory != null)
+            {
+                var candidate = CreateConfigurationWorkingCopy();
+                candidate.ApplyEnvironmentEnclosureDefaults(index, reset);
+                return ApplyComposedEnvironment(candidate);
+            }
+
+            RemovePresetEnvironmentObjects();
+            ApplyEnvironmentEnclosureDefaults(index, reset);
+            return new SetupTemplateApplyResult { Succeeded = true };
         }
 
-        public void ResetActiveEnvironmentPresetToDefaults()
+        internal void ApplyEnvironmentEnclosureDefaults(int index, bool reset = false)
         {
-            if (!CanEditParameters) return;
-            _rememberedTinThicknessMm = 1.5;
-            _rememberedCopperThicknessMm = 1.0;
-            ApplyEnvironmentPresetCore(SelectedEnvironmentPreset, applyDimensions: true);
+            if (reset)
+            {
+                _rememberedTinThicknessMm = 1.5;
+                _rememberedCopperThicknessMm = 1.0;
+            }
+            _selectedEnvironmentPresetIndex = index;
+            var preset = EnvironmentPresets[index];
+            ApplyEnvironmentPresetCore(preset, applyDimensions: reset || !preset.IsCustom);
         }
+
+        public void ResetActiveEnvironmentPresetToDefaults() =>
+            ApplyEnvironmentPresetSelection(_selectedEnvironmentPresetIndex, reset: true);
 
         private void ApplyEnvironmentPresetCore(EnvironmentPreset preset, bool applyDimensions)
         {
@@ -3172,14 +3216,16 @@ namespace GammaSandbox.ViewModels
                     EnvironmentCeilingHeightM = preset.CeilingHeightM;
                     EnvironmentTableWidthMm = preset.TableWidthMm;
                     EnvironmentWallThicknessMm = preset.WallThicknessMm;
-                    DetectorTiltThetaDeg = preset.DefaultDetectorTiltDeg;
                 }
-                _environmentEdited = preset.IsCustom;
+                DetectorTiltThetaDeg = preset.DefaultDetectorTiltDeg;
+                _environmentEdited = preset.IsCustom || _environmentCustomObjects.Any(obj => obj.IsEnabled && !obj.IsPresetObject);
 
                 OnPropertyChanged(nameof(ShieldEnclosureMode));
                 OnPropertyChanged(nameof(SurroundingsMode));
                 OnPropertyChanged(nameof(SelectedShieldEnclosureIndex));
                 OnPropertyChanged(nameof(SelectedSurroundingsIndex));
+                OnPropertyChanged(nameof(SelectedEnvironmentPresetIndex));
+                OnPropertyChanged(nameof(SelectedDisplayEnvironmentPresetIndex));
                 OnPropertyChanged(nameof(SelectedEnvironmentPreset));
                 OnPropertyChanged(nameof(IsCustomEnvironmentPreset));
                 OnPropertyChanged(nameof(IsCustomEnvironment));
@@ -3248,6 +3294,24 @@ namespace GammaSandbox.ViewModels
         private void InitializeEnvironmentCustomObjects()
         {
             _environmentCustomObjects.CollectionChanged += OnEnvironmentCustomObjectsCollectionChanged;
+        }
+
+        private void RemovePresetEnvironmentObjects()
+        {
+            var presetObjects = _environmentCustomObjects.Where(obj => obj.IsPresetObject).ToArray();
+            if (presetObjects.Length == 0) return;
+
+            _suppressEnvironmentCustomObjectsEvents = true;
+            try
+            {
+                foreach (var obj in presetObjects)
+                    _environmentCustomObjects.Remove(obj);
+            }
+            finally
+            {
+                _suppressEnvironmentCustomObjectsEvents = false;
+            }
+            NotifyEnvironmentCustomObjectsListChanged();
         }
 
         private void AttachEnvironmentCustomObjectHandlers(IEnumerable<EnvironmentCustomObject> items)
@@ -3324,6 +3388,8 @@ namespace GammaSandbox.ViewModels
                 OnPropertyChanged(nameof(IsEnvironmentEdited));
                 OnPropertyChanged(nameof(EnvironmentProvenance));
             }
+            if (e.PropertyName == nameof(EnvironmentCustomObject.IsEnabled) && sender is EnvironmentCustomObject accessory && accessory.IsAccessoryObject)
+                OnPropertyChanged(nameof(NarrowBeamApertureEnabled));
             GeometryChanged?.Invoke();
         }
 

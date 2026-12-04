@@ -619,6 +619,55 @@ internal static class Program
         Require(targetVm.ValidateConfiguration().Count == 0, "Merged target configuration with remapped material must validate cleanly.");
     }
 
+    private static void TestComposedEnclosureClearance()
+    {
+        var vm = CreateBareVm();
+        int blockIndex = EnvironmentAccessoryLibrary.IndexOf(EnvironmentSetupLayout.BackscatterBlock);
+        vm.StandoffDistanceMm = 70;
+        vm.SelectedEnvironmentPresetIndex = 3;
+        Require(vm.DetectorTiltThetaDeg == 0 && vm.EnvironmentCustomObjects.Count == 18, "The upright cave starts with two courses");
+        var firstRoof = vm.EnvironmentCustomObjects.First(obj => obj.Id.StartsWith("roof_", StringComparison.Ordinal));
+        firstRoof.IsEnabled = false;
+        var applied = vm.ApplyEnvironmentAccessorySelection(blockIndex);
+        Require(applied.Succeeded && vm.StandoffDistanceMm == 70 && vm.EnvironmentCustomObjects.Count(obj => !obj.IsAccessoryObject) > 18
+            && vm.EnvironmentCustomObjects.Single(obj => obj.Id == firstRoof.Id).IsEnabled == false,
+            $"The block must add a course and preserve the roof edit without moving the source: {applied.ErrorMessage}");
+        Require(EnvironmentObjectGeometry.FindOverlaps(vm, EnvironmentGeometrySolver.Compute(vm)).Count == 0,
+            "The block and refitted cave must have zero overlaps");
+
+        vm.StandoffDistanceMm = 220;
+        vm.SelectedEnvironmentPresetIndex = 1;
+        Require(vm.IsShieldEnclosure && vm.EnvironmentCavityHeightMm > 350 && vm.EnvironmentCustomObjects.Single().IsAccessoryObject
+            && EnvironmentObjectGeometry.FindOverlaps(vm, EnvironmentGeometrySolver.Compute(vm)).Count == 0,
+            "Switching to the cylindrical castle must extend its cavity and retain the block without bricks or overlaps");
+
+        vm.SelectedEnvironmentPresetIndex = 2;
+        var block = vm.EnvironmentCustomObjects.Single();
+        var room = EnvironmentGeometrySolver.Compute(vm);
+        Require(vm.IsCountingRoom && vm.DetectorTiltThetaDeg == 90 && EnvironmentObjectGeometry.GetCustomObjectBounds(block).Min.Z > room.TableZTopMm
+            && EnvironmentObjectGeometry.FindOverlaps(vm, room).Count == 0,
+            "A horizontal room with a backscatter block must lower the bench below the block with zero overlaps");
+
+        int plateIndex = EnvironmentAccessoryLibrary.IndexOf(EnvironmentSetupLayout.AttenuationPlate);
+        Require(vm.ApplyEnvironmentAccessorySelection(plateIndex).Succeeded && vm.DetectorTiltThetaDeg == 90
+                && vm.ApplyNarrowBeamAperture(true).Succeeded && vm.DetectorTiltThetaDeg == 90,
+            "Applying an attenuation plate and narrow-beam aperture in Counting Room must keep horizontal alignment");
+        var plateRoom = EnvironmentGeometrySolver.Compute(vm);
+        Require(vm.EnvironmentCustomObjects.All(obj => EnvironmentObjectGeometry.GetCustomObjectBounds(obj).Min.Z > plateRoom.TableZTopMm)
+                && EnvironmentObjectGeometry.FindOverlaps(vm, plateRoom).Count == 0,
+            "A horizontal room with plate and aperture must keep the bench clear beneath both objects");
+
+        int filterIndex = EnvironmentAccessoryLibrary.IndexOf(EnvironmentSetupLayout.LowEnergyFilter);
+        Require(vm.ApplyEnvironmentAccessorySelection(filterIndex).Succeeded && vm.DetectorTiltThetaDeg == 90
+                && EnvironmentObjectGeometry.FindOverlaps(vm, EnvironmentGeometrySolver.Compute(vm)).Count == 0,
+            "A horizontal room with low-energy filter must fit without overlaps");
+
+        Require(vm.ApplyEnvironmentAccessorySelection(0).Succeeded && vm.DetectorTiltThetaDeg == 90 && vm.EnvironmentCustomObjects.Count == 0,
+            "Removing the room accessory must keep the room orientation and clear its object");
+        vm.SelectedEnvironmentPresetIndex = 0;
+        Require(vm.DetectorTiltThetaDeg == 0, "Bare must reset the room tilt");
+    }
+
     private static void Main()
     {
         AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
@@ -630,6 +679,7 @@ internal static class Program
         TestIpcPayloadContract();
         TestTemplateRoundTripAndCustomMaterialRemapping();
 
-        Console.WriteLine("PASS: EnvironmentCustomObjectsRegression all Stage 3 tests passed.");
+        TestComposedEnclosureClearance();
+        Console.WriteLine("PASS: EnvironmentCustomObjectsRegression passed, including composed enclosure clearance.");
     }
 }

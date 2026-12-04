@@ -1456,6 +1456,49 @@ DetectorConstruction::EnvironmentBounds DetectorConstruction::ComputeEnvironment
         b.wTableY = wTable;
         G4double zContentTop = std::max(b.zSourceTop, isLyingDown ? b.rDetMax : zFrontWin);
 
+        bool hasAccessoryBounds = false;
+        G4double accMinX = 0.0, accMaxX = 0.0;
+        G4double accMinY = 0.0, accMaxY = 0.0;
+        G4double accMinZ = 0.0, accMaxZ = 0.0;
+        for (const auto& obj : fEnvConfig.custom_objects) {
+            if (!obj.enabled || !obj.accessory_object) continue;
+            G4RotationMatrix rot;
+            if (!CustomEnvironmentObjectConfig::NearVal(obj.rot_x_deg, 0.0, 1e-9)) rot.rotateX(obj.rot_x_deg * deg);
+            if (!CustomEnvironmentObjectConfig::NearVal(obj.rot_y_deg, 0.0, 1e-9)) rot.rotateY(obj.rot_y_deg * deg);
+            if (!CustomEnvironmentObjectConfig::NearVal(obj.rot_z_deg, 0.0, 1e-9)) rot.rotateZ(obj.rot_z_deg * deg);
+            G4double ex = 0.0, ey = 0.0, ez = 0.0;
+            const std::string shape = obj.NormalizedShape();
+            if (shape == "box" || shape == "hollow_box") {
+                const G4double hx = 0.5 * std::max(0.0, shape == "box" ? obj.size_x_mm : obj.outer_size_x_mm) * mm;
+                const G4double hy = 0.5 * std::max(0.0, shape == "box" ? obj.size_y_mm : obj.outer_size_y_mm) * mm;
+                const G4double hz = 0.5 * std::max(0.0, shape == "box" ? obj.size_z_mm : obj.outer_size_z_mm) * mm;
+                ex = std::abs(rot.xx()) * hx + std::abs(rot.xy()) * hy + std::abs(rot.xz()) * hz;
+                ey = std::abs(rot.yx()) * hx + std::abs(rot.yy()) * hy + std::abs(rot.yz()) * hz;
+                ez = std::abs(rot.zx()) * hx + std::abs(rot.zy()) * hy + std::abs(rot.zz()) * hz;
+            } else if (shape == "sphere") {
+                ex = ey = ez = std::max(0.0, obj.EffectiveSphereOuterRadiusMm()) * mm;
+            } else {
+                const G4double r = (shape == "cylinder" ? std::max(0.0, obj.radius_mm)
+                    : shape == "tube" ? std::max(0.0, obj.outer_radius_mm)
+                    : std::max({0.0, obj.outer_radius_bottom_mm, obj.outer_radius_top_mm})) * mm;
+                const G4double hz = 0.5 * std::max(0.0, obj.height_mm) * mm;
+                ex = hz * std::abs(rot.xz()) + r * std::sqrt(std::max(0.0, 1.0 - rot.xz() * rot.xz()));
+                ey = hz * std::abs(rot.yz()) + r * std::sqrt(std::max(0.0, 1.0 - rot.yz() * rot.yz()));
+                ez = hz * std::abs(rot.zz()) + r * std::sqrt(std::max(0.0, 1.0 - rot.zz() * rot.zz()));
+            }
+            const G4double cx = obj.x_mm * mm, cy = obj.y_mm * mm, cz = obj.z_mm * mm;
+            if (!hasAccessoryBounds) {
+                hasAccessoryBounds = true;
+                accMinX = cx - ex; accMaxX = cx + ex;
+                accMinY = cy - ey; accMaxY = cy + ey;
+                accMinZ = cz - ez; accMaxZ = cz + ez;
+            } else {
+                accMinX = std::min(accMinX, cx - ex); accMaxX = std::max(accMaxX, cx + ex);
+                accMinY = std::min(accMinY, cy - ey); accMaxY = std::max(accMaxY, cy + ey);
+                accMinZ = std::min(accMinZ, cz - ez); accMaxZ = std::max(accMaxZ, cz + ez);
+            }
+        }
+
         if (fEnvConfig.IsShieldEnclosure()) {
             b.zTableTop = b.zShieldBot - 1.0 * mm;
             b.lTableX = std::max(wTable, 2.0 * b.rShieldOuter + 100.0 * mm);
@@ -1467,6 +1510,16 @@ DetectorConstruction::EnvironmentBounds DetectorConstruction::ComputeEnvironment
             b.lTableX = std::max(wTable, fCrystalHeight + standoff + 300.0 * mm);
         } else {
             b.zTableTop = b.zDetBot - 2.0 * mm;
+        }
+
+        if (!fEnvConfig.IsShieldEnclosure() && hasAccessoryBounds) {
+            b.zTableTop = std::min(b.zTableTop, accMinZ - 2.0 * mm);
+            zContentTop = std::max(zContentTop, accMaxZ);
+            const G4double xLo = std::min(b.xTableCenter - 0.5 * b.lTableX, accMinX - 50.0 * mm);
+            const G4double xHi = std::max(b.xTableCenter + 0.5 * b.lTableX, accMaxX + 50.0 * mm);
+            b.xTableCenter = 0.5 * (xLo + xHi);
+            b.lTableX = xHi - xLo;
+            b.wTableY = std::max(b.wTableY, 2.0 * std::max(std::abs(accMinY), std::abs(accMaxY)) + 100.0 * mm);
         }
 
         b.zFloor = b.zTableTop - tableHeight;

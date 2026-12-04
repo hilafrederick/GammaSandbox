@@ -158,6 +158,7 @@ public sealed class ExperimentSetupSnapshot
 
     // 6. Shielding & Environment
     public string EnvironmentPresetId { get; init; } = "shielded_lead_castle";
+    public EnvironmentSetupLayout? EnvironmentAccessory { get; init; }
     public string ShieldEnclosureMode { get; init; } = "none";
     public string SurroundingsMode { get; init; } = "open_atmosphere";
     public int SelectedEnvironmentPresetIndex { get; init; }
@@ -471,7 +472,7 @@ public sealed class ExperimentSetupSnapshot
         if (SelectedContainerPresetIndex != other.SelectedContainerPresetIndex) return true;
         if (SelectedPresetIndex != other.SelectedPresetIndex) return true;
         if (DetectorEdited != other.DetectorEdited) return true;
-        if (SelectedEnvironmentPresetIndex != other.SelectedEnvironmentPresetIndex) return true;
+        if (SelectedEnvironmentPresetIndex != other.SelectedEnvironmentPresetIndex || EnvironmentAccessory != other.EnvironmentAccessory) return true;
         if (EnvironmentEdited != other.EnvironmentEdited) return true;
         if (DiscreteLinesTextInput != other.DiscreteLinesTextInput) return true;
         if (SpectrumBinsTextInput != other.SpectrumBinsTextInput) return true;
@@ -639,6 +640,7 @@ public partial class MainViewModel
 
             // 6. Shielding & Environment
             EnvironmentPresetId = _environmentPresetId,
+            EnvironmentAccessory = ActiveEnvironmentAccessory,
             ShieldEnclosureMode = _shieldEnclosureMode,
             SurroundingsMode = _surroundingsMode,
             SelectedEnvironmentPresetIndex = _selectedEnvironmentPresetIndex,
@@ -840,6 +842,7 @@ public partial class MainViewModel
         _coeffC = snapshot.CoeffC;
 
         _environmentPresetId = snapshot.EnvironmentPresetId;
+        ActiveEnvironmentAccessory = snapshot.EnvironmentAccessory;
         _shieldEnclosureMode = snapshot.ShieldEnclosureMode;
         _surroundingsMode = snapshot.SurroundingsMode;
         _selectedEnvironmentPresetIndex = snapshot.SelectedEnvironmentPresetIndex;
@@ -907,8 +910,8 @@ public partial class MainViewModel
         _requestedBatchTime = snapshot.RequestedBatchTime;
         _totalEvents = snapshot.TotalEvents;
         _effectiveEmissionRate = snapshot.EffectiveEmissionRate;
-        _threads = snapshot.Threads;
-        _selectedThreadOption = _availableThreads.FirstOrDefault(t => t.Threads == snapshot.Threads) ?? _availableThreads.Last();
+        _threads = Math.Clamp(snapshot.Threads, 1, Math.Max(1, _maxProcessors));
+        _selectedThreadOption = _availableThreads.FirstOrDefault(t => t.Threads == _threads) ?? _availableThreads.Last();
         _channels = snapshot.Channels;
         _maxEnergyKeV = snapshot.MaxEnergyKeV;
         _seed = snapshot.Seed;
@@ -919,6 +922,7 @@ public partial class MainViewModel
         _materialDropdownWritebackSuppressDepth++;
         try
         {
+            InvalidateGeometryWarningCache();
             NotifyCalculatedConfigurationProperties();
         }
         finally
@@ -1200,6 +1204,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(SelectedShieldEnclosureIndex));
         OnPropertyChanged(nameof(SelectedSurroundingsIndex));
         OnPropertyChanged(nameof(SelectedEnvironmentPresetIndex));
+        OnPropertyChanged(nameof(SelectedDisplayEnvironmentPresetIndex));
+        NotifyEnvironmentAccessorySelection();
         OnPropertyChanged(nameof(SelectedAtmosphereIndex));
         OnPropertyChanged(nameof(SelectedEnvironmentPreset));
         OnPropertyChanged(nameof(IsCustomEnvironmentPreset));
