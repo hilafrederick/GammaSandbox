@@ -427,7 +427,7 @@ namespace GammaSandbox.ViewModels
                 Scintillator = new ScintillatorConfig
                 {
                     OpticalWindowThicknessMm = 3.0,
-                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
+                    OpticalWindowMaterial = "G4_Pyrex_Glass",
                     EnablePmtBackscatter = true,
                     PmtLengthMm = 20.0,
                     PmtDensityGcm3 = 0.6
@@ -452,7 +452,7 @@ namespace GammaSandbox.ViewModels
                 Scintillator = new ScintillatorConfig
                 {
                     OpticalWindowThicknessMm = 3.0,
-                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
+                    OpticalWindowMaterial = "G4_Pyrex_Glass",
                     EnablePmtBackscatter = true,
                     PmtLengthMm = 20.0,
                     PmtDensityGcm3 = 0.6
@@ -484,7 +484,7 @@ namespace GammaSandbox.ViewModels
                 Scintillator = new ScintillatorConfig
                 {
                     OpticalWindowThicknessMm = 3.0,
-                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
+                    OpticalWindowMaterial = "G4_Pyrex_Glass",
                     EnablePmtBackscatter = true,
                     PmtLengthMm = 20.0,
                     PmtDensityGcm3 = 0.6
@@ -515,7 +515,7 @@ namespace GammaSandbox.ViewModels
                     BulletRadiusMm = 8.0, // Table 1: J
                     BoreTipRadiusMm = 5.0, // Table 1: E
                     ContactPinRadiusMm = 1.2,
-                    ContactPinLengthMm = 32.6, // Contacts rounded inner bore tip
+                    ContactPinLengthMm = 32.0, // Clears rounded inner bore tip by > 0.4 mm
                     CopperCupThicknessMm = 0.8, // Table 1: K
                     CopperCupLengthMm = 105.0, // Table 1: F
                     CopperCupBottomMm = 3.0 // Table 1: N
@@ -540,7 +540,7 @@ namespace GammaSandbox.ViewModels
                 Scintillator = new ScintillatorConfig
                 {
                     OpticalWindowThicknessMm = 3.0,
-                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
+                    OpticalWindowMaterial = "G4_Pyrex_Glass",
                     EnablePmtBackscatter = true,
                     PmtLengthMm = 20.0,
                     PmtDensityGcm3 = 0.6
@@ -565,7 +565,7 @@ namespace GammaSandbox.ViewModels
                 Scintillator = new ScintillatorConfig
                 {
                     OpticalWindowThicknessMm = 3.0,
-                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
+                    OpticalWindowMaterial = "G4_Pyrex_Glass",
                     EnablePmtBackscatter = true,
                     PmtLengthMm = 20.0,
                     PmtDensityGcm3 = 0.6
@@ -597,7 +597,7 @@ namespace GammaSandbox.ViewModels
                 Scintillator = new ScintillatorConfig
                 {
                     OpticalWindowThicknessMm = 3.0,
-                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
+                    OpticalWindowMaterial = "G4_Pyrex_Glass",
                     EnablePmtBackscatter = true,
                     PmtLengthMm = 20.0,
                     PmtDensityGcm3 = 0.6
@@ -646,7 +646,7 @@ namespace GammaSandbox.ViewModels
                 Scintillator = new ScintillatorConfig
                 {
                     OpticalWindowThicknessMm = 3.0,
-                    OpticalWindowMaterial = "G4_SILICON_DIOXIDE",
+                    OpticalWindowMaterial = "G4_Pyrex_Glass",
                     EnablePmtBackscatter = true,
                     PmtLengthMm = 20.0,
                     PmtDensityGcm3 = 0.6
@@ -1380,6 +1380,7 @@ namespace GammaSandbox.ViewModels
             {
                 if (SetField(ref _opticalWindowMaterial, value))
                 {
+                    OnPropertyChanged(nameof(SelectedOpticalWindowMaterialItem));
                     InvalidateDetectorSpectrum();
                     GeometryChanged?.Invoke();
                 }
@@ -1628,8 +1629,7 @@ namespace GammaSandbox.ViewModels
                 CasingThicknessMm = p.CasingThicknessMm;
                 WindowThicknessMm = p.WindowThicknessMm;
                 WindowMaterial = p.WindowMaterial;
-                LightGuideThicknessMm = p.LightGuideThicknessMm;
-                OpticalWindowThicknessMm = p.Scintillator.OpticalWindowThicknessMm > 0.001 ? p.Scintillator.OpticalWindowThicknessMm : p.LightGuideThicknessMm;
+                OpticalWindowThicknessMm = p.Scintillator.OpticalWindowThicknessMm;
                 OpticalWindowMaterial = p.Scintillator.OpticalWindowMaterial ?? "G4_SILICON_DIOXIDE";
                 EnablePmtBackscatter = p.Scintillator.EnablePmtBackscatter;
                 PmtLengthMm = p.Scintillator.PmtLengthMm;

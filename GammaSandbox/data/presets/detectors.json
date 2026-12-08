@@ -47,14 +47,14 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
       },
       "Scintillator": {
         "OpticalWindowThicknessMm": 3,
-        "OpticalWindowMaterial": "G4_SILICON_DIOXIDE",
+        "OpticalWindowMaterial": "G4_Pyrex_Glass",
         "EnablePmtBackscatter": true,
         "PmtLengthMm": 20,
         "PmtDensityGcm3": 0.6
@@ -108,14 +108,14 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
       },
       "Scintillator": {
         "OpticalWindowThicknessMm": 3,
-        "OpticalWindowMaterial": "G4_SILICON_DIOXIDE",
+        "OpticalWindowMaterial": "G4_Pyrex_Glass",
         "EnablePmtBackscatter": true,
         "PmtLengthMm": 20,
         "PmtDensityGcm3": 0.6
@@ -169,14 +169,14 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
       },
       "Scintillator": {
         "OpticalWindowThicknessMm": 3,
-        "OpticalWindowMaterial": "G4_SILICON_DIOXIDE",
+        "OpticalWindowMaterial": "G4_Pyrex_Glass",
         "EnablePmtBackscatter": true,
         "PmtLengthMm": 20,
         "PmtDensityGcm3": 0.6
@@ -204,7 +204,7 @@
       "ReferenceEnergyKeV": 662,
       "Provenance": "legacy authoritative; original benchmark citation not recorded",
       "ResolutionProvenance": "Existing empirical coefficients; calibration source not recorded.",
-      "Assumptions": "Protected bulletized active crystal, rounded rear bore, dead layers, copper contact/cup, vacuum and graphite cryostat. Dimensions describe the existing active-cylinder convention.",
+      "Assumptions": "Protected bulletized active crystal, rounded rear bore, dead layers, copper contact/cup, vacuum, Al cryostat and graphite entrance window. Dimensions describe the existing active-cylinder convention.",
       "Name": "Closed-End Coaxial HPGe (ORTEC GEM)",
       "Topology": "coaxial",
       "Material": "G4_Ge",
@@ -230,7 +230,7 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
@@ -291,14 +291,14 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
       },
       "Scintillator": {
         "OpticalWindowThicknessMm": 3,
-        "OpticalWindowMaterial": "G4_SILICON_DIOXIDE",
+        "OpticalWindowMaterial": "G4_Pyrex_Glass",
         "EnablePmtBackscatter": true,
         "PmtLengthMm": 20,
         "PmtDensityGcm3": 0.6
@@ -352,14 +352,14 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
       },
       "Scintillator": {
         "OpticalWindowThicknessMm": 3,
-        "OpticalWindowMaterial": "G4_SILICON_DIOXIDE",
+        "OpticalWindowMaterial": "G4_Pyrex_Glass",
         "EnablePmtBackscatter": true,
         "PmtLengthMm": 20,
         "PmtDensityGcm3": 0.6
@@ -413,14 +413,14 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
       },
       "Scintillator": {
         "OpticalWindowThicknessMm": 3,
-        "OpticalWindowMaterial": "G4_SILICON_DIOXIDE",
+        "OpticalWindowMaterial": "G4_Pyrex_Glass",
         "EnablePmtBackscatter": true,
         "PmtLengthMm": 20,
         "PmtDensityGcm3": 0.6
@@ -474,7 +474,7 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
@@ -535,14 +535,14 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
       },
       "Scintillator": {
         "OpticalWindowThicknessMm": 3,
-        "OpticalWindowMaterial": "G4_SILICON_DIOXIDE",
+        "OpticalWindowMaterial": "G4_Pyrex_Glass",
         "EnablePmtBackscatter": true,
         "PmtLengthMm": 20,
         "PmtDensityGcm3": 0.6
@@ -657,7 +657,7 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
@@ -718,14 +718,14 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
       },
       "Scintillator": {
         "OpticalWindowThicknessMm": 3,
-        "OpticalWindowMaterial": "G4_SILICON_DIOXIDE",
+        "OpticalWindowMaterial": "G4_Pyrex_Glass",
         "EnablePmtBackscatter": true,
         "PmtLengthMm": 20,
         "PmtDensityGcm3": 0.6
@@ -779,14 +779,14 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
       },
       "Scintillator": {
         "OpticalWindowThicknessMm": 3,
-        "OpticalWindowMaterial": "G4_SILICON_DIOXIDE",
+        "OpticalWindowMaterial": "G4_Pyrex_Glass",
         "EnablePmtBackscatter": true,
         "PmtLengthMm": 20,
         "PmtDensityGcm3": 0.6
@@ -840,14 +840,14 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
       },
       "Scintillator": {
         "OpticalWindowThicknessMm": 3,
-        "OpticalWindowMaterial": "G4_SILICON_DIOXIDE",
+        "OpticalWindowMaterial": "G4_Pyrex_Glass",
         "EnablePmtBackscatter": true,
         "PmtLengthMm": 20,
         "PmtDensityGcm3": 0.6
@@ -901,14 +901,14 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
       },
       "Scintillator": {
         "OpticalWindowThicknessMm": 3,
-        "OpticalWindowMaterial": "G4_SILICON_DIOXIDE",
+        "OpticalWindowMaterial": "G4_Pyrex_Glass",
         "EnablePmtBackscatter": false,
         "PmtLengthMm": 0,
         "PmtDensityGcm3": 0.6
@@ -962,7 +962,7 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
@@ -1023,7 +1023,7 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
@@ -1084,7 +1084,7 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
@@ -1145,14 +1145,14 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
       },
       "Scintillator": {
         "OpticalWindowThicknessMm": 3,
-        "OpticalWindowMaterial": "G4_SILICON_DIOXIDE",
+        "OpticalWindowMaterial": "G4_Pyrex_Glass",
         "EnablePmtBackscatter": false,
         "PmtLengthMm": 0,
         "PmtDensityGcm3": 0.6
@@ -1206,14 +1206,14 @@
         "BulletRadiusMm": 8,
         "BoreTipRadiusMm": 5,
         "ContactPinRadiusMm": 1.2,
-        "ContactPinLengthMm": 32.6,
+        "ContactPinLengthMm": 32,
         "CopperCupThicknessMm": 0.8,
         "CopperCupLengthMm": 105,
         "CopperCupBottomMm": 3
       },
       "Scintillator": {
         "OpticalWindowThicknessMm": 3,
-        "OpticalWindowMaterial": "G4_SILICON_DIOXIDE",
+        "OpticalWindowMaterial": "G4_Pyrex_Glass",
         "EnablePmtBackscatter": false,
         "PmtLengthMm": 0,
         "PmtDensityGcm3": 0.6

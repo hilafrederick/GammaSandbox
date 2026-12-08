@@ -227,6 +227,7 @@ public sealed class ExperimentSetupSnapshot
             WindowMaterial != other.WindowMaterial ||
             ReflectorThicknessMm != other.ReflectorThicknessMm ||
             OpticalWindowThicknessMm != other.OpticalWindowThicknessMm ||
+            OpticalWindowMaterial != other.OpticalWindowMaterial ||
             EnablePmtBackscatter != other.EnablePmtBackscatter ||
             PmtLengthMm != other.PmtLengthMm ||
             WellRadiusMm != other.WellRadiusMm ||

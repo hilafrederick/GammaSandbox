@@ -17,9 +17,11 @@ public partial class DetectorSchematicControl
         double casing=dimensions.SideThickness,window=dimensions.WindowThickness;
         void Rect(double x1,double x2,double z1,double z2,IBrush fill) => context.DrawRectangle(fill,null,new Rect(screen(x1,z2),screen(x2,z1)));
         var vacuum = PaletteBrush(vm.ColorSettings.BackgroundColor);
+        var housing = PaletteBrush(vm.ColorSettings.HousingColor);
         var cryostat = PaletteBrush(vm.ColorSettings.CryostatColor);
         var copper = PaletteBrush(vm.ColorSettings.ShieldCopperColor);
-        Rect(-vacuumR-casing,vacuumR+casing,vacuumBot-casing,vacuumTop+window,cryostat);
+        Rect(-vacuumR-casing,vacuumR+casing,vacuumBot-casing,vacuumTop,housing);
+        Rect(-vacuumR-casing,vacuumR+casing,vacuumTop,vacuumTop+window,cryostat);
         Rect(-vacuumR,vacuumR,vacuumBot,vacuumTop,vacuum);
         Rect(-cupR,-outer,cupBot,outerTop,copper); Rect(outer,cupR,cupBot,outerTop,copper);
         Rect(-cupR,cupR,hookBot,cupBot,copper);

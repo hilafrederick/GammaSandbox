@@ -66,8 +66,12 @@ public:
 private:
     void DefineMaterials();
     G4Material* ResolveStructuralMaterial(const std::string& matName) const;
+    G4Material* ResolveOpticalWindowMaterial() const;
     G4Material* ResolveShieldMaterial(const std::string& matName, G4Material* defaultMat) const;
     G4Material* ResolveCustomObjectMaterial(const std::string& matName) const;
+    G4double GetEffectiveCopperCupThickness() const;
+    G4double GetEffectiveOpticalWindowThickness() const;
+    G4double GetEffectiveOuterRadius() const;
     G4VPhysicalVolume* ConstructGeometry();
     G4VPhysicalVolume* PlaceMasterEnvelope(G4LogicalVolume* envelopeLog, G4LogicalVolume* logicWorld, G4double zEnvMid);
 

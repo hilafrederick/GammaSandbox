@@ -21,7 +21,7 @@ struct CoaxialConfig {
     double bullet_radius_mm = 8.0;
     double bore_tip_radius_mm = 5.0;         // Rounded inner bore tip radius: r_round >= core_radius_mm
     double contact_pin_radius_mm = 1.2;      // Central copper pin electrode radius
-    double contact_pin_length_mm = 32.6;     // Central copper pin electrode length
+    double contact_pin_length_mm = 32.0;     // Central copper pin electrode length (clears rounded bore tip)
     double copper_cup_thickness_mm = 0.8;    // Electrolytic copper cup side wall
     double copper_cup_length_mm = 105.0;     // Copper cup length
     double copper_cup_bottom_mm = 3.0;       // Copper cup bottom flange thickness
@@ -61,6 +61,16 @@ struct DetectorConfig {
     CoaxialConfig coaxial;
     ScintillatorConfig scintillator;
 
+    double EffectiveCopperCupThicknessMm() const {
+        return coaxial.copper_cup_thickness_mm > 0.001 ? coaxial.copper_cup_thickness_mm : 0.8;
+    }
+
+    double MaxContactPinLengthMm(double pinRadiusMm) const {
+        const double rRound = std::max(coaxial.core_radius_mm, coaxial.bore_tip_radius_mm);
+        const double radialSq = std::max(0.0, rRound * rRound - pinRadiusMm * pinRadiusMm);
+        return (coaxial.core_depth_mm - rRound) + std::sqrt(radialSq);
+    }
+
     void Validate() const {
         auto positive=[](double x) { return std::isfinite(x) && x>0; };
         auto layer=[](double x) { return std::isfinite(x) && x>=0; };
@@ -73,9 +83,26 @@ struct DetectorConfig {
         if ((independent_geometry || shape=="rectangular") && (reflector_thickness_mm!=0 || light_guide_thickness_mm!=0 || scintillator.optical_window_thickness_mm!=0 || scintillator.enable_pmt_backscatter)) throw std::invalid_argument("Independent semiconductor geometry requires disabled optical structures/PMT");
         if (independent_geometry && topology=="coaxial") throw std::invalid_argument("Use coaxial layer fields for rear-bore geometry");
         if (scintillator.enable_pmt_backscatter && !positive(scintillator.pmt_density_g_cm3)) throw std::invalid_argument("Invalid PMT effective density");
-        if (topology=="coaxial" && (!layer(coaxial.bullet_radius_mm) || !positive(coaxial.bore_tip_radius_mm) || !positive(coaxial.contact_pin_radius_mm) || !positive(coaxial.contact_pin_length_mm))) throw std::invalid_argument("Invalid coaxial bullet/contact dimensions");
+        if (topology=="coaxial" && (!layer(coaxial.bullet_radius_mm) || !positive(coaxial.bore_tip_radius_mm) || !positive(coaxial.contact_pin_radius_mm) || !positive(coaxial.contact_pin_length_mm) || !layer(coaxial.copper_cup_thickness_mm) || !layer(coaxial.copper_cup_length_mm) || !layer(coaxial.copper_cup_bottom_mm))) throw std::invalid_argument("Invalid coaxial bullet/contact dimensions");
         if (independent_geometry && (side_dead_layer_mm>=radius_mm || front_dead_layer_mm+rear_dead_layer_mm>=length_mm)) throw std::invalid_argument("No active cylindrical volume remains");
         if (topology=="well_type" && (!positive(well.radius_mm) || !positive(well.depth_mm) || !layer(well.liner_thickness_mm) || well.radius_mm+well.liner_thickness_mm+reflector_thickness_mm>=radius_mm-side_dead_layer_mm || well.depth_mm+well.liner_thickness_mm+reflector_thickness_mm>=length_mm-rear_dead_layer_mm)) throw std::invalid_argument("Invalid well dimensions/clearances");
-        if (topology=="coaxial" && (!positive(coaxial.core_radius_mm) || !positive(coaxial.core_depth_mm) || !layer(coaxial.outer_dead_layer_mm) || !layer(coaxial.inner_dead_layer_mm) || coaxial.core_radius_mm+coaxial.inner_dead_layer_mm>=radius_mm || coaxial.core_depth_mm>=length_mm || coaxial.bore_tip_radius_mm<coaxial.core_radius_mm || coaxial.contact_pin_radius_mm>=coaxial.core_radius_mm || coaxial.contact_pin_length_mm>coaxial.core_depth_mm)) throw std::invalid_argument("Invalid coaxial bore/contact dimensions");
+        if (topology=="coaxial") {
+            const double rRound = std::max(coaxial.core_radius_mm, coaxial.bore_tip_radius_mm);
+            const double capHeightOuter = rRound - std::sqrt(std::max(0.0, rRound * rRound - coaxial.core_radius_mm * coaxial.core_radius_mm));
+            const double rCoreAct = coaxial.core_radius_mm + coaxial.inner_dead_layer_mm;
+            const double rRoundAct = rRound + coaxial.inner_dead_layer_mm;
+            const double capHeightAct = rRoundAct - std::sqrt(std::max(0.0, rRoundAct * rRoundAct - rCoreAct * rCoreAct));
+            const double maxPinLen = MaxContactPinLengthMm(coaxial.contact_pin_radius_mm);
+            if (!positive(coaxial.core_radius_mm) || !positive(coaxial.core_depth_mm) || !layer(coaxial.outer_dead_layer_mm) || !layer(coaxial.inner_dead_layer_mm) ||
+                coaxial.core_radius_mm + coaxial.inner_dead_layer_mm >= radius_mm ||
+                coaxial.core_depth_mm + coaxial.inner_dead_layer_mm >= length_mm ||
+                coaxial.bore_tip_radius_mm < coaxial.core_radius_mm ||
+                coaxial.core_depth_mm <= capHeightOuter ||
+                (coaxial.core_depth_mm + coaxial.inner_dead_layer_mm) <= capHeightAct ||
+                coaxial.contact_pin_radius_mm >= coaxial.core_radius_mm ||
+                coaxial.contact_pin_length_mm >= maxPinLen) {
+                throw std::invalid_argument("Invalid coaxial bore/contact dimensions");
+            }
+        }
     }
 };

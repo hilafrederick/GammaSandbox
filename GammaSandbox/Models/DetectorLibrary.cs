@@ -77,7 +77,7 @@ public static class DetectorLibrary
 
         nai3x3.Provenance = hpgeBullet.Provenance = "legacy authoritative; original benchmark citation not recorded";
         nai3x3.Assumptions = "Protected implementation: Tl 0.005 mass fraction (native definition); legacy name retained for compatibility. MgO reflector, Al can, Pyrex rear window and effective PMT mass.";
-        hpgeBullet.Assumptions = "Protected bulletized active crystal, rounded rear bore, dead layers, copper contact/cup, vacuum and graphite cryostat. Dimensions describe the existing active-cylinder convention.";
+        hpgeBullet.Assumptions = "Protected bulletized active crystal, rounded rear bore, dead layers, copper contact/cup, vacuum, Al cryostat and graphite entrance window. Dimensions describe the existing active-cylinder convention.";
         // Integrate the existing unprotected LaBr3 entry into the requested 2-inch library.
         labr3.Name = "LaBr₃(Ce) — 50.8 × 50.8 mm (representative)";
         labr3.Material = "GS_LaBr3_Host";
@@ -147,7 +147,7 @@ public static class DetectorLibrary
     {
         var m = GetMaterial(material);
         var p = new DetectorPreset { Id=id, Name=name, Material=material, Family=m.Family, DensityGcm3=m.Density, RadiusMm=radius, LengthMm=length, UseMaterialDensityOverride=true,
-            WindowThicknessMm=0.8, Provenance="representative", Assumptions="Representative Al encapsulation, 0.5 mm MgO reflector, 3 mm passive Pyrex rear window. Effective PMT mass only where enabled. Doped labels use undoped transport hosts when concentration is unspecified. Intrinsic backgrounds, optical collection and nonproportionality excluded." };
+            WindowThicknessMm=0.8, Scintillator = new() { OpticalWindowMaterial = "G4_Pyrex_Glass" }, Provenance="representative", Assumptions="Representative Al encapsulation, 0.5 mm MgO reflector, 3 mm passive Pyrex rear window. Effective PMT mass only where enabled. Doped labels use undoped transport hosts when concentration is unspecified. Intrinsic backgrounds, optical collection and nonproportionality excluded." };
         SetSinglePoint(p, percent);
         return p;
     }
@@ -195,7 +195,23 @@ public static class DetectorValidation
         {
             Positive(c.Coaxial.CoreRadiusMm,"Bore radius"); Positive(c.Coaxial.CoreDepthMm,"Bore depth"); Layer(c.Coaxial.OuterDeadLayerMm); Layer(c.Coaxial.InnerDeadLayerMm);
             Layer(c.Coaxial.BulletRadiusMm); Positive(c.Coaxial.BoreTipRadiusMm,"Bore rounding"); Positive(c.Coaxial.ContactPinRadiusMm,"Contact radius"); Positive(c.Coaxial.ContactPinLengthMm,"Contact length");
-            if (c.Coaxial.CoreRadiusMm+c.Coaxial.InnerDeadLayerMm >= c.DetectorRadiusMm || c.Coaxial.CoreDepthMm >= c.DetectorLengthMm || c.Coaxial.BoreTipRadiusMm < c.Coaxial.CoreRadiusMm || c.Coaxial.ContactPinRadiusMm >= c.Coaxial.CoreRadiusMm || c.Coaxial.ContactPinLengthMm > c.Coaxial.CoreDepthMm) throw new ArgumentException("Invalid rear bore or contact dimensions.");
+            Layer(c.Coaxial.CopperCupThicknessMm); Layer(c.Coaxial.CopperCupLengthMm); Layer(c.Coaxial.CopperCupBottomMm);
+            double rRound = Math.Max(c.Coaxial.CoreRadiusMm, c.Coaxial.BoreTipRadiusMm);
+            double capHeightOuter = rRound - Math.Sqrt(Math.Max(0.0, rRound * rRound - c.Coaxial.CoreRadiusMm * c.Coaxial.CoreRadiusMm));
+            double rCoreAct = c.Coaxial.CoreRadiusMm + c.Coaxial.InnerDeadLayerMm;
+            double rRoundAct = rRound + c.Coaxial.InnerDeadLayerMm;
+            double capHeightAct = rRoundAct - Math.Sqrt(Math.Max(0.0, rRoundAct * rRoundAct - rCoreAct * rCoreAct));
+            double maxPinLength = (c.Coaxial.CoreDepthMm - rRound) + Math.Sqrt(Math.Max(0.0, rRound * rRound - c.Coaxial.ContactPinRadiusMm * c.Coaxial.ContactPinRadiusMm));
+            if (c.Coaxial.CoreRadiusMm + c.Coaxial.InnerDeadLayerMm >= c.DetectorRadiusMm ||
+                c.Coaxial.CoreDepthMm + c.Coaxial.InnerDeadLayerMm >= c.DetectorLengthMm ||
+                c.Coaxial.BoreTipRadiusMm < c.Coaxial.CoreRadiusMm ||
+                c.Coaxial.CoreDepthMm <= capHeightOuter ||
+                c.Coaxial.CoreDepthMm + c.Coaxial.InnerDeadLayerMm <= capHeightAct ||
+                c.Coaxial.ContactPinRadiusMm >= c.Coaxial.CoreRadiusMm ||
+                c.Coaxial.ContactPinLengthMm >= maxPinLength)
+            {
+                throw new ArgumentException("Invalid rear bore or contact dimensions.");
+            }
         }
         // Protected/legacy curves retain their historical extrapolation behavior.
         if ((c.DetectorPresetId=="nai-3x3" && c.ResolutionCoeffA==0 && c.ResolutionCoeffB==0.05599 && c.ResolutionCoeffC==0.289452) ||

@@ -6,7 +6,7 @@ using GammaSandbox.Views;
 
 static class RenderChecks
 {
-    public static void Run(string root)
+    public static void Run(string root, bool capture = false)
     {
         AppBuilder.Configure<Application>().UsePlatformDetect().SetupWithoutStarting();
         string dir=Path.Combine(root,"artifacts/phase2/render"); Directory.CreateDirectory(dir);
@@ -22,8 +22,13 @@ static class RenderChecks
                 if(p.Id is "nai-3x3" or "hpge-bulletized")
                 {
                     int index=p.Id=="nai-3x3" ? 0 : 3;
-                    using var bytes=new MemoryStream(); target.Save(bytes);
-                    if(!bytes.ToArray().SequenceEqual(File.ReadAllBytes(Path.Combine(root,$"tests/DetectorLibraryRegression/baseline/visual-{index}-{name}.png")))) throw new Exception("Protected visual changed: " + p.Id + " " + name);
+                    var baselinePath = Path.Combine(root, $"tests/DetectorLibraryRegression/baseline/visual-{index}-{name}.png");
+                    if (capture) target.Save(baselinePath);
+                    else
+                    {
+                        using var bytes=new MemoryStream(); target.Save(bytes);
+                        if(!bytes.ToArray().SequenceEqual(File.ReadAllBytes(baselinePath))) throw new Exception("Protected visual changed: " + p.Id + " " + name);
+                    }
                 }
             }
         }

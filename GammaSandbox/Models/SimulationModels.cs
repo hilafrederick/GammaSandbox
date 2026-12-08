@@ -26,7 +26,7 @@ namespace GammaSandbox.Models
         public double BulletRadiusMm { get; set; } = 8.0;
         public double BoreTipRadiusMm { get; set; } = 5.0; // Rounded inner bore tip radius: r_round >= core_radius_mm
         public double ContactPinRadiusMm { get; set; } = 1.2; // Central copper contact pin radius (mm)
-        public double ContactPinLengthMm { get; set; } = 32.6; // Central copper contact pin length (mm)
+        public double ContactPinLengthMm { get; set; } = 32.0; // Central copper contact pin length (mm, clears rounded bore tip)
         public double CopperCupThicknessMm { get; set; } = 0.8; // Electrolytic copper cup mantle thickness (mm)
         public double CopperCupLengthMm { get; set; } = 105.0; // Electrolytic copper cup length (mm)
         public double CopperCupBottomMm { get; set; } = 3.0; // Copper cup bottom hook/flange thickness (mm)
@@ -765,7 +765,7 @@ namespace GammaSandbox.Models
         public string Assumptions { get; set; } = string.Empty;
         public string PassiveSummary => Topology=="coaxial"
             ? $"Outer/inner inactive Ge: {Coaxial.OuterDeadLayerMm:G5}/{Coaxial.InnerDeadLayerMm:G5} mm; window {WindowThicknessMm:G5} mm {WindowMaterial}; housing {CasingThicknessMm:G5} mm; Cu cup {Coaxial.CopperCupLengthMm:G5} mm."
-            : $"Front/side/rear inactive host: {FrontDeadLayerMm:G5}/{SideDeadLayerMm:G5}/{RearDeadLayerMm:G5} mm; reflector {ReflectorThicknessMm:G5} mm; Al housing {CasingThicknessMm:G5} mm; entrance {WindowThicknessMm:G5} mm {WindowMaterial}; rear interface {Scintillator.OpticalWindowThicknessMm:G5} mm; PMT mass {(Scintillator.EnablePmtBackscatter ? "enabled" : "disabled")}.";
+            : $"Front/side/rear inactive host: {FrontDeadLayerMm:G5}/{SideDeadLayerMm:G5}/{RearDeadLayerMm:G5} mm; reflector {ReflectorThicknessMm:G5} mm; Al housing {CasingThicknessMm:G5} mm; entrance {WindowThicknessMm:G5} mm {WindowMaterial}; rear interface {Scintillator.OpticalWindowThicknessMm:G5} mm{(Scintillator.OpticalWindowThicknessMm > 0.001 ? $" {Scintillator.OpticalWindowMaterial}" : "")}; PMT mass {(Scintillator.EnablePmtBackscatter ? "enabled" : "disabled")}.";
         public string DimensionsLabel => Shape == "rectangular" ? $"{WidthMm:G5} × {HeightMm:G5} × {ThicknessMm:G5} mm" : Id == "hpge-large-coaxial" ? $"Ø{2*(RadiusMm+Coaxial.OuterDeadLayerMm):G5} × {LengthMm+Coaxial.OuterDeadLayerMm:G5} mm (outer Ge)" : $"Ø{2*RadiusMm:G5} × {LengthMm:G5} mm";
         public string TechnicalSummary => BuildTechnicalSummary();
         public string BuildTechnicalSummary(string? materialLabelOverride = null)

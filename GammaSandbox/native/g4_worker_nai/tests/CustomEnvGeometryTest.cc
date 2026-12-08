@@ -189,7 +189,167 @@ int main() {
         Require(threw, "Unresolved custom object material must throw std::invalid_argument");
 
         CleanStores();
-        std::cout << "CustomEnvGeometryTest passed (6 primitives, alloy material, rotation, hollow ends, zero overlaps)\n";
+
+        // Bug Cluster #4: Coaxial cryostat shell material vs entrance window, bore-tip pin overlap check,
+        // coaxial Marinelli copper_cup_thickness_mm bounds, optical window 0 thickness + material in solid & well topologies.
+        auto checkAllNoOverlaps = [&](const std::string& label) {
+            auto* st = G4PhysicalVolumeStore::GetInstance();
+            for (auto pv : *st) {
+                Require(!pv->CheckOverlaps(2000, 0.0, false, 10),
+                        "Geometry overlap in [" + label + "] volume: " + pv->GetName());
+            }
+        };
+
+        // 1. Coaxial cryostat mantle/rear must be G4_Al while front window uses winMat (G4_GRAPHITE / G4_Be), with 0 overlaps on bulletized HPGe.
+        for (const char* winMatId : {"G4_GRAPHITE", "G4_Be"}) {
+            SimConfig coaxCfg;
+            std::string coaxErr;
+            const std::string coaxJson = std::string(R"json({
+              "detector": {
+                "topology": "coaxial",
+                "material": "G4_Ge",
+                "density_g_cm3": 5.323,
+                "radius_mm": 29.5,
+                "length_mm": 46.6,
+                "casing_thickness_mm": 1.6,
+                "window_thickness_mm": 0.9,
+                "window_material": ")json") + winMatId + R"json(",
+                "coaxial": {
+                  "core_radius_mm": 4.35, "core_depth_mm": 32.6,
+                  "outer_dead_layer_mm": 1.3, "inner_dead_layer_mm": 0.3,
+                  "bullet_radius_mm": 8.0, "bore_tip_radius_mm": 5.0,
+                  "contact_pin_radius_mm": 1.2, "contact_pin_length_mm": 32.0,
+                  "copper_cup_thickness_mm": 2.5, "copper_cup_length_mm": 105.0, "copper_cup_bottom_mm": 3.0
+                }
+              },
+              "source": { "geometry": "marinelli", "standoff_distance_mm": 2.0, "marinelli": { "outer_radius_mm": 65.0, "well_depth_mm": 60.0, "total_height_mm": 110.0, "annular_gap_mm": 2.0 } },
+              "environment": { "shield_enclosure": "lead_castle", "preset": "lead_shield", "atmosphere": "air", "lead_thickness_mm": 50.0, "cavity_radius_mm": 45.0, "cavity_height_mm": 150.0 }
+            })json";
+            Require(coaxCfg.LoadFromJsonString(coaxJson, &coaxErr), "Coax Marinelli JSON load failed: " + coaxErr);
+            CleanStores();
+            DetectorConstruction coaxDet(coaxCfg.detector, coaxCfg.source, coaxCfg.environment, coaxCfg.custom_materials);
+            coaxDet.Construct();
+            auto* pvStore = G4PhysicalVolumeStore::GetInstance();
+            auto* cryoMantle = pvStore->GetVolume("CryoMantle_Phys", false);
+            auto* cryoRear = pvStore->GetVolume("CryoRear_Phys", false);
+            auto* cryoFront = pvStore->GetVolume("CryoFront_Phys", false);
+            auto* marInner = pvStore->GetVolume("MarInnerWall_Phys", false);
+            Require(cryoMantle && cryoRear && cryoFront && marInner, "Missing coaxial/Marinelli physical volumes");
+            Require(cryoMantle->GetLogicalVolume()->GetMaterial()->GetName() == "G4_Al", "CryoMantle must use G4_Al");
+            Require(cryoRear->GetLogicalVolume()->GetMaterial()->GetName() == "G4_Al", "CryoRear must use G4_Al");
+            Require(cryoFront->GetLogicalVolume()->GetMaterial()->GetName() == std::string(winMatId), "CryoFront must use window_material");
+            auto* envTubs = dynamic_cast<G4Tubs*>(coaxDet.GetEnvelopeVolume()->GetSolid());
+            auto* marTubs = dynamic_cast<G4Tubs*>(marInner->GetLogicalVolume()->GetSolid());
+            const double expectedOuterR = (29.5 + 1.3 + 2.5 + 6.2 + 1.6) * mm; // rCrystal + ODL + custom cup 2.5 + vac gap 6.2 + casing 1.6 = 41.1 mm
+            Require(envTubs && std::abs(envTubs->GetOuterRadius() - expectedOuterR) < 1e-4 * mm, "Coaxial outer cryostat radius mismatch");
+            Require(marTubs && std::abs(marTubs->GetInnerRadius() - (expectedOuterR + 2.0 * mm)) < 1e-4 * mm, "Marinelli inner radius ignored custom copper_cup_thickness_mm");
+            checkAllNoOverlaps(std::string("coaxial_") + winMatId);
+        }
+
+        // 1b. ComputeEnvironmentBounds must also honor custom copper_cup_thickness_mm in shield cavity sizing.
+        {
+            SimConfig boundsCfg;
+            std::string bErr;
+            const std::string boundsJson = R"json({
+              "detector": {
+                "topology": "coaxial", "material": "G4_Ge", "density_g_cm3": 5.323,
+                "radius_mm": 29.5, "length_mm": 46.6, "casing_thickness_mm": 1.6, "window_thickness_mm": 0.9, "window_material": "G4_GRAPHITE",
+                "coaxial": { "core_radius_mm": 4.35, "core_depth_mm": 32.6, "outer_dead_layer_mm": 1.3, "inner_dead_layer_mm": 0.3, "bullet_radius_mm": 8.0, "bore_tip_radius_mm": 5.0, "contact_pin_radius_mm": 1.2, "contact_pin_length_mm": 32.0, "copper_cup_thickness_mm": 2.5 }
+              },
+              "source": { "geometry": "point_disk", "standoff_distance_mm": 5.0 },
+              "environment": { "shield_enclosure": "lead_castle", "preset": "lead_shield", "atmosphere": "air", "lead_thickness_mm": 50.0, "copper_thickness_mm": 0.0, "tin_thickness_mm": 0.0, "cavity_radius_mm": 30.0, "cavity_height_mm": 100.0 }
+            })json";
+            Require(boundsCfg.LoadFromJsonString(boundsJson, &bErr), "Coax shield bounds JSON failed: " + bErr);
+            CleanStores();
+            DetectorConstruction bDet(boundsCfg.detector, boundsCfg.source, boundsCfg.environment, boundsCfg.custom_materials);
+            bDet.Construct();
+            auto* pbBarrel = G4PhysicalVolumeStore::GetInstance()->GetVolume("LeadShield_Barrel_Phys", false);
+            auto* pbTubs = pbBarrel ? dynamic_cast<G4Tubs*>(pbBarrel->GetLogicalVolume()->GetSolid()) : nullptr;
+            const double expectedOuterR = (29.5 + 1.3 + 2.5 + 6.2 + 1.6) * mm;
+            Require(pbTubs && std::abs(pbTubs->GetInnerRadius() - (expectedOuterR + 1.0 * mm)) < 1e-4 * mm, "Shield cavity radius ignored custom copper_cup_thickness_mm");
+            checkAllNoOverlaps("coaxial_shield_bounds");
+        }
+
+        // 2. Scintillator optical_window_thickness_mm = 0 in BOTH solid_cylinder and well_type: LightGuide omitted cleanly, PMT flush, zero overlaps.
+        for (const char* topo : {"solid_cylinder", "well_type"}) {
+            SimConfig zeroWinCfg;
+            std::string zErr;
+            const std::string zeroJson = std::string(R"json({
+              "detector": {
+                "topology": ")json") + topo + R"json(",
+                "material": "G4_SODIUM_IODIDE",
+                "radius_mm": 38.1, "length_mm": 76.2,
+                "reflector_thickness_mm": 0.5, "casing_thickness_mm": 0.8, "window_thickness_mm": 0.8,
+                "well": { "radius_mm": 8.5, "depth_mm": 39.0, "liner_thickness_mm": 0.5, "liner_material": "G4_Al" },
+                "scintillator": { "optical_window_thickness_mm": 0.0, "optical_window_material": "G4_Pyrex_Glass", "enable_pmt_backscatter": true, "pmt_length_mm": 20.0, "pmt_density_g_cm3": 0.6 }
+              }
+            })json";
+            Require(zeroWinCfg.LoadFromJsonString(zeroJson, &zErr), "Zero optical window JSON load failed: " + zErr);
+            CleanStores();
+            DetectorConstruction detZero(zeroWinCfg.detector, zeroWinCfg.source, zeroWinCfg.environment, zeroWinCfg.custom_materials);
+            detZero.Construct();
+            auto* st = G4PhysicalVolumeStore::GetInstance();
+            Require(st->GetVolume("LightGuide_Phys", false) == nullptr, std::string(topo) + " optical_window_thickness_mm=0 must omit LightGuide_Phys");
+            auto* crys = st->GetVolume("Crystal_Phys", false);
+            auto* pmt = st->GetVolume("PMTDynode_Phys", false);
+            Require(crys && pmt, "Crystal_Phys and PMTDynode_Phys must exist when PMT backscatter is enabled");
+            const double crysBot = crys->GetTranslation().z() - (76.2 * mm) / 2.0;
+            const double pmtTop = pmt->GetTranslation().z() + (20.0 * mm) / 2.0;
+            Require(std::abs(crysBot - pmtTop) < 1e-4 * mm, std::string(topo) + " PMTDynode_Phys must sit flush against Crystal_Phys when optical_window_thickness_mm=0");
+            checkAllNoOverlaps(std::string(topo) + "_optwin0");
+        }
+
+        // 3. Explicit optical_window_material resolution (G4_SILICON_DIOXIDE, G4_PLEXIGLASS, and custom optical material) in solid_cylinder and well_type.
+        for (const char* topo : {"solid_cylinder", "well_type"}) {
+            for (const char* optMat : {"G4_SILICON_DIOXIDE", "G4_PLEXIGLASS", "custom_opt_quartz"}) {
+                SimConfig matCfg;
+                std::string mErr;
+                const std::string matJson = std::string(R"json({
+                  "custom_materials": [
+                    { "id": "custom_opt_quartz", "name": "Synthetic Quartz", "density_g_cm3": 2.21, "category": "Optical", "elements": [ { "symbol": "Si", "mass_fraction": 0.4674 }, { "symbol": "O", "mass_fraction": 0.5326 } ] }
+                  ],
+                  "detector": {
+                    "topology": ")json") + topo + R"json(",
+                    "material": "G4_SODIUM_IODIDE",
+                    "radius_mm": 38.1, "length_mm": 76.2,
+                    "reflector_thickness_mm": 0.5, "casing_thickness_mm": 0.8, "window_thickness_mm": 0.8,
+                    "well": { "radius_mm": 8.5, "depth_mm": 39.0, "liner_thickness_mm": 0.5, "liner_material": "G4_Al" },
+                    "scintillator": { "optical_window_thickness_mm": 4.0, "optical_window_material": ")json" + std::string(optMat) + R"json(", "enable_pmt_backscatter": true, "pmt_length_mm": 20.0, "pmt_density_g_cm3": 0.6 }
+                  }
+                })json";
+                Require(matCfg.LoadFromJsonString(matJson, &mErr), "Optical material JSON failed: " + mErr);
+                CleanStores();
+                DetectorConstruction detMat(matCfg.detector, matCfg.source, matCfg.environment, matCfg.custom_materials);
+                detMat.Construct();
+                auto* lg = G4PhysicalVolumeStore::GetInstance()->GetVolume("LightGuide_Phys", false);
+                Require(lg != nullptr, "LightGuide_Phys must exist for thickness=4.0");
+                const auto resolvedName = lg->GetLogicalVolume()->GetMaterial()->GetName();
+                Require(resolvedName == std::string(optMat) || (std::string(optMat) == "custom_opt_quartz" && resolvedName == "Synthetic Quartz"),
+                        std::string("LightGuide_Log material mismatch: expected ") + optMat + " got " + resolvedName);
+                checkAllNoOverlaps(std::string(topo) + "_" + optMat);
+            }
+        }
+
+        // 4. Expanded coaxial (hpge-large-coaxial) & independent geometries overlap sweep.
+        {
+            const std::string extraPayloads[] = {
+                R"({"detector":{"topology":"coaxial","expanded_coaxial":true,"material":"G4_Ge","radius_mm":36.8,"length_mm":74.3,"casing_thickness_mm":0.8,"window_thickness_mm":0.9,"window_material":"G4_GRAPHITE","coaxial":{"core_radius_mm":5.0,"core_depth_mm":55.0,"outer_dead_layer_mm":0.7,"inner_dead_layer_mm":0.3,"bullet_radius_mm":8.0,"bore_tip_radius_mm":6.0,"contact_pin_radius_mm":1.2,"contact_pin_length_mm":54.0}}})",
+                R"({"detector":{"topology":"well_type","independent_geometry":true,"material":"G4_Ge","radius_mm":32.5,"length_mm":70.0,"casing_thickness_mm":0.8,"window_thickness_mm":0.5,"window_material":"G4_Be","reflector_thickness_mm":0.0,"light_guide_thickness_mm":0.0,"front_dead_layer_mm":0.0003,"side_dead_layer_mm":0.7,"rear_dead_layer_mm":0.7,"well":{"radius_mm":8.0,"depth_mm":40.0,"liner_thickness_mm":0.5,"liner_material":"G4_Al"},"scintillator":{"optical_window_thickness_mm":0.0,"enable_pmt_backscatter":false,"pmt_length_mm":0.0}}})",
+                R"({"detector":{"topology":"solid_cylinder","shape":"rectangular","width_mm":15.0,"height_mm":15.0,"thickness_mm":10.0,"radius_mm":10.6,"length_mm":10.0,"casing_thickness_mm":0.5,"window_thickness_mm":0.1,"window_material":"G4_Be","reflector_thickness_mm":0.0,"light_guide_thickness_mm":0.0,"front_dead_layer_mm":0.001,"side_dead_layer_mm":0.0,"rear_dead_layer_mm":0.001,"scintillator":{"optical_window_thickness_mm":0.0,"enable_pmt_backscatter":false,"pmt_length_mm":0.0}}})"
+            };
+            for (const auto& payload : extraPayloads) {
+                SimConfig c;
+                std::string e;
+                Require(c.LoadFromJsonString(payload, &e), "Extra payload load failed: " + e);
+                CleanStores();
+                DetectorConstruction d(c.detector, c.source, c.environment, c.custom_materials);
+                d.Construct();
+                checkAllNoOverlaps("extra_preset_geometry");
+            }
+        }
+
+        CleanStores();
+        std::cout << "CustomEnvGeometryTest passed (6 primitives, alloy material, rotation, hollow ends, Bug Cluster #4 coaxial/optical/Marinelli zero overlaps)\n";
         return 0;
     } catch (const std::exception& ex) {
         std::cerr << "[FAIL] " << ex.what() << std::endl;

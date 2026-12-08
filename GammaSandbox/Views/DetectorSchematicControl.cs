@@ -294,7 +294,7 @@ namespace GammaSandbox.Views
             double tRef = Math.Max(0.0, vm.ReflectorThicknessMm);
             double tCas = Math.Max(0.0, vm.CasingThicknessMm);
             double tWin = vm.WindowThicknessMm > 0.0 ? vm.WindowThicknessMm : tCas;
-            double tLg = vm.IsScintillator ? Math.Max(0.0, vm.LightGuideThicknessMm) : 0.0;
+            double tLg = vm.IsScintillator ? Math.Max(0.0, vm.OpticalWindowThicknessMm) : 0.0;
             double standoff = Math.Max(0.0, vm.StandoffDistanceMm);
             bool enablePmt = vm.IsScintillator && vm.EnablePmtBackscatter;
             double lPmt = enablePmt ? Math.Max(5.0, vm.PmtLengthMm) : 0.0;
@@ -684,9 +684,9 @@ namespace GammaSandbox.Views
                 }
             }
 
-            // 3. Rear Optical Glass Exit Window / Light Guide (~3 mm SiO2 quartz window)
+            // 3. Rear Optical Exit Window / Light Guide
             // Attached directly to bottom face of the active crystal: no bottom reflector!
-            if (tLg > 0.05)
+            if (tLg > 0.001)
             {
                 double rLg = rCryst + tRef;
                 double zTopLg = zRearCryst;
@@ -785,8 +785,8 @@ namespace GammaSandbox.Views
                 }
             }
 
-            // 3. Rear Optical Glass Exit Window / Light Guide
-            if (tLg > 0.05)
+            // 3. Rear Optical Exit Window / Light Guide
+            if (tLg > 0.001)
             {
                 double rLg = rCryst + tRef;
                 double zTopLg = zRearCryst;
@@ -886,20 +886,20 @@ namespace GammaSandbox.Views
             double zCryoTop = dimensions.FrontWindowZ;
             double zCryoBot = dimensions.CryostatBottom;
 
-            // 1. Carbon Fiber Outer Shell (Cryostat Can)
-            var pCryoTL = toScreen(-rCryoOuter, zCryoTop);
+            // 1. Aluminum Cryostat Outer Shell (Mantle & Rear Plate)
+            var pCryoTL = toScreen(-rCryoOuter, zVacTop);
             var pCryoBR = toScreen(rCryoOuter, zCryoBot);
-            var cfBrush = PaletteBrush(colors.CryostatColor); // Dark carbon composite
-            var cfPen = new Pen(PaletteBrush(colors.CryostatColor), 1.2); // Cyan/sky carbon border matching color_carbon_fiber
-            context.FillRectangle(cfBrush, new Rect(pCryoTL, pCryoBR), 3);
-            context.DrawRectangle(cfPen, new Rect(pCryoTL, pCryoBR), 3);
+            var cryoShellBrush = PaletteBrush(colors.HousingColor);
+            var cryoShellPen = new Pen(PaletteBrush(Color.Parse("#CBD5E1")), 1.0);
+            context.FillRectangle(cryoShellBrush, new Rect(pCryoTL, pCryoBR), 2);
+            context.DrawRectangle(cryoShellPen, new Rect(pCryoTL, pCryoBR), 2);
 
             // 2. Cryostat Vacuum Gap (insulating interior)
             var pVacTL = toScreen(-rVac, zVacTop);
             var pVacBR = toScreen(rVac, zVacBot);
             context.FillRectangle(cavityBrush, new Rect(pVacTL, pVacBR));
 
-            // 3. Front Entrance Window highlight (Carbon Fiber / Beryllium)
+            // 3. Front Entrance Window highlight (Carbon Fiber / Beryllium / Al)
             var pWinTL = toScreen(-rCryoOuter, zCryoTop);
             var pWinBR = toScreen(rCryoOuter, zVacTop);
             var winBrush = PaletteBrush(colors.CryostatColor);
@@ -1036,8 +1036,10 @@ namespace GammaSandbox.Views
             context.DrawGeometry(cavityBrush, new Pen(PaletteBrush(Color.Parse("#38BDF8")), 1.0), boreCavityGeom);
 
             // 9. Central Copper Contact Pin Electrode
-            double pinR = Math.Min(rCore - 0.5, Math.Max(0.5, rPin));
-            double pinL = Math.Min(dCore, Math.Max(1.0, lPin));
+            double pinR = Math.Min(rCore - 0.1, Math.Max(0.1, rPin));
+            double rRoundPin = Math.Max(rCore, rBoreTip);
+            double pinLMax = (dCore - rRoundPin) + Math.Sqrt(Math.Max(0.0, rRoundPin * rRoundPin - pinR * pinR));
+            double pinL = Math.Min(Math.Max(0.5, lPin), Math.Max(0.5, pinLMax - 0.01));
             var pinBrush = PaletteBrush(Color.Parse("#EA580C")); // Copper Orange
             var pinPen = new Pen(PaletteBrush(Color.Parse("#C2410C")), 1.0);
             var pinTopLeft = toScreen(-pinR, zRearCryst + pinL);
@@ -1857,6 +1859,18 @@ namespace GammaSandbox.Views
         private void DrawLegend(DrawingContext context, double x, double h, string topology, MainViewModel vm, double viewWidth, bool isLight = false)
         {
             var badges = new List<(string Label, IBrush Fill, IBrush Stroke)>();
+            static string FormatWindowShort(string? mat) => mat switch
+            {
+                "G4_GRAPHITE" => "CF/Graphite",
+                "G4_Be" => "Be",
+                "G4_Al" => "Al",
+                "G4_KAPTON" => "Kapton",
+                "G4_MYLAR" => "Mylar",
+                "G4_Pyrex_Glass" => "Pyrex",
+                "G4_SILICON_DIOXIDE" => "SiO₂ Quartz",
+                "G4_PLEXIGLASS" => "PMMA",
+                _ => string.IsNullOrWhiteSpace(mat) ? "Default" : mat.Replace("G4_", "").Replace("_", " ")
+            };
 
             if (vm.UsesIndependentGeometry)
             {
@@ -1871,8 +1885,8 @@ namespace GammaSandbox.Views
                 badges.Add(($"Active Crystal ({vm.DetectorMaterial})", GetCrystalBrush(vm.DetectorMaterial, vm), GetCrystalOutlineBrush(vm.DetectorMaterial, vm)));
                 badges.Add(("Dead Layer (Inactive Ge)", PaletteBrush(Color.Parse("#3B0764")), PaletteBrush(Brushes.Purple)));
                 badges.Add(("Mounting Cup (Electrolytic Cu)", PaletteBrush(Color.Parse("#B45309")), PaletteBrush(Brushes.Orange)));
-                badges.Add(("Outer Can (Carbon Fiber)", PaletteBrush(vm.ColorSettings.CryostatColor), PaletteBrush(Brushes.SkyBlue)));
-                badges.Add(("Window (0.9 mm CF)", PaletteBrush(Color.Parse("#0EA5E9")), PaletteBrush(Brushes.DeepSkyBlue)));
+                badges.Add(("Cryostat Mantle/Rear (Al-6061)", PaletteBrush(vm.ColorSettings.HousingColor), PaletteBrush(Brushes.LightGray)));
+                badges.Add(($"Window ({vm.WindowThicknessMm:G4} mm {FormatWindowShort(vm.WindowMaterial)})", PaletteBrush(vm.ColorSettings.CryostatColor), PaletteBrush(Brushes.DeepSkyBlue)));
                 badges.Add(("Contact Pin (Copper)", PaletteBrush(Color.Parse("#EA580C")), PaletteBrush(Brushes.OrangeRed)));
                 badges.Add(("Bore Cavity (Vacuum)", PaletteBrush(Color.Parse("#090D16")), PaletteBrush(Brushes.Cyan)));
             }
@@ -1885,7 +1899,8 @@ namespace GammaSandbox.Views
                 badges.Add(("Well Cavity (Air)", PaletteBrush(Color.Parse("#090D16")), PaletteBrush(Brushes.Cyan)));
                 if (vm.IsScintillator)
                 {
-                    badges.Add(("Exit Window (SiO₂ Quartz)", PaletteBrush(Color.Parse("#5538BDF8")), PaletteBrush(Brushes.SkyBlue)));
+                    if (vm.OpticalWindowThicknessMm > 0.001)
+                        badges.Add(($"Exit Window ({FormatWindowShort(vm.OpticalWindowMaterial)})", PaletteBrush(Color.Parse("#5538BDF8")), PaletteBrush(Brushes.SkyBlue)));
                     if (vm.EnablePmtBackscatter) badges.Add(("PMT Base (Al/Steel Dynode)", PaletteBrush(Color.Parse("#1E293B")), PaletteBrush(Brushes.SlateGray)));
                 }
             }
@@ -1896,7 +1911,8 @@ namespace GammaSandbox.Views
                 badges.Add(("Outer Casing (Al-6061)", PaletteBrush(vm.ColorSettings.HousingColor), PaletteBrush(Brushes.LightGray)));
                 if (vm.IsScintillator)
                 {
-                    badges.Add(("Exit Window (SiO₂ Quartz)", PaletteBrush(Color.Parse("#5538BDF8")), PaletteBrush(Brushes.SkyBlue)));
+                    if (vm.OpticalWindowThicknessMm > 0.001)
+                        badges.Add(($"Exit Window ({FormatWindowShort(vm.OpticalWindowMaterial)})", PaletteBrush(Color.Parse("#5538BDF8")), PaletteBrush(Brushes.SkyBlue)));
                     if (vm.EnablePmtBackscatter) badges.Add(("PMT Base (Al/Steel Dynode)", PaletteBrush(Color.Parse("#1E293B")), PaletteBrush(Brushes.SlateGray)));
                 }
             }

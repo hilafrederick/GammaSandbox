@@ -247,7 +247,9 @@ public partial class EventDisplay3DControl
         public double ReflectorThicknessMm;
         public double CasingThicknessMm;
         public double WindowThicknessMm;
+        public string WindowMaterial = string.Empty;
         public double LightGuideThicknessMm;
+        public string OpticalWindowMaterial = string.Empty;
         public bool EnablePmtBackscatter;
         public double PmtLengthMm;
         public double WellRadiusMm;
@@ -389,7 +391,9 @@ public partial class EventDisplay3DControl
                 ReflectorThicknessMm != vm.ReflectorThicknessMm ||
                 CasingThicknessMm != vm.CasingThicknessMm ||
                 WindowThicknessMm != vm.WindowThicknessMm ||
-                LightGuideThicknessMm != vm.LightGuideThicknessMm ||
+                WindowMaterial != vm.WindowMaterial ||
+                LightGuideThicknessMm != vm.OpticalWindowThicknessMm ||
+                OpticalWindowMaterial != vm.OpticalWindowMaterial ||
                 EnablePmtBackscatter != vm.EnablePmtBackscatter ||
                 PmtLengthMm != vm.PmtLengthMm ||
                 WellRadiusMm != vm.WellRadiusMm ||
@@ -523,7 +527,9 @@ public partial class EventDisplay3DControl
             ReflectorThicknessMm = vm.ReflectorThicknessMm;
             CasingThicknessMm = vm.CasingThicknessMm;
             WindowThicknessMm = vm.WindowThicknessMm;
-            LightGuideThicknessMm = vm.LightGuideThicknessMm;
+            WindowMaterial = vm.WindowMaterial;
+            LightGuideThicknessMm = vm.OpticalWindowThicknessMm;
+            OpticalWindowMaterial = vm.OpticalWindowMaterial;
             EnablePmtBackscatter = vm.EnablePmtBackscatter;
             PmtLengthMm = vm.PmtLengthMm;
             WellRadiusMm = vm.WellRadiusMm;
@@ -801,7 +807,7 @@ public partial class EventDisplay3DControl
         double tRef = vm != null ? Math.Max(0.0, vm.ReflectorThicknessMm) : 0.5;
         double tCas = vm != null ? Math.Max(0.0, vm.CasingThicknessMm) : 0.8;
         double tWin = vm != null ? (vm.WindowThicknessMm > 0.0 ? vm.WindowThicknessMm : tCas) : 0.8;
-        double tLg = (vm != null && vm.IsScintillator) ? Math.Max(0.0, vm.LightGuideThicknessMm) : 0.0;
+        double tLg = (vm != null && vm.IsScintillator) ? Math.Max(0.0, vm.OpticalWindowThicknessMm) : 0.0;
         double standoff = vm != null ? Math.Max(0.0, vm.StandoffDistanceMm) : 10.0;
         string topology = vm?.Topology ?? "solid_cylinder";
         bool isWell = topology == "well_type" || (vm?.IsWellType ?? false);
@@ -879,7 +885,7 @@ public partial class EventDisplay3DControl
                 float zCasTop = (float)(lCryst / 2.0 + tRef + tWin);
                 BakeCylinderFacets(scene, rCas, zCasBot, zCasTop, casingColor, null, true, true, 28, detTransform);
 
-                if (tLg > 0.05)
+                if (tLg > 0.001)
                 {
                     var lgColor = Color.FromArgb(48, 56, 189, 248);
                     float rLg = (float)(rCryst + tRef);
@@ -911,8 +917,9 @@ public partial class EventDisplay3DControl
             {
                 double rBullet = Math.Min(vm?.CoaxialBulletRadiusMm ?? 8.0, Math.Min(rCryst * 0.45, lCryst * 0.45));
                 double rBoreTip = Math.Max(rCore, vm?.CoaxialBoreTipRadiusMm ?? 5.0);
-                double rPin = Math.Min(rCore - 0.5, Math.Max(0.5, vm?.CoaxialContactPinRadiusMm ?? 1.2));
-                double lPin = Math.Min(dCore, Math.Max(1.0, vm?.CoaxialContactPinLengthMm ?? 20.0));
+                double rPin = Math.Min(rCore - 0.1, Math.Max(0.1, vm?.CoaxialContactPinRadiusMm ?? 1.2));
+                double lPinMax = (dCore - rBoreTip) + Math.Sqrt(Math.Max(0.0, rBoreTip * rBoreTip - rPin * rPin));
+                double lPin = Math.Min(Math.Max(0.5, vm?.CoaxialContactPinLengthMm ?? 20.0), Math.Max(0.5, lPinMax - 0.01));
 
                 if (rBullet > 0.5)
                 {
@@ -1174,10 +1181,14 @@ public partial class EventDisplay3DControl
         if (ShowHousing && vm?.IsCoaxial == true)
         {
             var coaxial = CoaxialDisplayDimensions.From(vm);
-            var color = vm.ColorSettings.CryostatColor;
-            var rimKey = MakePalettePenKey(vm, Color.FromArgb(100, color.R, color.G, color.B), 0.85);
+            var shellColor = vm.ColorSettings.HousingColor;
+            var shellRimKey = MakePalettePenKey(vm, Color.FromArgb(100, shellColor.R, shellColor.G, shellColor.B), 0.85);
             BakeCylinderContours(scene, (float)coaxial.CryostatRadius,
-                (float)coaxial.CryostatBottom, (float)coaxial.FrontWindowZ, rimKey, detTransform, 96, 0);
+                (float)coaxial.CryostatBottom, (float)coaxial.VacuumTop, shellRimKey, detTransform, 96, 0);
+            var winColor = vm.ColorSettings.CryostatColor;
+            var winRimKey = MakePalettePenKey(vm, Color.FromArgb(120, winColor.R, winColor.G, winColor.B), 0.95);
+            BakeCylinderContours(scene, (float)coaxial.CryostatRadius,
+                (float)coaxial.VacuumTop, (float)coaxial.FrontWindowZ, winRimKey, detTransform, 96, 0);
         }
         else if (ShowHousing && vm?.UsesIndependentGeometry != true && vm?.UsesExpandedCoaxial != true)
         {
@@ -1191,7 +1202,7 @@ public partial class EventDisplay3DControl
 
             if (!isCoax)
             {
-                if (tLg > 0.05)
+                if (tLg > 0.001)
                 {
                     var lgKey = MakePalettePenKey(vm, Color.FromArgb(140, 56, 189, 248), 1.2);
                     float rLg = (float)(rCryst + tRef);
@@ -1226,8 +1237,9 @@ public partial class EventDisplay3DControl
             {
                 double rBullet = Math.Min(vm?.CoaxialBulletRadiusMm ?? 8.0, Math.Min(rCryst * 0.45, lCryst * 0.45));
                 double rBoreTip = Math.Max(rCore, vm?.CoaxialBoreTipRadiusMm ?? 5.0);
-                double rPin = Math.Min(rCore - 0.5, Math.Max(0.5, vm?.CoaxialContactPinRadiusMm ?? 1.2));
-                double lPin = Math.Min(dCore, Math.Max(1.0, vm?.CoaxialContactPinLengthMm ?? 20.0));
+                double rPin = Math.Min(rCore - 0.1, Math.Max(0.1, vm?.CoaxialContactPinRadiusMm ?? 1.2));
+                double lPinMax = (dCore - rBoreTip) + Math.Sqrt(Math.Max(0.0, rBoreTip * rBoreTip - rPin * rPin));
+                double lPin = Math.Min(Math.Max(0.5, vm?.CoaxialContactPinLengthMm ?? 20.0), Math.Max(0.5, lPinMax - 0.01));
 
                 float zShoulderBot = (float)(zTop - rBullet);
                 BakeCylinderContours(scene, r, zBot, zShoulderBot, crystalPenKey, detTransform, 36, 1);
@@ -1328,11 +1340,16 @@ public partial class EventDisplay3DControl
     private void BakeCoaxialHousing(CachedStaticScene scene, MainViewModel vm, Matrix4x4 transform)
     {
         var dimensions = CoaxialDisplayDimensions.From(vm);
-        var materialColor = vm.ColorSettings.CryostatColor;
-        var fill = Color.FromArgb(22, materialColor.R, materialColor.G, materialColor.B);
+        var shellColor = vm.ColorSettings.HousingColor;
+        var shellFill = Color.FromArgb(22, shellColor.R, shellColor.G, shellColor.B);
         BakeCylinderFacets(scene, (float)dimensions.CryostatRadius,
-            (float)dimensions.CryostatBottom, (float)dimensions.FrontWindowZ,
-            fill, null, true, true, 64, transform);
+            (float)dimensions.CryostatBottom, (float)dimensions.VacuumTop,
+            shellFill, null, false, true, 64, transform);
+        var winColor = vm.ColorSettings.CryostatColor;
+        var winFill = Color.FromArgb(34, winColor.R, winColor.G, winColor.B);
+        BakeCylinderFacets(scene, (float)dimensions.CryostatRadius,
+            (float)dimensions.VacuumTop, (float)dimensions.FrontWindowZ,
+            winFill, null, true, true, 64, transform);
     }
 
     private static void BakeFrustumFacets(

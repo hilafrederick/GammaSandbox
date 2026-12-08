@@ -1,5 +1,9 @@
 #include "SimConfig.hh"
+#include <cmath>
+#include <cstdlib>
+#include <iomanip>
 #include <iostream>
+#include <sstream>
 
 int main() {
     SimConfig original;
@@ -107,4 +111,82 @@ int main() {
         }
     }
     std::cout << "Custom environment objects JSON parsing and cache invalidation passed\n";
+
+    // Bug Cluster #4 config, validation, optical window zero/material, and coaxial bore-tip clearance checks.
+    auto expectInvalid = [](const std::string& jsonStr, const char* label) {
+        SimConfig c;
+        std::string err;
+        if (c.LoadFromJsonString(jsonStr, &err)) {
+            std::cerr << "Expected validation failure for " << label << '\n';
+            std::exit(1);
+        }
+    };
+
+    // Valid bulletized coaxial (pin length 32.0 < 32.4539 mm maxPinLength) must load cleanly.
+    SimConfig validCoax;
+    if (!validCoax.LoadFromJsonString(R"({"detector":{"topology":"coaxial","radius_mm":29.5,"length_mm":46.6,"coaxial":{"core_radius_mm":4.35,"core_depth_mm":32.6,"outer_dead_layer_mm":1.3,"inner_dead_layer_mm":0.3,"bullet_radius_mm":8.0,"bore_tip_radius_mm":5.0,"contact_pin_radius_mm":1.2,"contact_pin_length_mm":32.0}}})")) {
+        std::cerr << "Valid bulletized coaxial config rejected\n";
+        return 1;
+    }
+
+    // Old overlapping pin length (32.6) and exact boundary must be rejected.
+    expectInvalid(R"({"detector":{"topology":"coaxial","radius_mm":29.5,"length_mm":46.6,"coaxial":{"core_radius_mm":4.35,"core_depth_mm":32.6,"outer_dead_layer_mm":1.3,"inner_dead_layer_mm":0.3,"bullet_radius_mm":8.0,"bore_tip_radius_mm":5.0,"contact_pin_radius_mm":1.2,"contact_pin_length_mm":32.6}}})", "rounded bore-tip pin overlap (32.6 mm)");
+    const double exactBoundary = validCoax.detector.MaxContactPinLengthMm(1.2);
+    {
+        DetectorConfig boundaryCfg = validCoax.detector;
+        boundaryCfg.coaxial.contact_pin_length_mm = exactBoundary;
+        bool threw = false;
+        try { boundaryCfg.Validate(); } catch (const std::invalid_argument&) { threw = true; }
+        if (!threw) {
+            std::cerr << "Expected direct Validate() failure for exact boundary pin length\n";
+            return 1;
+        }
+    }
+    {
+        std::ostringstream oss;
+        oss << std::setprecision(17) << exactBoundary;
+        expectInvalid(std::string(R"({"detector":{"topology":"coaxial","radius_mm":29.5,"length_mm":46.6,"coaxial":{"core_radius_mm":4.35,"core_depth_mm":32.6,"outer_dead_layer_mm":1.3,"inner_dead_layer_mm":0.3,"bullet_radius_mm":8.0,"bore_tip_radius_mm":5.0,"contact_pin_radius_mm":1.2,"contact_pin_length_mm":)") + oss.str() + "}}}", "zero axial bore-tip clearance");
+    }
+    // core_depth + inner_dead_layer >= length_mm must be rejected.
+    expectInvalid(R"({"detector":{"topology":"coaxial","radius_mm":29.5,"length_mm":46.6,"coaxial":{"core_radius_mm":4.35,"core_depth_mm":46.4,"inner_dead_layer_mm":0.3,"bore_tip_radius_mm":5.0,"contact_pin_radius_mm":1.2,"contact_pin_length_mm":20.0}}})", "core depth + inner dead layer >= crystal length");
+    // Bore shallower than spherical cap height must be rejected.
+    expectInvalid(R"({"detector":{"topology":"coaxial","radius_mm":29.5,"length_mm":46.6,"coaxial":{"core_radius_mm":4.35,"core_depth_mm":2.0,"inner_dead_layer_mm":0.3,"bore_tip_radius_mm":5.0,"contact_pin_radius_mm":1.2,"contact_pin_length_mm":1.0}}})", "bore depth <= spherical cap height");
+
+    // Optical window: omitted -> 3.0 default; legacy light_guide -> synced; explicit 0 -> stays 0.0; material affects HasSameMaterials.
+    SimConfig legacyDefault;
+    if (!legacyDefault.LoadFromJsonString(R"({"detector":{"topology":"solid_cylinder"}})") ||
+        std::abs(legacyDefault.detector.scintillator.optical_window_thickness_mm - 3.0) > 1e-9 ||
+        legacyDefault.detector.scintillator.optical_window_material != "G4_SILICON_DIOXIDE") {
+        std::cerr << "Unspecified optical window defaults broken\n";
+        return 1;
+    }
+    SimConfig legacyLg;
+    if (!legacyLg.LoadFromJsonString(R"({"detector":{"topology":"solid_cylinder","light_guide_thickness_mm":5.5}})") ||
+        std::abs(legacyLg.detector.scintillator.optical_window_thickness_mm - 5.5) > 1e-9) {
+        std::cerr << "Legacy light_guide_thickness_mm fallback failed\n";
+        return 1;
+    }
+    SimConfig optZero;
+    if (!optZero.LoadFromJsonString(R"({"detector":{"topology":"solid_cylinder","scintillator":{"optical_window_thickness_mm":0.0,"optical_window_material":"G4_Pyrex_Glass"}}})") ||
+        std::abs(optZero.detector.scintillator.optical_window_thickness_mm - 0.0) > 1e-9 ||
+        optZero.detector.scintillator.optical_window_material != "G4_Pyrex_Glass") {
+        std::cerr << "Explicit zero optical window failed to preserve 0\n";
+        return 1;
+    }
+    if (legacyDefault.HasSameMaterials(optZero) || legacyDefault.HasSameGeometry(optZero)) {
+        std::cerr << "Changing optical_window_material must invalidate HasSameMaterials and HasSameGeometry\n";
+        return 1;
+    }
+    DetectorConfig cupCfg;
+    cupCfg.coaxial.copper_cup_thickness_mm = 0.0;
+    if (std::abs(cupCfg.EffectiveCopperCupThicknessMm() - 0.8) > 1e-9) {
+        std::cerr << "Default fallback cup thickness mismatch\n";
+        return 1;
+    }
+    cupCfg.coaxial.copper_cup_thickness_mm = 2.4;
+    if (std::abs(cupCfg.EffectiveCopperCupThicknessMm() - 2.4) > 1e-9) {
+        std::cerr << "Explicit cup thickness helper mismatch\n";
+        return 1;
+    }
+    std::cout << "Bug Cluster #4 config, validation, optical window, and coaxial bore-tip tests passed\n";
 }

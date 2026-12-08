@@ -1,5 +1,26 @@
 {
   "preset": {
+    "Id": "hpge-bulletized",
+    "Family": "HPGe Detectors",
+    "Shape": "cylindrical",
+    "WidthMm": 15,
+    "HeightMm": 15,
+    "ThicknessMm": 10,
+    "UseIndependentGeometry": false,
+    "UseMaterialDensityOverride": false,
+    "UseExpandedCoaxial": false,
+    "FrontDeadLayerMm": 0,
+    "SideDeadLayerMm": 0,
+    "RearDeadLayerMm": 0,
+    "ResolutionMinKeV": 1,
+    "ResolutionMaxKeV": 3000,
+    "ReferenceEnergyKeV": 662,
+    "Provenance": "legacy authoritative; original benchmark citation not recorded",
+    "ResolutionProvenance": "Existing empirical coefficients; calibration source not recorded.",
+    "Assumptions": "Protected bulletized active crystal, rounded rear bore, dead layers, copper contact/cup, vacuum, Al cryostat and graphite entrance window. Dimensions describe the existing active-cylinder convention.",
+    "PassiveSummary": "Outer/inner inactive Ge: 1.3/0.3 mm; window 0.9 mm G4_GRAPHITE; housing 1.6 mm; Cu cup 105 mm.",
+    "DimensionsLabel": "\u00D859 \u00D7 46.6 mm",
+    "TechnicalSummary": "HPGe \u00B7 5.323 g/cm\u00B3 \u00B7 \u00D859 \u00D7 46.6 mm \u00B7 cylindrical/coaxial\n1.362 keV FWHM (0.21%) at 662 keV \u00B7 legacy authoritative; original benchmark citation not recorded\nExisting empirical coefficients; calibration source not recorded. Range: 1\u20133000 keV.\nOuter/inner inactive Ge: 1.3/0.3 mm; window 0.9 mm G4_GRAPHITE; housing 1.6 mm; Cu cup 105 mm.\nProtected bulletized active crystal, rounded rear bore, dead layers, copper contact/cup, vacuum, Al cryostat and graphite entrance window. Dimensions describe the existing active-cylinder convention.",
     "Name": "Closed-End Coaxial HPGe (ORTEC GEM)",
     "Topology": "coaxial",
     "Material": "G4_Ge",
@@ -25,7 +46,7 @@
       "BulletRadiusMm": 8,
       "BoreTipRadiusMm": 5,
       "ContactPinRadiusMm": 1.2,
-      "ContactPinLengthMm": 32.6,
+      "ContactPinLengthMm": 32,
       "CopperCupThicknessMm": 0.8,
       "CopperCupLengthMm": 105,
       "CopperCupBottomMm": 3
@@ -52,7 +73,8 @@
       "fluorescence": "default",
       "auger": "default",
       "rayleigh": "default",
-      "bremsstrahlung": "default"
+      "bremsstrahlung": "default",
+      "correlatedGamma": true
     },
     "TotalEvents": 4096,
     "AcquisitionHistoryOffset": 0,
@@ -72,27 +94,36 @@
     "RestorePrngAfterRun": false,
     "RecordTrajectories": false,
     "MaxRecordedTrajectories": 0,
+    "CoincidenceWindowSeconds": 1E-05,
     "Nuclide": {
       "id": "Co60",
       "name": "Co-60",
-      "displayName": "Co-60 (1173.2 \u002B 1332.5 keV Cascade)",
+      "displayName": "Co-60 (1173.2 \u002B 1332.5 keV Cascade; 5.27 y)",
+      "category": "Calibration Standards",
+      "emissionSummary": "1173.2 \u002B 1332.5 keV Cascade",
+      "tags": [
+        "calibration",
+        "cascade",
+        "efficiency",
+        "sum peak"
+      ],
       "sourceType": "RadioactiveIon",
       "halfLifeSeconds": 166348349,
-      "halfLifeDisplay": "5.27 years",
+      "halfLifeDisplay": "5.27 y",
       "specificActivityBqPerG": 41822175310850.51,
       "specificActivityDisplay": "41.82 TBq/g (1130.3 Ci/g)",
       "isCascade": true,
       "discreteLines": [
         {
           "EnergyKeV": 7.47,
-          "Yield": 0.01,
+          "Yield": 0.0001,
           "Description": "7.47 keV (Ni K\u03B1 X-rays)",
           "IsXRay": true,
           "IsAnnihilation": false
         },
         {
           "EnergyKeV": 8.3,
-          "Yield": 0.001,
+          "Yield": 1E-05,
           "Description": "8.30 keV (Ni K\u03B2 X-rays)",
           "IsXRay": true,
           "IsAnnihilation": false
@@ -201,24 +232,32 @@
         "Nuclide": {
           "id": "Co60",
           "name": "Co-60",
-          "displayName": "Co-60 (1173.2 \u002B 1332.5 keV Cascade)",
+          "displayName": "Co-60 (1173.2 \u002B 1332.5 keV Cascade; 5.27 y)",
+          "category": "Calibration Standards",
+          "emissionSummary": "1173.2 \u002B 1332.5 keV Cascade",
+          "tags": [
+            "calibration",
+            "cascade",
+            "efficiency",
+            "sum peak"
+          ],
           "sourceType": "RadioactiveIon",
           "halfLifeSeconds": 166348349,
-          "halfLifeDisplay": "5.27 years",
+          "halfLifeDisplay": "5.27 y",
           "specificActivityBqPerG": 41822175310850.51,
           "specificActivityDisplay": "41.82 TBq/g (1130.3 Ci/g)",
           "isCascade": true,
           "discreteLines": [
             {
               "EnergyKeV": 7.47,
-              "Yield": 0.01,
+              "Yield": 0.0001,
               "Description": "7.47 keV (Ni K\u03B1 X-rays)",
               "IsXRay": true,
               "IsAnnihilation": false
             },
             {
               "EnergyKeV": 8.3,
-              "Yield": 0.001,
+              "Yield": 1E-05,
               "Description": "8.30 keV (Ni K\u03B2 X-rays)",
               "IsXRay": true,
               "IsAnnihilation": false
@@ -382,7 +421,26 @@
       "Material": "G4_AIR",
       "DensityGcm3": 0.0012,
       "FillHeightMm": 1,
-      "ContainerWallMm": 0.5
+      "ContainerWallMm": 0.5,
+      "container_wall_material": "G4_POLYETHYLENE"
+    },
+    "encapsulation": {
+      "enabled": false,
+      "preset": "bare",
+      "inverted": false,
+      "body_material": "G4_PLEXIGLASS",
+      "body_diameter_mm": 25.4,
+      "body_thickness_mm": 3.18,
+      "well_diameter_mm": 6.35,
+      "window_thickness_mm": 0.38,
+      "window_material": "G4_PLEXIGLASS",
+      "plug_material": "Epoxy",
+      "active_diameter_mm": 5,
+      "active_thickness_mm": 0.1,
+      "backing_material": "G4_PLEXIGLASS",
+      "backing_thickness_mm": 0,
+      "foil_layers": [],
+      "active_plane_from_front_mm": 0
     },
     "Vial": {
       "OuterRadiusMm": 12,
@@ -394,6 +452,22 @@
       "WellDepthMm": 65,
       "AnnularGapMm": 2
     },
+    "DetectorPresetId": "hpge-bulletized",
+    "UseMaterialDensityOverride": false,
+    "UseExpandedCoaxial": false,
+    "DetectorFamily": "HPGe Detectors",
+    "CrystalShape": "cylindrical",
+    "WidthMm": 15,
+    "HeightMm": 15,
+    "ThicknessMm": 10,
+    "UseIndependentGeometry": false,
+    "FrontDeadLayerMm": 0,
+    "SideDeadLayerMm": 0,
+    "RearDeadLayerMm": 0,
+    "ResolutionMinKeV": 1,
+    "ResolutionMaxKeV": 3000,
+    "DetectorProvenance": "legacy authoritative; original benchmark citation not recorded",
+    "DetectorAssumptions": "HPGe \u00B7 5.323 g/cm\u00B3 \u00B7 \u00D859 \u00D7 46.6 mm \u00B7 cylindrical/coaxial\n1.362 keV FWHM (0.21%) at 662 keV \u00B7 legacy authoritative; original benchmark citation not recorded\nExisting empirical coefficients; calibration source not recorded. Resolution model reference: 1\u20133000 keV.\nOuter/inner inactive Ge: 1.3/0.3 mm; window 0.9 mm G4_GRAPHITE; housing 1.6 mm; Cu cup 105 mm.\nProtected bulletized active crystal, rounded rear bore, dead layers, copper contact/cup, vacuum, Al cryostat and graphite entrance window. Dimensions describe the existing active-cylinder convention.",
     "Topology": "coaxial",
     "DetectorMaterial": "G4_Ge",
     "DetectorDensityGcm3": 5.323,
@@ -418,7 +492,7 @@
       "BulletRadiusMm": 8,
       "BoreTipRadiusMm": 5,
       "ContactPinRadiusMm": 1.2,
-      "ContactPinLengthMm": 32.6,
+      "ContactPinLengthMm": 32,
       "CopperCupThicknessMm": 0.8,
       "CopperCupLengthMm": 105,
       "CopperCupBottomMm": 3
@@ -440,7 +514,14 @@
     "DetectorPhiDeg": 0,
     "Environment": {
       "Preset": "bare",
+      "shield_enclosure": "none",
+      "surroundings": "open_atmosphere",
       "Atmosphere": "air",
+      "shield_material": "G4_Pb",
+      "tin_liner_material": "G4_Sn",
+      "copper_liner_material": "G4_Cu",
+      "table_material": "G4_Al",
+      "wall_material": "G4_CONCRETE",
       "LeadThicknessMm": 0,
       "TinThicknessMm": 0,
       "CopperThicknessMm": 0,
@@ -448,12 +529,151 @@
       "CavityHeightMm": 350,
       "TableThicknessMm": 25,
       "TableWidthMm": 800,
+      "TableHeightMm": 750,
       "RoomDistanceM": 1.8,
+      "CeilingHeightM": 3.6,
       "WallThicknessMm": 150,
+      "Provenance": "preset",
+      "custom_objects": [],
       "IsShieldEnclosure": false,
       "IsGraded": false,
       "IsCountingRoom": false
     },
+    "custom_materials": [
+      {
+        "id": "Custom_StainlessSteel_304",
+        "name": "Stainless Steel 304",
+        "densityGcm3": 8,
+        "category": "Shielding",
+        "elements": [
+          {
+            "elementSymbol": "Fe",
+            "massFractionPercent": 70
+          },
+          {
+            "elementSymbol": "Cr",
+            "massFractionPercent": 19
+          },
+          {
+            "elementSymbol": "Ni",
+            "massFractionPercent": 9
+          },
+          {
+            "elementSymbol": "Mn",
+            "massFractionPercent": 2
+          }
+        ],
+        "IsNormalized": true
+      },
+      {
+        "id": "Custom_Borated_PE_5pct",
+        "name": "Borated Polyethylene (5% B)",
+        "densityGcm3": 0.95,
+        "category": "Shielding",
+        "elements": [
+          {
+            "elementSymbol": "C",
+            "massFractionPercent": 76.5
+          },
+          {
+            "elementSymbol": "H",
+            "massFractionPercent": 18.5
+          },
+          {
+            "elementSymbol": "B",
+            "massFractionPercent": 5
+          }
+        ],
+        "IsNormalized": true
+      },
+      {
+        "id": "Custom_LeadGlass_SF6",
+        "name": "Heavy Lead Glass (SF-6)",
+        "densityGcm3": 5.18,
+        "category": "Shielding",
+        "elements": [
+          {
+            "elementSymbol": "Pb",
+            "massFractionPercent": 65
+          },
+          {
+            "elementSymbol": "O",
+            "massFractionPercent": 18
+          },
+          {
+            "elementSymbol": "Si",
+            "massFractionPercent": 13
+          },
+          {
+            "elementSymbol": "K",
+            "massFractionPercent": 4
+          }
+        ],
+        "IsNormalized": true
+      },
+      {
+        "id": "Custom_Pyrex_Glass",
+        "name": "Pyrex Borosilicate Glass",
+        "densityGcm3": 2.23,
+        "category": "General",
+        "elements": [
+          {
+            "elementSymbol": "O",
+            "massFractionPercent": 54
+          },
+          {
+            "elementSymbol": "Si",
+            "massFractionPercent": 38
+          },
+          {
+            "elementSymbol": "B",
+            "massFractionPercent": 4
+          },
+          {
+            "elementSymbol": "Na",
+            "massFractionPercent": 3
+          },
+          {
+            "elementSymbol": "Al",
+            "massFractionPercent": 1
+          }
+        ],
+        "IsNormalized": true
+      },
+      {
+        "id": "Custom_Soil_Sediment",
+        "name": "Environmental Soil / Sediment",
+        "densityGcm3": 1.52,
+        "category": "Sample Matrix",
+        "elements": [
+          {
+            "elementSymbol": "O",
+            "massFractionPercent": 51
+          },
+          {
+            "elementSymbol": "Si",
+            "massFractionPercent": 33
+          },
+          {
+            "elementSymbol": "Al",
+            "massFractionPercent": 7
+          },
+          {
+            "elementSymbol": "Fe",
+            "massFractionPercent": 4
+          },
+          {
+            "elementSymbol": "Ca",
+            "massFractionPercent": 3
+          },
+          {
+            "elementSymbol": "K",
+            "massFractionPercent": 2
+          }
+        ],
+        "IsNormalized": true
+      }
+    ],
     "ResolutionCoeffA": 0.000579606,
     "ResolutionCoeffB": 0.00077485,
     "ResolutionCoeffC": 0.814114194,

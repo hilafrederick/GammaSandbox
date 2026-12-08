@@ -215,7 +215,7 @@ public partial class MainViewModel
             (nameof(DetectorMaterial), "SelectedDetectorMaterialItem", SetupSection.Detector, true),
             (nameof(WindowMaterial), "SelectedWindowMaterialItem", SetupSection.Detector, true),
             (nameof(WellLinerMaterial), "SelectedWellLinerMaterialItem", SetupSection.Detector, IsWellType),
-            (nameof(OpticalWindowMaterial), nameof(OpticalWindowMaterial), SetupSection.Detector, ShowScintillatorOpticalControls),
+            (nameof(OpticalWindowMaterial), "SelectedOpticalWindowMaterialItem", SetupSection.Detector, ShowScintillatorOpticalControls),
             (nameof(MatrixMaterial), "SelectedMatrixMaterialItem", SetupSection.Source, !IsPointDisk),
             (nameof(ContainerWallMaterial), "SelectedContainerWallMaterialItem", SetupSection.Source, !IsPointDisk),
             (nameof(EnvironmentShieldMaterial), "SelectedShieldMaterialItem", SetupSection.Environment, IsShieldEnclosure),

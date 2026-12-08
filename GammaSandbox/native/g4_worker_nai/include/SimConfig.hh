@@ -787,6 +787,7 @@ struct SimConfig {
                detector.allow_density_override == o.detector.allow_density_override &&
                NearVal(detector.density_g_cm3, o.detector.density_g_cm3) &&
                detector.window_material == o.detector.window_material &&
+               detector.scintillator.optical_window_material == o.detector.scintillator.optical_window_material &&
                detector.well.liner_material == o.detector.well.liner_material &&
                environment.atmosphere == o.environment.atmosphere &&
                environment.shield_material == o.environment.shield_material &&
@@ -976,6 +977,8 @@ struct SimConfig {
                     if (sc.has("optical_window_thickness_mm")) {
                         detector.scintillator.optical_window_thickness_mm = sc["optical_window_thickness_mm"].get_double(detector.scintillator.optical_window_thickness_mm);
                         detector.light_guide_thickness_mm = detector.scintillator.optical_window_thickness_mm;
+                    } else if (det.has("light_guide_thickness_mm")) {
+                        detector.scintillator.optical_window_thickness_mm = detector.light_guide_thickness_mm;
                     }
                     if (sc.has("optical_window_material")) detector.scintillator.optical_window_material = sc["optical_window_material"].get_string(detector.scintillator.optical_window_material);
                     if (sc.has("enable_pmt_backscatter")) detector.scintillator.enable_pmt_backscatter = sc["enable_pmt_backscatter"].get_bool(detector.scintillator.enable_pmt_backscatter);

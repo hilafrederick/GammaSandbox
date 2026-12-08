@@ -3,6 +3,7 @@ using System.Linq;
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using GammaSandbox;
 using GammaSandbox.Models;
 using GammaSandbox.ViewModels;
@@ -517,6 +518,39 @@ internal static class Program
             var restoredVm = new MainViewModel();
             restoredVm.ApplyConfigurationSnapshot(roundTripped);
             Require(!restoredVm.CorrelatedGamma, "ApplyConfigurationSnapshot must restore CorrelatedGamma=false");
+        }
+
+        // 16. Test OpticalWindowMaterial UI ComboBox, HasGeometryChanges parity, transaction commit/cancel, and Snapshot round-trip
+        Console.WriteLine("Test 16: OpticalWindowMaterial dialog binding & transaction parity...");
+        {
+            var optLiveVm = new MainViewModel();
+            optLiveVm.SelectedDetectorPresetId = "nai-3x3";
+            Require(optLiveVm.OpticalWindowMaterial == "G4_Pyrex_Glass", "nai-3x3 must initialize with G4_Pyrex_Glass");
+
+            var optDialog = new ExperimentSetupDialog(optLiveVm, SetupSection.Detector);
+            var optCombo = optDialog.GetLogicalDescendants().OfType<ComboBox>().FirstOrDefault(c => Equals(c.Tag, "SelectedOpticalWindowMaterialItem"));
+            Require(optCombo != null, "ExperimentSetupDialog Detector tab must expose SelectedOpticalWindowMaterialItem ComboBox");
+            Require(optDialog.WorkingViewModel.SelectedOpticalWindowMaterialItem?.Id == "G4_Pyrex_Glass", "Working SelectedOpticalWindowMaterialItem should default to G4_Pyrex_Glass");
+
+            var quartzOption = optDialog.WorkingViewModel.AvailableOpticalWindowMaterialOptions.First(o => !o.IsHeader && o.Id == "G4_SILICON_DIOXIDE");
+            optCombo!.SelectedItem = quartzOption;
+            Require(optDialog.WorkingViewModel.OpticalWindowMaterial == "G4_SILICON_DIOXIDE", "Selecting ComboBox option must update working OpticalWindowMaterial");
+            Require(optDialog.WorkingViewModel.SelectedOpticalWindowMaterialItem?.Id == "G4_SILICON_DIOXIDE", "SelectedOpticalWindowMaterialItem must reflect G4_SILICON_DIOXIDE");
+            Require(optLiveVm.OpticalWindowMaterial == "G4_Pyrex_Glass", "Editing OpticalWindowMaterial in dialog must not mutate live VM before Save");
+            var liveSnap = optLiveVm.CreateConfigurationSnapshot();
+            var workSnap = optDialog.WorkingViewModel.CreateConfigurationSnapshot();
+            Require(workSnap.HasGeometryChanges(liveSnap), "Changing OpticalWindowMaterial must set HasGeometryChanges=true");
+            Require(workSnap.HasSpectrumAffectingChanges(liveSnap), "Changing OpticalWindowMaterial must invalidate spectrum compatibility");
+
+            optDialog.Close();
+            Require(optLiveVm.OpticalWindowMaterial == "G4_Pyrex_Glass", "Cancelling dialog must leave live OpticalWindowMaterial unchanged");
+
+            var saveOptDialog = new ExperimentSetupDialog(optLiveVm, SetupSection.Detector);
+            saveOptDialog.WorkingViewModel.OpticalWindowMaterial = "G4_PLEXIGLASS";
+            optLiveVm.CommitConfigurationFromWorkingCopy(saveOptDialog.WorkingViewModel);
+            saveOptDialog.Close();
+            Require(optLiveVm.OpticalWindowMaterial == "G4_PLEXIGLASS" && optLiveVm.CreateSimulationConfig().Scintillator.OpticalWindowMaterial == "G4_PLEXIGLASS",
+                "Committing dialog must propagate OpticalWindowMaterial to live VM and SimulationConfig");
         }
 
         Console.ForegroundColor = ConsoleColor.Green;

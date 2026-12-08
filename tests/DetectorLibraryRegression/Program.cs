@@ -33,7 +33,7 @@ if(args.Contains("--catalog"))
     }
     File.WriteAllText(Path.Combine(root,"docs/detector-presets.md"),text.ToString()); return;
 }
-if (args.Contains("--render")) { RenderChecks.Run(root); return; }
+if (args.Contains("--render")) { RenderChecks.Run(root, capture); return; }
 foreach (int index in new[] { 0, 3 })
 {
     var vm = new MainViewModel();
@@ -240,7 +240,7 @@ if(args.Contains("--smoke"))
                 var ratios=audit["elements"]!.AsArray().Select(e=>e!["mass_fraction"]!.GetValue<double>()/e["atomic_mass"]!.GetValue<double>()/stoichiometry[e["symbol"]!.GetValue<string>()]).ToArray();
                 Require(ratios.All(r=>Math.Abs(r/ratios[0]-1)<1e-10),"Wrong native stoichiometry for " + p.Id);
             }
-            if(p.Id!="hpge-bulletized") Require(!audit["overlap"]!.GetValue<bool>(),"Unexpected native overlap in " + p.Id);
+            Require(!audit["overlap"]!.GetValue<bool>(),"Unexpected native overlap in " + p.Id);
             if(p.UseIndependentGeometry) Require(Math.Abs(audit["active_volume_mm3"]!.GetValue<double>()-vm.IndependentActiveVolumeMm3)/vm.IndependentActiveVolumeMm3<0.005,"Native active volume differs from display");
             if(p.Material=="GS_CZT")
             {
@@ -302,6 +302,115 @@ if(args.Contains("--density"))
     Console.WriteLine("Passed density overrides, nominal restoration, repeated material cache reuse, and protected fixed-seed transport.");
 }
 
+// Bug Cluster #4 validation, optical window 0/material preservation, and native Marinelli cup-thickness checks
+{
+    var vmVal = new MainViewModel();
+    vmVal.SelectedDetectorPresetId = "hpge-bulletized";
+    Require(Math.Abs(vmVal.CoaxialContactPinLengthMm - 32.0) < 1e-6, "hpge-bulletized ContactPinLengthMm should clear rounded bore tip at 32.0 mm");
+    var validCoax = vmVal.CreateSimulationConfig();
+    DetectorValidation.Validate(validCoax);
+
+    static void ExpectValidationError(Action action, string label)
+    {
+        try { action(); }
+        catch (ArgumentException) { return; }
+        throw new Exception("Expected DetectorValidation.Validate failure for: " + label);
+    }
+
+    ExpectValidationError(() =>
+    {
+        var bad = vmVal.CreateSimulationConfig();
+        bad.Coaxial.ContactPinLengthMm = 32.6;
+        DetectorValidation.Validate(bad);
+    }, "rounded bore-tip axial pin overlap (32.6 mm)");
+
+    ExpectValidationError(() =>
+    {
+        var bad = vmVal.CreateSimulationConfig();
+        bad.Coaxial.CoreDepthMm = 46.4;
+        bad.Coaxial.InnerDeadLayerMm = 0.3;
+        bad.Coaxial.ContactPinLengthMm = 20.0;
+        DetectorValidation.Validate(bad);
+    }, "CoreDepthMm + InnerDeadLayerMm >= DetectorLengthMm");
+
+    ExpectValidationError(() =>
+    {
+        var bad = vmVal.CreateSimulationConfig();
+        bad.Coaxial.CoreDepthMm = 2.0;
+        bad.Coaxial.ContactPinLengthMm = 1.0;
+        DetectorValidation.Validate(bad);
+    }, "CoreDepthMm <= rounded bore cap height");
+
+    ExpectValidationError(() =>
+    {
+        var bad = vmVal.CreateSimulationConfig();
+        bad.Coaxial.ContactPinRadiusMm = bad.Coaxial.CoreRadiusMm;
+        bad.Coaxial.ContactPinLengthMm = 10.0;
+        DetectorValidation.Validate(bad);
+    }, "ContactPinRadiusMm == CoreRadiusMm zero radial clearance");
+
+    var presetZeroOpt = DetectorLibrary.Clone(MainViewModel.Presets.First(p => p.Id == "nai-3x3"));
+    presetZeroOpt.Id = "test-zero-optwin";
+    presetZeroOpt.Scintillator.OpticalWindowThicknessMm = 0.0;
+    presetZeroOpt.Scintillator.OpticalWindowMaterial = "G4_Pyrex_Glass";
+    presetZeroOpt.LightGuideThicknessMm = 3.0;
+    MainViewModel.Presets.Add(presetZeroOpt);
+    try
+    {
+        vmVal.ApplyPreset(MainViewModel.Presets.Count - 1);
+        Require(Math.Abs(vmVal.OpticalWindowThicknessMm) < 1e-9, "ApplyPreset must preserve explicit 0 OpticalWindowThicknessMm");
+    }
+    finally
+    {
+        MainViewModel.Presets.RemoveAt(MainViewModel.Presets.Count - 1);
+    }
+
+    if (args.Contains("--native"))
+    {
+        Environment.SetEnvironmentVariable("GS_GEOMETRY_AUDIT", "1");
+        try
+        {
+            using var clusterSvc = new Geant4SimulationService();
+            string? auditLine = null;
+            clusterSvc.LogReceived += line => { if (line.Contains("GEOMETRY_AUDIT")) auditLine = line; };
+
+            // Coaxial + Marinelli with non-default CopperCupThicknessMm = 2.5
+            var coaxVm = new MainViewModel();
+            coaxVm.SelectedDetectorPresetId = "hpge-bulletized";
+            coaxVm.CoaxialCopperCupThicknessMm = 2.5;
+            coaxVm.SourceGeometry = "marinelli";
+            var coaxCfg = coaxVm.CreateSimulationConfig(10101, 64, threads: 1);
+            await clusterSvc.RunSimulationAsync(coaxCfg);
+            var coaxAudit = JsonNode.Parse(auditLine![auditLine!.IndexOf('{')..])!;
+            Require(!coaxAudit["overlap"]!.GetValue<bool>(), "Coaxial Marinelli with custom CopperCupThicknessMm must have zero native overlaps");
+
+            // Solid cylinder with explicit optical_window_thickness_mm = 0
+            var naiVm = new MainViewModel();
+            naiVm.SelectedDetectorPresetId = "nai-3x3";
+            Require(naiVm.OpticalWindowMaterial == "G4_Pyrex_Glass", "nai-3x3 OpticalWindowMaterial must match stated Pyrex design");
+            naiVm.OpticalWindowThicknessMm = 0.0;
+            var naiZeroCfg = naiVm.CreateSimulationConfig(10102, 64, threads: 1);
+            await clusterSvc.RunSimulationAsync(naiZeroCfg);
+            var naiAudit = JsonNode.Parse(auditLine![auditLine!.IndexOf('{')..])!;
+            Require(!naiAudit["overlap"]!.GetValue<bool>(), "Solid cylinder optical window = 0 must have zero native overlaps");
+
+            // Well-type with explicit optical_window_material = G4_PLEXIGLASS
+            var wellVm = new MainViewModel();
+            wellVm.SelectedDetectorPresetId = "nai-well-3x3";
+            wellVm.OpticalWindowMaterial = "G4_PLEXIGLASS";
+            var wellCfg = wellVm.CreateSimulationConfig(10103, 64, threads: 1);
+            await clusterSvc.RunSimulationAsync(wellCfg);
+            var wellAudit = JsonNode.Parse(auditLine![auditLine!.IndexOf('{')..])!;
+            Require(!wellAudit["overlap"]!.GetValue<bool>(), "Well-type with G4_PLEXIGLASS optical window must have zero native overlaps");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GS_GEOMETRY_AUDIT", null);
+        }
+    }
+    Console.WriteLine("Passed Bug Cluster #4 C# validation, zero optical window preservation, and native Marinelli checks.");
+}
+
 static void Require(bool value, string message) { if (!value) throw new Exception(message); }
 static void UpdateHistoricalCo60Metadata(JsonNode node)
 {
@@ -322,8 +431,10 @@ static void UpdateHistoricalCo60Metadata(JsonNode node)
                     if (energy == 7.47 || energy == 8.30)
                     {
                         double oldYield = energy == 7.47 ? .01 : .001;
-                        Require(line["Yield"]!.GetValue<double>() == oldYield, "Historical source-unit fixture unexpectedly changed");
-                        line["Yield"] = oldYield / 100;
+                        double newYield = oldYield / 100;
+                        double curYield = line["Yield"]!.GetValue<double>();
+                        if (curYield == oldYield) line["Yield"] = newYield;
+                        else Require(Math.Abs(curYield - newYield) < 1e-12, "Historical source-unit fixture unexpectedly changed");
                     }
                 }
         }

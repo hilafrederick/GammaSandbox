@@ -434,6 +434,10 @@ G4Material* DetectorConstruction::ResolveStructuralMaterial(const std::string& m
     if (matName == "G4_Pyrex_Glass" || matName == "Pyrex" || matName == "pyrex" || matName == "Borosilicate" || matName == "borosilicate" || matName == "Glass" || matName == "glass") {
         return fGlassMaterial ? fGlassMaterial : fAlMaterial;
     }
+    if (matName == "Quartz" || matName == "quartz" || matName == "Quartz_SiO2" || matName == "SiO2" || matName == "FusedSilica") {
+        auto sio2 = G4NistManager::Instance()->FindOrBuildMaterial("G4_SILICON_DIOXIDE");
+        return sio2 ? sio2 : (fGlassMaterial ? fGlassMaterial : fAlMaterial);
+    }
     if (matName == "G4_TEFLON" || matName == "Teflon" || matName == "teflon" || matName == "PTFE" || matName == "ptfe") {
         auto tef = G4NistManager::Instance()->FindOrBuildMaterial("G4_TEFLON");
         return tef ? tef : fAlMaterial;
@@ -472,6 +476,36 @@ G4Material* DetectorConstruction::ResolveStructuralMaterial(const std::string& m
         return fAlMaterial;
     }
     return fAlMaterial;
+}
+
+G4Material* DetectorConstruction::ResolveOpticalWindowMaterial() const
+{
+    if (fConfig.scintillator.optical_window_material.empty()) {
+        return fGlassMaterial ? fGlassMaterial : fAlMaterial;
+    }
+    auto mat = ResolveStructuralMaterial(fConfig.scintillator.optical_window_material);
+    return mat ? mat : (fGlassMaterial ? fGlassMaterial : fAlMaterial);
+}
+
+G4double DetectorConstruction::GetEffectiveCopperCupThickness() const
+{
+    return fConfig.EffectiveCopperCupThicknessMm() * mm;
+}
+
+G4double DetectorConstruction::GetEffectiveOpticalWindowThickness() const
+{
+    return std::max(0.0, fConfig.scintillator.optical_window_thickness_mm) * mm;
+}
+
+G4double DetectorConstruction::GetEffectiveOuterRadius() const
+{
+    if (fConfig.topology == "coaxial") {
+        G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
+        G4double tCu = GetEffectiveCopperCupThickness();
+        G4double tSideCf = std::max(0.1 * mm, fAlThickness);
+        return fCrystalRadius + tOdl + tCu + 6.2 * mm + tSideCf;
+    }
+    return fCrystalRadius + fReflectorThickness + fAlThickness;
 }
 
 G4Material* DetectorConstruction::ResolveShieldMaterial(const std::string& matName, G4Material* defaultMat) const
@@ -713,8 +747,9 @@ G4VPhysicalVolume* DetectorConstruction::ConstructGeometry()
 
 G4VPhysicalVolume* DetectorConstruction::ConstructSolidCylinderGeometry(G4LogicalVolume* logicWorld)
 {
-    auto mgoMat = G4Material::GetMaterial("MgO_Reflector");
-    auto winMat = ResolveStructuralMaterial(fConfig.window_material);
+    auto mgoMat    = G4Material::GetMaterial("MgO_Reflector");
+    auto winMat    = ResolveStructuralMaterial(fConfig.window_material);
+    auto optWinMat = ResolveOpticalWindowMaterial();
 
     G4double rCrystal = fCrystalRadius;
     G4double hCrystal = fCrystalHeight;
@@ -722,10 +757,8 @@ G4VPhysicalVolume* DetectorConstruction::ConstructSolidCylinderGeometry(G4Logica
     G4double tAl      = fAlThickness;
     G4double tWin     = fWindowThickness;
 
-    // Optical interface window: ~3 mm SiO2 quartz window directly attached to bottom of crystal
-    G4double tOptWin  = std::max(0.0, fConfig.scintillator.optical_window_thickness_mm) * mm;
-    if (tOptWin <= 0.001 * mm && fLightGuideThickness > 0.001 * mm) tOptWin = fLightGuideThickness;
-    if (tOptWin <= 0.001 * mm) tOptWin = 3.0 * mm;
+    // Optical interface window attached directly to bottom of crystal (omitted when thickness <= 0.001 mm)
+    G4double tOptWin  = GetEffectiveOpticalWindowThickness();
 
     // PMT Dynode / Base structure for electron multiplier backscatter return
     bool enablePmt    = fConfig.scintillator.enable_pmt_backscatter;
@@ -765,10 +798,10 @@ G4VPhysicalVolume* DetectorConstruction::ConstructSolidCylinderGeometry(G4Logica
         placeInEnv(lRefFront, "RefFront_Phys", +hCrystal / 2.0 + tRef / 2.0);
     }
 
-    // 3. Rear SiO2 Quartz / Optical Glass Exit Window attached directly to crystal bottom face
-    if (tOptWin > 0.001 * mm && fGlassMaterial) {
+    // 3. Rear optical exit window attached directly to crystal bottom face
+    if (tOptWin > 0.001 * mm && optWinMat) {
         auto sLightGuide = new G4Tubs("LightGuide_Solid", 0.0, rCrystal + tRef, tOptWin / 2.0, 0.0, 360.0 * deg);
-        auto lLightGuide = new G4LogicalVolume(sLightGuide, fGlassMaterial, "LightGuide_Log");
+        auto lLightGuide = new G4LogicalVolume(sLightGuide, optWinMat, "LightGuide_Log");
         placeInEnv(lLightGuide, "LightGuide_Phys", -hCrystal / 2.0 - tOptWin / 2.0);
     }
 
@@ -805,9 +838,10 @@ G4VPhysicalVolume* DetectorConstruction::ConstructSolidCylinderGeometry(G4Logica
 
 G4VPhysicalVolume* DetectorConstruction::ConstructWellTypeGeometry(G4LogicalVolume* logicWorld)
 {
-    auto mgoMat   = G4Material::GetMaterial("MgO_Reflector");
-    auto winMat   = ResolveStructuralMaterial(fConfig.window_material);
-    auto linerMat = ResolveStructuralMaterial(fConfig.well.liner_material);
+    auto mgoMat    = G4Material::GetMaterial("MgO_Reflector");
+    auto winMat    = ResolveStructuralMaterial(fConfig.window_material);
+    auto optWinMat = ResolveOpticalWindowMaterial();
+    auto linerMat  = ResolveStructuralMaterial(fConfig.well.liner_material);
 
     G4double rCrystal = fCrystalRadius;
     G4double hCrystal = fCrystalHeight;
@@ -817,9 +851,7 @@ G4VPhysicalVolume* DetectorConstruction::ConstructWellTypeGeometry(G4LogicalVolu
     G4double tRef     = fReflectorThickness;
     G4double tAl      = fAlThickness;
     G4double tWin     = fWindowThickness;
-    G4double tOptWin    = std::max(0.0, fConfig.scintillator.optical_window_thickness_mm) * mm;
-    if (tOptWin <= 0.001 * mm && fLightGuideThickness > 0.001 * mm) tOptWin = fLightGuideThickness;
-    if (tOptWin <= 0.001 * mm) tOptWin = 3.0 * mm;
+    G4double tOptWin  = GetEffectiveOpticalWindowThickness();
 
     bool enablePmt      = fConfig.scintillator.enable_pmt_backscatter;
     G4double lPmt       = (enablePmt ? std::max(0.0, fConfig.scintillator.pmt_length_mm) : 0.0) * mm;
@@ -888,10 +920,10 @@ G4VPhysicalVolume* DetectorConstruction::ConstructWellTypeGeometry(G4LogicalVolu
         placeInEnv(lRefWellMantle, "RefWellMantle_Phys", refTubeCenterZ);
     }
 
-    // 2. Rear optical glass exit window & PMT dynode structure (NO bottom reflector disk)
-    if (tOptWin > 0.001 * mm && fGlassMaterial) {
+    // 2. Rear optical exit window & PMT dynode structure (NO bottom reflector disk)
+    if (tOptWin > 0.001 * mm && optWinMat) {
         auto sLightGuide = new G4Tubs("LightGuide_Solid", 0.0, rCrystal + tRef, tOptWin / 2.0, 0.0, 360.0 * deg);
-        auto lLightGuide = new G4LogicalVolume(sLightGuide, fGlassMaterial, "LightGuide_Log");
+        auto lLightGuide = new G4LogicalVolume(sLightGuide, optWinMat, "LightGuide_Log");
         placeInEnv(lLightGuide, "LightGuide_Phys", -hCrystal / 2.0 - tOptWin / 2.0);
     }
     if (enablePmt && lPmt > 0.001 * mm && fPmtMaterial) {
@@ -952,11 +984,12 @@ G4VPhysicalVolume* DetectorConstruction::ConstructCoaxialGeometry(G4LogicalVolum
     // Bore tip rounding radius r_round >= rCore
     G4double rRound   = std::max(rCore, fConfig.coaxial.bore_tip_radius_mm * mm);
     // Contact pin
-    G4double rPin     = std::clamp(fConfig.coaxial.contact_pin_radius_mm * mm, 0.5 * mm, std::max(0.6 * mm, rCore - 0.5 * mm));
-    G4double lPin     = std::clamp(fConfig.coaxial.contact_pin_length_mm * mm, 1.0 * mm, dCore);
+    G4double rPin     = std::clamp(fConfig.coaxial.contact_pin_radius_mm * mm, 0.1 * mm, std::max(0.2 * mm, rCore - 0.1 * mm));
+    G4double lPinMax  = fConfig.MaxContactPinLengthMm(rPin / mm) * mm;
+    G4double lPin     = std::clamp(fConfig.coaxial.contact_pin_length_mm * mm, 0.5 * mm, std::max(0.5 * mm, lPinMax - 0.01 * mm));
 
-    // Copper mounting cup parameters (Table 1: 0.8 mm wall, 3.0 mm bottom hook, 105.0 mm cup length)
-    G4double tCu      = (fConfig.coaxial.copper_cup_thickness_mm > 0.001) ? (fConfig.coaxial.copper_cup_thickness_mm * mm) : (0.8 * mm);
+    // Copper mounting cup parameters (Table 1: 0.8 mm wall default, 3.0 mm bottom hook, 105.0 mm cup length)
+    G4double tCu      = GetEffectiveCopperCupThickness();
     G4double tHook    = (fConfig.coaxial.copper_cup_bottom_mm > 0.001) ? (fConfig.coaxial.copper_cup_bottom_mm * mm) : (3.0 * mm);
     G4double lCup     = (fConfig.coaxial.copper_cup_length_mm > 0.001) ? (fConfig.coaxial.copper_cup_length_mm * mm) : std::max(lCrystal + 35.0 * mm, 105.0 * mm);
 
@@ -1006,15 +1039,15 @@ G4VPhysicalVolume* DetectorConstruction::ConstructCoaxialGeometry(G4LogicalVolum
                                  logicEnv, false, 0, false);
     };
 
-    // 1. Cryostat Outer Housing Mantle & Rear Plate (Carbon Composite / Al)
+    // 1. Cryostat Outer Housing Mantle & Rear Plate (Aluminum)
     G4double hVac = zVacTopLocal - zVacBotLocal;
     G4double zVacMidLocal = 0.5 * (zVacBotLocal + zVacTopLocal);
     auto sCryoMantle = new G4Tubs("CryoMantle_Solid", rCryoVac, rEnv, hVac / 2.0, 0.0, 360.0 * deg);
-    auto lCryoMantle = new G4LogicalVolume(sCryoMantle, winMat, "CryoMantle_Log");
+    auto lCryoMantle = new G4LogicalVolume(sCryoMantle, fAlMaterial, "CryoMantle_Log");
     placeInEnv(lCryoMantle, "CryoMantle_Phys", zVacMidLocal);
 
     auto sCryoRear = new G4Tubs("CryoRear_Solid", 0.0, rEnv, tSideCf / 2.0, 0.0, 360.0 * deg);
-    auto lCryoRear = new G4LogicalVolume(sCryoRear, winMat, "CryoRear_Log");
+    auto lCryoRear = new G4LogicalVolume(sCryoRear, fAlMaterial, "CryoRear_Log");
     placeInEnv(lCryoRear, "CryoRear_Phys", zVacBotLocal - tSideCf / 2.0);
 
     // 2. Entrance Window (Carbon Composite / Beryllium / Al)
@@ -1234,11 +1267,7 @@ void DetectorConstruction::ConstructMarinelliGeometry(G4LogicalVolume* logicWorl
     G4Material* marWallMat = ResolveStructuralMaterial(wallMatName);
     if (!marWallMat) marWallMat = fContainerMaterial;
 
-    G4double rDetOuter = fCrystalRadius + fReflectorThickness + fAlThickness;
-    if (fConfig.topology == "coaxial") {
-        G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
-        rDetOuter = fCrystalRadius + tOdl + 0.8 * mm + 6.2 * mm + fAlThickness;
-    }
+    G4double rDetOuter = GetEffectiveOuterRadius();
 
     G4double rCav = rDetOuter + gap;
     G4double rMarOuter = std::max(rCav + 2.0 * tWall + 5.0 * mm, fSourceConfig.marinelli.outer_radius_mm * mm);
@@ -1363,11 +1392,7 @@ DetectorConstruction::EnvironmentBounds DetectorConstruction::ComputeEnvironment
 {
     EnvironmentBounds b;
 
-    G4double rDetMax = fCrystalRadius + fReflectorThickness + fAlThickness;
-    if (fConfig.topology == "coaxial") {
-        G4double tOdl = std::max(0.0, fConfig.coaxial.outer_dead_layer_mm) * mm;
-        rDetMax = fCrystalRadius + tOdl + 0.8 * mm + 6.2 * mm + fAlThickness;
-    }
+    G4double rDetMax = GetEffectiveOuterRadius();
     b.rDetMax = rDetMax;
 
     G4double rContentMax = rDetMax;
@@ -1386,9 +1411,7 @@ DetectorConstruction::EnvironmentBounds DetectorConstruction::ComputeEnvironment
         G4double tSideCf = std::max(0.1 * mm, fAlThickness);
         zDetBot = (fCrystalHeight / 2.0) + tOdl - lCup - tHook - 25.0 * mm - tSideCf;
     } else {
-        G4double tOptWin = std::max(0.0, fConfig.scintillator.optical_window_thickness_mm) * mm;
-        if (tOptWin <= 0.001 * mm && fLightGuideThickness > 0.001 * mm) tOptWin = fLightGuideThickness;
-        if (tOptWin <= 0.001 * mm) tOptWin = 3.0 * mm;
+        G4double tOptWin = GetEffectiveOpticalWindowThickness();
         bool enablePmt = fConfig.scintillator.enable_pmt_backscatter;
         G4double lPmt = (enablePmt ? std::max(0.0, fConfig.scintillator.pmt_length_mm) : 0.0) * mm;
         if (enablePmt && lPmt <= 0.001 * mm) lPmt = 20.0 * mm;

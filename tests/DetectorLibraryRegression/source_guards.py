@@ -9,7 +9,7 @@ guards={
  'GammaSandbox/native/g4_worker_nai/src/SteppingAction.cc':[(None,None)],
  'GammaSandbox/native/g4_worker_nai/src/EventAction.cc':[(None,None)],
  'GammaSandbox/Models/SimulationModels.cs': [('    public class McaSpectrum',None)],
- 'GammaSandbox/Views/DetectorSchematicControl.cs': [('        private static void DrawSolidCylinder(', '        private static void DrawWellType('), ('        private static void DrawCoaxial(', '        private static void DrawSource(')]
+ 'GammaSandbox/Views/DetectorSchematicControl.cs': [('        private void DrawSolidCylinder(', '        private void DrawWellType('), ('        private void DrawCoaxial(', '        private void DrawSource(')]
 }
 values={}
 for file, regions in guards.items():

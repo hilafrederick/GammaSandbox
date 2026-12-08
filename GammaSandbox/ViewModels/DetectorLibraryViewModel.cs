@@ -120,7 +120,7 @@ public partial class MainViewModel
             current.ResolutionMinKeV=ResolutionMinKeV; current.ResolutionMaxKeV=ResolutionMaxKeV;
             current.FrontDeadLayerMm=FrontDeadLayerMm; current.SideDeadLayerMm=SideDeadLayerMm; current.RearDeadLayerMm=RearDeadLayerMm;
             current.ReflectorThicknessMm=ReflectorThicknessMm; current.CasingThicknessMm=CasingThicknessMm; current.WindowThicknessMm=WindowThicknessMm; current.WindowMaterial=WindowMaterial;
-            current.Scintillator=new() {OpticalWindowThicknessMm=OpticalWindowThicknessMm,EnablePmtBackscatter=EnablePmtBackscatter,PmtLengthMm=PmtLengthMm,PmtDensityGcm3=PmtDensityGcm3};
+            current.Scintillator=new() {OpticalWindowThicknessMm=OpticalWindowThicknessMm,OpticalWindowMaterial=OpticalWindowMaterial,EnablePmtBackscatter=EnablePmtBackscatter,PmtLengthMm=PmtLengthMm,PmtDensityGcm3=PmtDensityGcm3};
             current.Coaxial.OuterDeadLayerMm=CoaxialOuterDeadLayerMm; current.Coaxial.InnerDeadLayerMm=CoaxialInnerDeadLayerMm;
             current.Coaxial.CopperCupThicknessMm=CoaxialCopperCupThicknessMm;
             current.Coaxial.CopperCupLengthMm=CoaxialCopperCupLengthMm;

@@ -167,6 +167,7 @@ namespace GammaSandbox.ViewModels
         {
             (nameof(AvailableDetectorMaterialOptions), nameof(SelectedDetectorMaterialItem)),
             (nameof(AvailableWindowMaterialOptions), nameof(SelectedWindowMaterialItem)),
+            (nameof(AvailableOpticalWindowMaterialOptions), nameof(SelectedOpticalWindowMaterialItem)),
             (nameof(AvailableWellLinerMaterialOptions), nameof(SelectedWellLinerMaterialItem)),
             (nameof(AvailableShieldMaterialOptions), nameof(SelectedShieldMaterialItem)),
             (nameof(AvailableTinLinerMaterialOptions), nameof(SelectedTinLinerMaterialItem)),
@@ -444,6 +445,23 @@ namespace GammaSandbox.ViewModels
             get => AvailableWindowMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, WindowMaterial, StringComparison.OrdinalIgnoreCase))
                    ?? AvailableWindowMaterialOptions.FirstOrDefault(x => !x.IsHeader);
             set => ApplySelectedMaterialDropdownChoice(value, () => WindowMaterial, id => WindowMaterial = id, nameof(SelectedWindowMaterialItem));
+        }
+
+        // 2b. Scintillator Rear Optical Window Material
+        public IReadOnlyList<MaterialDropdownItem> AvailableOpticalWindowMaterialOptions => BuildDropdownOptions(new BuiltinMaterialOption[]
+        {
+            new("G4_Pyrex_Glass", "Borosilicate / Pyrex Glass", 2.23, "SiO₂-B₂O₃"),
+            new("G4_SILICON_DIOXIDE", "Fused Silica / Quartz", 2.32, "SiO₂"),
+            new("G4_PLEXIGLASS", "PMMA / Acrylic Light Guide", 1.19, "(C₅O₂H₈)ₙ"),
+            new("G4_MYLAR", "Mylar Film", 1.39, "C₁₀H₈O₄"),
+            new("G4_Al", "Aluminum", 2.70, "Al (100%)")
+        }, "General");
+
+        public MaterialDropdownItem? SelectedOpticalWindowMaterialItem
+        {
+            get => AvailableOpticalWindowMaterialOptions.FirstOrDefault(x => !x.IsHeader && string.Equals(x.Id, OpticalWindowMaterial, StringComparison.OrdinalIgnoreCase))
+                   ?? AvailableOpticalWindowMaterialOptions.FirstOrDefault(x => !x.IsHeader);
+            set => ApplySelectedMaterialDropdownChoice(value, () => OpticalWindowMaterial, id => OpticalWindowMaterial = id, nameof(SelectedOpticalWindowMaterialItem));
         }
 
         // 3. Well Liner Material

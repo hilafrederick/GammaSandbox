@@ -66,7 +66,7 @@ namespace GammaSandbox.ViewModels
             double lCryst = vm.IsRectangular ? vm.ThicknessMm : Math.Max(10.0, vm.CrystalAxialLengthMm);
             double tRef = Math.Max(0.0, vm.ReflectorThicknessMm);
             double tCas = Math.Max(0.0, vm.CasingThicknessMm);
-            double tLg = vm.IsScintillator ? Math.Max(0.0, vm.LightGuideThicknessMm) : 0.0;
+            double tLg = vm.IsScintillator ? Math.Max(0.0, vm.OpticalWindowThicknessMm) : 0.0;
             bool enablePmt = vm.IsScintillator && vm.EnablePmtBackscatter;
             double lPmt = enablePmt ? Math.Max(5.0, vm.PmtLengthMm) : 0.0;
 

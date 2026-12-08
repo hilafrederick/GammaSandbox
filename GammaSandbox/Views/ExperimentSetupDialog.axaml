@@ -970,7 +970,7 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" IsVisible="{Binding IsScintillator}">
+                                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" IsVisible="{Binding IsScintillator}">
                                     <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,6,4" Spacing="3">
                                         <TextBlock Text="Reflector (mm, Front/Sides):" FontSize="10.5" Opacity="0.8"/>
                                         <TextBox Tag="ReflectorThicknessMm" Text="{Binding ReflectorThicknessMm, Mode=TwoWay}"/>
@@ -979,9 +979,21 @@
                                         <TextBlock Text="Rear Optical Window (mm):" FontSize="10.5" Opacity="0.8"/>
                                         <TextBox Tag="OpticalWindowThicknessMm" Text="{Binding OpticalWindowThicknessMm, Mode=TwoWay}"/>
                                     </StackPanel>
-                                    <CheckBox Tag="EnablePmtBackscatter" Grid.Row="1" Grid.Column="0" Margin="0,4,6,0" Content="PMT Base Backscatter"
+                                    <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,2,0,4" Spacing="3">
+                                        <TextBlock Text="Optical Window Material:" FontSize="10.5" Opacity="0.8"/>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <ComboBox Tag="SelectedOpticalWindowMaterialItem" Grid.Column="0"
+                                                      Classes="material-picker"
+                                                      ItemsSource="{Binding AvailableOpticalWindowMaterialOptions}"
+                                                      SelectedItem="{Binding SelectedOpticalWindowMaterialItem, Mode=TwoWay}"
+                                                      ItemTemplate="{StaticResource MaterialDropdownItemTemplate}"
+                                                      HorizontalAlignment="Stretch"/>
+                                            <Button Grid.Column="1" Content="🧪" ToolTip.Tip="Manage Materials &amp; Media" Click="OnNavigateToMaterialsClicked" Padding="5,3" Margin="3,0,0,0"/>
+                                        </Grid>
+                                    </StackPanel>
+                                    <CheckBox Tag="EnablePmtBackscatter" Grid.Row="2" Grid.Column="0" Margin="0,4,6,0" Content="PMT Base Backscatter"
                                               IsChecked="{Binding EnablePmtBackscatter, Mode=TwoWay}" VerticalAlignment="Center" FontSize="11"/>
-                                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="6,4,0,0" Spacing="3" IsEnabled="{Binding EnablePmtBackscatter}">
+                                    <StackPanel Grid.Row="2" Grid.Column="1" Margin="6,4,0,0" Spacing="3" IsEnabled="{Binding EnablePmtBackscatter}">
                                         <TextBlock Text="PMT Length (mm):" FontSize="10.5" Opacity="0.8"/>
                                         <TextBox Tag="PmtLengthMm" Text="{Binding PmtLengthMm, Mode=TwoWay}"/>
                                     </StackPanel>
