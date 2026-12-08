@@ -78,7 +78,7 @@ internal static class Program
             {
                 Require(Lines().Single(l => l.X == minor.EnergyKeV).Text == "", "Minor lines should not have a full-view badge");
                 vm.SelectedExpectedLine = minor;
-                Require(Lines().Any(l => l.X == minor.EnergyKeV && l.LineWidth == 2.5f && l.Text.StartsWith("▶")),
+                Require(Lines().Any(l => l.X == minor.EnergyKeV && l.LineWidth == 2.5f && l.Text.StartsWith(">")),
                     "Selecting a minor line must reveal a distinct marker badge");
                 vm.RefreshExpectedEmissionLines();
                 Require(vm.SelectedExpectedLine?.EnergyKeV == minor.EnergyKeV &&
@@ -113,7 +113,53 @@ internal static class Program
         vm.UpdateExpectedEmissionLineCounts();
         Require(vm.ExpectedEmissionLines.All(l => l.ExpectedDecays == 0 && l.EmittedPhotons == 0 && l.EmittedPhotonsDisplay == "—"),
             "An empty spectrum must not emit photons");
-        Console.WriteLine("Passed startup/clear, Co-60 and Eu-152 acquisition, compact/staggered badges, selection, zoom, all-line visibility, and zero-history tallies.");
+
+        // Verify Geant4 isomer PrimaryNuclideHistories resolution in ExpectedEmissionLines (single and mixture)
+        var in116m = RadionuclideLibrary.GetById("In116m");
+        var co60 = RadionuclideLibrary.GetById("Co60");
+        vm.SelectedNuclide = in116m;
+        var inSpec = new McaSpectrum(new SimulationResult
+        {
+            Metadata = new SpectrumMetadata
+            {
+                Channels = 2048,
+                MaxEnergyKeV = 2500,
+                TotalEvents = 5000,
+                Source = in116m.Name,
+                PrimaryNuclideHistories = new() { ["In116[127.26700]"] = 4321 }
+            },
+            EdepRaw = new long[2048],
+            EdepSmeared = new long[2048]
+        }, 0, 0, 0, nuclide: in116m);
+        SetSpectrum(inSpec);
+        Require(vm.ExpectedEmissionLines.All(l => l.ExpectedDecays == 4321),
+            "Single-isomer ExpectedEmissionLines did not resolve Geant4 In116[127.26700] key");
+        Require(vm.ExpectedEmissionLines.First(l => Math.Abs(l.EnergyKeV - 1293.6) < 0.2).EmittedPhotons > 3600,
+            "Single-isomer emitted photons did not scale with resolved PrimaryNuclideHistories");
+
+        vm.ActiveNuclides.Clear();
+        vm.ActiveNuclides.Add(new SourceNuclideItem(in116m, 50));
+        vm.ActiveNuclides.Add(new SourceNuclideItem(co60, 50));
+        var mixSpec = new McaSpectrum(new SimulationResult
+        {
+            Metadata = new SpectrumMetadata
+            {
+                Channels = 2048,
+                MaxEnergyKeV = 3000,
+                TotalEvents = 6000,
+                PrimaryNuclideHistories = new() { ["In116[127.26700]"] = 2750, ["Co60"] = 3250 }
+            },
+            EdepRaw = new long[2048],
+            EdepSmeared = new long[2048]
+        }, 0, 0, 0, nuclideMixture: vm.ActiveNuclides.ToList());
+        SetSpectrum(mixSpec);
+        vm.UpdateExpectedEmissionLineCounts();
+        Require(vm.ExpectedEmissionLines.Where(l => l.NuclideId == in116m.Id).All(l => l.ExpectedDecays == 2750),
+            "Mixture ExpectedEmissionLines did not resolve Geant4 In116[127.26700] key");
+        Require(vm.ExpectedEmissionLines.Where(l => l.NuclideId == co60.Id).All(l => l.ExpectedDecays == 3250),
+            "Mixture ExpectedEmissionLines did not resolve Co60 key alongside isomer");
+
+        Console.WriteLine("Passed startup/clear, Co-60 and Eu-152 acquisition, compact/staggered badges, selection, zoom, all-line visibility, isomer key tallies, and zero-history tallies.");
         window.Close();
     }
 

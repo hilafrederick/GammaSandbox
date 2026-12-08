@@ -6977,79 +6977,11 @@ namespace GammaSandbox.ViewModels
 
             if (SelectedEmissionMode == SourceEmissionMode.RadioactiveDecay)
             {
-                var enabledNuclides = ActiveNuclides.Where(n => n.IsEnabled).ToList();
                 var decaysPerNuclide = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-
-                if (enabledNuclides.Count > 0)
+                foreach (var (nuclide, decays) in ResolveActiveNuclideExpectedDecays())
                 {
-                    if (enabledNuclides.Count == 1)
-                    {
-                        var n = enabledNuclides[0].Nuclide;
-                        double decays = 0;
-                        if (_currentSpectrum != null)
-                        {
-                            if (_currentSpectrum.Metadata.PrimaryNuclideHistories.TryGetValue(n.Name, out var hist) && hist > 0)
-                                decays = hist;
-                            else if (_currentSpectrum.Metadata.PrimaryNuclideHistories.TryGetValue(n.Id, out var histId) && histId > 0)
-                                decays = histId;
-                            else
-                                decays = _currentSpectrum.ExpectedDecays > 0 ? _currentSpectrum.ExpectedDecays : _currentSpectrum.TotalSimulatedHistories;
-                        }
-                        else
-                        {
-                            decays = TotalEvents;
-                        }
-                        decaysPerNuclide[n.Id] = decays;
-                        decaysPerNuclide[n.Name] = decays;
-                    }
-                    else
-                    {
-                        foreach (var item in enabledNuclides)
-                        {
-                            double decays = 0;
-                            if (_currentSpectrum != null)
-                            {
-                                if (_currentSpectrum.Metadata.PrimaryNuclideHistories.TryGetValue(item.Nuclide.Name, out var hist) && hist > 0)
-                                    decays = hist;
-                                else if (_currentSpectrum.Metadata.PrimaryNuclideHistories.TryGetValue(item.Nuclide.Id, out var histId) && histId > 0)
-                                    decays = histId;
-                            }
-
-                            if (decays <= 0 && _currentSpectrum != null)
-                            {
-                                double t0 = _currentSpectrum.Clock.TimeAtHistories(_currentSpectrum.AcquisitionHistoryOffset);
-                                double tLive = Math.Max(_currentSpectrum.LiveTimeSeconds, 1e-9);
-                                double expectedDecaysTotal = _currentSpectrum.ExpectedDecays > 0 ? _currentSpectrum.ExpectedDecays : _currentSpectrum.TotalSimulatedHistories;
-
-                                double weightSum = 0.0;
-                                var weights = new double[enabledNuclides.Count];
-                                for (int i = 0; i < enabledNuclides.Count; i++)
-                                {
-                                    weights[i] = NuclideDefinition.CalculateExpectedDecays(enabledNuclides[i].CurrentActivityKBq * 1000.0, enabledNuclides[i].ActivityHalfLifeSeconds, t0, tLive);
-                                    weightSum += weights[i];
-                                }
-                                int idx = enabledNuclides.IndexOf(item);
-                                double frac = weightSum > 0 ? weights[idx] / weightSum : 1.0 / enabledNuclides.Count;
-                                decays = expectedDecaysTotal * frac;
-                            }
-                            else if (decays <= 0)
-                            {
-                                double sumAct = enabledNuclides.Sum(n => n.CurrentActivityKBq);
-                                double frac = sumAct > 0 ? item.CurrentActivityKBq / sumAct : 1.0 / enabledNuclides.Count;
-                                decays = TotalEvents * frac;
-                            }
-
-                            decaysPerNuclide[item.Nuclide.Id] = decays;
-                            decaysPerNuclide[item.Nuclide.Name] = decays;
-                        }
-                    }
-                }
-                else if (_currentSpectrum != null)
-                {
-                    var n = SelectedNuclide;
-                    double decays = _currentSpectrum.ExpectedDecays > 0 ? _currentSpectrum.ExpectedDecays : _currentSpectrum.TotalSimulatedHistories;
-                    decaysPerNuclide[n.Id] = decays;
-                    decaysPerNuclide[n.Name] = decays;
+                    decaysPerNuclide[nuclide.Id] = decays;
+                    decaysPerNuclide[nuclide.Name] = decays;
                 }
 
                 foreach (var line in _expectedEmissionLines)
@@ -7089,6 +7021,125 @@ namespace GammaSandbox.ViewModels
             OnPropertyChanged(nameof(ExpectedLinesSummaryBadge));
         }
 
+        private List<(NuclideDefinition Nuclide, double ExpectedDecays)> ResolveActiveNuclideExpectedDecays()
+        {
+            var enabledNuclides = ActiveNuclides.Where(n => n.IsEnabled).ToList();
+            var result = new List<(NuclideDefinition Nuclide, double ExpectedDecays)>();
+
+            if (enabledNuclides.Count > 0)
+            {
+                if (enabledNuclides.Count == 1)
+                {
+                    var n = enabledNuclides[0].Nuclide;
+                    double decays;
+                    if (_currentSpectrum != null)
+                    {
+                        decays = _currentSpectrum.TryGetPrimaryNuclideHistories(n, out long hist)
+                            ? Math.Max(0, hist)
+                            : (_currentSpectrum.ExpectedDecays > 0 ? _currentSpectrum.ExpectedDecays : _currentSpectrum.TotalSimulatedHistories);
+                    }
+                    else
+                    {
+                        decays = TotalEvents;
+                    }
+                    result.Add((n, decays));
+                }
+                else
+                {
+                    double t0 = _currentSpectrum != null ? _currentSpectrum.Clock.TimeAtHistories(_currentSpectrum.AcquisitionHistoryOffset) : 0.0;
+                    double tLive = _currentSpectrum != null ? Math.Max(_currentSpectrum.LiveTimeSeconds, 1e-9) : 0.0;
+                    double expectedDecaysTotal = _currentSpectrum != null
+                        ? (_currentSpectrum.ExpectedDecays > 0 ? _currentSpectrum.ExpectedDecays : _currentSpectrum.TotalSimulatedHistories)
+                        : TotalEvents;
+
+                    double[]? weights = null;
+                    double weightSum = 0.0;
+                    double sumAct = 0.0;
+                    if (_currentSpectrum != null)
+                    {
+                        weights = new double[enabledNuclides.Count];
+                        for (int i = 0; i < enabledNuclides.Count; i++)
+                        {
+                            weights[i] = NuclideDefinition.CalculateExpectedDecays(
+                                enabledNuclides[i].CurrentActivityKBq * 1000.0,
+                                enabledNuclides[i].ActivityHalfLifeSeconds,
+                                t0,
+                                tLive);
+                            weightSum += weights[i];
+                        }
+                    }
+                    else
+                    {
+                        sumAct = enabledNuclides.Sum(n => n.CurrentActivityKBq);
+                    }
+
+                    for (int idx = 0; idx < enabledNuclides.Count; idx++)
+                    {
+                        var item = enabledNuclides[idx];
+                        double decays;
+                        if (_currentSpectrum != null &&
+                            _currentSpectrum.TryGetPrimaryNuclideHistories(item.Nuclide, out long hist))
+                        {
+                            decays = Math.Max(0, hist);
+                        }
+                        else if (_currentSpectrum != null)
+                        {
+                            double frac = weightSum > 0.0 ? weights![idx] / weightSum : 1.0 / enabledNuclides.Count;
+                            decays = expectedDecaysTotal * frac;
+                        }
+                        else
+                        {
+                            double frac = sumAct > 0.0 ? item.CurrentActivityKBq / sumAct : 1.0 / enabledNuclides.Count;
+                            decays = TotalEvents * frac;
+                        }
+
+                        result.Add((item.Nuclide, decays));
+                    }
+                }
+            }
+            else if (_currentSpectrum != null)
+            {
+                var n = SelectedNuclide;
+                double decays = _currentSpectrum.TryGetPrimaryNuclideHistories(n, out long hist)
+                    ? Math.Max(0, hist)
+                    : (_currentSpectrum.ExpectedDecays > 0 ? _currentSpectrum.ExpectedDecays : _currentSpectrum.TotalSimulatedHistories);
+                result.Add((n, decays));
+            }
+
+            return result;
+        }
+
+        private NuclideDefinition? ResolveExpectedLineNuclide(ExpectedEmissionLineItem line)
+        {
+            foreach (var item in ActiveNuclides)
+            {
+                if (item.Nuclide != null &&
+                    (string.Equals(item.Nuclide.Id, line.NuclideId, StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(item.Nuclide.Name, line.NuclideName, StringComparison.OrdinalIgnoreCase)))
+                    return item.Nuclide;
+            }
+            if (_currentSpectrum?.NuclideMixture != null)
+            {
+                foreach (var item in _currentSpectrum.NuclideMixture)
+                {
+                    if (item?.Nuclide != null &&
+                        (string.Equals(item.Nuclide.Id, line.NuclideId, StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(item.Nuclide.Name, line.NuclideName, StringComparison.OrdinalIgnoreCase)))
+                        return item.Nuclide;
+                }
+            }
+            if (_currentSpectrum?.Nuclide != null &&
+                (string.Equals(_currentSpectrum.Nuclide.Id, line.NuclideId, StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(_currentSpectrum.Nuclide.Name, line.NuclideName, StringComparison.OrdinalIgnoreCase)))
+                return _currentSpectrum.Nuclide;
+            if (SelectedNuclide != null &&
+                (string.Equals(SelectedNuclide.Id, line.NuclideId, StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(SelectedNuclide.Name, line.NuclideName, StringComparison.OrdinalIgnoreCase)))
+                return SelectedNuclide;
+            return Services.RadionuclideLibraryService.Instance.FindById(line.NuclideId)
+                ?? Services.RadionuclideLibraryService.Instance.FindById(line.NuclideName);
+        }
+
         // Native counters are authoritative, including explicit zeros. Legacy
         // files without a per-nuclide counter retain their exposure-based estimate.
         private void ApplyExpectedLineAcquisitionState()
@@ -7103,8 +7154,12 @@ namespace GammaSandbox.ViewModels
                     line.EmittedPhotons = 0;
                 }
                 else if (SelectedEmissionMode == SourceEmissionMode.RadioactiveDecay &&
-                    (_currentSpectrum!.Metadata.PrimaryNuclideHistories.TryGetValue(line.NuclideName, out long histories) ||
-                     _currentSpectrum.Metadata.PrimaryNuclideHistories.TryGetValue(line.NuclideId, out histories)))
+                    McaSpectrum.TryResolvePrimaryNuclideHistories(
+                        _currentSpectrum!.Metadata.PrimaryNuclideHistories,
+                        ResolveExpectedLineNuclide(line),
+                        out long histories,
+                        line.NuclideId,
+                        line.NuclideName))
                 {
                     line.ExpectedDecays = Math.Max(0, histories);
                     line.EmittedPhotons = line.TransitionType == "Cascade Sum" ? 0 : line.ExpectedDecays * line.YieldPercent / 100.0;
@@ -7121,76 +7176,7 @@ namespace GammaSandbox.ViewModels
 
             if (SelectedEmissionMode == SourceEmissionMode.RadioactiveDecay)
             {
-                var enabledNuclides = ActiveNuclides.Where(n => n.IsEnabled).ToList();
-                var nuclideList = new List<(NuclideDefinition Nuclide, double ExpectedDecays)>();
-
-                if (enabledNuclides.Count > 0)
-                {
-                    if (enabledNuclides.Count == 1)
-                    {
-                        double decays = 0;
-                        if (_currentSpectrum != null)
-                        {
-                            if (_currentSpectrum.Metadata.PrimaryNuclideHistories.TryGetValue(enabledNuclides[0].Nuclide.Name, out var hist) && hist > 0)
-                                decays = hist;
-                            else if (_currentSpectrum.Metadata.PrimaryNuclideHistories.TryGetValue(enabledNuclides[0].Nuclide.Id, out var histId) && histId > 0)
-                                decays = histId;
-                            else
-                                decays = _currentSpectrum.ExpectedDecays > 0 ? _currentSpectrum.ExpectedDecays : _currentSpectrum.TotalSimulatedHistories;
-                        }
-                        else
-                        {
-                            decays = TotalEvents;
-                        }
-                        nuclideList.Add((enabledNuclides[0].Nuclide, decays));
-                    }
-                    else
-                    {
-                        foreach (var item in enabledNuclides)
-                        {
-                            double decays = 0;
-                            if (_currentSpectrum != null)
-                            {
-                                if (_currentSpectrum.Metadata.PrimaryNuclideHistories.TryGetValue(item.Nuclide.Name, out var hist) && hist > 0)
-                                    decays = hist;
-                                else if (_currentSpectrum.Metadata.PrimaryNuclideHistories.TryGetValue(item.Nuclide.Id, out var histId) && histId > 0)
-                                    decays = histId;
-                            }
-
-                            if (decays <= 0 && _currentSpectrum != null)
-                            {
-                                double t0 = _currentSpectrum.Clock.TimeAtHistories(_currentSpectrum.AcquisitionHistoryOffset);
-                                double tLive = Math.Max(_currentSpectrum.LiveTimeSeconds, 1e-9);
-                                double expectedDecaysTotal = _currentSpectrum.ExpectedDecays > 0 ? _currentSpectrum.ExpectedDecays : _currentSpectrum.TotalSimulatedHistories;
-
-                                double weightSum = 0.0;
-                                var weights = new double[enabledNuclides.Count];
-                                for (int i = 0; i < enabledNuclides.Count; i++)
-                                {
-                                    weights[i] = NuclideDefinition.CalculateExpectedDecays(enabledNuclides[i].CurrentActivityKBq * 1000.0, enabledNuclides[i].ActivityHalfLifeSeconds, t0, tLive);
-                                    weightSum += weights[i];
-                                }
-                                int idx = enabledNuclides.IndexOf(item);
-                                double frac = weightSum > 0 ? weights[idx] / weightSum : 1.0 / enabledNuclides.Count;
-                                decays = expectedDecaysTotal * frac;
-                            }
-                            else if (decays <= 0)
-                            {
-                                double sumAct = enabledNuclides.Sum(n => n.CurrentActivityKBq);
-                                double frac = sumAct > 0 ? item.CurrentActivityKBq / sumAct : 1.0 / enabledNuclides.Count;
-                                decays = TotalEvents * frac;
-                            }
-
-                            nuclideList.Add((item.Nuclide, decays));
-                        }
-                    }
-                }
-                else if (_currentSpectrum != null)
-                {
-                    var n = SelectedNuclide;
-                    double decays = _currentSpectrum.ExpectedDecays > 0 ? _currentSpectrum.ExpectedDecays : _currentSpectrum.TotalSimulatedHistories;
-                    nuclideList.Add((n, decays));
-                }
+                var nuclideList = ResolveActiveNuclideExpectedDecays();
 
                 var linesToAdd = new List<ExpectedEmissionLineItem>();
 

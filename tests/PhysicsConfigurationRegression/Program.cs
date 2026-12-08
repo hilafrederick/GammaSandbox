@@ -95,10 +95,10 @@ string priorSource = JsonSerializer.Serialize(new
     source = new
     {
         source_mode = "radioactive_decay", type = "ion", isotope = "In116m", z = 49, a = 116,
-        isomer_level = 1, isomer_energy_kev = 127.3, evolve_activity = true,
+        isomer_level = 1, isomer_energy_kev = 127.267, evolve_activity = true,
         source_model_version = SourceModel.Version, source_signature = new string('A', 64),
         timing_policy = DecayTiming.LegacyPolicy,
-        nuclides = new[] { new { name = "In116m", z = 49, a = 116, isomer_level = 1, isomer_energy_kev = 127.3 } }
+        nuclides = new[] { new { name = "In116m", z = 49, a = 116, isomer_level = 1, isomer_energy_kev = 127.267 } }
     }
 });
 foreach (string? configuration in new string?[] { null, priorSource })

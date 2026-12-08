@@ -6,6 +6,7 @@
 #include "PhysicsReport.hh"
 #include "PhysicsCheckpoint.hh"
 #include "ActionInitialization.hh"
+#include "PrimaryGeneratorAction.hh"
 #include "SimConfig.hh"
 #include "TimeWindowMessenger.hh"
 #include <cmath>
@@ -449,6 +450,11 @@ int main(int argc, char** argv)
                     std::cout << "ERROR:" << ex.what() << std::endl;
                     continue;
                 }
+                try { PrimaryGeneratorAction::ValidateSourceIons(nextConfig.source); }
+                catch (const std::exception& ex) {
+                    std::cout << "ERROR:" << ex.what() << std::endl;
+                    continue;
+                }
 
                 if (nextConfig.restorePrngAfterRun) {
                     std::ostringstream oss;
@@ -615,6 +621,12 @@ int main(int argc, char** argv)
 
     // Create multi-threaded RunManager
     auto runManager = G4RunManagerFactory::CreateRunManager(G4RunManagerType::Default);
+    try { PrimaryGeneratorAction::ValidateSourceIons(config.source); }
+    catch (const std::exception& ex) {
+        std::cerr << "[ERROR] " << ex.what() << std::endl;
+        delete runManager;
+        return 1;
+    }
     runManager->SetNumberOfThreads(config.nThreads);
     std::cout << "[G4Worker] Geant4 MT RunManager initialized with " << config.nThreads << " worker threads (" << config.nEvents << " events requested)." << std::endl;
 

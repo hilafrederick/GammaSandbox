@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using GammaSandbox.Models;
@@ -116,6 +117,94 @@ internal static class Program
         // Uncheck first nuclide
         vm.ActiveNuclides[0].IsEnabled = false;
         Require(vm.CurrentSpectrum == null, "Disabling a nuclide in mixture must invalidate and clear the spectrum");
+
+        // 10. Canonical Geant4 isomer excitation energies and PrimaryNuclideHistories key resolution
+        var expectedIsomers = new (string Id, int Z, int A, double EnergyKeV, string? FloatBase, string Geant4Key, double PeakKeV)[]
+        {
+            ("In116m", 49, 116, 127.267, null, "In116[127.26700]", 1293.6),
+            ("Te123m", 52, 123, 247.45, null, "Te123[247.45000]", 159.0),
+            ("Kr81m", 36, 81, 190.64, null, "Kr81[190.64000]", 190.6),
+            ("Tc99m", 43, 99, 142.6836, null, "Tc99[142.68360]", 140.51),
+            ("Ag110m", 47, 110, 117.59, null, "Ag110[117.59000]", 657.76),
+            ("Pa234m", 91, 234, 73.92, "X", "Pa234[73.92000X]", 1001.026)
+        };
+        foreach (var iso in expectedIsomers)
+        {
+            var n = RadionuclideLibraryService.Instance.FindById(iso.Id);
+            Require(n != null && n.Z == iso.Z && n.A == iso.A && n.IsomerLevel == 1 &&
+                Math.Abs(n.IsomerEnergyKeV - iso.EnergyKeV) < 1e-9 && n.FloatLevelBase == iso.FloatBase,
+                $"Catalog isomer excitation energy mismatch for {iso.Id}");
+
+            var singleSpec = new McaSpectrum(new SimulationResult
+            {
+                Metadata = new SpectrumMetadata
+                {
+                    Channels = 2048,
+                    MaxEnergyKeV = 2000,
+                    TotalEvents = 4000,
+                    Source = n!.Name,
+                    PrimaryNuclideHistories = new() { [iso.Geant4Key] = 4000 }
+                },
+                EdepRaw = new long[2048],
+                EdepSmeared = new long[2048]
+            }, 0, 0, 0, nuclide: n);
+            Require(singleSpec.TryGetPrimaryNuclideHistories(n, out long hSingle) && hSingle == 4000,
+                $"Single-nuclide PrimaryNuclideHistories failed to resolve {iso.Geant4Key}");
+            var roi = new RoiRecord
+            {
+                LowerEnergyKeV = iso.PeakKeV - 5.0,
+                UpperEnergyKeV = iso.PeakKeV + 5.0,
+                CentroidEnergyKeV = iso.PeakKeV,
+                NetCounts = 250,
+                NetCountsUncertainty = 16
+            };
+            singleSpec.EvaluateRoiFepe(roi);
+            Require(roi.ExpectedPhotonsEmitted > 0 && roi.Efficiency.Kind != EfficiencyKind.Unavailable,
+                $"EvaluateRoiFepe failed to resolve {iso.Geant4Key} histories at {iso.PeakKeV} keV");
+            double expectedYield = n.TargetLines.First(t => !t.IsSumPeak && !t.IsXRay && Math.Abs(t.EnergyKeV - iso.PeakKeV) < 0.2).Intensity / 100.0;
+            Require(Math.Abs(roi.ExpectedPhotonsEmitted - 4000 * expectedYield) < 1e-6,
+                $"FEPE photon denominator mismatch for {iso.Id}");
+        }
+
+        // Verify mixture resolution does not confuse Pa234m (+X) with ground-state Pa234
+        var pa234m = RadionuclideLibrary.GetById("Pa234m");
+        var pa234 = RadionuclideLibrary.GetById("Pa234");
+        var th234 = RadionuclideLibrary.GetById("Th234");
+        var paMix = new List<SourceNuclideItem> { new(pa234m, 100), new(pa234, 1), new(th234, 5) };
+        var mixSpec = new McaSpectrum(new SimulationResult
+        {
+            Metadata = new SpectrumMetadata
+            {
+                Channels = 4096,
+                MaxEnergyKeV = 4000,
+                TotalEvents = 10250,
+                PrimaryNuclideHistories = new()
+                {
+                    ["Pa234[73.92000X]"] = 9850,
+                    ["Pa234"] = 150,
+                    ["Th234"] = 250
+                }
+            },
+            EdepRaw = new long[4096],
+            EdepSmeared = new long[4096]
+        }, 0, 0, 0, nuclideMixture: paMix);
+        Require(mixSpec.TryGetPrimaryNuclideHistories(pa234m, out long hPaM) && hPaM == 9850,
+            "Pa234m lookup failed or collided in mixture");
+        Require(mixSpec.TryGetPrimaryNuclideHistories(pa234, out long hPaGs) && hPaGs == 150,
+            "Pa234 ground-state lookup failed or collided with Pa234m");
+        Require(mixSpec.TryGetPrimaryNuclideHistories(th234, out long hTh234) && hTh234 == 250,
+            "Th234 lookup failed in mixture");
+        var mixVm = new MainViewModel();
+        mixVm.ActiveNuclides.Clear();
+        mixVm.ActiveNuclides.Add(new SourceNuclideItem(pa234m, 100));
+        mixVm.ActiveNuclides.Add(new SourceNuclideItem(pa234, 1));
+        mixVm.ActiveNuclides.Add(new SourceNuclideItem(th234, 5));
+        typeof(MainViewModel).GetProperty(nameof(MainViewModel.CurrentSpectrum))!.SetValue(mixVm, mixSpec);
+        mixVm.RefreshExpectedEmissionLines();
+        var paMline = mixVm.ExpectedEmissionLines.First(l => l.NuclideId == pa234m.Id && Math.Abs(l.EnergyKeV - 1001.026) < 0.1);
+        var th234Line = mixVm.ExpectedEmissionLines.First(l => l.NuclideId == th234.Id && Math.Abs(l.EnergyKeV - 63.3) < 0.1);
+        Require(paMline.ExpectedDecays == 9850 && th234Line.ExpectedDecays == 250,
+            $"MainViewModel expected lines resolved wrong mixture decays: Pa234m={paMline.ExpectedDecays}, Th234={th234Line.ExpectedDecays}");
 
         Console.WriteLine("All SourceStateSyncRegression tests passed successfully!");
     }

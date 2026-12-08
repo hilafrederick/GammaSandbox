@@ -7,11 +7,16 @@
 #include "G4ParticleGun.hh"
 #include "G4ParticleTable.hh"
 #include "G4IonTable.hh"
+#include "G4NuclideTable.hh"
+#include "G4Ions.hh"
+#include "G4IsotopeProperty.hh"
 #include "G4SystemOfUnits.hh"
 #include "G4PhysicalConstants.hh"
 #include "Randomize.hh"
 #include <algorithm>
 #include <cmath>
+#include <sstream>
+#include <stdexcept>
 
 PrimaryGeneratorAction::PrimaryGeneratorAction(const DetectorConstruction* detector, const SimConfig& config)
 : G4VUserPrimaryGeneratorAction(),
@@ -51,49 +56,12 @@ void PrimaryGeneratorAction::SyncConfiguration(const SimConfig& config)
     // 1. Setup Mode 1 (Radioactive Decay Mixture)
     if (fConfig.source.source_mode == "radioactive_decay") {
         double totalWeight = 0.0;
-        for (auto n : fConfig.source.nuclides) {
-            if (n.z <= 0 || n.a <= 0) {
-                int rZ = 0, rA = 0, rIsoL = 0; double rIsoE = 0.0;
-                if (ResolveNuclideByName(n.name, rZ, rA, rIsoL, rIsoE)) {
-                    n.z = rZ;
-                    n.a = rA;
-                    if (n.isomer_level == 0) n.isomer_level = rIsoL;
-                    if (n.isomer_energy_kev <= 0.0) n.isomer_energy_kev = rIsoE;
-                }
-            }
-            if (n.z > 0 && n.a > 0) {
-                double w = (n.weight > 0.0) ? n.weight : ((n.activity_kBq > 0.0) ? n.activity_kBq : 1.0);
-                totalWeight += w;
-                fNuclideList.push_back(n);
-                fNuclideCdf.push_back(totalWeight);
-            }
-        }
-
-        // If no nuclides from list, fallback to source.z / source.a
-        if (fNuclideList.empty()) {
-            NuclideSourceConfig n;
-            n.name = fConfig.source.isotope;
-            n.z = fConfig.source.z;
-            n.a = fConfig.source.a;
-            n.isomer_level = fConfig.source.isomer_level;
-            n.isomer_energy_kev = fConfig.source.isomer_energy_kev;
-            n.float_level_base = fConfig.source.float_level_base;
-            n.activity_kBq = 37.0;
-            n.weight = 1.0;
-            if (n.z <= 0 || n.a <= 0) {
-                int rZ = 0, rA = 0, rIsoL = 0; double rIsoE = 0.0;
-                if (ResolveNuclideByName(n.name, rZ, rA, rIsoL, rIsoE)) {
-                    n.z = rZ;
-                    n.a = rA;
-                    if (n.isomer_level == 0) n.isomer_level = rIsoL;
-                    if (n.isomer_energy_kev <= 0.0) n.isomer_energy_kev = rIsoE;
-                }
-            }
-            if (n.z > 0 && n.a > 0) {
-                fNuclideList.push_back(n);
-                fNuclideCdf.push_back(1.0);
-                totalWeight = 1.0;
-            }
+        for (const auto& n : ResolveEffectiveRadioactiveNuclides(fConfig.source)) {
+            ValidateNuclideIon(n);
+            double w = (n.weight > 0.0) ? n.weight : ((n.activity_kBq > 0.0) ? n.activity_kBq : 1.0);
+            totalWeight += w;
+            fNuclideList.push_back(n);
+            fNuclideCdf.push_back(totalWeight);
         }
 
         for (const auto& n : fNuclideList) {
@@ -162,25 +130,96 @@ PrimaryGeneratorAction::~PrimaryGeneratorAction()
     delete fParticleGun;
 }
 
+void PrimaryGeneratorAction::ValidateNuclideIon(const NuclideSourceConfig& n)
+{
+    ValidateNuclideIsomerFields(n);
+    if (n.z <= 0 || n.a <= 0 || n.a > 999) {
+        throw std::invalid_argument("Invalid atomic/mass number for nuclide '" + n.name + "'");
+    }
+    if (n.isomer_level > 0 && n.isomer_energy_kev <= 0.0) {
+        throw std::invalid_argument(
+            "Isomer level " + std::to_string(n.isomer_level) + " for '" + n.name +
+            "' requires a positive isomer_energy_kev matching Geant4 nuclear level data");
+    }
+
+    const bool expectExcited = (n.isomer_level > 0 || n.isomer_energy_kev > 0.0 || !n.float_level_base.empty());
+    if (!expectExcited) {
+        return;
+    }
+
+    auto* nuclideTable = G4NuclideTable::GetNuclideTable();
+    if (!nuclideTable) {
+        throw std::runtime_error("G4NuclideTable is unavailable during ion validation");
+    }
+
+    const auto flb = n.float_level_base.empty()
+        ? G4Ions::G4FloatLevelBase::no_Float
+        : G4Ions::FloatLevelBase(n.float_level_base[0]);
+    const G4IsotopeProperty* prop = nuclideTable->GetIsotope(n.z, n.a, n.isomer_energy_kev * keV, flb);
+    if (!prop) {
+        std::ostringstream oss;
+        oss << "No Geant4 nuclear isomer level matches Z=" << n.z << ", A=" << n.a
+            << ", E=" << n.isomer_energy_kev << " keV"
+            << (n.float_level_base.empty() ? "" : (" +" + n.float_level_base))
+            << " within Geant4 lookup tolerance";
+        throw std::invalid_argument(oss.str());
+    }
+    const double levelKeV = prop->GetEnergy() / keV;
+    if (levelKeV <= 0.0 || std::abs(levelKeV - n.isomer_energy_kev) >= 1e-3 ||
+        prop->GetFloatLevelBase() != flb) {
+        std::ostringstream oss;
+        oss << "Geant4 nuclear level mismatch for Z=" << n.z << ", A=" << n.a
+            << ": requested " << n.isomer_energy_kev << " keV, matched " << levelKeV << " keV";
+        throw std::invalid_argument(oss.str());
+    }
+}
+
+void PrimaryGeneratorAction::ValidateSourceIons(const SourceConfig& src)
+{
+    if (src.source_mode != "radioactive_decay") return;
+    for (const auto& n : ResolveEffectiveRadioactiveNuclides(src)) {
+        ValidateNuclideIon(n);
+    }
+}
+
 G4ParticleDefinition* PrimaryGeneratorAction::GetOrInstantiateIon(const NuclideSourceConfig& n)
 {
-    auto ionTable = G4IonTable::GetIonTable();
-    if (!n.float_level_base.empty()) {
-        return ionTable->GetIon(n.z, n.a, n.isomer_energy_kev * keV, n.float_level_base[0], 0);
+    ValidateNuclideIon(n);
+    auto* ionTable = G4IonTable::GetIonTable();
+    const auto flb = n.float_level_base.empty()
+        ? G4Ions::G4FloatLevelBase::no_Float
+        : G4Ions::FloatLevelBase(n.float_level_base[0]);
+    const bool expectExcited = (n.isomer_level > 0 || n.isomer_energy_kev > 0.0 || !n.float_level_base.empty());
+
+    G4ParticleDefinition* ion = nullptr;
+    if (expectExcited) {
+        ion = !n.float_level_base.empty()
+            ? ionTable->GetIon(n.z, n.a, n.isomer_energy_kev * keV, n.float_level_base[0], 0)
+            : ionTable->GetIon(n.z, n.a, n.isomer_energy_kev * keV);
+    } else {
+        ion = ionTable->GetIon(n.z, n.a, 0.0);
     }
-    if (n.z == 49 && n.a == 116 && n.isomer_level > 0) {
-        return ionTable->GetIon(49, 116, 127.3 * keV);
+
+    const auto* g4Ion = dynamic_cast<const G4Ions*>(ion);
+    if (!g4Ion) {
+        throw std::runtime_error("Failed to instantiate G4Ions for nuclide '" + n.name + "'");
     }
-    if (n.isomer_energy_kev > 0.0) {
-        return ionTable->GetIon(n.z, n.a, n.isomer_energy_kev * keV);
+    const double actualKeV = g4Ion->GetExcitationEnergy() / keV;
+    if (expectExcited) {
+        if (actualKeV <= 0.0 || std::abs(actualKeV - n.isomer_energy_kev) >= 1e-3 ||
+            g4Ion->GetFloatLevelBase() != flb) {
+            std::ostringstream oss;
+            oss << "Instantiated ion '" << ion->GetParticleName() << "' excitation (" << actualKeV
+                << " keV) does not match requested isomer (" << n.isomer_energy_kev << " keV)";
+            throw std::runtime_error(oss.str());
+        }
+    } else if (actualKeV > 1e-6) {
+        std::ostringstream oss;
+        oss << "Instantiated ion '" << ion->GetParticleName() << "' is excited (" << actualKeV
+            << " keV) when ground state was requested";
+        throw std::runtime_error(oss.str());
     }
-    if (n.isomer_level > 0) {
-        return ionTable->GetIon(n.z, n.a, n.isomer_level);
-    }
-    if (n.z > 0 && n.a > 0) {
-        return ionTable->GetIon(n.z, n.a, 0.0);
-    }
-    return nullptr;
+    return ion;
 }
 
 void PrimaryGeneratorAction::GeneratePrimaries(G4Event* anEvent)

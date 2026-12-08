@@ -780,6 +780,7 @@ namespace GammaSandbox.Services
                     a = nuclide.A,
                     isomer_level = nuclide.IsomerLevel,
                     isomer_energy_kev = nuclide.IsomerEnergyKeV,
+                    float_level_base = nuclide.FloatLevelBase ?? "",
                     is_cascade = true,
                     in_well = config.SourceInWell,
                     disk_radius_mm = config.SourceDiskRadiusMm,

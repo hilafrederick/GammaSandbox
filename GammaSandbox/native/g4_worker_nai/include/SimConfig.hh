@@ -19,7 +19,6 @@ inline void ValidateFloatingState(const std::string& value, double energyKeV) {
         throw std::invalid_argument("Invalid nuclear floating level identity");
 }
 
-
 struct NuclideSourceConfig {
     std::string name = "cs137";
     int z = 0;
@@ -36,6 +35,13 @@ struct NuclideSourceConfig {
     std::string support_preset_id;
 };
 
+inline void ValidateNuclideIsomerFields(const NuclideSourceConfig& n) {
+    if (n.isomer_level < 0 || !std::isfinite(n.isomer_energy_kev) || n.isomer_energy_kev < 0.0) {
+        throw std::invalid_argument("Invalid nuclear isomer state for '" + n.name + "'");
+    }
+    ValidateFloatingState(n.float_level_base, n.isomer_energy_kev);
+}
+
 struct DiscreteLine {
     double energy_keV = 661.657;
     double intensity = 1.0;
@@ -48,11 +54,12 @@ struct SpectrumBin {
     double weight = 1.0;
 };
 
-inline bool ResolveNuclideByName(const std::string& rawName, int& z, int& a, int& isomerLevel, double& isomerEnergyKeV) {
+inline bool ResolveNuclideByName(const std::string& rawName, int& z, int& a, int& isomerLevel, double& isomerEnergyKeV, std::string* floatLevelBase = nullptr) {
     std::string s;
     for (char c : rawName) {
         if (c != '-' && c != '_' && c != ' ') s += (char)std::tolower((unsigned char)c);
     }
+    if (floatLevelBase) floatLevelBase->clear();
     if (s == "am241" || s == "americium241") { z = 95; a = 241; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     if (s == "cd109" || s == "cadmium109") { z = 48; a = 109; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     if (s == "co57" || s == "cobalt57") { z = 27; a = 57; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
@@ -63,8 +70,13 @@ inline bool ResolveNuclideByName(const std::string& rawName, int& z, int& a, int
     if (s == "na22" || s == "sodium22") { z = 11; a = 22; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     if (s == "eu152" || s == "europium152") { z = 63; a = 152; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     if (s == "k40" || s == "potassium40") { z = 19; a = 40; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
-    if (s == "in116m" || s == "in116m1") { z = 49; a = 116; isomerLevel = 1; isomerEnergyKeV = 127.3; return true; }
+    if (s == "in116m" || s == "in116m1") { z = 49; a = 116; isomerLevel = 1; isomerEnergyKeV = 127.267; return true; }
     if (s == "in116" || s == "indium116") { z = 49; a = 116; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "te123m") { z = 52; a = 123; isomerLevel = 1; isomerEnergyKeV = 247.45; return true; }
+    if (s == "kr81m") { z = 36; a = 81; isomerLevel = 1; isomerEnergyKeV = 190.64; return true; }
+    if (s == "tc99m") { z = 43; a = 99; isomerLevel = 1; isomerEnergyKeV = 142.6836; return true; }
+    if (s == "ag110m") { z = 47; a = 110; isomerLevel = 1; isomerEnergyKeV = 117.59; return true; }
+    if (s == "pa234m") { z = 91; a = 234; isomerLevel = 1; isomerEnergyKeV = 73.92; if (floatLevelBase) *floatLevelBase = "X"; return true; }
     if (s == "tl208" || s == "thallium208") { z = 81; a = 208; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     if (s == "pb212" || s == "lead212") { z = 82; a = 212; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     if (s == "bi212" || s == "bismuth212") { z = 83; a = 212; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
@@ -85,7 +97,7 @@ inline bool ResolveNuclideByName(const std::string& rawName, int& z, int& a, int
     if (s == "ga66" || s == "gallium66") { z = 31; a = 66; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     if (s == "i125" || s == "iodine125") { z = 53; a = 125; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     if (s == "ir192" || s == "iridium192") { z = 77; a = 192; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
-    if (s == "mo99" || s == "molybdenum99" || s == "tc99m") { z = 42; a = 99; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "mo99" || s == "molybdenum99") { z = 42; a = 99; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     if (s == "na24" || s == "sodium24") { z = 11; a = 24; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     if (s == "sn113" || s == "tin113" || s == "in113m") { z = 50; a = 113; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     if (s == "yb169" || s == "ytterbium169") { z = 70; a = 169; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
@@ -224,6 +236,51 @@ struct SourceConfig {
     MarinelliConfig marinelli;
     EncapsulationConfig encapsulation;
 };
+
+inline std::vector<NuclideSourceConfig> ResolveEffectiveRadioactiveNuclides(const SourceConfig& src) {
+    auto resolveFields = [](NuclideSourceConfig& n) {
+        if (n.z <= 0 || n.a <= 0) {
+            int rZ = 0, rA = 0, rIsoL = 0; double rIsoE = 0.0; std::string rFloat;
+            if (ResolveNuclideByName(n.name, rZ, rA, rIsoL, rIsoE, &rFloat)) {
+                n.z = rZ;
+                n.a = rA;
+                if (n.isomer_level == 0) n.isomer_level = rIsoL;
+                if (n.isomer_energy_kev <= 0.0) n.isomer_energy_kev = rIsoE;
+                if (n.float_level_base.empty()) n.float_level_base = rFloat;
+            }
+        }
+        ValidateNuclideIsomerFields(n);
+        if (n.z <= 0 || n.a <= 0 || n.a > 999) {
+            throw std::invalid_argument("Unknown or invalid radioactive nuclide: '" + n.name + "'");
+        }
+        if (n.isomer_level > 0 && n.isomer_energy_kev <= 0.0) {
+            throw std::invalid_argument("Isomer level " + std::to_string(n.isomer_level) +
+                " for '" + n.name + "' requires a positive isomer_energy_kev");
+        }
+    };
+
+    std::vector<NuclideSourceConfig> resolved;
+    if (!src.nuclides.empty()) {
+        for (auto n : src.nuclides) {
+            resolveFields(n);
+            resolved.push_back(std::move(n));
+        }
+        return resolved;
+    }
+
+    NuclideSourceConfig single;
+    single.name = src.isotope;
+    single.z = src.z;
+    single.a = src.a;
+    single.isomer_level = src.isomer_level;
+    single.isomer_energy_kev = src.isomer_energy_kev;
+    single.float_level_base = src.float_level_base;
+    single.activity_kBq = 37.0;
+    single.weight = 1.0;
+    resolveFields(single);
+    resolved.push_back(std::move(single));
+    return resolved;
+}
 
 struct TrajectoryConfig {
     bool enabled = true;
@@ -877,6 +934,8 @@ struct SimConfig {
                 if (src.has("isomer_energy_kev")) source.isomer_energy_kev = src["isomer_energy_kev"].get_double(source.isomer_energy_kev);
                 if (src.has("isomerEnergyKeV")) source.isomer_energy_kev = src["isomerEnergyKeV"].get_double(source.isomer_energy_kev);
                 if (src.has("float_level_base")) source.float_level_base = src["float_level_base"].get_string();
+                if (source.isomer_level < 0 || !std::isfinite(source.isomer_energy_kev) || source.isomer_energy_kev < 0.0)
+                    throw std::invalid_argument("Invalid nuclear isomer state");
                 ValidateFloatingState(source.float_level_base, source.isomer_energy_kev);
                 if (src.has("in_well")) source.in_well = src["in_well"].get_bool(source.in_well);
                 if (src.has("disk_radius_mm")) source.disk_radius_mm = src["disk_radius_mm"].get_double(source.disk_radius_mm);
@@ -988,7 +1047,7 @@ struct SimConfig {
                             if (item.has("isomer_energy_kev")) n.isomer_energy_kev = item["isomer_energy_kev"].get_double();
                             if (item.has("isomerEnergyKeV")) n.isomer_energy_kev = item["isomerEnergyKeV"].get_double();
                             if (item.has("float_level_base")) n.float_level_base = item["float_level_base"].get_string();
-                            ValidateFloatingState(n.float_level_base, n.isomer_energy_kev);
+                            ValidateNuclideIsomerFields(n);
                             if (item.has("activity_kBq")) n.activity_kBq = item["activity_kBq"].get_double(37.0);
                             if (item.has("weight")) n.weight = item["weight"].get_double(n.activity_kBq);
                             else n.weight = n.activity_kBq;
@@ -1007,12 +1066,13 @@ struct SimConfig {
 
                             // Auto-resolve Z and A from name if omitted
                             if (n.z <= 0 || n.a <= 0) {
-                                int rZ = 0, rA = 0, rIsoL = 0; double rIsoE = 0.0;
-                                if (ResolveNuclideByName(n.name, rZ, rA, rIsoL, rIsoE)) {
+                                int rZ = 0, rA = 0, rIsoL = 0; double rIsoE = 0.0; std::string rFloat;
+                                if (ResolveNuclideByName(n.name, rZ, rA, rIsoL, rIsoE, &rFloat)) {
                                     n.z = rZ;
                                     n.a = rA;
                                     if (n.isomer_level == 0) n.isomer_level = rIsoL;
                                     if (n.isomer_energy_kev <= 0.0) n.isomer_energy_kev = rIsoE;
+                                    if (n.float_level_base.empty()) n.float_level_base = rFloat;
                                 }
                             }
                             source.nuclides.push_back(n);
@@ -1119,12 +1179,13 @@ struct SimConfig {
                     n.activity_kBq = 37.0;
                     n.weight = 1.0;
                     if (n.z <= 0 || n.a <= 0) {
-                        int rZ = 0, rA = 0, rIsoL = 0; double rIsoE = 0.0;
-                        if (ResolveNuclideByName(n.name, rZ, rA, rIsoL, rIsoE)) {
+                        int rZ = 0, rA = 0, rIsoL = 0; double rIsoE = 0.0; std::string rFloat;
+                        if (ResolveNuclideByName(n.name, rZ, rA, rIsoL, rIsoE, &rFloat)) {
                             n.z = rZ;
                             n.a = rA;
                             if (n.isomer_level == 0) n.isomer_level = rIsoL;
                             if (n.isomer_energy_kev <= 0.0) n.isomer_energy_kev = rIsoE;
+                            if (n.float_level_base.empty()) n.float_level_base = rFloat;
                         }
                     }
                     source.nuclides.push_back(n);

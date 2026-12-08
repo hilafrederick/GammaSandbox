@@ -2322,7 +2322,7 @@ namespace GammaSandbox.Models
                 Z = 49,
                 A = 116,
                 IsomerLevel = 1,
-                IsomerEnergyKeV = 127.3,
+                IsomerEnergyKeV = 127.267,
                 DefaultMaxEnergyKeV = 2500.0,
                 DiscreteLines = new()
                 {
@@ -4214,6 +4214,136 @@ namespace GammaSandbox.Models
             return roiRecord;
         }
 
+        private static readonly string[] Geant4ElementSymbols =
+        {
+            "H", "He",
+            "Li", "Be", "B", "C", "N", "O", "F", "Ne",
+            "Na", "Mg", "Al", "Si", "P", "S", "Cl", "Ar",
+            "K", "Ca", "Sc", "Ti", "V", "Cr", "Mn", "Fe", "Co", "Ni", "Cu", "Zn", "Ga", "Ge", "As", "Se", "Br", "Kr",
+            "Rb", "Sr", "Y", "Zr", "Nb", "Mo", "Tc", "Ru", "Rh", "Pd", "Ag", "Cd", "In", "Sn", "Sb", "Te", "I", "Xe",
+            "Cs", "Ba",
+            "La", "Ce", "Pr", "Nd", "Pm", "Sm", "Eu", "Gd", "Tb", "Dy", "Ho", "Er", "Tm", "Yb", "Lu",
+            "Hf", "Ta", "W", "Re", "Os", "Ir", "Pt", "Au", "Hg", "Tl", "Pb", "Bi", "Po", "At", "Rn",
+            "Fr", "Ra",
+            "Ac", "Th", "Pa", "U", "Np", "Pu", "Am", "Cm", "Bk", "Cf", "Es", "Fm", "Md", "No", "Lr",
+            "Rf", "Db", "Sg", "Bh", "Hs", "Mt", "Ds", "Rg", "Cn", "Nh", "Fl", "Mc", "Lv", "Ts", "Og"
+        };
+
+        private static string? GetElementSymbol(int z) =>
+            z >= 1 && z <= Geant4ElementSymbols.Length ? Geant4ElementSymbols[z - 1] : null;
+
+        private static bool MatchesExcitedIonKey(string key, string baseName, double isomerEnergyKeV, int isomerLevel, string flb)
+        {
+            if (string.IsNullOrEmpty(key) || !key.StartsWith(baseName + "[", StringComparison.OrdinalIgnoreCase) || !key.EndsWith(']'))
+                return false;
+
+            string inner = key.Substring(baseName.Length + 1, key.Length - baseName.Length - 2);
+            if (string.IsNullOrEmpty(inner))
+                return false;
+
+            string keyFlb = string.Empty;
+            string numPart = inner;
+            if (char.IsLetter(inner[^1]))
+            {
+                keyFlb = inner[^1].ToString();
+                numPart = inner[..^1];
+            }
+
+            if (!string.Equals(keyFlb, flb, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (isomerEnergyKeV > 0.0 && numPart.Contains('.'))
+            {
+                return double.TryParse(numPart, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedKeV)
+                    && Math.Abs(parsedKeV - isomerEnergyKeV) < 1e-3;
+            }
+
+            if (isomerLevel > 0 && string.IsNullOrEmpty(keyFlb) && !numPart.Contains('.'))
+            {
+                return int.TryParse(numPart, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedLvl)
+                    && parsedLvl == isomerLevel;
+            }
+
+            return false;
+        }
+
+        public static bool TryResolvePrimaryNuclideHistories(
+            IReadOnlyDictionary<string, long>? primaryHistories,
+            NuclideDefinition? nuclide,
+            out long histories,
+            string? fallbackId = null,
+            string? fallbackName = null)
+        {
+            histories = 0;
+            if (primaryHistories == null || primaryHistories.Count == 0)
+                return false;
+
+            if (nuclide != null)
+            {
+                if (!string.IsNullOrEmpty(nuclide.Name) && primaryHistories.TryGetValue(nuclide.Name, out histories))
+                    return true;
+                if (!string.IsNullOrEmpty(nuclide.Id) && primaryHistories.TryGetValue(nuclide.Id, out histories))
+                    return true;
+
+                bool isExcited = nuclide.IsomerEnergyKeV > 0.0 || !string.IsNullOrEmpty(nuclide.FloatLevelBase);
+                string? symbol = GetElementSymbol(nuclide.Z);
+                if (symbol != null && nuclide.A > 0)
+                {
+                    string baseName = string.Create(CultureInfo.InvariantCulture, $"{symbol}{nuclide.A}");
+                    if (isExcited)
+                    {
+                        string flb = nuclide.FloatLevelBase ?? string.Empty;
+                        string exactIonKey = string.Create(CultureInfo.InvariantCulture, $"{baseName}[{nuclide.IsomerEnergyKeV:F5}{flb}]");
+                        if (primaryHistories.TryGetValue(exactIonKey, out histories))
+                            return true;
+
+                        foreach (var kvp in primaryHistories)
+                        {
+                            if (MatchesExcitedIonKey(kvp.Key, baseName, nuclide.IsomerEnergyKeV, nuclide.IsomerLevel, flb))
+                            {
+                                histories = kvp.Value;
+                                return true;
+                            }
+                        }
+                    }
+                    else if (nuclide.IsomerLevel > 0)
+                    {
+                        string levelKey = string.Create(CultureInfo.InvariantCulture, $"{baseName}[{nuclide.IsomerLevel}]");
+                        if (primaryHistories.TryGetValue(levelKey, out histories))
+                            return true;
+                    }
+                    else if (primaryHistories.TryGetValue(baseName, out histories))
+                    {
+                        return true;
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(nuclide.Name))
+                {
+                    string cleanName = nuclide.Name.Replace("-", string.Empty);
+                    if (primaryHistories.TryGetValue(cleanName, out histories))
+                        return true;
+                }
+                if (!string.IsNullOrEmpty(nuclide.Id))
+                {
+                    string cleanId = nuclide.Id.Replace("-", string.Empty);
+                    if (primaryHistories.TryGetValue(cleanId, out histories))
+                        return true;
+                }
+
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(fallbackName) && primaryHistories.TryGetValue(fallbackName, out histories))
+                return true;
+            if (!string.IsNullOrEmpty(fallbackId) && primaryHistories.TryGetValue(fallbackId, out histories))
+                return true;
+            return false;
+        }
+
+        public bool TryGetPrimaryNuclideHistories(NuclideDefinition? nuclide, out long histories) =>
+            TryResolvePrimaryNuclideHistories(Metadata?.PrimaryNuclideHistories, nuclide, out histories);
+
         /// <summary>
         /// Classifies the ROI's gamma normalization as FEPE, apparent, or unavailable.
         /// Known overlapping responses are advisory; they are not a measured interference correction.
@@ -4307,14 +4437,7 @@ namespace GammaSandbox.Models
                     if (enabledMixture.Count == 1)
                     {
                         var n = enabledMixture[0].Nuclide!;
-                        double nuclideDecays = ExpectedDecays;
-                        if (Metadata.PrimaryNuclideHistories != null)
-                        {
-                            if (Metadata.PrimaryNuclideHistories.TryGetValue(n.Name, out long h))
-                                nuclideDecays = h;
-                            else if (Metadata.PrimaryNuclideHistories.TryGetValue(n.Id, out long hid))
-                                nuclideDecays = hid;
-                        }
+                        double nuclideDecays = TryGetPrimaryNuclideHistories(n, out long h) ? Math.Max(0, h) : ExpectedDecays;
                         activeNuclides.Add((n, nuclideDecays));
                     }
                     else
@@ -4336,16 +4459,12 @@ namespace GammaSandbox.Models
                         for (int idx = 0; idx < enabledMixture.Count; idx++)
                         {
                             var n = enabledMixture[idx].Nuclide!;
-                            double nuclideDecays = 0;
-                            bool recordedHistories = false;
-                            if (Metadata.PrimaryNuclideHistories != null)
+                            double nuclideDecays;
+                            if (TryGetPrimaryNuclideHistories(n, out long h))
                             {
-                                if (Metadata.PrimaryNuclideHistories.TryGetValue(n.Name, out long h))
-                                { nuclideDecays = h; recordedHistories = true; }
-                                else if (Metadata.PrimaryNuclideHistories.TryGetValue(n.Id, out long hid))
-                                { nuclideDecays = hid; recordedHistories = true; }
+                                nuclideDecays = Math.Max(0, h);
                             }
-                            if (!recordedHistories)
+                            else
                             {
                                 double frac = weightSum > 0.0 ? weights[idx] / weightSum : (1.0 / enabledMixture.Count);
                                 nuclideDecays = ExpectedDecays * frac;
@@ -4356,14 +4475,7 @@ namespace GammaSandbox.Models
                 }
                 else if (Nuclide != null)
                 {
-                    double nuclideDecays = ExpectedDecays;
-                    if (Metadata.PrimaryNuclideHistories != null)
-                    {
-                        if (Metadata.PrimaryNuclideHistories.TryGetValue(Nuclide.Name, out long h))
-                            nuclideDecays = h;
-                        else if (Metadata.PrimaryNuclideHistories.TryGetValue(Nuclide.Id, out long hid))
-                            nuclideDecays = hid;
-                    }
+                    double nuclideDecays = TryGetPrimaryNuclideHistories(Nuclide, out long h) ? Math.Max(0, h) : ExpectedDecays;
                     activeNuclides.Add((Nuclide, nuclideDecays));
                 }
 

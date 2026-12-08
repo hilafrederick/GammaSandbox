@@ -130,6 +130,85 @@ if (args.Contains("--native"))
         audited++;
     }
     Console.WriteLine($"PASS {audited} physical catalog roots under local timing; four delayed-response entries retain scoped legacy behavior.");
+
+    // Native isomer decay, PrimaryNuclideHistories resolution, FEPE normalization, and fail-fast validation.
+    var isomerChecks = new (string Id, string Geant4Key, int Events, double[] RequiredPeakKeVs, double? ForbiddenPeakKeV)[]
+    {
+        ("In116m", "In116[127.26700]", 8000, new[] { 416.9, 1097.3, 1293.6 }, 0.033),
+        ("Te123m", "Te123[247.45000]", 8000, new[] { 159.0 }, 0.15),
+        ("Kr81m", "Kr81[190.64000]", 8000, new[] { 190.64 }, 140.93),
+        ("Tc99m", "Tc99[142.68360]", 8000, new[] { 140.51 }, null),
+        ("Ag110m", "Ag110[117.59000]", 8000, new[] { 657.76, 884.68 }, null),
+        ("Pa234m", "Pa234[73.92000X]", 25000, new[] { 1001.026 }, null)
+    };
+    foreach (var chk in isomerChecks)
+    {
+        var nuclide = RadionuclideLibrary.GetById(chk.Id)!;
+        var cfg = For(nuclide, chk.Events);
+        cfg.MaxEnergyKeV = Math.Max(2000, nuclide.DefaultMaxEnergyKeV);
+        cfg.RecordDecayPhotons = true;
+        var spec = await service.RunSimulationAsync(cfg);
+        Require(spec.Metadata.PrimaryNuclideHistories.GetValueOrDefault(chk.Geant4Key) == chk.Events,
+            $"{chk.Id}: expected PrimaryNuclideHistories[{chk.Geant4Key}] == {chk.Events}, got {string.Join(", ", spec.Metadata.PrimaryNuclideHistories.Select(kv => kv.Key + "=" + kv.Value))}");
+        Require(spec.TryGetPrimaryNuclideHistories(nuclide, out long resolvedH) && resolvedH == chk.Events,
+            $"{chk.Id}: McaSpectrum.TryGetPrimaryNuclideHistories failed to resolve {chk.Geant4Key}");
+        if (chk.ForbiddenPeakKeV.HasValue)
+        {
+            long badPhotons = spec.Metadata.DecayPhotons!
+                .Where(p => Math.Abs(p.EnergyKeV - chk.ForbiddenPeakKeV.Value) < 0.05)
+                .Sum(p => p.Photons);
+            Require(badPhotons == 0, $"{chk.Id}: emitted {badPhotons} bogus IT photons at {chk.ForbiddenPeakKeV.Value} keV");
+        }
+        foreach (double peak in chk.RequiredPeakKeVs)
+        {
+            long emitted = spec.Metadata.DecayPhotons!.Where(p => Math.Abs(p.EnergyKeV - peak) < 0.25).Sum(p => p.Photons);
+            Require(emitted > 20, $"{chk.Id}: missing decay photons at {peak} keV (emitted={emitted})");
+            long chCounts = spec.RawCounts.Where((c, ch) => Math.Abs((ch + 0.5) * spec.KeVPerChannel - peak) < 4.0).Sum();
+            Require(chCounts > 5, $"{chk.Id}: missing detector photopeak counts near {peak} keV");
+        }
+
+        var checkPeak = chk.RequiredPeakKeVs[^1];
+        var roi = spec.CalculateRoiByEnergy(checkPeak - 25.0, checkPeak + 25.0, useSmeared: false);
+        spec.EvaluateRoiFepe(roi);
+        Require(roi.ExpectedPhotonsEmitted > 0 && roi.Efficiency.Kind != EfficiencyKind.Unavailable,
+            $"{chk.Id}: FEPE normalization failed at {checkPeak} keV ({roi.FepeUnavailableReason})");
+    }
+
+    // Mixture run combining isomers (In116m + Te123m + Pa234m + Pa234) verifies native resolution + C# FEPE + ExpectedLines
+    var inIso = RadionuclideLibrary.GetById("In116m")!;
+    var teIso = RadionuclideLibrary.GetById("Te123m")!;
+    var paIso = RadionuclideLibrary.GetById("Pa234m")!;
+    var paGs = RadionuclideLibrary.GetById("Pa234")!;
+    var mixCfg = For(inIso, 8000);
+    mixCfg.NuclideMixture = new() { new(inIso, 30), new(teIso, 30), new(paIso, 30), new(paGs, 10) };
+    var mixSpec = await service.RunSimulationAsync(mixCfg);
+    Require(mixSpec.Metadata.PrimaryNuclideHistories.Values.Sum() == 8000, "Isomer mixture lost histories");
+    foreach (var (n, key) in new[] { (inIso, "In116[127.26700]"), (teIso, "Te123[247.45000]"), (paIso, "Pa234[73.92000X]"), (paGs, "Pa234") })
+    {
+        long expected = mixSpec.Metadata.PrimaryNuclideHistories.GetValueOrDefault(key);
+        Require(expected > 400 && mixSpec.TryGetPrimaryNuclideHistories(n, out long got) && got == expected,
+            $"Mixture lookup mismatch for {n.Id} ({key}): expected={expected}");
+    }
+    var mixRoiIn = mixSpec.CalculateRoiByEnergy(1270, 1315, useSmeared: false);
+    mixSpec.EvaluateRoiFepe(mixRoiIn);
+    Require(mixRoiIn.ExpectedPhotonsEmitted > 0 && mixRoiIn.Efficiency.Kind != EfficiencyKind.Unavailable,
+        "Isomer mixture FEPE failed for In116m 1293.6 keV peak");
+
+    // Verify native worker fails loudly when given mismatched isomer energy, missing isomer_energy_kev, or missing floating base.
+    var badInJson = JsonSerializer.Deserialize<NuclideDefinition>(JsonSerializer.Serialize(inIso))!;
+    badInJson.IsomerEnergyKeV = 127.3;
+    var badLevelJson = JsonSerializer.Deserialize<NuclideDefinition>(JsonSerializer.Serialize(inIso))!;
+    badLevelJson.IsomerEnergyKeV = 0.0;
+    var badFloatJson = JsonSerializer.Deserialize<NuclideDefinition>(JsonSerializer.Serialize(paIso))!;
+    badFloatJson.FloatLevelBase = null;
+    foreach (var (label, badNuclide) in new[] { ("mismatched 127.3 keV", badInJson), ("isomer_level without energy", badLevelJson), ("Pa234m missing +X", badFloatJson) })
+    {
+        bool rejectedBad = false;
+        try { await service.RunSimulationAsync(For(badNuclide, 50)); }
+        catch (InvalidOperationException) { rejectedBad = true; }
+        Require(rejectedBad, $"Native worker silently accepted invalid isomer ({label}) instead of failing loudly");
+    }
+    Console.WriteLine("PASS all 6 isomers (In116m, Te123m, Kr81m, Tc99m, Ag110m, Pa234m): native decays, PrimaryNuclideHistories, FEPE, and fail-fast validation.");
 }
 Console.WriteLine("PASS timing selection, historical migration, snapshots and continuation identity.");
 

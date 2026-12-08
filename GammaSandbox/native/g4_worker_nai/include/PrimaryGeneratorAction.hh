@@ -17,6 +17,9 @@ public:
 
     void GeneratePrimaries(G4Event* anEvent) override;
 
+    static void ValidateNuclideIon(const NuclideSourceConfig& n);
+    static void ValidateSourceIons(const SourceConfig& src);
+
 private:
     const DetectorConstruction* fDetector{nullptr};
     SimConfig fConfig;
