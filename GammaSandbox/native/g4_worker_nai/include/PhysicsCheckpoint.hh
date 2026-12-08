@@ -11,8 +11,20 @@ inline void ValidatePhysicsCheckpoint(const std::string& path, const PhysicsConf
     std::ostringstream contents; contents << metadata.rdbuf();
     auto root = json::Parser::parse(contents.str());
     if (!root.has("requested") || !root.has("effective")) throw std::invalid_argument("Invalid checkpoint physics provenance");
-    PhysicsConfig stored; stored.Load(root["requested"]);
-    if (stored != physics || root["effective"]["geant4Version"].get_string() != G4Version)
+    const auto& req = root["requested"];
+    const auto& eff = root["effective"];
+    if (!req.is_object() || !eff.is_object()) throw std::invalid_argument("Invalid checkpoint physics provenance");
+    bool hasRequestedCorr = req.has("correlatedGamma") && !req["correlatedGamma"].is_null();
+    bool hasEffectiveCorr = eff.has("correlatedGamma") && !eff["correlatedGamma"].is_null();
+    PhysicsConfig stored; stored.Load(req);
+    if (!hasRequestedCorr) stored.correlatedGamma = false;
+    if (eff["geant4Version"].get_string() != G4Version)
+        throw std::invalid_argument("Random-engine checkpoint physics or Geant4 version is incompatible; start a new acquisition");
+    if (!hasRequestedCorr || !hasEffectiveCorr)
+        throw std::invalid_argument("Random-engine checkpoint predates correlatedGamma provenance (recorded under legacy default false); start a new acquisition");
+    if (eff["correlatedGamma"].type != json::Type::Boolean || eff["correlatedGamma"].bool_val != stored.correlatedGamma)
+        throw std::invalid_argument("Random-engine checkpoint effective correlatedGamma provenance is incompatible; start a new acquisition");
+    if (stored != physics)
         throw std::invalid_argument("Random-engine checkpoint physics or Geant4 version is incompatible; start a new acquisition");
     std::ifstream sourceFile(path + ".source.json");
     if (sourceFile.good()) {

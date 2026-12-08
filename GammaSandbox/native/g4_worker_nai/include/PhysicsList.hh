@@ -14,4 +14,5 @@ public:
 private:
     PhysicsConfig fConfig;
     std::string fDefaultsJson = "{}";
+    bool fDefaultCorrelatedGamma = false;
 };

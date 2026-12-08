@@ -473,6 +473,52 @@ internal static class Program
         CustomObjectViewportRegression.Run();
         CustomObjectUiAndE2ERegression.RunAsync().GetAwaiter().GetResult();
 
+        // 15. Test PhysicsTab CorrelatedGamma toggle, working-copy isolation, Reset, Save/Cancel, and IPC serialization
+        Console.WriteLine("Test 15: PhysicsTab CorrelatedGamma toggle & transaction...");
+        {
+            var corrLiveVm = new MainViewModel();
+            Require(corrLiveVm.CorrelatedGamma && corrLiveVm.Physics.CorrelatedGamma, "CorrelatedGamma must default to true");
+
+            var corrDialog = new ExperimentSetupDialog(corrLiveVm, SetupSection.Physics);
+            var corrCheck = corrDialog.FindControl<CheckBox>("CorrelatedGammaCheckBox");
+            Require(corrCheck != null, "CorrelatedGammaCheckBox control must exist in PhysicsTab");
+            Require(corrCheck!.IsChecked == true, "CorrelatedGammaCheckBox must initialize checked");
+
+            corrCheck.IsChecked = false;
+            Require(!corrDialog.WorkingViewModel.CorrelatedGamma && !corrDialog.WorkingViewModel.Physics.CorrelatedGamma,
+                "Unchecking CorrelatedGammaCheckBox must update working PhysicsConfiguration");
+            Require(corrDialog.WorkingViewModel.Physics.IsExperimental,
+                "Disabling CorrelatedGamma must mark working PhysicsConfiguration experimental");
+            Require(corrLiveVm.CorrelatedGamma && corrLiveVm.Physics.CorrelatedGamma,
+                "Editing CorrelatedGamma in dialog must not mutate live VM before Save");
+            Require(corrDialog.WorkingViewModel.CreateConfigurationSnapshot().HasSpectrumAffectingChanges(corrLiveVm.CreateConfigurationSnapshot()),
+                "CorrelatedGamma edit must invalidate spectrum compatibility");
+
+            var onResetPhysics = typeof(ExperimentSetupDialog).GetMethod("OnResetPhysicsClicked", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            onResetPhysics.Invoke(corrDialog, new object?[] { null, null });
+            Require(corrCheck.IsChecked == true && corrDialog.WorkingViewModel.CorrelatedGamma,
+                "Reset to Defaults button must restore CorrelatedGamma=true");
+
+            corrCheck.IsChecked = false;
+            corrDialog.Close();
+            Require(corrLiveVm.CorrelatedGamma, "Closing dialog (Cancel) must keep live CorrelatedGamma=true");
+
+            var saveDialog = new ExperimentSetupDialog(corrLiveVm, SetupSection.Physics);
+            var saveCheck = saveDialog.FindControl<CheckBox>("CorrelatedGammaCheckBox")!;
+            saveCheck.IsChecked = false;
+            corrLiveVm.CommitConfigurationFromWorkingCopy(saveDialog.WorkingViewModel);
+            saveDialog.Close();
+            Require(!corrLiveVm.CorrelatedGamma && !corrLiveVm.CreateSimulationConfig().Physics.CorrelatedGamma,
+                "Saving dialog must commit CorrelatedGamma=false to live VM and SimulationConfig");
+
+            var snapJson = System.Text.Json.JsonSerializer.Serialize(corrLiveVm.CreateConfigurationSnapshot());
+            var roundTripped = System.Text.Json.JsonSerializer.Deserialize<ExperimentSetupSnapshot>(snapJson)!;
+            Require(!roundTripped.Physics.CorrelatedGamma, "ExperimentSetupSnapshot JSON round trip must preserve CorrelatedGamma=false");
+            var restoredVm = new MainViewModel();
+            restoredVm.ApplyConfigurationSnapshot(roundTripped);
+            Require(!restoredVm.CorrelatedGamma, "ApplyConfigurationSnapshot must restore CorrelatedGamma=false");
+        }
+
         Console.ForegroundColor = ConsoleColor.Green;
         Console.WriteLine("All ExperimentSetupTransactionalRegression tests passed successfully!");
         Console.ResetColor();

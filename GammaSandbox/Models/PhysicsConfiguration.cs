@@ -33,6 +33,7 @@ public sealed record PhysicsConfiguration
     [JsonPropertyName("auger")] public ProcessOverride Auger { get; init; }
     [JsonPropertyName("rayleigh")] public ProcessOverride Rayleigh { get; init; }
     [JsonPropertyName("bremsstrahlung")] public ProcessOverride Bremsstrahlung { get; init; }
+    [JsonPropertyName("correlatedGamma")] public bool CorrelatedGamma { get; init; } = true;
     public static PhysicsConfiguration Default { get; } = new();
     [JsonIgnore] public string NativeConstructorName => Constructor switch
     {
@@ -56,9 +57,12 @@ public sealed record PhysicsConfiguration
             throw new ArgumentException("Auger emission requires atomic relaxation (fluorescence) to be enabled in Geant4. Enable fluorescence or use the Auger constructor default.");
     }
 
-    [JsonIgnore] public bool IsExperimental => Fluorescence == ProcessOverride.Disabled || Auger == ProcessOverride.Disabled || Rayleigh == ProcessOverride.Disabled || Bremsstrahlung == ProcessOverride.Disabled;
-    [JsonIgnore] public string Description => $"{ConstructorLabel(Constructor)}. " + (IsExperimental ? "Experimental: one or more physical processes are explicitly disabled. " : "") +
-        "Production cuts govern secondary production, not tracking-energy cutoffs for existing particles. Bremsstrahlung applies to transported electrons and positrons only. Atomic de-excitation retains the baseline ignore-production-cuts policy.";
+    [JsonIgnore] public bool IsExperimental => !CorrelatedGamma || Fluorescence == ProcessOverride.Disabled || Auger == ProcessOverride.Disabled || Rayleigh == ProcessOverride.Disabled || Bremsstrahlung == ProcessOverride.Disabled;
+    [JsonIgnore] public string Description => $"{ConstructorLabel(Constructor)}. " + (IsExperimental ? "Experimental: one or more physical processes or correlations are explicitly disabled. " : "") +
+        "Production cuts govern secondary production, not tracking-energy cutoffs for existing particles. Bremsstrahlung applies to transported electrons and positrons only. Atomic de-excitation retains the baseline ignore-production-cuts policy. " +
+        (CorrelatedGamma
+            ? "Gamma-gamma angular correlation W(θ) is enabled in Geant4 PreInit."
+            : "Gamma-gamma angular correlation W(θ) is disabled (isotropic cascade emission).");
     public static string ConstructorLabel(EmConstructor value) => value switch
     {
         EmConstructor.Livermore => "Livermore",
@@ -83,6 +87,8 @@ public sealed record EffectivePhysicsConfiguration
     [JsonPropertyName("electronBremsstrahlung")] public bool ElectronBremsstrahlung { get; init; }
     [JsonPropertyName("positronBremsstrahlung")] public bool PositronBremsstrahlung { get; init; }
     [JsonPropertyName("gammaGeneralProcess")] public bool GammaGeneralProcess { get; init; }
+    [JsonPropertyName("correlatedGamma")] public bool? CorrelatedGamma { get; init; }
+    [JsonPropertyName("maxTwoJ")] public int? MaxTwoJ { get; init; }
 }
 
 public sealed record PhysicsProvenance
@@ -90,14 +96,23 @@ public sealed record PhysicsProvenance
     [JsonPropertyName("requested")] public PhysicsConfiguration Requested { get; init; } = new();
     [JsonPropertyName("constructorDefaults")] public ResolvedProcessDefaults? ConstructorDefaults { get; init; }
     [JsonPropertyName("effective")] public EffectivePhysicsConfiguration Effective { get; init; } = new();
+
+    private static string FormatEffectiveCorrelatedGamma(bool? value, int? maxTwoJ) => value switch
+    {
+        true => maxTwoJ is int limit ? $"true (maxTwoJ={limit})" : "true",
+        false => "false",
+        null => "unrecorded (historical Geant4 default false)"
+    };
+
     [JsonIgnore] public string Summary => (Requested.IsExperimental ? "Experimental; " : "") +
         $"{Effective.Geant4Version}; {PhysicsConfiguration.ConstructorLabel(Requested.Constructor)} [{Effective.ConstructorName}]; " +
         $"cuts γ/e−/e+: {Effective.GammaCutMm:G6}/{Effective.ElectronCutMm:G6}/{Effective.PositronCutMm:G6} mm; " +
         $"fluorescence={Effective.Fluorescence}, Auger={Effective.Auger} (parameter={Effective.AugerParameter}), ignore cuts={Effective.DeexcitationIgnoreCut}, " +
-        $"Rayleigh={Effective.Rayleigh}, bremsstrahlung e−/e+={Effective.ElectronBremsstrahlung}/{Effective.PositronBremsstrahlung}; " +
-        $"requested F/A/R/B={Requested.Fluorescence}/{Requested.Auger}/{Requested.Rayleigh}/{Requested.Bremsstrahlung}; " +
-        "constructor defaults F/A/R/e−B/e+B=" + (ConstructorDefaults is { } d
-            ? $"{d.Fluorescence}/{d.Auger}/{d.Rayleigh}/{d.ElectronBremsstrahlung}/{d.PositronBremsstrahlung}" : "unknown");
+        $"Rayleigh={Effective.Rayleigh}, bremsstrahlung e−/e+={Effective.ElectronBremsstrahlung}/{Effective.PositronBremsstrahlung}, " +
+        $"correlatedGamma={FormatEffectiveCorrelatedGamma(Effective.CorrelatedGamma, Effective.MaxTwoJ)}; " +
+        $"requested F/A/R/B/γcorr={Requested.Fluorescence}/{Requested.Auger}/{Requested.Rayleigh}/{Requested.Bremsstrahlung}/{Requested.CorrelatedGamma}; " +
+        "constructor defaults F/A/R/e−B/e+B/γcorr=" + (ConstructorDefaults is { } d
+            ? $"{d.Fluorescence}/{d.Auger}/{d.Rayleigh}/{d.ElectronBremsstrahlung}/{d.PositronBremsstrahlung}/{(d.CorrelatedGamma?.ToString() ?? "unrecorded")}" : "unknown");
 }
 
 public sealed record ResolvedProcessDefaults
@@ -108,4 +123,5 @@ public sealed record ResolvedProcessDefaults
     [JsonPropertyName("rayleigh")] public bool Rayleigh { get; init; }
     [JsonPropertyName("electronBremsstrahlung")] public bool ElectronBremsstrahlung { get; init; }
     [JsonPropertyName("positronBremsstrahlung")] public bool PositronBremsstrahlung { get; init; }
+    [JsonPropertyName("correlatedGamma")] public bool? CorrelatedGamma { get; init; }
 }

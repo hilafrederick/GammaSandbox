@@ -11,6 +11,8 @@
 #include "G4SystemOfUnits.hh"
 #include "G4LossTableManager.hh"
 #include "G4VAtomDeexcitation.hh"
+#include "G4NuclearLevelData.hh"
+#include "G4DeexPrecoParameters.hh"
 #include <sstream>
 
 inline bool PhysicsProcessActive(const char* particle, const char* process) {
@@ -31,6 +33,7 @@ inline bool PhysicsProcessActive(const char* particle, const char* process) {
 inline std::string EffectivePhysicsJson() {
     auto p = G4EmParameters::Instance();
     auto relaxation = G4LossTableManager::Instance()->AtomDeexcitation();
+    auto deex = G4NuclearLevelData::GetInstance()->GetParameters();
     auto list = G4RunManager::GetRunManager()->GetUserPhysicsList();
     std::ostringstream s;
     s.precision(17);
@@ -46,6 +49,8 @@ inline std::string EffectivePhysicsJson() {
       << "\"rayleigh\":" << PhysicsProcessActive("gamma", "Rayl") << ","
       << "\"electronBremsstrahlung\":" << PhysicsProcessActive("e-", "eBrem") << ","
       << "\"positronBremsstrahlung\":" << PhysicsProcessActive("e+", "eBrem") << ","
-      << "\"gammaGeneralProcess\":" << p->GeneralProcessActive() << "}";
+      << "\"gammaGeneralProcess\":" << p->GeneralProcessActive() << ","
+      << "\"correlatedGamma\":" << (deex && deex->CorrelatedGamma()) << ","
+      << "\"maxTwoJ\":" << (deex ? deex->GetTwoJMAX() : 0) << "}";
     return s.str();
 }

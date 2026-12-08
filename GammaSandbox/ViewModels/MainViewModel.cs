@@ -4816,7 +4816,8 @@ namespace GammaSandbox.ViewModels
 
         public bool IsSpectrumStale
         {
-            get => _spectrumPhysicsInvalidated || (_currentSpectrum?.Metadata.Physics is { } provenance && provenance.Requested != Physics);
+            get => _spectrumPhysicsInvalidated || (_currentSpectrum?.Metadata.Physics is { } provenance &&
+                (provenance.Requested != Physics || provenance.Effective.CorrelatedGamma != Physics.CorrelatedGamma));
             set { OnPropertyChanged(); }
         }
 

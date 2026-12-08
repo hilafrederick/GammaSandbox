@@ -14,7 +14,10 @@
 #include "PhysicsReport.hh"
 #include "G4DecayPhysics.hh"
 #include "G4RadioactiveDecayPhysics.hh"
+#include "G4NuclearLevelData.hh"
+#include "G4DeexPrecoParameters.hh"
 #include "G4SystemOfUnits.hh"
+#include <stdexcept>
 
 PhysicsList::PhysicsList(const PhysicsConfig& config) : G4VModularPhysicsList(), fConfig(config)
 {
@@ -38,6 +41,16 @@ PhysicsList::PhysicsList(const PhysicsConfig& config) : G4VModularPhysicsList(),
 
     // Radioactive decay physics
     RegisterPhysics(new WindowedRadioactiveDecayPhysics());
+
+    // G4DeexPrecoParameters::SetCorrelatedGamma silently no-ops outside master PreInit.
+    // Apply it here before /run/initialize constructs G4PhotonEvaporation on master or workers.
+    auto deex = G4NuclearLevelData::GetInstance()->GetParameters();
+    static const bool kGeant4DefaultCorrelatedGamma = deex->CorrelatedGamma();
+    fDefaultCorrelatedGamma = kGeant4DefaultCorrelatedGamma;
+    deex->SetCorrelatedGamma(fConfig.correlatedGamma);
+    if (deex->CorrelatedGamma() != fConfig.correlatedGamma) {
+        throw std::runtime_error("Cannot configure correlatedGamma outside Geant4 PreInit on master thread");
+    }
 }
 
 void PhysicsList::SetCuts()
@@ -61,7 +74,8 @@ void PhysicsList::ConstructProcess()
           << ",\"deexcitationIgnoreCut\":" << p->DeexcitationIgnoreCut()
           << ",\"rayleigh\":" << PhysicsProcessActive("gamma", "Rayl")
           << ",\"electronBremsstrahlung\":" << PhysicsProcessActive("e-", "eBrem")
-          << ",\"positronBremsstrahlung\":" << PhysicsProcessActive("e+", "eBrem") << "}";
+          << ",\"positronBremsstrahlung\":" << PhysicsProcessActive("e+", "eBrem")
+          << ",\"correlatedGamma\":" << fDefaultCorrelatedGamma << "}";
         fDefaultsJson = s.str();
     }
     // RDM sets Auger=true and ignore-cut=true in ConstructProcess. Apply explicit

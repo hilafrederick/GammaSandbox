@@ -1873,6 +1873,12 @@
                                 <StackPanel Grid.Column="1"><TextBlock Text="Electron + positron bremsstrahlung"/><ComboBox Tag="BremsstrahlungOverrideIndex" ItemsSource="{Binding ProcessOverrideNames}" SelectedIndex="{Binding BremsstrahlungOverrideIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/></StackPanel>
                             </Grid>
                             <TextBlock Text="Rayleigh Enabled is unsupported for Options 1 and 2. Disabling Rayleigh on the other constructors separates the gamma processes to deactivate only coherent scattering. Bremsstrahlung controls both electrons and positrons, including secondaries; all other transport continues." TextWrapping="Wrap" FontSize="12"/>
+                            <TextBlock Text="Nuclear de-excitation correlations" FontWeight="SemiBold"/>
+                            <CheckBox x:Name="CorrelatedGammaCheckBox" Tag="CorrelatedGamma"
+                                      Content="Correlated γ–γ angular distribution W(θ)"
+                                      IsChecked="{Binding CorrelatedGamma, Mode=TwoWay}"
+                                      ToolTip.Tip="Applies Geant4 G4DeexPrecoParameters::SetCorrelatedGamma in PreInit before G4PhotonEvaporation initialization. Enabled by default so cascaded nuclear transitions reproduce true coincidence angular correlations."/>
+                            <TextBlock Text="Applied in Geant4 PreInit on master before G4PhotonEvaporation initialization (Geant4 11.4.3 defaults this off unless enabled here). Disable only for isotropic ablation studies." TextWrapping="Wrap" FontSize="12"/>
                             <TextBlock Text="{Binding PhysicsDescription}" TextWrapping="Wrap"/>
                             <TextBlock Text="{Binding PhysicsValidationMessage}" TextWrapping="Wrap" Foreground="{DynamicResource AppDangerTextBrush}"/>
                             <Button Content="Reset to Defaults" Click="OnResetPhysicsClicked" HorizontalAlignment="Left"/>

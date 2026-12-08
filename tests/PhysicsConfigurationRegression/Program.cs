@@ -51,6 +51,28 @@ vm.Physics = defaults with { Constructor = EmConstructor.Penelope };
 Require(ReferenceEquals(old, vm.CurrentSpectrum) && vm.IsSpectrumStale && !vm.CanContinue && old.Metadata.Physics == original, "Physics edit changed old spectrum or allowed continuation");
 Require(vm.GenerateSpectrumCsv().Contains("Standard EM Option 4"), "Export used GUI physics instead of spectrum provenance");
 Require(JsonSerializer.Deserialize<SpectrumMetadata>(JsonSerializer.Serialize(old.Metadata))!.Physics == original, "Metadata persistence failed");
+Require(defaults.CorrelatedGamma && !defaults.IsExperimental, "Default CorrelatedGamma must be true and non-experimental");
+var offCorr = defaults with { CorrelatedGamma = false };
+Require(offCorr.IsExperimental && JsonSerializer.Deserialize<PhysicsConfiguration>(JsonSerializer.Serialize(offCorr)) == offCorr,
+    "CorrelatedGamma=false must mark configuration experimental and round-trip via JSON");
+const string legacyProvenanceJson = """
+{"requested":{"constructor":"standard_option4","gammaCutMm":0.1,"electronCutMm":0.1,"positronCutMm":0.1,"fluorescence":"default","auger":"default","rayleigh":"default","bremsstrahlung":"default"},"effective":{"geant4Version":"Geant4 version Name: geant4-11-04-patch-03","constructorName":"G4EmStandard_opt4","gammaCutMm":0.1,"electronCutMm":0.1,"positronCutMm":0.1,"fluorescence":true,"augerParameter":true,"auger":true,"deexcitationIgnoreCut":true,"rayleigh":true,"electronBremsstrahlung":true,"positronBremsstrahlung":true,"gammaGeneralProcess":true}}
+""";
+var legacyProvenance = JsonSerializer.Deserialize<PhysicsProvenance>(legacyProvenanceJson)!;
+Require(legacyProvenance.Effective.CorrelatedGamma == null,
+    "Historical provenance without correlatedGamma must NOT falsely claim effective.correlatedGamma == true");
+Require(legacyProvenance.Summary.Contains("unrecorded") && !legacyProvenance.Summary.Contains("correlatedGamma=true"),
+    "Historical provenance summary must explicitly report unrecorded historical correlation");
+var legacySpectrum = new McaSpectrum(new SimulationResult
+{
+    Metadata = new SpectrumMetadata { Channels = 64, MaxEnergyKeV = 1000, Physics = legacyProvenance },
+    EdepRaw = new long[64]
+}, 0, 0, 0);
+var legacyVm = new MainViewModel();
+typeof(MainViewModel).GetProperty(nameof(legacyVm.CurrentSpectrum))!.SetValue(legacyVm, legacySpectrum);
+Require(legacyVm.IsSpectrumStale && !legacyVm.CanContinue,
+    "Historical spectrum recorded without correlatedGamma provenance must be marked stale when correlatedGamma=true");
+
 var stream = new MainViewModel();
 typeof(MainViewModel).GetProperty(nameof(vm.CurrentSpectrum))!.SetValue(stream, old);
 var queue = typeof(MainViewModel).GetField("_incomingBatchQueue", Private)!.GetValue(stream)!;
@@ -145,7 +167,7 @@ var legacy = await NativeJson("""
 Require(legacy.Code == 0 && legacy.Result != null, "Native baseline fixture failed: " + legacy.Error);
 var legacyHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(",", legacy.Result!.EdepRaw))));
 Require(legacyHash == "1F81B90438CB1E55607CD25030630F82F4D16D2C87541C7DA86DD6FE0D58654E", "Default differs from measured pre-change 11.4.3 histogram");
-foreach (string invalid in new[] { "{\"constructor\":\"unknown\"}", "{\"gammaCutMm\":-1}", "{\"electronCutMm\":\"NaN\"}", "{\"constructor\":\"standard_option2\",\"rayleigh\":\"enabled\"}", "{\"fluorescence\":\"disabled\",\"auger\":\"enabled\"}", "{\"unimplemented\":true}" })
+foreach (string invalid in new[] { "{\"constructor\":\"unknown\"}", "{\"gammaCutMm\":-1}", "{\"electronCutMm\":\"NaN\"}", "{\"constructor\":\"standard_option2\",\"rayleigh\":\"enabled\"}", "{\"fluorescence\":\"disabled\",\"auger\":\"enabled\"}", "{\"correlatedGamma\":\"true\"}", "{\"correlatedGamma\":1}", "{\"unimplemented\":true}" })
 {
     var bad = await NativeJson("{\"physics\":" + invalid + "}");
     Require(bad.Code != 0 && bad.Result == null && bad.Error.Contains("ERROR"), "Native invalid physics fell back or was silently accepted: " + invalid);
@@ -155,6 +177,23 @@ await File.WriteAllTextAsync(fakeCheckpoint, "not a valid random-engine state");
 await File.WriteAllTextAsync(fakeCheckpoint + ".physics.json", JsonSerializer.Serialize(new PhysicsProvenance { Requested = defaults, Effective = new() { Geant4Version = "foreign version" } }));
 var foreign = await NativeJson(JsonSerializer.Serialize(new { run = new { restore_engine_status = fakeCheckpoint } }));
 Require(foreign.Code != 0 && foreign.Result == null && foreign.Error.Contains("Geant4 version is incompatible"), "Native accepted a checkpoint from another Geant4 version");
+string currentG4Version = (await NativeJson("""{"run":{"events":1,"threads":1}}""")).Result!.Metadata.Physics!.Effective.Geant4Version;
+await File.WriteAllTextAsync(fakeCheckpoint + ".physics.json", legacyProvenanceJson.Replace("Geant4 version Name: geant4-11-04-patch-03", currentG4Version));
+await File.WriteAllTextAsync(fakeCheckpoint + ".source.json", "\"\"");
+foreach (bool reqCorr in new[] { true, false })
+{
+    var legacyRestore = await NativeJson(JsonSerializer.Serialize(new { physics = new { correlatedGamma = reqCorr }, run = new { restore_engine_status = fakeCheckpoint } }));
+    Require(legacyRestore.Code != 0 && legacyRestore.Result == null && legacyRestore.Error.Contains("correlatedGamma"),
+        $"Native must reject historical checkpoint lacking correlatedGamma provenance (requested={reqCorr})");
+    bool svcRejected = false;
+    try
+    {
+        var checkMethod = typeof(Geant4SimulationService).GetMethod("ValidateCheckpointPhysics", Private)!;
+        checkMethod.Invoke(service, new object?[] { fakeCheckpoint, defaults with { CorrelatedGamma = reqCorr }, null });
+    }
+    catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { svcRejected = true; }
+    Require(svcRejected, $"Managed service must reject historical checkpoint lacking correlatedGamma provenance (requested={reqCorr})");
+}
 fixtureDirectory.Delete(true);
 Console.WriteLine("PASS measured pre-change histogram identity and native validation without fallback.");
 int Pid() => ((Process)typeof(Geant4SimulationService).GetField("_daemonProcess", Private)!.GetValue(service)!).Id;
@@ -168,10 +207,17 @@ SimulationConfig Config(PhysicsConfiguration physics, long events = 1000, double
 };
 var first = await service.RunSimulationAsync(Config(defaults));
 var e = first.Metadata.Physics!.Effective;
-Require(e.Geant4Version.Contains("11-04-patch-03") && e.Fluorescence && e.Auger && e.AugerParameter && e.DeexcitationIgnoreCut && e.Rayleigh && e.ElectronBremsstrahlung && e.PositronBremsstrahlung && e.GammaGeneralProcess, "Native baseline differs");
+Require(e.Geant4Version.Contains("11-04-patch-03") && e.Fluorescence && e.Auger && e.AugerParameter && e.DeexcitationIgnoreCut && e.Rayleigh && e.ElectronBremsstrahlung && e.PositronBremsstrahlung && e.GammaGeneralProcess && e.CorrelatedGamma == true && e.MaxTwoJ >= 8 && first.Metadata.Physics.ConstructorDefaults?.CorrelatedGamma == false, "Native baseline differs");
 int firstPid = Pid();
 var repeat = await service.RunSimulationAsync(Config(defaults));
 Require(Pid() == firstPid && first.RawCounts.SequenceEqual(repeat.RawCounts), "Same config reuse or determinism failed");
+var corrOffRun = await service.RunSimulationAsync(Config(defaults with { CorrelatedGamma = false }));
+Require(Pid() != firstPid && corrOffRun.Metadata.Physics!.Effective.CorrelatedGamma == false && corrOffRun.Metadata.Physics.ConstructorDefaults?.CorrelatedGamma == false,
+    "Disabling CorrelatedGamma must recycle worker and report effective.correlatedGamma=false");
+int corrOffPid = Pid();
+var corrRestoredRun = await service.RunSimulationAsync(Config(defaults));
+Require(Pid() != corrOffPid && corrRestoredRun.Metadata.Physics!.Effective.CorrelatedGamma == true && corrRestoredRun.RawCounts.SequenceEqual(first.RawCounts),
+    "Restoring CorrelatedGamma=true must recycle worker cleanly");
 foreach (var constructor in Enum.GetValues<EmConstructor>())
 {
     var p = defaults with { Constructor = constructor };
@@ -270,6 +316,76 @@ async Task Acquire(PhysicsConfiguration p)
 try { await Acquire(defaults); await Acquire(defaults with { Constructor = EmConstructor.Livermore, Rayleigh = ProcessOverride.Disabled }); }
 finally { ((Geant4SimulationService)typeof(MainViewModel).GetField("_simulationService", Private)!.GetValue(live)!).Dispose(); }
 Console.WriteLine("PASS native background warmup and continuous stop/change/restart.");
+// Co-60 4+ -> 2+ -> 0+ angular correlation W(theta) verification via real MT g4_worker_nai runs (correlatedGamma=true vs false)
+{
+    var co60 = RadionuclideLibrary.GetById("Co60")!;
+    int mtThreads = Math.Clamp(Environment.ProcessorCount, 2, 4);
+    SimulationConfig Co60CorrConfig(bool correlated)
+    {
+        var cfg = new SimulationConfig
+        {
+            Nuclide = co60,
+            Source = co60.Id,
+            Physics = defaults with { CorrelatedGamma = correlated },
+            TotalEvents = 30000,
+            Threads = mtThreads,
+            Channels = 4096,
+            MaxEnergyKeV = 4000,
+            Seed = 4321,
+            DetectorRadiusMm = 25.4,
+            DetectorLengthMm = 50.8,
+            StandoffDistanceMm = 50.0,
+            SourceDiskRadiusMm = 0.0,
+            RecordTrajectories = true,
+            MaxRecordedTrajectories = 30000,
+            ResolutionCoeffA = .001, ResolutionCoeffB = 0, ResolutionCoeffC = 0
+        };
+        cfg.Encapsulation.Enabled = false;
+        return cfg;
+    }
+    (long Pairs, long Axial, long Perp) MeasureCorrelation(McaSpectrum res)
+    {
+        long pairs = 0, axial = 0, perp = 0;
+        foreach (var evt in res.Trajectories ?? Enumerable.Empty<EventTrajectory>())
+        {
+            TrackTrajectory? g1 = null, g2 = null;
+            foreach (var trk in evt.Tracks)
+            {
+                if (trk.Particle != "gamma" || trk.Steps.Count < 2) continue;
+                if (trk.InitialEnergyKeV is > 1170.0 and < 1176.0 && g1 == null) g1 = trk;
+                else if (trk.InitialEnergyKeV is > 1329.0 and < 1335.0 && g2 == null) g2 = trk;
+            }
+            if (g1 == null || g2 == null) continue;
+            var u1 = (x: g1.Steps[1].X - g1.Steps[0].X, y: g1.Steps[1].Y - g1.Steps[0].Y, z: g1.Steps[1].Z - g1.Steps[0].Z);
+            var u2 = (x: g2.Steps[1].X - g2.Steps[0].X, y: g2.Steps[1].Y - g2.Steps[0].Y, z: g2.Steps[1].Z - g2.Steps[0].Z);
+            double n1 = Math.Sqrt(u1.x * u1.x + u1.y * u1.y + u1.z * u1.z);
+            double n2 = Math.Sqrt(u2.x * u2.x + u2.y * u2.y + u2.z * u2.z);
+            if (n1 <= 1e-6 || n2 <= 1e-6) continue;
+            double absCos = Math.Abs((u1.x * u2.x + u1.y * u2.y + u1.z * u2.z) / (n1 * n2));
+            pairs++;
+            if (absCos > 0.7) axial++;
+            else if (absCos < 0.3) perp++;
+        }
+        return (pairs, axial, perp);
+    }
+
+    var onRes = await service.RunSimulationAsync(Co60CorrConfig(true));
+    var offRes = await service.RunSimulationAsync(Co60CorrConfig(false));
+    Require(onRes.Metadata.Physics!.Effective.CorrelatedGamma == true && offRes.Metadata.Physics!.Effective.CorrelatedGamma == false,
+        "Co-60 native runs did not report expected effective.correlatedGamma states");
+    var onStats = MeasureCorrelation(onRes);
+    var offStats = MeasureCorrelation(offRes);
+    double onRatio = (double)onStats.Axial / Math.Max(1, onStats.Perp);
+    double offRatio = (double)offStats.Axial / Math.Max(1, offStats.Perp);
+    double zOn = (onStats.Axial - onStats.Perp) / Math.Sqrt(Math.Max(1.0, onStats.Axial + onStats.Perp));
+    double zOff = (offStats.Axial - offStats.Perp) / Math.Sqrt(Math.Max(1.0, offStats.Axial + offStats.Perp));
+    Console.WriteLine($"CO60 W(theta) MT ({mtThreads}T): correlated={onStats.Axial}/{onStats.Perp} (pairs={onStats.Pairs}, ratio={onRatio:F4}, z={zOn:F2}); isotropic={offStats.Axial}/{offStats.Perp} (pairs={offStats.Pairs}, ratio={offRatio:F4}, z={zOff:F2})");
+    Require(onStats.Pairs > 25000 && onRatio > 1.06 && zOn > 4.5,
+        $"Co-60 correlatedGamma=true did not exhibit 4+ -> 2+ -> 0+ anisotropy (ratio={onRatio:F4}, z={zOn:F2})");
+    Require(offStats.Pairs > 25000 && Math.Abs(zOff) < 3.0 && onRatio > offRatio + 0.05,
+        $"Co-60 correlatedGamma=false control did not match isotropic emission vs correlated (on={onRatio:F4}, off={offRatio:F4}, zOff={zOff:F2})");
+}
+
 if (args.Contains("--skip-benchmarks")) { Console.WriteLine("PASS all physics configuration native regressions (benchmarks skipped)."); return; }
 
 // Feature-specific photon fixtures: NaI photoelectric fluorescence at 60 keV,

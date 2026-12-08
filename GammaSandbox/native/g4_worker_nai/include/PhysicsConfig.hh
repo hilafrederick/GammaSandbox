@@ -11,6 +11,7 @@ struct PhysicsConfig {
     double gammaCutMm = 0.1, electronCutMm = 0.1, positronCutMm = 0.1;
     ProcessOverride fluorescence = ProcessOverride::Default, auger = ProcessOverride::Default;
     ProcessOverride rayleigh = ProcessOverride::Default, bremsstrahlung = ProcessOverride::Default;
+    bool correlatedGamma = true;
     static const char* Name(EmConstructor c) {
         switch(c) {
         case EmConstructor::Option1: return "standard_option1";
@@ -69,16 +70,22 @@ struct PhysicsConfig {
             else if (k == "auger") auger = Override(value);
             else if (k == "rayleigh") rayleigh = Override(value);
             else if (k == "bremsstrahlung") bremsstrahlung = Override(value);
+            else if (k == "correlatedGamma") {
+                if (value.type != json::Type::Boolean) throw std::invalid_argument("correlatedGamma must be a boolean");
+                correlatedGamma = value.bool_val;
+            }
             else throw std::invalid_argument("Unsupported physics setting: " + k);
         }
         Validate();
     }
     std::string Json() const {
         std::ostringstream s; s.precision(17);
-        s << "{\"constructor\":\"" << Name(constructor) << "\",\"gammaCutMm\":" << gammaCutMm
+        s << std::boolalpha
+          << "{\"constructor\":\"" << Name(constructor) << "\",\"gammaCutMm\":" << gammaCutMm
           << ",\"electronCutMm\":" << electronCutMm << ",\"positronCutMm\":" << positronCutMm
           << ",\"fluorescence\":\"" << Name(fluorescence) << "\",\"auger\":\"" << Name(auger)
-          << "\",\"rayleigh\":\"" << Name(rayleigh) << "\",\"bremsstrahlung\":\"" << Name(bremsstrahlung) << "\"}";
+          << "\",\"rayleigh\":\"" << Name(rayleigh) << "\",\"bremsstrahlung\":\"" << Name(bremsstrahlung)
+          << "\",\"correlatedGamma\":" << correlatedGamma << "}";
         return s.str();
     }
     bool operator==(const PhysicsConfig& o) const { return Json() == o.Json(); }

@@ -63,8 +63,20 @@ namespace GammaSandbox.Services
             var metadataPath = path + ".physics.json";
             if (!File.Exists(metadataPath))
                 throw new InvalidOperationException("This random-engine checkpoint has no physics provenance. Start a new acquisition.");
-            var provenance = JsonSerializer.Deserialize<PhysicsProvenance>(File.ReadAllText(metadataPath));
-            if (provenance?.Requested != requested || (_lastPhysicsProvenance != null && provenance.Effective.Geant4Version != _lastPhysicsProvenance.Effective.Geant4Version))
+            string metadataJson = File.ReadAllText(metadataPath);
+            using var doc = JsonDocument.Parse(metadataJson);
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("requested", out var reqEl) || reqEl.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("effective", out var effEl) || effEl.ValueKind != JsonValueKind.Object)
+                throw new InvalidOperationException("This random-engine checkpoint has invalid physics provenance. Start a new acquisition.");
+            // Historical checkpoints created before correlatedGamma was added used Geant4's default (false).
+            // Never assume requested or effective correlatedGamma is true when omitted.
+            if (!reqEl.TryGetProperty("correlatedGamma", out var reqCorrEl) || (reqCorrEl.ValueKind != JsonValueKind.True && reqCorrEl.ValueKind != JsonValueKind.False) ||
+                !effEl.TryGetProperty("correlatedGamma", out var effCorrEl) || (effCorrEl.ValueKind != JsonValueKind.True && effCorrEl.ValueKind != JsonValueKind.False))
+                throw new InvalidOperationException("This random-engine checkpoint predates correlatedGamma provenance (recorded under legacy default false). Start a new acquisition.");
+            var provenance = JsonSerializer.Deserialize<PhysicsProvenance>(metadataJson);
+            if (provenance?.Requested != requested || provenance.Effective.CorrelatedGamma != requested.CorrelatedGamma ||
+                (_lastPhysicsProvenance != null && provenance.Effective.Geant4Version != _lastPhysicsProvenance.Effective.Geant4Version))
                 throw new InvalidOperationException("The random-engine checkpoint belongs to different physics. Start a new acquisition.");
             if (sourceSignature != null)
             {
@@ -102,7 +114,8 @@ namespace GammaSandbox.Services
             if (e.GammaCutMm != requested.GammaCutMm || e.ElectronCutMm != requested.ElectronCutMm || e.PositronCutMm != requested.PositronCutMm ||
                 !Matches(requested.Fluorescence, e.Fluorescence, d.Fluorescence) || !Matches(requested.Auger, e.AugerParameter, d.Auger) ||
                 e.Auger != (e.Fluorescence && e.AugerParameter) || e.DeexcitationIgnoreCut != d.DeexcitationIgnoreCut ||
-                !Matches(requested.Rayleigh, e.Rayleigh, d.Rayleigh) || !Matches(requested.Bremsstrahlung, e.ElectronBremsstrahlung, d.ElectronBremsstrahlung) || !Matches(requested.Bremsstrahlung, e.PositronBremsstrahlung, d.PositronBremsstrahlung))
+                !Matches(requested.Rayleigh, e.Rayleigh, d.Rayleigh) || !Matches(requested.Bremsstrahlung, e.ElectronBremsstrahlung, d.ElectronBremsstrahlung) || !Matches(requested.Bremsstrahlung, e.PositronBremsstrahlung, d.PositronBremsstrahlung) ||
+                e.CorrelatedGamma != requested.CorrelatedGamma || d.CorrelatedGamma == null)
                 throw new InvalidOperationException("Native effective physics differs from the requested cuts or process overrides.");
         }
 

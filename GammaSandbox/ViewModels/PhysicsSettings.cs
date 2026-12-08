@@ -38,6 +38,7 @@ public partial class MainViewModel
     public int AugerOverrideIndex { get => (int)Physics.Auger; set => EditPhysics(Physics with { Auger = (ProcessOverride)value }); }
     public int RayleighOverrideIndex { get => (int)Physics.Rayleigh; set => EditPhysics(Physics with { Rayleigh = (ProcessOverride)value }); }
     public int BremsstrahlungOverrideIndex { get => (int)Physics.Bremsstrahlung; set => EditPhysics(Physics with { Bremsstrahlung = (ProcessOverride)value }); }
+    public bool CorrelatedGamma { get => Physics.CorrelatedGamma; set => EditPhysics(Physics with { CorrelatedGamma = value }); }
     public string PhysicsDescription => Physics.Description + " " + ConstructorExplanation(Physics.Constructor);
     private static string ConstructorExplanation(EmConstructor c) => c switch
     {
@@ -59,7 +60,7 @@ public partial class MainViewModel
     }
     private void NotifyPhysicsSettings()
     {
-        foreach (var name in new[] { nameof(Physics), nameof(EmConstructorIndex), nameof(GammaProductionCutMm), nameof(ElectronProductionCutMm), nameof(PositronProductionCutMm), nameof(FluorescenceOverrideIndex), nameof(AugerOverrideIndex), nameof(RayleighOverrideIndex), nameof(BremsstrahlungOverrideIndex), nameof(PhysicsDescription), nameof(PhysicsValidationMessage), nameof(SpectrumPhysicsSummary) })
+        foreach (var name in new[] { nameof(Physics), nameof(EmConstructorIndex), nameof(GammaProductionCutMm), nameof(ElectronProductionCutMm), nameof(PositronProductionCutMm), nameof(FluorescenceOverrideIndex), nameof(AugerOverrideIndex), nameof(RayleighOverrideIndex), nameof(BremsstrahlungOverrideIndex), nameof(CorrelatedGamma), nameof(PhysicsDescription), nameof(PhysicsValidationMessage), nameof(SpectrumPhysicsSummary) })
             OnPropertyChanged(name);
     }
 }
