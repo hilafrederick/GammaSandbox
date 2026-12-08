@@ -196,12 +196,28 @@ if not exist "%CSPROJ_PATH%" (
 :: Clear MSVC vcvars Platform=x64 so MSBuild uses the project's AnyCPU obj/bin paths,
 :: and disable shared Roslyn/MSBuild compiler servers to prevent CS2012 file-lock races.
 set "Platform="
+:: Wipe Release win-x64 intermediates so MSBuild cannot skip CoreCompile and silently skip
+:: Avalonia's TargetsTriggeredByCompilation hook (CompileAvaloniaXaml).
+echo  - Cleaning Release win-x64 intermediate/output directories...
+if exist "%ROOT_DIR%\GammaSandbox\obj\Release\net10.0\win-x64" rmdir /s /q "%ROOT_DIR%\GammaSandbox\obj\Release\net10.0\win-x64"
+if exist "%ROOT_DIR%\GammaSandbox\bin\Release\net10.0\win-x64" rmdir /s /q "%ROOT_DIR%\GammaSandbox\bin\Release\net10.0\win-x64"
+if exist "%ROOT_DIR%\GammaSandbox\obj\Release\net10.0\win-x64" (
+    echo [ERROR] Failed to clean GammaSandbox\obj\Release\net10.0\win-x64!
+    exit /b 1
+)
 :: Enforce English-Only Resources: pass SatelliteResourceLanguages=en-US
 dotnet publish "%CSPROJ_PATH%" -c Release -r win-x64 --self-contained true --disable-build-servers -m:1 -p:UseSharedCompilation=false -p:SatelliteResourceLanguages=en-US -p:Version="%APP_VERSION%" -o "%STAGING_DIR%"
 if errorlevel 1 (
     echo [ERROR] dotnet publish failed!
     exit /b 1
 )
+:: Verify CompileAvaloniaXaml patched the staged assembly before packing the installer.
+powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('%STAGING_DIR%\GammaSandbox.dll'); $s=[Text.Encoding]::ASCII.GetString($b); if (-not ($s.Contains('CompiledAvaloniaXaml') -and $s.Contains('!XamlLoader') -and $s.Contains('!AvaloniaResources'))) { Write-Error 'Missing CompiledAvaloniaXaml or !AvaloniaResources in staged GammaSandbox.dll'; exit 1 }"
+if errorlevel 1 (
+    echo [ERROR] Avalonia XAML compilation verification failed for %STAGING_DIR%\GammaSandbox.dll!
+    exit /b 1
+)
+echo    * Verified precompiled Avalonia XAML IL in GammaSandbox.dll.
 
 :: Additional purge step for any satellite resource folders
 echo  - Enforcing English-only satellite resources (purging localized folders)...
