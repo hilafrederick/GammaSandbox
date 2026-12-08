@@ -4518,6 +4518,8 @@ namespace GammaSandbox.ViewModels
             OnPropertyChanged(nameof(LiveEffectiveTimeText));
             OnPropertyChanged(nameof(CumulativeAcquisitionText));
             OnPropertyChanged(nameof(LiveHistoriesSimulatedText));
+            OnPropertyChanged(nameof(HasLateDecayWarning));
+            OnPropertyChanged(nameof(LateDecayWarningText));
             OnPropertyChanged(nameof(LiveScoredHitsText));
             OnPropertyChanged(nameof(LiveCpsText));
             OnPropertyChanged(nameof(LiveAcquisitionBadgeText));
@@ -5754,6 +5756,7 @@ namespace GammaSandbox.ViewModels
                 }
 
                 string prefix = accumulate ? "✓ Continued & Accumulated" : "✓ Completed";
+                string? lateWarning = DecayTiming.FormatLateDecayWarning(spectrum.Metadata);
                 SummaryText = $"{prefix} {spectrum.Metadata.TotalEvents:N0} total events in {spectrum.Metadata.ElapsedSeconds:F2}s " +
                               $"({spectrum.Metadata.Threads} threads)\n" +
                               $"• Source: {sourceDesc} (d={StandoffDistanceMm:F1} mm)\n" +
@@ -5764,11 +5767,14 @@ namespace GammaSandbox.ViewModels
                               $"• {(spectrum.EmissionMode == SourceEmissionMode.RadioactiveDecay ? $"Sampled root activity: {spectrum.CurrentActivityKBq:G6} kBq" : $"Photon emission rate: {spectrum.EffectiveEmissionRate:G6} photons/s")}\n" +
                               $"• Physical Yield: {spectrum.TotalPhysicalCounts:N0} counts ({spectrum.TotalCPS:N1} CPS in {spectrum.LiveTimeSeconds:G6}s)\n" +
                               $"• Current mixture: {AcquisitionMixtureText}\n" +
-                              $"• Cumulative Histories: {spectrum.TotalSimulatedHistories:N0} • Cumulative Effective Live Time: {spectrum.LiveTimeSeconds:G6} s";
+                              $"• Cumulative Histories: {spectrum.TotalSimulatedHistories:N0} • Cumulative Effective Live Time: {spectrum.LiveTimeSeconds:G6} s" +
+                              (lateWarning != null ? $"\n⚠ {lateWarning}" : "");
 
                 StatusText = accumulate 
                     ? $"Continued & accumulated to {spectrum.Metadata.TotalEvents:N0} events ({spectrum.TotalScoredEvents:N0} hits). Ready."
                     : $"Completed in {spectrum.Metadata.ElapsedSeconds:F2} seconds!";
+                if (lateWarning != null)
+                    StatusText += $" (⚠ late IT decays gated out at {spectrum.Metadata.CoincidenceWindowSeconds * 1.0e6:G6} µs)";
                 ProgressValue = 100.0;
 
                 NotifyLiveAcquisitionProperties();
@@ -6418,12 +6424,15 @@ namespace GammaSandbox.ViewModels
                         var nuclide = CurrentSpectrum.Nuclide ?? SelectedNuclide;
                         RecalculateRois();
                         NotifyLiveAcquisitionProperties();
-                        StatusText = $"Continuous Acquisition Stopped ({CurrentSpectrum.Metadata.TotalEvents:N0} total events). Ready.";
+                        string? liveLateWarning = DecayTiming.FormatLateDecayWarning(CurrentSpectrum.Metadata);
+                        StatusText = $"Continuous Acquisition Stopped ({CurrentSpectrum.Metadata.TotalEvents:N0} total events). Ready." +
+                                     (liveLateWarning != null ? $" (⚠ late IT decays gated out at {CurrentSpectrum.Metadata.CoincidenceWindowSeconds * 1.0e6:G6} µs)" : "");
                         SummaryText = $"✓ Continuous Acquisition Stopped: {CurrentSpectrum.Metadata.TotalEvents:N0} events ({CurrentSpectrum.TotalScoredEvents:N0} scored hits) " +
                                       $"in {CurrentSpectrum.Metadata.ElapsedSeconds:F2}s simulation time ({Threads} threads, {CurrentSpectrum.LiveTimeSeconds:G6}s cumulative effective live time, {CurrentSpectrum.TotalCPS:F1} CPS)\n" +
                                       $"• Source: {nuclide.DisplayName} (d={StandoffDistanceMm:F1} mm)\n" +
                                       $"• Physical Yield: {CurrentSpectrum.TotalPhysicalCounts:N0} counts\n" +
-                                      $"• Absolute Efficiency: {CurrentSpectrum.AbsoluteEfficiencyPct:F2}%";
+                                      $"• Absolute Efficiency: {CurrentSpectrum.AbsoluteEfficiencyPct:F2}%" +
+                                      (liveLateWarning != null ? $"\n⚠ {liveLateWarning}" : "");
                         ProgressValue = 100.0;
                         Dispatcher.UIThread.Post(() => SpectrumUpdated?.Invoke(CurrentSpectrum));
                     }
@@ -6467,6 +6476,10 @@ namespace GammaSandbox.ViewModels
                 sb.AppendLine($"# Detector assumptions: {detector.DetectorAssumptions.Replace("\n", " | ")}");
             }
             sb.AppendLine($"# Physics: {_currentSpectrum.Metadata.Physics?.Summary ?? "Unknown (legacy spectrum)"}");
+            if (!string.IsNullOrEmpty(_currentSpectrum.Metadata.TimingPolicy))
+                sb.AppendLine($"# Timing Policy: {_currentSpectrum.Metadata.TimingPolicy} (window: {_currentSpectrum.Metadata.CoincidenceWindowSeconds * 1.0e6:G6} us)");
+            if (DecayTiming.FormatLateDecayWarning(_currentSpectrum.Metadata) is { } exportLateWarning)
+                sb.AppendLine($"# Timing Warning: {exportLateWarning}");
             sb.AppendLine($"# Resolution Model: FWHM(E_MeV) = a + b * sqrt(max(0, E + c * E^2))");
             sb.AppendLine($"# Coeff a: {_currentSpectrum.CoeffA:G6}");
             sb.AppendLine($"# Coeff b: {_currentSpectrum.CoeffB:G6}");
@@ -6514,6 +6527,7 @@ namespace GammaSandbox.ViewModels
                     physicalHalfLifeSeconds = _currentSpectrum.NuclideMixture?.FirstOrDefault(n => n.Nuclide.Id == c.Id)?.Nuclide.HalfLifeSeconds,
                     c.Support }),
                 currentSourceComposition = AcquisitionMixtureText,
+                timingWarning = DecayTiming.FormatLateDecayWarning(_currentSpectrum.Metadata),
                 standoffDistanceMm = _currentSpectrum.StandoffDistanceMm,
                 expectedDecays = _currentSpectrum.ExpectedDecays,
                 totalPhysicalCounts = _currentSpectrum.TotalPhysicalCounts,
@@ -6875,6 +6889,10 @@ namespace GammaSandbox.ViewModels
                 sb.AppendLine($"# Detector assumptions: {detector.DetectorAssumptions.Replace("\n", " | ")}");
             }
             sb.AppendLine($"# Physics: {_currentSpectrum.Metadata.Physics?.Summary ?? "Unknown (legacy spectrum)"}");
+            if (!string.IsNullOrEmpty(_currentSpectrum.Metadata.TimingPolicy))
+                sb.AppendLine($"# Timing Policy: {_currentSpectrum.Metadata.TimingPolicy} (window: {_currentSpectrum.Metadata.CoincidenceWindowSeconds * 1.0e6:G6} us)");
+            if (DecayTiming.FormatLateDecayWarning(_currentSpectrum.Metadata) is { } exportLateWarning)
+                sb.AppendLine($"# Timing Warning: {exportLateWarning}");
             sb.AppendLine($"# Total Primary MC Events: {_currentSpectrum.Metadata.TotalEvents:N0}");
             sb.AppendLine($"# Scored Detector Hits: {_currentSpectrum.Metadata.ScoredEvents:N0} ({_currentSpectrum.AbsoluteEfficiencyPct:F2}% absolute efficiency)");
             sb.AppendLine($"# Initial Activity (A0): {_currentSpectrum.ActivityKBq:F3} kBq");

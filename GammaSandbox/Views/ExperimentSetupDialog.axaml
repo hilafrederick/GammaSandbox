@@ -1897,6 +1897,12 @@
                                 <TextBlock x:Name="DecayTimingCutoffLabel" Text="{Binding DecayTimingCutoffLabel}" FontSize="11" TextWrapping="Wrap"/>
                                 <NumericUpDown Tag="CoincidenceWindowMicroseconds" Value="{Binding CoincidenceWindowMicroseconds}" Minimum="0.000001" Maximum="1000000000" Increment="1"/>
                                 <TextBlock x:Name="EventTimingSummary" Text="{Binding DecayTimingSummary}" TextWrapping="Wrap" FontSize="11"/>
+                                <Border x:Name="LateDecayWarningBanner"
+                                        IsVisible="{Binding HasLateDecayWarning}"
+                                        Background="#FEF3C7" BorderBrush="#D97706" BorderThickness="1"
+                                        CornerRadius="4" Padding="8,6">
+                                    <TextBlock Text="{Binding LateDecayWarningText}" TextWrapping="Wrap" FontSize="11" Foreground="#92400E"/>
+                                </Border>
                                 <TextBlock Text="This controls simulated decay handling. It does not model shaping time, peaking time, charge collection, or random pile-up between separate events." TextWrapping="Wrap" FontSize="11" FontWeight="SemiBold"/>
                                 <TextBlock Text="Simulation defaults: Automatic source policy and a 10 µs cutoff. This is not a detector electronics specification. Independent photon-line histories do not create radioactive cascades." TextWrapping="Wrap" FontSize="11" Opacity="0.8"/>
                             </StackPanel>

@@ -40,6 +40,57 @@ foreach (var id in DecayTiming.DelayedResponseIds)
     Require(rejected, "Unmigrated delayed calibration must reject an incompatible local policy");
 }
 
+// Verify supported equilibrium inventories (including Th234/Pa234) keep local_decay_block_v1
+// and never conflict with delayed-isomer guards.
+{
+    var eqVm = new MainViewModel();
+    foreach (var eqId in new[] { ExtendedDecaySeries.ThoriumId, ExtendedDecaySeries.UraniumId })
+    {
+        eqVm.ApplyCocktailPresetById(eqId);
+        var eqCfg = eqVm.CreateSimulationConfig();
+        Require(DecayTiming.Resolve(eqCfg) == DecayTiming.LocalPolicy,
+            $"Equilibrium preset {eqId} must keep local decay-block timing");
+        SourceModel.Validate(eqCfg);
+    }
+
+    // Supported Revision=2 delayed row must also retain local policy instead of forcing legacy.
+    var supportedCd = new ActivitySupport("migrated_cd109_eq", 2, "Cd109", 3.986e7, "RadioactiveDecay6.1.2");
+    var cdNuclide = RadionuclideLibrary.GetById("Cd109")!;
+    var supportedCfg = new SimulationConfig
+    {
+        Source = "Cd109",
+        Nuclide = cdNuclide,
+        NuclideMixture = new() { new(cdNuclide, 37, supportedCd) },
+        DecayTimingMode = DecayTimingMode.Automatic
+    };
+    Require(DecayTiming.Resolve(supportedCfg) == DecayTiming.LocalPolicy,
+        "Migrated equilibrium support must keep local decay-block policy");
+
+    // Provenance text checks for Cd-109/Bi-207/Zr-89 legacy coincidence-summing caveat and Sr-85 short-window warning.
+    var advVm = new MainViewModel();
+    foreach (var delayedId in new[] { "Cd109", "Bi207", "Zr89" })
+    {
+        advVm.SelectedNuclide = RadionuclideLibrary.GetById(delayedId)!;
+        Require(advVm.DecayTimingSummary.Contains("not a strict energy-deposition time gate") &&
+                advVm.DecayTimingSummary.Contains("overstates prompt+delayed coincidence summing"),
+            $"Legacy provenance caveat missing for {delayedId}: {advVm.DecayTimingSummary}");
+    }
+    advVm.SelectedNuclide = RadionuclideLibrary.GetById("Sr85")!;
+    advVm.CoincidenceWindowMicroseconds = 1.0;
+    Require(advVm.DecayTimingSummary.Contains("Rb85[514.0]") && advVm.DecayTimingSummary.Contains("1.015 µs"),
+        $"Short-window Sr-85 advisory missing: {advVm.DecayTimingSummary}");
+
+    Require(DecayTiming.FormatLateDecayWarning(null) == null, "Empty diagnostics must not emit late-decay warning");
+    var fakeMeta = new SpectrumMetadata
+    {
+        CoincidenceWindowSeconds = 1e-6,
+        TimingDiagnostics = new TimingDiagnostics { LateDecays = new() { ["Rb85[514.00650]"] = 2443 } }
+    };
+    string? lateWarn = DecayTiming.FormatLateDecayWarning(fakeMeta);
+    Require(lateWarn != null && lateWarn.Contains("Rb85[514.00650]") && lateWarn.Contains("1 µs"),
+        $"Late decay formatter did not describe gated states: {lateWarn}");
+}
+
 if (args.Contains("--native"))
 {
     using var service = new Geant4SimulationService();
@@ -112,14 +163,63 @@ if (args.Contains("--native"))
     var ungated = await service.RunSimulationAsync(flight);
     Require(ungated.RawCounts.Sum() > 0, "Explicit legacy photon behavior remains available");
 
-    foreach (var (id, energy) in new[] { ("Cs137", 661.657), ("Mo99", 140.51), ("Sn113", 391.7), ("Ce144", 133.52) })
+    var delayedPeakChecks = new (string Id, int Events, double[] RequiredPeakKeVs)[]
     {
-        var calibration = For(RadionuclideLibrary.GetById(id)!, 5000);
+        ("Cs137", 5000, new[] { 661.657 }),
+        ("Mo99",  5000, new[] { 140.51 }),
+        ("Sn113", 5000, new[] { 391.70 }),
+        ("Ce144", 5000, new[] { 133.52 }),
+        ("Cd109", 10000, new[] { 88.03 }),
+        ("Bi207", 8000, new[] { 569.70, 1063.66 }),
+        ("Zr89",  8000, new[] { 909.15 }),
+        ("Hf181", 8000, new[] { 482.18, 133.02 }),
+        ("Ga67",  8000, new[] { 93.31, 184.58 }),
+        ("Cs136", 8000, new[] { 818.51, 1048.07 })
+    };
+    foreach (var chk in delayedPeakChecks)
+    {
+        var calibration = For(RadionuclideLibrary.GetById(chk.Id)!, chk.Events);
         var spectrum = await service.RunSimulationAsync(calibration);
-        Require(spectrum.Metadata.TimingPolicy == DecayTiming.LegacyPolicy &&
-            spectrum.RawCounts.Where((n, ch) => Math.Abs((ch + .5) * spectrum.KeVPerChannel - energy) < 5).Sum() > 0,
-            "Legacy calibration response was lost: " + id);
+        Require(spectrum.Metadata.TimingPolicy == DecayTiming.LegacyPolicy,
+            "Delayed-isomer source must resolve to legacy policy: " + chk.Id);
+        foreach (double energy in chk.RequiredPeakKeVs)
+        {
+            double tol = Math.Max(5.0, energy * 0.04);
+            long roiCounts = spectrum.RawCounts
+                .Where((n, ch) => Math.Abs((ch + .5) * spectrum.KeVPerChannel - energy) <= tol)
+                .Sum();
+            Require(roiCounts > 25, $"Delayed-isomer photopeak lost for {chk.Id} at {energy:F2} keV (counts={roiCounts})");
+        }
     }
+    // Verify extended equilibrium series presets (u238_eq_extended_main_branches w/ Th234 & th232_eq_extended_main_branches)
+    // still execute strictly under local_decay_block_v1 without regression.
+    var eqRunVm = new MainViewModel();
+    foreach (var eqId in new[] { ExtendedDecaySeries.UraniumId, ExtendedDecaySeries.ThoriumId })
+    {
+        eqRunVm.ApplyCocktailPresetById(eqId);
+        var eqCfg = eqRunVm.CreateSimulationConfig(totalEvents: 5000, threads: 4);
+        var eqSpec = await service.RunSimulationAsync(eqCfg);
+        Require(eqSpec.Metadata.TimingPolicy == DecayTiming.LocalPolicy &&
+                eqSpec.Metadata.TimingDiagnostics!.RootDecays == 5000,
+            $"Extended equilibrium preset {eqId} must run strictly under local_decay_block_v1");
+    }
+
+    // Verify microsecond-scale Sr-85 (Rb-85[514.0] T1/2 = 1.015 us) survives 10 us window, attenuates at 1 us,
+    // and surfaces non-empty LateDecays warning.
+    var sr85 = RadionuclideLibrary.GetById("Sr85")!;
+    var sr85DefaultCfg = For(sr85, 8000);
+    var sr85ShortCfg = For(sr85, 8000);
+    sr85ShortCfg.CoincidenceWindowSeconds = 1.0e-6;
+    var sr85Default = await service.RunSimulationAsync(sr85DefaultCfg);
+    var sr85Short = await service.RunSimulationAsync(sr85ShortCfg);
+    long sr85Peak10 = sr85Default.RawCounts.Where((n, ch) => Math.Abs((ch + .5) * sr85Default.KeVPerChannel - 514.01) <= 25.0).Sum();
+    long sr85Peak1 = sr85Short.RawCounts.Where((n, ch) => Math.Abs((ch + .5) * sr85Short.KeVPerChannel - 514.01) <= 25.0).Sum();
+    Require(sr85Peak10 > 500 && sr85Peak1 < sr85Peak10 * 0.72,
+        $"Expected Sr-85 514 keV attenuation at 1 us vs 10 us (1us={sr85Peak1}, 10us={sr85Peak10})");
+    Require(Count(sr85Short.Metadata.TimingDiagnostics!.LateDecays, "Rb85[514.00650]") > 2500 &&
+            DecayTiming.FormatLateDecayWarning(sr85Short.Metadata)?.Contains("Rb85[514.00650]") == true,
+        "Short-window Sr-85 run must report Rb85[514.00650] in TimingDiagnostics.LateDecays warning");
+
     int audited = 0;
     foreach (var n in RadionuclideLibrary.All.Where(n => n.SourceType == NuclideSourceType.RadioactiveIon && !DecayTiming.DelayedResponseIds.Contains(n.Id)))
     {
@@ -129,7 +229,7 @@ if (args.Contains("--native"))
         Require(spectrum.Metadata.TimingDiagnostics!.MaximumScoredTimeSeconds < 10e-6, "Scoring-window audit: " + n.Id);
         audited++;
     }
-    Console.WriteLine($"PASS {audited} physical catalog roots under local timing; four delayed-response entries retain scoped legacy behavior.");
+    Console.WriteLine($"PASS {audited} physical catalog roots under local timing; {DecayTiming.DelayedResponseIds.Length} delayed-isomer entries retain legacy compatibility, plus equilibrium & Sr-85 window checks.");
 
     // Native isomer decay, PrimaryNuclideHistories resolution, FEPE normalization, and fail-fast validation.
     var isomerChecks = new (string Id, string Geant4Key, int Events, double[] RequiredPeakKeVs, double? ForbiddenPeakKeV)[]

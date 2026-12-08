@@ -101,6 +101,20 @@ inline bool ResolveNuclideByName(const std::string& rawName, int& z, int& a, int
     if (s == "na24" || s == "sodium24") { z = 11; a = 24; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     if (s == "sn113" || s == "tin113" || s == "in113m") { z = 50; a = 113; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     if (s == "yb169" || s == "ytterbium169") { z = 70; a = 169; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "zr89" || s == "zirconium89") { z = 40; a = 89; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "hf181" || s == "hafnium181") { z = 72; a = 181; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "ga67" || s == "gallium67") { z = 31; a = 67; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "cs136" || s == "cesium136") { z = 55; a = 136; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "sr85" || s == "strontium85") { z = 38; a = 85; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "sb125" || s == "antimony125") { z = 51; a = 125; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "i133" || s == "iodine133") { z = 53; a = 133; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "zr95" || s == "zirconium95") { z = 40; a = 95; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "th234" || s == "thorium234") { z = 90; a = 234; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "pa234" || s == "protactinium234") { z = 91; a = 234; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "pu239" || s == "plutonium239") { z = 94; a = 239; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "ru103" || s == "ruthenium103") { z = 44; a = 103; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "se75" || s == "selenium75") { z = 34; a = 75; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
+    if (s == "la140" || s == "lanthanum140") { z = 57; a = 140; isomerLevel = 0; isomerEnergyKeV = 0.0; return true; }
     return false;
 }
 
@@ -280,6 +294,60 @@ inline std::vector<NuclideSourceConfig> ResolveEffectiveRadioactiveNuclides(cons
     resolveFields(single);
     resolved.push_back(std::move(single));
     return resolved;
+}
+
+inline bool IsUnmigratedDelayedIsomerSource(const NuclideSourceConfig& n) {
+    if (n.isomer_level != 0) return false;
+    // Supported equilibrium inventories retain local decay-block ownership and are never forced to legacy timing.
+    if (!n.support_preset_id.empty() || n.activity_model == "supported_equilibrium") return false;
+    return (n.z == 55 && n.a == 137) || // Cs-137 -> Ba-137m
+           (n.z == 58 && n.a == 144) || // Ce-144 -> Pr-144m
+           (n.z == 42 && n.a == 99)  || // Mo-99  -> Tc-99m
+           (n.z == 50 && n.a == 113) || // Sn-113 -> In-113m
+           (n.z == 48 && n.a == 109) || // Cd-109 -> Ag-109m
+           (n.z == 83 && n.a == 207) || // Bi-207 -> Pb-207m
+           (n.z == 40 && n.a == 89)  || // Zr-89  -> Y-89m
+           (n.z == 72 && n.a == 181) || // Hf-181 -> Ta-181[615.19/6.24]
+           (n.z == 31 && n.a == 67)  || // Ga-67  -> Zn-67[93.312]
+           (n.z == 55 && n.a == 136);   // Cs-136 -> Ba-136m
+}
+
+inline void ValidateRadioactiveDecayTiming(const SourceConfig& source) {
+    if (source.source_mode != "radioactive_decay") return;
+    std::vector<NuclideSourceConfig> fallback;
+    const auto* list = &source.nuclides;
+    if (list->empty()) {
+        NuclideSourceConfig single;
+        single.name = source.isotope;
+        single.z = source.z;
+        single.a = source.a;
+        single.isomer_level = source.isomer_level;
+        single.isomer_energy_kev = source.isomer_energy_kev;
+        single.float_level_base = source.float_level_base;
+        if ((single.z <= 0 || single.a <= 0) && !single.name.empty()) {
+            int rZ = 0, rA = 0, rIsoL = 0; double rIsoE = 0.0; std::string rFloat;
+            if (ResolveNuclideByName(single.name, rZ, rA, rIsoL, rIsoE, &rFloat)) {
+                single.z = rZ; single.a = rA;
+                if (single.isomer_level == 0) single.isomer_level = rIsoL;
+            }
+        }
+        fallback.push_back(std::move(single));
+        list = &fallback;
+    }
+    for (const auto& n : *list) {
+        if ((n.support_preset_id == "th232_eq_extended_main_branches" || n.support_preset_id == "u238_eq_extended_main_branches") &&
+            source.timing_policy != "local_decay_block_v1")
+            throw std::invalid_argument("Extended actinide inventories require local decay-block timing");
+        if (source.timing_policy == "local_decay_block_v1" && IsUnmigratedDelayedIsomerSource(n))
+            throw std::invalid_argument("This delayed calibration source requires the explicit legacy timing policy");
+        std::string name;
+        for (char c : n.name) if (c != '-' && c != '_' && c != ' ')
+            name += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (name == "th232series" || name == "th232progeny" || name == "u238series" || name == "u238progeny")
+            throw std::invalid_argument("Series aliases require an explicit equilibrium inventory or photon source");
+        if (n.activity_model == "supported_equilibrium" && !source.evolve_activity)
+            throw std::invalid_argument("Supported equilibrium requires activity evolution");
+    }
 }
 
 struct TrajectoryConfig {
@@ -1342,24 +1410,7 @@ struct SimConfig {
                 throw std::invalid_argument("Decay-photon diagnostics require a local radioactive decay source");
 
             // Also validate fallback single-isotope input, not just explicit mixture rows.
-            if (source.source_mode == "radioactive_decay") {
-                for (const auto& n : source.nuclides) {
-                    if ((n.support_preset_id == "th232_eq_extended_main_branches" || n.support_preset_id == "u238_eq_extended_main_branches") &&
-                        source.timing_policy != "local_decay_block_v1")
-                        throw std::invalid_argument("Extended actinide inventories require local decay-block timing");
-                    if (source.timing_policy == "local_decay_block_v1" &&
-                        ((n.z == 55 && n.a == 137) || (n.z == 58 && n.a == 144) ||
-                         (n.z == 42 && n.a == 99) || (n.z == 50 && n.a == 113)))
-                        throw std::invalid_argument("This delayed calibration source requires the explicit legacy timing policy");
-                    std::string name;
-                    for (char c : n.name) if (c != '-' && c != '_' && c != ' ')
-                        name += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-                    if (name == "th232series" || name == "th232progeny" || name == "u238series" || name == "u238progeny")
-                        throw std::invalid_argument("Series aliases require an explicit equilibrium inventory or photon source");
-                    if (n.activity_model == "supported_equilibrium" && !source.evolve_activity)
-                        throw std::invalid_argument("Supported equilibrium requires activity evolution");
-                }
-            }
+            ValidateRadioactiveDecayTiming(source);
             detector.Validate();
             environment.ValidateCustomObjects();
             g_TimeWindowSeconds.store(time_window_seconds, std::memory_order_release);

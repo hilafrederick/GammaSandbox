@@ -322,9 +322,10 @@ int main(int argc, char** argv)
             std::cerr << "[ERROR] Monoenergetic photon energy must be positive and finite." << std::endl;
             return 1;
         }
-        if (config.source.z == 55 && config.source.a == 137 &&
-            config.source.timing_policy == "local_decay_block_v1") {
-            std::cerr << "[ERROR] Cs-137 requires the explicit legacy timing policy." << std::endl;
+        try {
+            ValidateRadioactiveDecayTiming(config.source);
+        } catch (const std::exception& ex) {
+            std::cerr << "[ERROR] " << ex.what() << std::endl;
             return 1;
         }
         if (config.source.record_decay_photons && (config.source.source_mode != "radioactive_decay" ||
