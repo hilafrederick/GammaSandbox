@@ -321,7 +321,7 @@ public sealed class SetupTemplateService
                 if (!allowLegacyDetectorJson)
                 {
                     throw new InvalidDataException(sharedFileName != null
-                        ? "This is a legacy detector configuration. Open it with File > Load Setup Template…."
+                        ? "This is a legacy detector configuration. Open it with File > Open setup file…."
                         : "Legacy detector configuration. Use Import to Library to convert it.");
                 }
 
@@ -829,7 +829,9 @@ public sealed class SetupTemplateService
             verificationCopy.ApplyConfigurationSnapshot(mergedSnapshot);
             if (options.ValidateResult)
             {
-                var configErrors = verificationCopy.ValidateConfiguration(allowMaterialNormalization: false);
+                // Draft-only fits must preserve existing relative amounts. The live commit still validates its normalized clone.
+                bool draftFit = targetViewModel.IsWorkingCopy && template.Environment?.FitToAssembly != null;
+                var configErrors = verificationCopy.ValidateConfiguration(allowMaterialNormalization: draftFit);
                 if (configErrors.Count > 0)
                 {
                     if (options.AllowGeometryWarnings)
@@ -886,7 +888,7 @@ public sealed class SetupTemplateService
         if (!targetViewModel.IsWorkingCopy && options.CommitChanges)
         {
             if (hasOnlyGeometryWarnings)
-                targetViewModel.CommitConfigurationSnapshot(verificationCopy.CreateConfigurationSnapshot());
+                targetViewModel.CommitWithGeometryWarnings(verificationCopy);
             else
                 targetViewModel.CommitConfigurationFromWorkingCopy(verificationCopy);
         }
@@ -1919,7 +1921,7 @@ public sealed class SetupTemplateService
         return false;
     }
 
-    private static bool LooksLikeLegacyDetectorConfig(JsonElement root)
+    internal static bool LooksLikeLegacyDetectorConfig(JsonElement root)
         => HasPropertyIgnoreCase(root, "Configuration") ||
            HasPropertyIgnoreCase(root, "DetectorMaterial") ||
            HasPropertyIgnoreCase(root, "DetectorPresetId");

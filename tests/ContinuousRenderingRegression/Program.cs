@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -22,6 +23,7 @@ internal static class Program
     private static void Main(string[] args)
     {
         AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
+        Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "config"));
         var window = new MainWindow();
         var vm = (MainViewModel)window.DataContext!;
         vm.Threads = 2;
@@ -41,15 +43,23 @@ internal static class Program
             vm.GeometryChanged+=changed;
             typeof(MainViewModel).GetProperty(state)!.SetValue(vm,true);
             Dispatcher.UIThread.RunJobs();
-            Require(settingsMenus.All(menu=>!menu.IsEnabled),"Configuration menu remains enabled during " + state);
+            Require(settingsMenus.All(menu => menu.Header as string is "_Acquisition" or "_Physics"
+                ? menu.IsEnabled && !menu.Items.OfType<MenuItem>().First().IsEnabled : !menu.IsEnabled),
+                "Configuration controls must lock without hiding Stop and applied physics during " + state);
             string status=vm.StatusText;
+            var logs=vm.WorkerLog.Records.ToArray();
+            foreach (string handler in new[] { "OnClearButtonClicked", "OnClearRoisClicked", "OnClearTracksClicked", "OnClearLogClicked" })
+                Invoke(window,handler,window,new RoutedEventArgs());
+            Require(vm.WorkerLog.Records.SequenceEqual(logs) && vm.StatusText == status && !window.OwnedWindows.Any(),
+                "A queued clear bypassed the lock during " + state);
             // Clicks and text/row updates already queued before disabling must be harmless.
-            foreach(var (handler,tag) in new[]{
-                ("OnSelectDetectorPresetMenuItemClicked","3"), ("OnSelectNuclideMenuItemClicked","co60"),
-                ("OnSelectCocktailPresetMenuItemClicked","1"), ("OnSelectSourceGeometryMenuItemClicked","1"),
-                ("OnSelectSourceGeometryMenuItemClicked","well"), ("OnSelectEnvironmentPresetMenuItemClicked","graded_shield"),
-                ("OnSelectAtmosphereMenuItemClicked","1")})
-                Invoke(window,handler,new MenuItem{Tag=tag},new RoutedEventArgs());
+            foreach (string id in new[] { "hpge-bulletized", "Co60", "triple_calibration", "cs137_mono",
+                         "xray_100kvp", "cylinder_vial", "well", "lead_shield", "vacuum" })
+            {
+                var item = window.GetLogicalDescendants().OfType<MenuItem>().Single(m => Equals(m.Tag, id));
+                Require(!item.IsEnabled, $"Busy command {id} is enabled");
+                item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            }
             Invoke(window,"OnGain3000Click",window,new RoutedEventArgs());
             Invoke(window,"OnHistories10kClicked",window,new RoutedEventArgs());
             var open=(Task)Invoke(window,"OpenExperimentSetupDialogAsync",SetupSection.Source)!;

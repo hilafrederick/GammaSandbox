@@ -4,7 +4,7 @@ Verified with installed **Geant4 11.4.3 (MT)**, Windows x64, Visual Studio 18 20
 
 ## Controls and supported combinations
 
-Open **Physics → Physics Models & Transport Settings**, or **Experiment Setup → Physics Settings**. Merely opening the dialog does not change physics. Reset to Defaults restores the measured original configuration.
+Open **Physics → Physics settings…** or press **Ctrl+6**. The comparison shows the request in the draft alongside recorded values for the displayed spectrum. **Physics → Applied physics for this spectrum…** opens the recorded snapshot directly. **Reset to Defaults** resets the electromagnetic settings and angular correlation in the draft. Decay timing has its own controls. Review the impact before saving.
 
 | Selection | Actual Geant4 constructor | Default Rayleigh |
 |---|---|---|
@@ -61,7 +61,9 @@ The immutable managed record and native enum-based configuration use the same ex
 
 Changes to any physics value restart the resident process. The daemon itself rejects attempts to change physics after initialization. Same-configuration requests reuse the worker; thread-count changes also retain the existing restart behavior. An active service acquisition rejects a competing submission. Each simulation config holds an immutable physics record, and view-model setters reject edits throughout batch acquisition, Continuous Run, or trajectory generation. Background warmup remains isolated in a disposable worker; it cannot supply a worker initialized under a different physics request.
 
-Editing physics preserves the displayed spectrum and its original provenance, marks it incompatible with continuation, clears trajectories and random-engine reuse state, and makes the next acquisition start a new spectrum. Resetting or reverting a selection does not resurrect a discarded checkpoint. Accumulation checks complete physics provenance, including native version, defaults, and effective state. The paced continuous consumer checks compatibility before touching counts; its empty template retains the batch's physics snapshot.
+Experiment Setup edits an isolated request. The Physics comparison and applied details keep showing the displayed spectrum's original provenance. Reverting the draft before Save removes the proposed physics change. Saving changed physics through Setup requires review when results would be lost and clears the incompatible spectrum on confirmation.
+
+The direct view-model physics setter preserves the displayed spectrum and its original provenance, marks it incompatible with continuation, clears trajectories and random-engine reuse state, and makes the next acquisition start a new spectrum. Resetting or reverting a selection does not resurrect a discarded checkpoint. Accumulation checks complete physics provenance, including native version, defaults, and effective state. The paced continuous consumer checks compatibility before touching counts. Its empty template retains the batch's physics snapshot.
 
 Spectrum JSON includes immutable `metadata.physics` containing:
 

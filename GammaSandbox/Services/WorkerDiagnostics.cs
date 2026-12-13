@@ -15,15 +15,23 @@ public sealed class WorkerProcessException : InvalidOperationException
     public int? ExitCode { get; }
     public string Phase { get; }
     public string? ReportPath { get; }
+    public string? ReportStorageError { get; }
 
-    internal WorkerProcessException(string message, Exception inner, int? exitCode, string phase, string? reportPath)
-        : base(message, inner) => (ExitCode, Phase, ReportPath) = (exitCode, phase, reportPath);
+    internal WorkerProcessException(string message, Exception inner, int? exitCode, string phase, string? reportPath,
+        string? reportStorageError = null)
+        : base(message, inner) => (ExitCode, Phase, ReportPath, ReportStorageError) =
+            (exitCode, phase, reportPath, reportStorageError);
 }
 
 // One instance per process. Output callbacks capture their own instance so late
 // messages from an old worker cannot contaminate the next worker's report.
 internal sealed class WorkerDiagnostics
 {
+    internal static IEnumerable<string> ReportDirectories =>
+        new[] { Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Path.GetTempPath() }
+            .Where(p => !string.IsNullOrWhiteSpace(p)).Distinct()
+            .Select(root => Path.Combine(root, "GammaSandbox", "CrashReports"));
+
     private readonly object _sync = new();
     private readonly Queue<string> _output = new();
     private readonly Queue<string> _stderr = new();
@@ -125,12 +133,10 @@ internal sealed class WorkerDiagnostics
         string? storageError = null;
         string json = JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true });
         string fileName = $"worker-crash-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmssfff}-{Guid.NewGuid():N}.json";
-        foreach (string root in new[] { Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Path.GetTempPath() }
-            .Where(p => !string.IsNullOrWhiteSpace(p)).Distinct())
+        foreach (string directory in ReportDirectories)
         {
             try
             {
-                string directory = Path.Combine(root, "GammaSandbox", "CrashReports");
                 Directory.CreateDirectory(directory);
                 string candidate = Path.Combine(directory, fileName);
                 await File.WriteAllTextAsync(candidate, json).ConfigureAwait(false);
@@ -148,7 +154,7 @@ internal sealed class WorkerDiagnostics
             : $"Geant4 worker communication failed during {phase}" +
               (exitCode == 0 ? " (worker exited with code 0 before completing the response)." : $": {cause.Message}");
         string location = path != null ? $" Crash report: {path}" : $" Could not save crash report: {storageError}";
-        return new WorkerProcessException(reason + location, cause, exitCode, phase, path);
+        return new WorkerProcessException(reason + location, cause, exitCode, phase, path, path == null ? storageError : null);
     }
 
     private static JsonElement? Parse(string? json)

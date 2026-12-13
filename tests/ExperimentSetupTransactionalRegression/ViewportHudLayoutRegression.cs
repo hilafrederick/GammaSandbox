@@ -413,6 +413,8 @@ internal static class ViewportHudLayoutRegression
         try
         {
             var vm = (MainViewModel)window.DataContext!;
+            vm.StopEngineWarmupAsync().GetAwaiter().GetResult();
+            GuiBaselineCapture.ShowOffscreen(window, new Size(1200, 700));
             var footerBadge = window.FindControl<Button>("FooterGeometryWarningBadge")!;
             var mcaBadge = window.FindControl<Button>("McaGeometryWarningBadge")!;
             var traceBadge = window.FindControl<Button>("TrajectoryGeometryWarningBadge")!;
@@ -424,9 +426,11 @@ internal static class ViewportHudLayoutRegression
                 .Single(m => m.Tag is EnvironmentAccessoryOption { Id: "attenuation-plate" });
             plateItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
 
+            if (window.OwnedWindows.Any()) ResultReviewRegression.Respond(window, true);
+            Require(vm.IsAttenuationPlateSelected, "Failed to fit attenuation plate. " + vm.StatusText);
             var sourceMenuItems = window.GetLogicalDescendants().OfType<MenuItem>()
-                .Where(m => Equals(m.Tag, "2") || Equals(m.Tag, "0")).ToArray();
-            var marinelliItem = sourceMenuItems.First(m => Equals(m.Tag, "2") && (m.Header?.ToString()?.Contains("Marinelli", StringComparison.Ordinal) == true));
+                .Where(m => Equals(m.Tag, "marinelli") || Equals(m.Tag, "point_disk")).ToArray();
+            var marinelliItem = sourceMenuItems.First(m => Equals(m.Tag, "marinelli") && (m.Header?.ToString()?.Contains("Marinelli", StringComparison.Ordinal) == true));
             marinelliItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
@@ -485,7 +489,7 @@ internal static class ViewportHudLayoutRegression
                 Require(preview3d.LastWarningBadgeBounds == default, "Setup dialog 3D preview must keep HUD warning banner hidden");
             }
 
-            var diskItem = sourceMenuItems.First(m => Equals(m.Tag, "0") && (m.Header?.ToString()?.Contains("Disk", StringComparison.Ordinal) == true));
+            var diskItem = sourceMenuItems.First(m => Equals(m.Tag, "point_disk") && (m.Header?.ToString()?.Contains("Disk", StringComparison.Ordinal) == true));
             diskItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Require(!vm.HasGeometryWarning && vm.GetGeometryWarningSummary().OverlappingCustomObjects.Count == 0
@@ -506,25 +510,29 @@ internal static class ViewportHudLayoutRegression
                     && footerBadge.IsVisible && mcaBadge.IsVisible && traceBadge.IsVisible,
                 $"Selecting Plate over active Marinelli must surface red clash UI cleanly without shifting Marinelli standoff (status='{vm.StatusText}')");
 
-            // Also verify in ExperimentSetupDialog: Marinelli first, then Low-Energy Filter disables Save and flags red banner without popup
+            // Also verify in ExperimentSetupDialog: Marinelli first, then Low-Energy Filter disables Save and flags red banner after fit review
             noneItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             var setupDlg = new ExperimentSetupDialog(vm, SetupSection.Environment);
             try
             {
-                setupDlg.Show();
+                GuiBaselineCapture.ShowOffscreen(setupDlg, new Size(1280, 840));
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 var accBox = setupDlg.FindControl<ComboBox>("EnvironmentAccessoryComboBox")!;
                 int filterIdx = vm.EnvironmentAccessories.ToList().FindIndex(a => a.Id == "low-energy-filter");
                 accBox.SelectedIndex = filterIdx;
+                var fit = ResultReviewRegression.Review(setupDlg);
+                Require(fit.FindControl<TextBlock>("Details")!.Text!.Contains("geometry issues"),
+                    "A clashing fit must disclose issues before modifying the draft");
+                ResultReviewRegression.Respond(setupDlg, true);
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 Require(setupDlg.WorkingViewModel.HasGeometryWarning
                         && !setupDlg.FindControl<Button>("SaveButton")!.IsEnabled
                         && setupDlg.FindControl<Border>("CustomObjectsValidationBanner")!.IsVisible,
-                    "Selecting Filter over Marinelli in ExperimentSetupDialog must display red validation clash and disable Save without popup");
+                    "Selecting Filter over Marinelli in ExperimentSetupDialog must display red validation clash and disable Save after review");
             }
             finally
             {
-                setupDlg.Close();
+                setupDlg.FindControl<Button>("CancelButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             }
         }
         finally

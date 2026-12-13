@@ -50,6 +50,9 @@ public partial class ViewportHudDock : UserControl
         set => SetValue(IsOrthographicProperty, value);
     }
 
+    internal bool HasOpenFlyout => BtnThemeColors.Flyout?.IsOpen == true || BtnCameraViews.Flyout?.IsOpen == true ||
+        BtnFit.Flyout?.IsOpen == true || BtnLayers.Flyout?.IsOpen == true;
+
     public bool IsLightCanvasTheme { get; private set; }
     public Color EffectiveBackgroundColor { get; private set; }
     public Color EffectiveForegroundColor { get; private set; }

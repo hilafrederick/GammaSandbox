@@ -5,7 +5,7 @@ using GammaSandbox.Models;
 using GammaSandbox.ViewModels;
 using Avalonia.Platform.Storage;
 using System;
-using System.IO;
+using System.Threading.Tasks;
 
 namespace GammaSandbox.Views
 {
@@ -70,39 +70,68 @@ namespace GammaSandbox.Views
 
         private MainViewModel? ViewModel => DataContext as MainViewModel;
 
-        private void OnSaveClicked(object? sender, RoutedEventArgs e)
+        private async void OnSaveClicked(object? sender, RoutedEventArgs e) => await SaveAsync(review: false);
+
+        private async void OnReviewChangesClicked(object? sender, RoutedEventArgs e) => await SaveAsync(review: true);
+
+        private async Task SaveAsync(bool review)
         {
-            if (!CanEditTemplates) return;
+            if (_reviewing || _presentationClosed || !CanEditTemplates) return;
+            _reviewNotice = null;
+            // Synchronously re-read all editors and prepare exactly what will be published.
+            InvalidatePreview();
             RefreshValidation();
             if (_settingsIssues.Count != 0) { ShowSettingsIssue(_settingsIssues[0]); return; }
-            if (_liveViewModel != null && _workingViewModel != null)
+            if (_liveViewModel != null)
             {
-                _liveViewModel.CommitConfigurationFromWorkingCopy(_workingViewModel);
+                if (_preparedConfiguration is not { Impact: { } impact } prepared || !CanEditTemplates) return;
+                if (review || impact.LosesResults)
+                {
+                    var liveUnchanged = _liveViewModel.CaptureReviewGuard();
+                    var draftUnchanged = _workingViewModel.CaptureReviewGuard();
+                    bool approved;
+                    _reviewing = true;
+                    try
+                    {
+                        var prompt = ResultReview.Configuration(_liveViewModel, prepared, "Review setup changes", editing: true);
+                        approved = await ResultReviewDialog.ReviewAsync(this, prompt);
+                    }
+                    finally { _reviewing = false; }
+                    if (_presentationClosed) return;
+                    if (approved) InvalidatePreview();
+                    RefreshValidation();
+                    if (!approved) return;
+                    if (_settingsIssues.Count != 0) { ShowSettingsIssue(_settingsIssues[0]); return; }
+                    if (!liveUnchanged() || !draftUnchanged() || _preparedConfiguration?.Candidate is not { } current ||
+                        prepared.Candidate!.HasAnyChanges(current))
+                    {
+                        _reviewNotice = "The experiment or draft changed. Review the updated settings before saving.";
+                        if (CanEditTemplates) ValidationStatus.Text = _reviewNotice;
+                        return;
+                    }
+                }
+                prepared.Commit();
                 _isCommitted = true;
             }
+            _explicitClose = true;
             Close();
         }
 
         private void OnCancelClicked(object? sender, RoutedEventArgs e)
         {
             _isCommitted = false;
+            _explicitClose = true;
             Close();
         }
 
         private void OnPreview2DModeClicked(object? sender, RoutedEventArgs e)
         {
-            if (DialogSchematicPreview != null) DialogSchematicPreview.IsVisible = true;
-            if (Dialog3DPreview != null) Dialog3DPreview.IsVisible = false;
+            SelectGeometry(false);
         }
 
         private void OnPreview3DModeClicked(object? sender, RoutedEventArgs e)
         {
-            if (DialogSchematicPreview != null) DialogSchematicPreview.IsVisible = false;
-            if (Dialog3DPreview != null)
-            {
-                Dialog3DPreview.IsVisible = true;
-                Dialog3DPreview.ResetView();
-            }
+            SelectGeometry(true);
         }
 
         private void OnResetPreviewViewClicked(object? sender, RoutedEventArgs e)
@@ -119,9 +148,16 @@ namespace GammaSandbox.Views
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            if (e.Key == Key.Escape)
+            if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control &&
+                (SelectedSection == SetupSection.Materials || SelectedSection == SetupSection.Source && _workingViewModel.IsRadioactiveDecayMode))
             {
-                OnCancelClicked(this, new RoutedEventArgs());
+                RevealField(SelectedSection == SetupSection.Materials ? MaterialSearchBox : NuclideSearchBox);
+                e.Handled = true;
+                return;
+            }
+            if (!e.Handled && e.Key == Key.Escape)
+            {
+                Close();
                 e.Handled = true;
                 return;
             }
@@ -130,32 +166,30 @@ namespace GammaSandbox.Views
 
         private async void OnSaveDetectorClicked(object? sender, RoutedEventArgs e)
         {
-            if(ViewModel == null) return;
+            if (ViewModel == null || !CanEditTemplates) return;
             RefreshValidation();
             var problem = _settingsIssues.Find(i => i.Issue.Section is SetupSection.Detector or SetupSection.Materials);
             if (problem.Issue != null) { ShowSettingsIssue(problem); return; }
             try
             {
-                string json=ViewModel.SaveDetectorConfiguration();
-                var file=await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title="Save detector configuration",SuggestedFileName="detector.json",DefaultExtension="json" });
-                if(file == null) return;
-                await using var stream=await file.OpenWriteAsync(); stream.SetLength(0);
-                await using var writer=new StreamWriter(stream); await writer.WriteAsync(json);
+                string json = ViewModel.SaveDetectorConfiguration();
+                var file = await PickTemplateOutputAsync(this, new FilePickerSaveOptions
+                {
+                    Title = "Save legacy detector JSON", SuggestedFileName = "detector.json", DefaultExtension = "json"
+                });
+                if (file == null || !CanEditTemplates) return;
+                await TemplatePromptDialogs.WriteStorageFileUtf8Async(file, json);
+                ReportTemplateAction($"Saved legacy detector JSON to {file.Name}. Cancel keeps this file.");
             }
-            catch(Exception ex) { ViewModel.StatusText="Detector configuration: " + ex.Message; }
-        }
-        private async void OnLoadDetectorClicked(object? sender, RoutedEventArgs e)
-        {
-            if(ViewModel == null) return;
-            try
+            catch (Exception ex)
             {
-                var files=await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title="Load detector configuration",AllowMultiple=false });
-                if(files.Count==0) return;
-                await using var stream=await files[0].OpenReadAsync(); using var reader=new StreamReader(stream);
-                ViewModel.LoadDetectorConfiguration(await reader.ReadToEndAsync());
+                await TemplatePromptDialogs.ShowMessageDialogAsync(this, "Detector configuration",
+                    "Could not save legacy detector JSON", ex.Message, isError: true);
             }
-            catch(Exception ex) { ViewModel.StatusText="Detector configuration: " + ex.Message; }
         }
+
+        private async void OnLoadDetectorClicked(object? sender, RoutedEventArgs e) =>
+            await OpenDraftFileAsync(legacyDetector: true);
 
         private void OnAddNuclideToCocktailClicked(object? sender, RoutedEventArgs e)
         {
@@ -177,18 +211,6 @@ namespace GammaSandbox.Views
         {
             ViewModel?.ClearNuclideSearch();
             NuclideSearchBox?.Focus();
-        }
-
-        private void OnPresetMenuItemClicked(object? sender, RoutedEventArgs e)
-        {
-            if (sender is MenuItem mi && mi.Tag is string s && int.TryParse(s, out int idx))
-            {
-                if (ViewModel != null && idx >= 0 && idx < ViewModel.CocktailPresets.Count)
-                {
-                    ViewModel.ApplyCocktailPreset(ViewModel.CocktailPresets[idx]);
-                    RefreshValidation();
-                }
-            }
         }
 
         private void OnRemoveNuclideFromCocktailClicked(object? sender, RoutedEventArgs e)
@@ -213,49 +235,16 @@ namespace GammaSandbox.Views
             }
         }
 
-        private void OnApplyDiscreteLinesFromTextClicked(object? sender, RoutedEventArgs e)
-        {
-            ViewModel?.ApplyDiscreteLinesFromText();
-        }
-
-        private void OnApplySpectrumBinsFromTextClicked(object? sender, RoutedEventArgs e)
-        {
-            ViewModel?.ApplySpectrumBinsFromText();
-        }
-
-        private void OnGain1000Click(object? sender, RoutedEventArgs e)
-        {
-            if (ViewModel != null) ViewModel.MaxEnergyKeV = 1000.0;
-        }
-
-        private void OnGain2000Click(object? sender, RoutedEventArgs e)
-        {
-            if (ViewModel != null) ViewModel.MaxEnergyKeV = 2000.0;
-        }
-
-        private void OnGain3000Click(object? sender, RoutedEventArgs e)
-        {
-            if (ViewModel != null) ViewModel.MaxEnergyKeV = 3000.0;
-        }
-
-        private void OnResetDetectorPresetClicked(object? sender, RoutedEventArgs e) => ViewModel?.ResetActiveDetectorPresetToDefaults();
-
+        // Replace rejected text even when the chosen maximum equals the last valid one.
+        private void OnGain1000Click(object? sender, RoutedEventArgs e) => AxisMaximum.SetCurrentValue(TextBox.TextProperty, "1000");
+        private void OnGain2000Click(object? sender, RoutedEventArgs e) => AxisMaximum.SetCurrentValue(TextBox.TextProperty, "2000");
+        private void OnGain3000Click(object? sender, RoutedEventArgs e) => AxisMaximum.SetCurrentValue(TextBox.TextProperty, "3000");
 
         private void OnResetPhysicsClicked(object? sender, RoutedEventArgs e) => ViewModel?.ResetPhysicsDefaults();
-
-        private void OnNavigateToMaterialsClicked(object? sender, RoutedEventArgs e)
-        {
-            if (SetupTabControl != null)
-            {
-                SelectedSection = SetupSection.Materials;
-            }
-        }
 
         private void OnAddCustomMaterialClicked(object? sender, RoutedEventArgs e) => ViewModel?.AddCustomMaterial();
 
         private void OnDuplicateCustomMaterialClicked(object? sender, RoutedEventArgs e) => ViewModel?.DuplicateCustomMaterial();
-
-        private void OnDeleteCustomMaterialClicked(object? sender, RoutedEventArgs e) => ViewModel?.DeleteCustomMaterial();
 
         private void OnAddElementClicked(object? sender, RoutedEventArgs e) => ViewModel?.AddElementToCustomMaterial();
 
@@ -307,44 +296,16 @@ namespace GammaSandbox.Views
 
         private void RefreshAfterCustomObjectAction()
         {
+            if (_workingViewModel.SelectedCustomObject is { } obj) CustomObjectsList.ScrollIntoView(obj);
             RefreshValidation();
             DialogSchematicPreview?.InvalidateVisual();
             Dialog3DPreview?.InvalidateVisual();
         }
 
-        private void OnAddCustomCylinderClicked(object? sender, RoutedEventArgs e)
+        private void OnAddCustomObjectClicked(object? sender, RoutedEventArgs e)
         {
-            ViewModel?.AddCustomObject(EnvironmentObjectShapes.Cylinder);
-            RefreshAfterCustomObjectAction();
-        }
-
-        private void OnAddCustomTubeClicked(object? sender, RoutedEventArgs e)
-        {
-            ViewModel?.AddCustomObject(EnvironmentObjectShapes.Tube);
-            RefreshAfterCustomObjectAction();
-        }
-
-        private void OnAddCustomConeClicked(object? sender, RoutedEventArgs e)
-        {
-            ViewModel?.AddCustomObject(EnvironmentObjectShapes.Cone);
-            RefreshAfterCustomObjectAction();
-        }
-
-        private void OnAddCustomSphereClicked(object? sender, RoutedEventArgs e)
-        {
-            ViewModel?.AddCustomObject(EnvironmentObjectShapes.Sphere);
-            RefreshAfterCustomObjectAction();
-        }
-
-        private void OnAddCustomBoxClicked(object? sender, RoutedEventArgs e)
-        {
-            ViewModel?.AddCustomObject(EnvironmentObjectShapes.Box);
-            RefreshAfterCustomObjectAction();
-        }
-
-        private void OnAddCustomHollowBoxClicked(object? sender, RoutedEventArgs e)
-        {
-            ViewModel?.AddCustomObject(EnvironmentObjectShapes.HollowBox);
+            if (sender is not MenuItem { Tag: string shape } || !CanEditTemplates) return;
+            ViewModel?.AddCustomObject(shape);
             RefreshAfterCustomObjectAction();
         }
 

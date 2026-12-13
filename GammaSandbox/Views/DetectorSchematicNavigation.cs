@@ -9,8 +9,107 @@ using GammaSandbox.ViewModels;
 
 namespace GammaSandbox.Views;
 
+internal enum SchematicFit { All, Detector, Source, Selected }
+[Flags]
+internal enum SchematicLayer { Dimensions = 1, Labels = 2, Materials = 4, Grid = 8, Environment = 16 }
+
 public partial class DetectorSchematicControl
 {
+    internal static readonly (SchematicFit Target, string Label)[] FitOptions =
+    [
+        (SchematicFit.All, "Fit all"), (SchematicFit.Detector, "Fit detector"),
+        (SchematicFit.Source, "Fit source"), (SchematicFit.Selected, "Fit selected")
+    ];
+
+    internal static readonly (SchematicLayer Layer, string Label)[] LayerOptions =
+    [
+        (SchematicLayer.Dimensions, "Dimensions"), (SchematicLayer.Labels, "Labels"),
+        (SchematicLayer.Materials, "Material names"), (SchematicLayer.Grid, "Grid"),
+        (SchematicLayer.Environment, "Environment outlines")
+    ];
+
+    private SchematicFit? _pendingFit;
+    private SchematicLayer _layers = SchematicLayer.Dimensions | SchematicLayer.Labels |
+        SchematicLayer.Materials | SchematicLayer.Grid | SchematicLayer.Environment;
+    private string? _partId;
+    private SchematicParts? _parts;
+    private bool _refreshPending;
+    internal bool Interactive { get; set; }
+    internal event Action? InspectionChanged;
+    internal SchematicParts? Parts => _parts ??= _viewModel is { } vm
+        ? new(vm, SchematicParts.SourceDimensions(vm), vm.ComputeEnvironmentGeometryBounds()) : null;
+    internal SchematicPart? SelectedPart => _partId == null ? null : Parts?.Find(_partId);
+    internal string? FitUnavailable => SelectedPart is not { } p ? "select a part" :
+        !p.Enabled ? "unavailable geometry" : !Visible(p) ? "outline hidden" : null;
+    internal bool Shows(SchematicLayer layer) => (_layers & layer) != 0;
+    internal bool Visible(SchematicPart part) => part.Enabled && (part.Section != SetupSection.Environment ||
+        Shows(SchematicLayer.Environment) && (part.ObjectId == null ||
+            ShowCustomEnvironmentObjects && !ObjectFilter.Hidden.Contains(part.ObjectId)));
+
+    internal void ToggleLayer(SchematicLayer layer)
+    {
+        _layers ^= layer;
+        InspectionChanged?.Invoke();
+        InvalidateVisual();
+    }
+
+    internal void SelectPart(string? id)
+    {
+        if (_partId == id) return;
+        _partId = id;
+        InspectionChanged?.Invoke();
+        InvalidateVisual();
+    }
+
+    internal void Fit(SchematicFit target)
+    {
+        if (target == SchematicFit.Selected && (SelectedPart is not { } part || !Visible(part))) return;
+        _pendingFit = target;
+        InvalidateVisual();
+    }
+
+    public void FitSource() => Fit(SchematicFit.Source);
+
+    // Resolve after layout, including a newly revealed compact Setup preview.
+    private void Frame(SchematicFit target, double width, double height, double cx, double cy)
+    {
+        if (Parts is not { } parts) return;
+        Rect area;
+        switch (target)
+        {
+            case SchematicFit.Detector:
+                area = parts.Detector.Bounds;
+                break;
+            case SchematicFit.Source:
+                area = _viewModel!.IsCompositeFoilSource ? parts.Source.Region.Detail : parts.Source.Region.Bounds;
+                break;
+            case SchematicFit.Selected:
+                if (SelectedPart is not { } part || !Visible(part)) return;
+                area = part.ObjectId == null && part.Section != SetupSection.Environment ? part.Region.Detail : part.Region.Bounds;
+                break;
+            default:
+                area = parts.Detector.Bounds.Union(parts.Source.Region.Bounds);
+                foreach (var item in parts.Items)
+                    if (item.Section == SetupSection.Environment && Visible(item)) area = area.Union(item.Region.Bounds);
+                break;
+        }
+
+        double top = height > 440 ? 80 : 44, bottom = 92;
+        bool foil = _viewModel!.IsCompositeFoilSource &&
+            (target == SchematicFit.Source || target == SchematicFit.Selected && SelectedPart?.Section == SetupSection.Source);
+        if (foil && height > 290) top = 122;
+        double availableH = Math.Max(40, height - top - bottom);
+        double desired = Math.Min(Math.Max(40, width - 96) / Math.Max(.001, area.Width),
+            availableH / Math.Max(.001, area.Height));
+        double zoom = Math.Clamp(desired / _lastBaseScale, GetEffectiveMinimumZoom(), MaximumZoom);
+        double next = _lastBaseScale * zoom;
+        double x = width / 2 - area.Center.X * next;
+        double y = (height + top - bottom) / 2 - area.Center.Y * next;
+        if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(next)) return;
+        _panOffset = new Point(x - cx, y - cy);
+        _zoomFactor = zoom;
+    }
+
     private double NiceMetricLength(double targetMm)
     {
         double magnitude = Math.Pow(10, Math.Floor(Math.Log10(targetMm)));
@@ -119,15 +218,19 @@ public partial class DetectorSchematicControl
             : firstRowY;
         double foilCardH = (lastRowBottom + bottomPad) - 12.0;
         var foilRect = new Rect(12, 12, foilCardW, foilCardH);
-        LastFoilCardBounds = foilRect;
-
-        context.DrawRectangle(background, new Pen(text, 0.7), foilRect, 6);
-        context.DrawText(headerFmt, new Point(24, 12.0 + topPad));
+        if (Shows(SchematicLayer.Labels) && Shows(SchematicLayer.Materials) &&
+            width >= maxTextW + 48 && foilRect.Bottom < height - 84)
+        {
+            LastFoilCardBounds = foilRect;
+            context.DrawRectangle(background, new Pen(text, 0.7), foilRect, 6);
+            context.DrawText(headerFmt, new Point(24, 12.0 + topPad));
+        }
         for (int row = 0; row < visible.Count; row++)
         {
             var layer = visible[row];
             var definition = TypeMFoilDisk.Layers[layer.Index];
-            context.DrawText(layerFmts[row], new Point(24, firstRowY + row * lineStride));
+            if (LastFoilCardBounds != default)
+                context.DrawText(layerFmts[row], new Point(24, firstRowY + row * lineStride));
             // Draw full-thickness calipers only when both actual boundaries fit.
             // Partial layers still have their complete thickness stated in the card.
             if (!layer.Horizontal || layer.Top < 16 || layer.Bottom > height - 96 || layer.Bottom - layer.Top < 22) continue;
@@ -141,7 +244,10 @@ public partial class DetectorSchematicControl
             double labelW = Math.Max(82.0, labelFmt.Width + 14.0);
             double labelH = Math.Max(20.0, labelFmt.Height + 4.0);
             double pillY = (layer.Top + layer.Bottom - labelH) * 0.5;
-            context.DrawRectangle(background, null, new Rect(x - labelW - 10.0, pillY, labelW, labelH), 3);
+            var pill = new Rect(x - labelW - 10.0, pillY, labelW, labelH);
+            if (pill.Intersects(LastFoilCardBounds)) continue;
+            if (Interactive) AnnotationBounds.Add(pill);
+            context.DrawRectangle(background, null, pill, 3);
             context.DrawText(labelFmt, new Point(x - labelW - 3.0, pillY + (labelH - labelFmt.Height) * 0.5));
         }
     }

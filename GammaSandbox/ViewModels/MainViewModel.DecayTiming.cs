@@ -36,6 +36,14 @@ public partial class MainViewModel
         CoincidenceWindowSeconds = _coincidenceWindowMicroseconds * 1.0e-6
     };
     private string ResolveDecayTimingPolicy() => DecayTiming.Resolve(BuildTimingPreviewConfig());
+    internal string? EffectiveDecayPolicy
+    {
+        get
+        {
+            try { return ResolveDecayTimingPolicy(); }
+            catch (ArgumentException) { return null; }
+        }
+    }
     public string DecayTimingCutoffLabel
     {
         get
@@ -50,7 +58,18 @@ public partial class MainViewModel
         }
     }
     public bool HasLateDecayWarning => !string.IsNullOrEmpty(LateDecayWarningText);
-    public string LateDecayWarningText => DecayTiming.FormatLateDecayWarning(_currentSpectrum?.Metadata) ?? string.Empty;
+    public string LateDecayWarningText
+    {
+        get
+        {
+            var metadata = _currentSpectrum?.Metadata;
+            if (metadata?.TimingDiagnostics?.LateDecays is { Count: > 0 } late &&
+                metadata.CoincidenceWindowSeconds is not (> 0 and < double.PositiveInfinity) && late.Values.Any(v => v > 0))
+                return $"Late IT decays were gated out. The recorded cutoff is unknown. " +
+                    string.Join(", ", late.Where(p => p.Value > 0).Select(p => $"{p.Key} ({p.Value:N0})"));
+            return DecayTiming.FormatLateDecayWarning(metadata) ?? string.Empty;
+        }
+    }
     public string DecayTimingSummary
     {
         get

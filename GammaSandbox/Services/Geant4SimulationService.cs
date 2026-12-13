@@ -123,6 +123,22 @@ namespace GammaSandbox.Services
         public event Action<bool>? InitializationChanged;
         public event Action<EngineWarmupStatus>? WarmupStatusChanged;
         public event Action<string>? LogReceived;
+        internal event Action<string, WorkerLogSource, WorkerLogSeverity>? WorkerMessage;
+
+        private void PublishLog(string text, WorkerLogSource source = WorkerLogSource.Stdout,
+            WorkerLogSeverity severity = WorkerLogSeverity.Unknown)
+        {
+            WorkerMessage?.Invoke(text, source, severity);
+            // Keep the text contract for command-line tools and geometry audit subscribers.
+            LogReceived?.Invoke(source == WorkerLogSource.Stderr ? "[STDERR] " + text : text);
+        }
+
+        private void ThrowIfDaemonError(string line, string context = "")
+        {
+            if (!line.StartsWith("ERROR:", StringComparison.Ordinal)) return;
+            if (!_suppressDaemonLogs) WorkerMessage?.Invoke(line, WorkerLogSource.Stdout, WorkerLogSeverity.Error);
+            throw new InvalidOperationException(context + line);
+        }
 
         private readonly EngineWarmup _warmup;
         private readonly object _warmupConfigSync = new();
@@ -958,7 +974,7 @@ namespace GammaSandbox.Services
                 if (!string.IsNullOrEmpty(e.Data))
                 {
                     diagnostics.Record("stderr", e.Data);
-                    if (!_suppressDaemonLogs) LogReceived?.Invoke("[STDERR] " + e.Data);
+                    if (!_suppressDaemonLogs) PublishLog(e.Data, WorkerLogSource.Stderr);
                 }
             };
 
@@ -988,7 +1004,7 @@ namespace GammaSandbox.Services
                     {
                         break;
                     }
-                    if (!_suppressDaemonLogs) LogReceived?.Invoke(line);
+                    if (!_suppressDaemonLogs) PublishLog(line);
                 }
             }
             catch (OperationCanceledException)
@@ -1030,7 +1046,8 @@ namespace GammaSandbox.Services
                     return new WorkerProcessException("Geant4 worker is no longer available: " + cause.Message,
                         cause, null, "communication", null);
                 var failure = await diagnostics.FailureAsync(process, cause).ConfigureAwait(false);
-                if (!_suppressDaemonLogs) LogReceived?.Invoke("[Geant4Service] " + failure.Message);
+                if (!_suppressDaemonLogs) PublishLog("[Geant4Service] " + failure.Message,
+                    WorkerLogSource.Application, WorkerLogSeverity.Error);
                 return failure;
             }
             finally { KillDaemonProcess(); }
@@ -1114,9 +1131,8 @@ namespace GammaSandbox.Services
                         ValidateCheckpointPhysics(path, _daemonPhysics ?? throw new InvalidOperationException("Cannot checkpoint a worker without physics provenance."));
                         break;
                     }
-                    if (line.StartsWith("ERROR:", StringComparison.Ordinal))
-                        throw new InvalidOperationException(line);
-                    LogReceived?.Invoke(line);
+                    ThrowIfDaemonError(line);
+                    PublishLog(line);
                 }
             }
             catch (OperationCanceledException) { KillDaemonProcess(); throw; }
@@ -1155,9 +1171,8 @@ namespace GammaSandbox.Services
                 {
                     string line = await ReadDaemonLineAsync(chan, cancellationToken).ConfigureAwait(false);
                     if (line == "OK:RESTORE_PRNG") break;
-                    if (line.StartsWith("ERROR:", StringComparison.Ordinal))
-                        throw new InvalidOperationException(line);
-                    LogReceived?.Invoke(line);
+                    ThrowIfDaemonError(line);
+                    PublishLog(line);
                 }
             }
             catch (OperationCanceledException) { KillDaemonProcess(); throw; }
@@ -1206,7 +1221,8 @@ namespace GammaSandbox.Services
             diagnostics.SetPhase("geometry configuration");
 
             if (!_suppressDaemonLogs)
-                LogReceived?.Invoke($"[Geant4Service] Resident Daemon IPC: {config.TotalEvents:N0} events, {config.Threads} CPU threads, seed {seedToUse}, offset {config.AcquisitionHistoryOffset}");
+                PublishLog($"[Geant4Service] Resident Daemon IPC: {config.TotalEvents:N0} events, {config.Threads} CPU threads, seed {seedToUse}, offset {config.AcquisitionHistoryOffset}",
+                    WorkerLogSource.Application, WorkerLogSeverity.Info);
 
             await proc.StandardInput.WriteLineAsync($"CONFIG {inlineConfigJson}").ConfigureAwait(false);
             await proc.StandardInput.FlushAsync().ConfigureAwait(false);
@@ -1219,11 +1235,8 @@ namespace GammaSandbox.Services
                     _daemonMaterialSignature = materialSignature;
                     break;
                 }
-                if (line.StartsWith("ERROR:", StringComparison.Ordinal))
-                {
-                    throw new InvalidOperationException($"Geant4 daemon CONFIG failed: {line}");
-                }
-                if (!_suppressDaemonLogs) LogReceived?.Invoke(line);
+                ThrowIfDaemonError(line, "Geant4 daemon CONFIG failed: ");
+                if (!_suppressDaemonLogs) PublishLog(line);
             }
         }
 
@@ -1289,9 +1302,8 @@ namespace GammaSandbox.Services
                     {
                         string resp = await ReadDaemonLineAsync(chan, cancellationToken).ConfigureAwait(false);
                         if (resp == "OK:RESTORE_PRNG_B64") break;
-                        if (resp.StartsWith("ERROR:", StringComparison.Ordinal))
-                            throw new InvalidOperationException(resp);
-                        LogReceived?.Invoke(resp);
+                        ThrowIfDaemonError(resp);
+                        PublishLog(resp);
                     }
                 }
 
@@ -1417,12 +1429,8 @@ namespace GammaSandbox.Services
                             throw new OperationCanceledException(cancellationToken);
                         }
 
-                        if (line.StartsWith("ERROR:", StringComparison.Ordinal))
-                        {
-                            throw new InvalidOperationException($"Geant4 daemon RUN error: {line}");
-                        }
-
-                        LogReceived?.Invoke(line);
+                        ThrowIfDaemonError(line, "Geant4 daemon RUN error: ");
+                        PublishLog(line);
                     }
                 }
                 catch (OperationCanceledException)

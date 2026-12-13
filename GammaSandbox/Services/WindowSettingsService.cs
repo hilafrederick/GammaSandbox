@@ -172,12 +172,79 @@ public static class WindowSettingsService
         return false;
     }
 
+    // Positions are monitor pixels. Client sizes and minimums are DIPs. Reserve the frame
+    // and title bar before choosing a compact client size on a scaled or reduced work area.
+    internal static (Size Size, PixelPoint Position, Size Minimum) FitToArea(
+        PixelRect area, double scale, Size requested, PixelPoint position, Size minimum)
+    {
+        double maxWidth = Math.Max(1, Math.Floor(area.Width / scale) - 16);
+        double maxHeight = Math.Max(1, Math.Floor(area.Height / scale) - 40);
+        var fit = new Size(Math.Min(minimum.Width, maxWidth), Math.Min(minimum.Height, maxHeight));
+        var size = new Size(Math.Clamp(requested.Width, fit.Width, maxWidth), Math.Clamp(requested.Height, fit.Height, maxHeight));
+        int x = Math.Clamp(position.X, area.X, Math.Max(area.X, area.Right - (int)Math.Ceiling((size.Width + 16) * scale)));
+        int y = Math.Clamp(position.Y, area.Y, Math.Max(area.Y, area.Bottom - (int)Math.Ceiling((size.Height + 40) * scale)));
+        return (size, new PixelPoint(x, y), fit);
+    }
+
+    // Fit once per working area, not on each drag. A monitor can change usable
+    // dimensions without a DPI change, for example when a display disconnects.
+    internal static void TrackWorkingArea(Window window)
+    {
+        var minimum = new Size(window.MinWidth, window.MinHeight);
+        double heightLimit = window.MaxHeight;
+        (PixelRect Area, double Scale)? previous = null;
+        window.Opened += (_, _) =>
+        {
+            var screens = window.Screens;
+            screens.Changed += Update;
+            window.ScalingChanged += Update;
+            window.PositionChanged += Update;
+            window.Closed += (_, _) =>
+            {
+                screens.Changed -= Update;
+                window.ScalingChanged -= Update;
+                window.PositionChanged -= Update;
+            };
+            Update(null, EventArgs.Empty);
+        };
+
+        void Update(object? sender, EventArgs args)
+        {
+            var screens = window.Screens;
+            var screen = previous == null && window.WindowStartupLocation == WindowStartupLocation.CenterOwner
+                && window.Owner is Window owner ? screens.ScreenFromWindow(owner) : screens.ScreenFromWindow(window);
+            // A manually positioned window may intentionally start offscreen.
+            if (screen == null && previous == null && window.WindowStartupLocation == WindowStartupLocation.Manual)
+                return;
+            screen ??= screens.Primary;
+            if (screen is not { WorkingArea.Width: > 0, WorkingArea.Height: > 0, Scaling: > 0 } ||
+                previous == (screen.WorkingArea, screen.Scaling)) return;
+            previous = (screen.WorkingArea, screen.Scaling);
+            FitWindow(window, screen.WorkingArea, screen.Scaling, minimum, heightLimit);
+        }
+    }
+
+    internal static void FitWindow(Window window, PixelRect area, double scale, Size minimum, double heightLimit)
+    {
+        var fit = FitToArea(area, scale, window.ClientSize, window.Position, minimum);
+        window.MinWidth = fit.Minimum.Width;
+        window.MinHeight = fit.Minimum.Height;
+        if (window.SizeToContent.HasFlag(SizeToContent.Height))
+            window.MaxHeight = Math.Min(heightLimit, Math.Max(1, Math.Floor(area.Height / scale) - 40));
+        if (window.WindowState != WindowState.Normal) return;
+        if (fit.Size.Width != window.ClientSize.Width) window.Width = fit.Size.Width;
+        if (!window.SizeToContent.HasFlag(SizeToContent.Height) && fit.Size.Height != window.ClientSize.Height)
+            window.Height = fit.Size.Height;
+        if (window.Position != fit.Position) window.Position = fit.Position;
+    }
+
     /// <summary>
     /// Restores the window's previous size, position, and maximized state, and hooks into lifecycle
     /// events to ensure un-maximized bounds and window state are saved on exit.
     /// </summary>
     public static void Manage(Window window)
     {
+        TrackWorkingArea(window);
         var settings = Load();
 
         double defaultWidth = window.Width > 0 ? window.Width : 1400;
@@ -287,6 +354,18 @@ public static class WindowSettingsService
                     window.WindowState = WindowState.Normal;
                 }
             }
+        }
+
+        var screen = (hasNormalPosition ? window.Screens?.ScreenFromPoint(normalPosition) : null) ?? window.Screens?.Primary;
+        if (screen is { WorkingArea.Width: > 0, WorkingArea.Height: > 0, Scaling: > 0 })
+        {
+            var fit = FitToArea(screen.WorkingArea, screen.Scaling, new Size(normalWidth, normalHeight),
+                normalPosition, new Size(window.MinWidth, window.MinHeight));
+            window.MinWidth = fit.Minimum.Width;
+            window.MinHeight = fit.Minimum.Height;
+            window.Width = normalWidth = fit.Size.Width;
+            window.Height = normalHeight = fit.Size.Height;
+            if (hasNormalPosition) window.Position = normalPosition = fit.Position;
         }
 
         // Track state transitions (Normal vs Maximized vs Minimized) and explicit dimension changes

@@ -14,6 +14,8 @@ public sealed record GeometryWarningSummary(
     IReadOnlySet<EnvironmentCustomObject> OverlappingCustomObjects,
     SetupSection PrimarySection = SetupSection.Environment)
 {
+    internal ConfigurationIssue? PrimaryIssue => Issues.FirstOrDefault();
+    internal IReadOnlyList<ConfigurationIssue> Issues { get; init; } = [];
     public static GeometryWarningSummary None { get; } = new(
         false,
         string.Empty,
@@ -53,6 +55,8 @@ public partial class MainViewModel
             OnPropertyChanged(nameof(HasGeometryWarning));
             OnPropertyChanged(nameof(GeometryWarningBannerText));
             OnPropertyChanged(nameof(PrimaryGeometryWarningSection));
+            // A quick geometry edit can block (or unblock) Run without any spectrum to invalidate.
+            if (!IsWorkingCopy) NotifyAcquisitionState();
         }
     }
 
@@ -71,7 +75,7 @@ public partial class MainViewModel
         try { DetectorValidation.Validate(CreateSimulationConfig()); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OverflowException)
         {
-            issues.Add(new(SetupSection.Detector, nameof(DetectorRadiusMm), ex.Message));
+            issues.Add(new(SetupSection.Detector, DetectorIssueField(ex.Message, ""), ex.Message));
         }
         CollectSourceContainerDimensionIssues(issues);
 
@@ -89,9 +93,34 @@ public partial class MainViewModel
             _ => $"{distinctMessages[0]} (+{distinctMessages.Length - 1} more)"
         };
         _cachedGeometryWarning = new GeometryWarningSummary(
-            true, summary, distinctMessages, overlappingObjects, issues[0].Section);
+            true, summary, distinctMessages, overlappingObjects, issues[0].Section) { Issues = issues };
         return _cachedGeometryWarning;
     }
+
+    // Both warning links and validation use the same corrective field. Some
+    // errors (for example, a generic layer error) identify only the section.
+    private static string DetectorIssueField(string message, string fallback) => message switch
+    {
+        var m when m.Contains("response", StringComparison.OrdinalIgnoreCase) ||
+            m.Contains("resolution", StringComparison.OrdinalIgnoreCase) => nameof(CoeffA),
+        var m when m.StartsWith("Well depth") => nameof(WellDepthMm),
+        var m when m.Contains("Well", StringComparison.OrdinalIgnoreCase) => nameof(WellRadiusMm),
+        var m when m.StartsWith("Bore depth") => nameof(CoaxialCoreDepthMm),
+        var m when m.StartsWith("Bore rounding") => nameof(CoaxialBoreTipRadiusMm),
+        var m when m.StartsWith("Contact radius") => nameof(CoaxialContactPinRadiusMm),
+        var m when m.StartsWith("Contact length") => nameof(CoaxialContactPinLengthMm),
+        var m when m.Contains("bore", StringComparison.OrdinalIgnoreCase) ||
+            m.Contains("contact", StringComparison.OrdinalIgnoreCase) => nameof(CoaxialCoreRadiusMm),
+        var m when m.StartsWith("Density") => nameof(DetectorDensityGcm3),
+        var m when m.StartsWith("Radius") => nameof(DetectorRadiusMm),
+        var m when m.StartsWith("Length") => nameof(DetectorLengthMm),
+        var m when m.StartsWith("Width") => nameof(WidthMm),
+        var m when m.StartsWith("Height") => nameof(HeightMm),
+        var m when m.StartsWith("Thickness") => nameof(ThicknessMm),
+        var m when m.StartsWith("Dead layers") => nameof(FrontDeadLayerMm),
+        _ => fallback
+    };
+
     /// <summary>Validates the complete proposed transaction, including definitions not currently selected.</summary>
     public IReadOnlyList<ConfigurationIssue> ValidateConfiguration(bool allowMaterialNormalization = false)
     {
@@ -102,18 +131,7 @@ public partial class MainViewModel
             catch (Exception e) when (e is ArgumentException or InvalidOperationException or OverflowException)
             {
                 if (section == SetupSection.Detector)
-                    property = e.Message switch
-                    {
-                        var m when m.Contains("response", StringComparison.OrdinalIgnoreCase) || m.Contains("resolution", StringComparison.OrdinalIgnoreCase) => nameof(CoeffA),
-                        var m when m.Contains("Well", StringComparison.OrdinalIgnoreCase) => nameof(WellRadiusMm),
-                        var m when m.Contains("bore", StringComparison.OrdinalIgnoreCase) || m.Contains("contact", StringComparison.OrdinalIgnoreCase) => nameof(CoaxialCoreRadiusMm),
-                        var m when m.StartsWith("Density") => nameof(DetectorDensityGcm3),
-                        var m when m.StartsWith("Length") => nameof(DetectorLengthMm),
-                        var m when m.StartsWith("Width") => nameof(WidthMm),
-                        var m when m.StartsWith("Height") => nameof(HeightMm),
-                        var m when m.StartsWith("Dead layers") => nameof(FrontDeadLayerMm),
-                        _ => property
-                    };
+                    property = DetectorIssueField(e.Message, property);
                 issues.Add(new(section, property, e.Message));
             }
         }
@@ -210,27 +228,9 @@ public partial class MainViewModel
                 if (!option.IsHeader) knownMaterials.Add(option.Id);
         knownMaterials.Add("G4_SILICON_DIOXIDE"); knownMaterials.Add("Epoxy");
         foreach (var material in CustomMaterials) { knownMaterials.Add(material.Id); knownMaterials.Add(material.Name); }
-        foreach (var (name, field, section, active) in new[]
-        {
-            (nameof(DetectorMaterial), "SelectedDetectorMaterialItem", SetupSection.Detector, true),
-            (nameof(WindowMaterial), "SelectedWindowMaterialItem", SetupSection.Detector, true),
-            (nameof(WellLinerMaterial), "SelectedWellLinerMaterialItem", SetupSection.Detector, IsWellType),
-            (nameof(OpticalWindowMaterial), "SelectedOpticalWindowMaterialItem", SetupSection.Detector, ShowScintillatorOpticalControls),
-            (nameof(MatrixMaterial), "SelectedMatrixMaterialItem", SetupSection.Source, !IsPointDisk),
-            (nameof(ContainerWallMaterial), "SelectedContainerWallMaterialItem", SetupSection.Source, !IsPointDisk),
-            (nameof(EnvironmentShieldMaterial), "SelectedShieldMaterialItem", SetupSection.Environment, IsShieldEnclosure),
-            (nameof(EnvironmentTinLinerMaterial), "SelectedTinLinerMaterialItem", SetupSection.Environment, IsShieldEnclosure && EnvironmentTinThicknessMm > 0),
-            (nameof(EnvironmentCopperLinerMaterial), "SelectedCopperLinerMaterialItem", SetupSection.Environment, IsShieldEnclosure && EnvironmentCopperThicknessMm > 0),
-            (nameof(EnvironmentTableMaterial), "SelectedTableMaterialItem", SetupSection.Environment, SurroundingsMode != "open_atmosphere"),
-            (nameof(EnvironmentWallMaterial), "SelectedWallMaterialItem", SetupSection.Environment, SurroundingsMode == "counting_room"),
-            (nameof(EncapsulationBodyMaterial), "SelectedEncapsulationBodyMaterialItem", SetupSection.Source, EncapsulationEnabled),
-            (nameof(EncapsulationWindowMaterial), "SelectedEncapsulationWindowMaterialItem", SetupSection.Source, EncapsulationEnabled),
-            (nameof(EncapsulationBackingMaterial), "SelectedEncapsulationBackingMaterialItem", SetupSection.Source, EncapsulationEnabled)
-        })
-        {
-            if (active && !knownMaterials.Contains((string)GetType().GetProperty(name)!.GetValue(this)!))
-                issues.Add(new(section, field, "Select an existing material: " + name));
-        }
+        foreach (var use in ComponentMaterials())
+            if (use.Active && !knownMaterials.Contains(use.Material))
+                issues.Add(new(use.Section, use.Field, $"{use.Label} uses unknown material '{use.Material}'. Select an existing material."));
 
         CollectCustomObjectIssues(envBounds, knownMaterials, issues, overlappingObjects: null);
         return issues;

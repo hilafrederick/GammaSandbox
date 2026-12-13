@@ -4,7 +4,7 @@ Date: 2026-10-31. The extended equilibrium actinide source feature is implemente
 
 ## Delivered sources
 
-Source → Cocktail Presets now provides two additional choices. The original selected-gamma-emitter and independent-photon presets retain their identities and remain available.
+**Source → Decay mixtures** provides two additional choices. The original selected-gamma-emitter and independent-photon presets retain their identities and remain available.
 
 | Preset ID | Sampled roots at 100 kBq parent activity | Sampled root rate |
 |---|---|---:|

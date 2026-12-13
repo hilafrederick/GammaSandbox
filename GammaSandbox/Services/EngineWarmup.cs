@@ -6,7 +6,10 @@ using System.Threading.Tasks;
 namespace GammaSandbox.Services;
 
 public enum EngineWarmupState { Warming, Ready, Cancelled, Failed }
-public sealed record EngineWarmupStatus(EngineWarmupState State, string? Error = null);
+public sealed record EngineWarmupStatus(EngineWarmupState State, string? Error = null)
+{
+    internal WorkerProcessException? WorkerFailure { get; init; }
+}
 
 // Serializes optional startup work with foreground requests, including a request
 // that arrives before Loaded. Foreground work permanently takes precedence.
@@ -46,7 +49,10 @@ internal sealed class EngineWarmup
                     else
                     {
                         Debug.WriteLine($"[EngineWarmup] Failed: {ex.Message}");
-                        result = new EngineWarmupStatus(EngineWarmupState.Failed, ex.Message);
+                        result = new EngineWarmupStatus(EngineWarmupState.Failed, ex.Message)
+                        {
+                            WorkerFailure = ex as WorkerProcessException
+                        };
                     }
                 }
                 finally

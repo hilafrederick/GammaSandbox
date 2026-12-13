@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using Avalonia;
@@ -46,8 +47,60 @@ internal static class Program
     {
         Console.WriteLine("Starting ExperimentSetupTransactionalRegression tests...");
 
+        // Use portable window state and template discovery in the test output.
+        Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "config"));
         AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
+        if (args is ["--gui-stage7", var displayOutput]) { ReleaseLayoutRegression.Run(displayOutput); return; }
+        if (args is ["--gui-stage7-native", var resumeOutput]) { EventInspectionRegression.RunNative(resumeOutput); return; }
+        if (args is ["--gui-soak", var soakOutput]) { GuiBaselineCapture.Run(soakOutput, 100); return; }
+        if (args is ["--gui-stage5b", var eventOutput]) { EventInspectionRegression.Run(eventOutput); return; }
+        if (args is ["--events"]) { EventInspectionRegression.Run(); return; }
+        if (args is ["--gui-stage5b-native"]) { EventInspectionRegression.RunNative(); return; }
+        if (args is ["--gui-stage5a", var schematicOutput]) { SchematicInspectionRegression.Run(schematicOutput); return; }
+        if (args is ["--schematic"]) { SchematicInspectionRegression.Run(); return; }
+        if (args is ["--gui-stage4d", var physicsOutput]) { AcquisitionPhysicsRegression.Run(physicsOutput); return; }
+        if (args is ["--acquisition-physics"]) { AcquisitionPhysicsRegression.Run(); return; }
+        if (args is ["--gui-stage4c", var environmentOutput]) { EnvironmentMaterialsRegression.Run(environmentOutput); return; }
+        if (args is ["--environment-materials"]) { EnvironmentMaterialsRegression.Run(); return; }
+        if (args is ["--gui-stage4b", var editorOutput]) { SourceDetectorRegression.Run(editorOutput); return; }
+        if (args is ["--source-detector"]) { SourceDetectorRegression.Run(); return; }
+        if (args is ["--gui-stage4a", var setupOutput]) { SetupFrameworkRegression.Run(setupOutput); return; }
+        if (args is ["--setup-framework"]) { SetupFrameworkRegression.Run(); return; }
+        if (args is ["--gui-stage3b", var mcaOutput]) { McaWorkspaceRegression.Run(mcaOutput); return; }
+        if (args is ["--mca"]) { McaWorkspaceRegression.Run(); return; }
+        if (args is ["--gui-stage3a", var shellOutput]) { ShellRegression.Run(shellOutput); return; }
+        if (args is ["--shell"]) { ShellRegression.Run(); return; }
+        if (args is ["--gui-stage2c", var destination]) { SetupTemplateUiRegression.RunWorkflow(destination); return; }
+        if (args is ["--templates"]) { SetupTemplateUiRegression.Run(); return; }
         if (args.Contains("--efficiency")) { EfficiencyReportingRegression.Run(); return; }
+        if (args is ["--gui-stage2b-native"]) { ResultReviewRegression.RunNative(); return; }
+        if (args is ["--gui-stage2b", var captures])
+        {
+            ResultReviewRegression.Run(captures);
+            return;
+        }
+        if (args is ["--gui-stage1", var output])
+        {
+            GuiConsistencyRegression.Run(output);
+            return;
+        }
+        GuiBaselineRegression.Run();
+        ConfigurationImpactRegression.Run();
+        if (args is ["--gui-baseline", var directory])
+        {
+            GuiBaselineCapture.Run(directory);
+            return;
+        }
+        GuiConsistencyRegression.Run();
+        ResultReviewRegression.Run();
+        ShellRegression.Run();
+        McaWorkspaceRegression.Run();
+        SetupFrameworkRegression.Run();
+        SourceDetectorRegression.Run();
+        EnvironmentMaterialsRegression.Run();
+        AcquisitionPhysicsRegression.Run();
+        SchematicInspectionRegression.Run();
+        EventInspectionRegression.Run();
 
         var liveVm = new MainViewModel();
 
@@ -188,9 +241,11 @@ internal static class Program
 
         // Test Dialog Save via OnSaveClicked
         var dialog2 = new ExperimentSetupDialog(liveVm, initialTabIndex: 0);
+        GuiBaselineCapture.ShowOffscreen(dialog2, new(1040, 620));
         dialog2.WorkingViewModel.DetectorRadiusMm = 88.8;
         var onSaveMethod = typeof(ExperimentSetupDialog).GetMethod("OnSaveClicked", BindingFlags.NonPublic | BindingFlags.Instance)!;
         onSaveMethod.Invoke(dialog2, new object?[] { null, null });
+        ResultReviewRegression.Respond(dialog2, true);
         Require(dialog2.IsCommitted, "Dialog IsCommitted must be true after Save");
         Require(Math.Abs(liveVm.DetectorRadiusMm - 88.8) < 1e-4, "liveVm must be committed to 88.8 after dialog Save");
 
@@ -274,9 +329,15 @@ internal static class Program
 
         double factoryRadius = MainViewModel.Presets[dialog3.WorkingViewModel.SelectedPresetIndex].RadiusMm;
         dialog3.WorkingViewModel.DetectorRadiusMm = 95.0;
-        var onResetDetMethod = typeof(ExperimentSetupDialog).GetMethod("OnResetDetectorPresetClicked", BindingFlags.NonPublic | BindingFlags.Instance)!;
-        onResetDetMethod.Invoke(dialog3, new object?[] { null, null });
+        dialog3.SelectedSection = SetupSection.Detector;
+        GuiBaselineCapture.ShowOffscreen(dialog3, new(1280, 840));
+        var reset = dialog3.FindControl<Button>("RestoreDetectorPreset")!;
+        Require(reset.IsEffectivelyVisible, "Custom detector must offer to restore its preset");
+        reset.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Require(dialog3.WorkingViewModel.DetectorRadiusMm == 95, "Unreviewed reset changed the detector");
+        ResultReviewRegression.Respond(dialog3, true);
         Require(Math.Abs(dialog3.WorkingViewModel.DetectorRadiusMm - factoryRadius) < 1e-4, "Detector radius must revert to factory radius via dialog reset button");
+        dialog3.FindControl<Button>("CancelButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
 
         // 11. Test Well-Type Topology & Automatic Well Insertion Behavior
         Console.WriteLine("Test 10: Well-Type Topology & Automatic Well Insertion Behavior...");

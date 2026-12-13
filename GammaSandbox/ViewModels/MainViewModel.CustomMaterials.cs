@@ -262,6 +262,7 @@ namespace GammaSandbox.ViewModels
         public void DeleteCustomMaterial()
         {
             if (SelectedCustomMaterial == null) return;
+            if (SelectedMaterialLibraryEntry is { } entry && MaterialUses(entry).Any()) return;
             int idx = _customMaterials.IndexOf(SelectedCustomMaterial);
             _customMaterials.Remove(SelectedCustomMaterial);
             if (_customMaterials.Count > 0)
@@ -284,16 +285,10 @@ namespace GammaSandbox.ViewModels
             double initialPct = remaining > 0.05 ? remaining : 10.0;
 
             var existingSymbols = SelectedCustomMaterial.Elements.Select(e => e.ElementSymbol).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            string candidate = "Fe";
             string[] defaults = { "Fe", "C", "O", "Si", "Al", "Pb", "H", "N", "Cu", "Sn" };
-            foreach (var d in defaults)
-            {
-                if (!existingSymbols.Contains(d))
-                {
-                    candidate = d;
-                    break;
-                }
-            }
+            var candidate = defaults.Concat(PeriodicTable.Elements.Select(e => e.Symbol))
+                .FirstOrDefault(symbol => !existingSymbols.Contains(symbol));
+            if (candidate == null) return;
 
             SelectedCustomMaterial.AddElement(new MaterialElementFraction(candidate, initialPct));
             SelectedCustomMaterial.NotifyCalculated();

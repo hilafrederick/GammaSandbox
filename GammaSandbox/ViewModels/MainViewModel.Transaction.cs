@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text.Json;
 using GammaSandbox.Models;
@@ -203,14 +204,14 @@ public sealed class ExperimentSetupSnapshot
     // 8. Physics Settings
     public PhysicsConfiguration Physics { get; init; } = PhysicsConfiguration.Default;
 
-    public bool HasGeometryChanges(ExperimentSetupSnapshot other)
-    {
-        if (JsonSerializer.Serialize(CustomMaterials) != JsonSerializer.Serialize(other.CustomMaterials)) return true;
-        if (EnvironmentShieldMaterial != other.EnvironmentShieldMaterial || EnvironmentTinLinerMaterial != other.EnvironmentTinLinerMaterial ||
-            EnvironmentCopperLinerMaterial != other.EnvironmentCopperLinerMaterial || EnvironmentTableMaterial != other.EnvironmentTableMaterial ||
-            EnvironmentWallMaterial != other.EnvironmentWallMaterial) return true;
+    public bool HasGeometryChanges(ExperimentSetupSnapshot other) =>
+        DetectorGeometryChanged(other) || SourceGeometryChanged(other) || EnvironmentGeometryChanged(other) || MaterialsChanged(other);
 
-        if (CrystalShape != other.CrystalShape ||
+    private bool MaterialsChanged(ExperimentSetupSnapshot other) =>
+        JsonSerializer.Serialize(CustomMaterials) != JsonSerializer.Serialize(other.CustomMaterials);
+
+    private bool DetectorGeometryChanged(ExperimentSetupSnapshot other) =>
+            CrystalShape != other.CrystalShape ||
             WidthMm != other.WidthMm ||
             HeightMm != other.HeightMm ||
             ThicknessMm != other.ThicknessMm ||
@@ -249,12 +250,10 @@ public sealed class ExperimentSetupSnapshot
             DetectorYMm != other.DetectorYMm ||
             DetectorZMm != other.DetectorZMm ||
             DetectorTiltThetaDeg != other.DetectorTiltThetaDeg ||
-            DetectorAzimuthPhiDeg != other.DetectorAzimuthPhiDeg)
-        {
-            return true;
-        }
+            DetectorAzimuthPhiDeg != other.DetectorAzimuthPhiDeg;
 
-        if (SourceGeometry != other.SourceGeometry ||
+    private bool SourceGeometryChanged(ExperimentSetupSnapshot other) =>
+            SourceGeometry != other.SourceGeometry ||
             SourceInWell != other.SourceInWell ||
             StandoffDistanceMm != other.StandoffDistanceMm ||
             SourceDiskRadiusMm != other.SourceDiskRadiusMm ||
@@ -289,12 +288,15 @@ public sealed class ExperimentSetupSnapshot
             SourceYMm != other.SourceYMm ||
             SourceZMm != other.SourceZMm ||
             SourceTiltThetaDeg != other.SourceTiltThetaDeg ||
-            SourceAzimuthPhiDeg != other.SourceAzimuthPhiDeg)
-        {
-            return true;
-        }
+            SourceAzimuthPhiDeg != other.SourceAzimuthPhiDeg;
 
-        if (ShieldEnclosureMode != other.ShieldEnclosureMode ||
+    private bool EnvironmentGeometryChanged(ExperimentSetupSnapshot other) =>
+            EnvironmentShieldMaterial != other.EnvironmentShieldMaterial ||
+            EnvironmentTinLinerMaterial != other.EnvironmentTinLinerMaterial ||
+            EnvironmentCopperLinerMaterial != other.EnvironmentCopperLinerMaterial ||
+            EnvironmentTableMaterial != other.EnvironmentTableMaterial ||
+            EnvironmentWallMaterial != other.EnvironmentWallMaterial ||
+            ShieldEnclosureMode != other.ShieldEnclosureMode ||
             SurroundingsMode != other.SurroundingsMode ||
             SelectedEnvironmentPresetIndex != other.SelectedEnvironmentPresetIndex ||
             SelectedAtmosphereIndex != other.SelectedAtmosphereIndex ||
@@ -311,18 +313,8 @@ public sealed class ExperimentSetupSnapshot
             EnvironmentRoomDistanceM != other.EnvironmentRoomDistanceM ||
             EnvironmentCeilingHeightM != other.EnvironmentCeilingHeightM ||
             EnvironmentTableWidthMm != other.EnvironmentTableWidthMm ||
-            EnvironmentWallThicknessMm != other.EnvironmentWallThicknessMm)
-        {
-            return true;
-        }
-
-        if (HaveEnabledCustomObjectsPhysicsChanges(EnvironmentCustomObjects, other.EnvironmentCustomObjects))
-        {
-            return true;
-        }
-
-        return false;
-    }
+            EnvironmentWallThicknessMm != other.EnvironmentWallThicknessMm ||
+            HaveEnabledCustomObjectsPhysicsChanges(EnvironmentCustomObjects, other.EnvironmentCustomObjects);
 
     private static bool HaveEnabledCustomObjectsPhysicsChanges(
         IReadOnlyList<EnvironmentCustomObject>? left,
@@ -361,18 +353,21 @@ public sealed class ExperimentSetupSnapshot
         return true;
     }
 
-    public bool HasSpectrumAffectingChanges(ExperimentSetupSnapshot other)
-    {
-        if (HasGeometryChanges(other)) return true;
+    public bool HasSpectrumAffectingChanges(ExperimentSetupSnapshot other) =>
+        HasGeometryChanges(other) || EmissionChanged(other) || AcquisitionChanged(other) || TimingChanged(other) || Physics != other.Physics;
 
+    private bool TimingChanged(ExperimentSetupSnapshot other) =>
+        DecayTimingMode != other.DecayTimingMode || CoincidenceWindowMicroseconds != other.CoincidenceWindowMicroseconds;
+
+    private bool AcquisitionChanged(ExperimentSetupSnapshot other) =>
+        EffectiveEmissionRate != other.EffectiveEmissionRate || Channels != other.Channels ||
+        MaxEnergyKeV != other.MaxEnergyKeV || Seed != other.Seed;
+
+    private bool EmissionChanged(ExperimentSetupSnapshot other)
+    {
         if (SelectedEmissionMode != other.SelectedEmissionMode) return true;
-        if (DecayTimingMode != other.DecayTimingMode || CoincidenceWindowMicroseconds != other.CoincidenceWindowMicroseconds) return true;
         if (PhotonSource != other.PhotonSource) return true;
         if (CoolingTimeMinutes != other.CoolingTimeMinutes) return true;
-        if (EffectiveEmissionRate != other.EffectiveEmissionRate) return true;
-        if (Channels != other.Channels) return true;
-        if (MaxEnergyKeV != other.MaxEnergyKeV) return true;
-        if (Seed != other.Seed) return true;
 
         if (ActiveNuclides.Count != other.ActiveNuclides.Count) return true;
         for (int i = 0; i < ActiveNuclides.Count; i++)
@@ -412,8 +407,6 @@ public sealed class ExperimentSetupSnapshot
                 return true;
             }
         }
-
-        if (Physics != other.Physics) return true;
 
         return false;
     }
@@ -458,31 +451,40 @@ public sealed class ExperimentSetupSnapshot
         return false;
     }
 
-    public bool HasAnyChanges(ExperimentSetupSnapshot other)
+    public bool HasAnyChanges(ExperimentSetupSnapshot other) => CompareConfiguration(other).Sections.Length != 0;
+
+    internal ConfigurationChanges CompareConfiguration(ExperimentSetupSnapshot other)
     {
-        if (HasSpectrumAffectingChanges(other)) return true;
-        if (HasResolutionCoefficientChanges(other)) return true;
-        if (Threads != other.Threads) return true;
-        if (BatchIncrementUsesTime != other.BatchIncrementUsesTime) return true;
-        if (RequestedBatchTime != other.RequestedBatchTime) return true;
-        if (TotalEvents != other.TotalEvents) return true;
-        if (RoiBackgroundWidthChannels != other.RoiBackgroundWidthChannels) return true;
-        if (SelectedCocktailPresetIndex != other.SelectedCocktailPresetIndex) return true;
-        if (SelectedDiscretePresetIndex != other.SelectedDiscretePresetIndex) return true;
-        if (SelectedSpectrumPresetIndex != other.SelectedSpectrumPresetIndex) return true;
-        if (SelectedContainerPresetIndex != other.SelectedContainerPresetIndex) return true;
-        if (SelectedPresetIndex != other.SelectedPresetIndex) return true;
-        if (DetectorEdited != other.DetectorEdited) return true;
-        if (SelectedEnvironmentPresetIndex != other.SelectedEnvironmentPresetIndex || EnvironmentAccessory != other.EnvironmentAccessory) return true;
-        if (EnvironmentEdited != other.EnvironmentEdited) return true;
-        if (DiscreteLinesTextInput != other.DiscreteLinesTextInput) return true;
-        if (SpectrumBinsTextInput != other.SpectrumBinsTextInput) return true;
-        if (SelectedAddNuclideIndex != other.SelectedAddNuclideIndex) return true;
-        if (SelectedNuclideIndex != other.SelectedNuclideIndex) return true;
-        if (ActivityKBq != other.ActivityKBq) return true;
-        if (LiveTimeSeconds != other.LiveTimeSeconds) return true;
-        if (!HaveSameFullCustomObjects(EnvironmentCustomObjects, other.EnvironmentCustomObjects)) return true;
-        return false;
+        bool source = SourceGeometryChanged(other), detector = DetectorGeometryChanged(other);
+        bool environment = EnvironmentGeometryChanged(other), materials = MaterialsChanged(other);
+        bool emission = EmissionChanged(other), acquisition = AcquisitionChanged(other), timing = TimingChanged(other);
+        bool geometry = source || detector || environment || materials;
+        bool physics = Physics != other.Physics;
+        bool resolution = HasResolutionCoefficientChanges(other);
+        bool background = RoiBackgroundWidthChannels != other.RoiBackgroundWidthChannels;
+        bool request = Threads != other.Threads || BatchIncrementUsesTime != other.BatchIncrementUsesTime ||
+            RequestedBatchTime != other.RequestedBatchTime || TotalEvents != other.TotalEvents;
+        bool sourceView = SelectedCocktailPresetIndex != other.SelectedCocktailPresetIndex ||
+            SelectedDiscretePresetIndex != other.SelectedDiscretePresetIndex || SelectedSpectrumPresetIndex != other.SelectedSpectrumPresetIndex ||
+            SelectedContainerPresetIndex != other.SelectedContainerPresetIndex || DiscreteLinesTextInput != other.DiscreteLinesTextInput ||
+            SpectrumBinsTextInput != other.SpectrumBinsTextInput || SelectedAddNuclideIndex != other.SelectedAddNuclideIndex ||
+            SelectedNuclideIndex != other.SelectedNuclideIndex || ActivityKBq != other.ActivityKBq || LiveTimeSeconds != other.LiveTimeSeconds;
+        bool detectorView = SelectedPresetIndex != other.SelectedPresetIndex || DetectorEdited != other.DetectorEdited;
+        bool environmentView = EnvironmentAccessory != other.EnvironmentAccessory ||
+            (!environment && !HaveSameFullCustomObjects(EnvironmentCustomObjects, other.EnvironmentCustomObjects));
+
+        var sections = ImmutableArray.CreateBuilder<SetupSection>();
+        if (source || emission || sourceView) sections.Add(SetupSection.Source);
+        if (detector || resolution || detectorView) sections.Add(SetupSection.Detector);
+        if (environment || environmentView) sections.Add(SetupSection.Environment);
+        if (materials) sections.Add(SetupSection.Materials);
+        if (acquisition || request || background) sections.Add(SetupSection.Acquisition);
+        if (physics || timing) sections.Add(SetupSection.Physics);
+        return new ConfigurationChanges(sections.ToImmutable(),
+            Geometry: geometry, Spectrum: geometry || emission || acquisition || physics || timing,
+            Physics: physics, Resolution: resolution, RoiBackground: background,
+            ExpectedLines: HasExpectedLinesChanges(other), NextRequest: request,
+            Presentation: sourceView || detectorView || environmentView);
     }
 }
 
@@ -789,58 +791,7 @@ public partial class MainViewModel
         _sourceTiltThetaDeg = snapshot.SourceTiltThetaDeg;
         _sourceAzimuthPhiDeg = snapshot.SourceAzimuthPhiDeg;
 
-        _detectorCategory = snapshot.DetectorCategory;
-        _selectedPresetIndex = snapshot.SelectedPresetIndex;
-        _detectorEdited = snapshot.DetectorEdited;
-        _resolutionMinKeV = snapshot.ResolutionMinKeV;
-        _resolutionMaxKeV = snapshot.ResolutionMaxKeV;
-        _crystalShape = snapshot.CrystalShape;
-        _widthMm = snapshot.WidthMm;
-        _heightMm = snapshot.HeightMm;
-        _thicknessMm = snapshot.ThicknessMm;
-        _frontDeadLayerMm = snapshot.FrontDeadLayerMm;
-        _sideDeadLayerMm = snapshot.SideDeadLayerMm;
-        _rearDeadLayerMm = snapshot.RearDeadLayerMm;
-        _independentGeometry = snapshot.IndependentGeometry;
-        _useMaterialDensityOverride = snapshot.UseMaterialDensityOverride;
-        _expandedCoaxial = snapshot.ExpandedCoaxial;
-        _topology = snapshot.Topology;
-        _detectorMaterial = snapshot.DetectorMaterial;
-        _detectorRadiusMm = snapshot.DetectorRadiusMm;
-        _detectorLengthMm = snapshot.DetectorLengthMm;
-        _detectorDensityGcm3 = snapshot.DetectorDensityGcm3;
-        _casingThicknessMm = snapshot.CasingThicknessMm;
-        _windowThicknessMm = snapshot.WindowThicknessMm;
-        _windowMaterial = snapshot.WindowMaterial;
-        _reflectorThicknessMm = snapshot.ReflectorThicknessMm;
-        _opticalWindowThicknessMm = snapshot.OpticalWindowThicknessMm;
-        _opticalWindowMaterial = snapshot.OpticalWindowMaterial;
-        _enablePmtBackscatter = snapshot.EnablePmtBackscatter;
-        _pmtLengthMm = snapshot.PmtLengthMm;
-        _pmtDensityGcm3 = snapshot.PmtDensityGcm3;
-        _wellRadiusMm = snapshot.WellRadiusMm;
-        _wellDepthMm = snapshot.WellDepthMm;
-        _wellLinerThicknessMm = snapshot.WellLinerThicknessMm;
-        _wellLinerMaterial = snapshot.WellLinerMaterial;
-        _coaxialCoreRadiusMm = snapshot.CoaxialCoreRadiusMm;
-        _coaxialCoreDepthMm = snapshot.CoaxialCoreDepthMm;
-        _coaxialBoreTipRadiusMm = snapshot.CoaxialBoreTipRadiusMm;
-        _coaxialBulletRadiusMm = snapshot.CoaxialBulletRadiusMm;
-        _coaxialOuterDeadLayerMm = snapshot.CoaxialOuterDeadLayerMm;
-        _coaxialInnerDeadLayerMm = snapshot.CoaxialInnerDeadLayerMm;
-        _coaxialContactPinRadiusMm = snapshot.CoaxialContactPinRadiusMm;
-        _coaxialContactPinLengthMm = snapshot.CoaxialContactPinLengthMm;
-        _coaxialCopperCupThicknessMm = snapshot.CoaxialCopperCupThicknessMm;
-        _coaxialCopperCupLengthMm = snapshot.CoaxialCopperCupLengthMm;
-        _coaxialCopperCupBottomMm = snapshot.CoaxialCopperCupBottomMm;
-        _detectorXMm = snapshot.DetectorXMm;
-        _detectorYMm = snapshot.DetectorYMm;
-        _detectorZMm = snapshot.DetectorZMm;
-        _detectorTiltThetaDeg = snapshot.DetectorTiltThetaDeg;
-        _detectorAzimuthPhiDeg = snapshot.DetectorAzimuthPhiDeg;
-        _coeffA = snapshot.CoeffA;
-        _coeffB = snapshot.CoeffB;
-        _coeffC = snapshot.CoeffC;
+        RestoreDetectorFields(snapshot);
 
         _environmentPresetId = snapshot.EnvironmentPresetId;
         ActiveEnvironmentAccessory = snapshot.EnvironmentAccessory;
@@ -932,6 +883,165 @@ public partial class MainViewModel
         }
     }
 
+    private void RestoreDetectorFields(ExperimentSetupSnapshot snapshot)
+    {
+        _detectorCategory = snapshot.DetectorCategory;
+        _selectedPresetIndex = snapshot.SelectedPresetIndex;
+        _detectorEdited = snapshot.DetectorEdited;
+        _resolutionMinKeV = snapshot.ResolutionMinKeV;
+        _resolutionMaxKeV = snapshot.ResolutionMaxKeV;
+        _crystalShape = snapshot.CrystalShape;
+        _widthMm = snapshot.WidthMm;
+        _heightMm = snapshot.HeightMm;
+        _thicknessMm = snapshot.ThicknessMm;
+        _frontDeadLayerMm = snapshot.FrontDeadLayerMm;
+        _sideDeadLayerMm = snapshot.SideDeadLayerMm;
+        _rearDeadLayerMm = snapshot.RearDeadLayerMm;
+        _independentGeometry = snapshot.IndependentGeometry;
+        _useMaterialDensityOverride = snapshot.UseMaterialDensityOverride;
+        _expandedCoaxial = snapshot.ExpandedCoaxial;
+        _topology = snapshot.Topology;
+        _detectorMaterial = snapshot.DetectorMaterial;
+        _detectorRadiusMm = snapshot.DetectorRadiusMm;
+        _detectorLengthMm = snapshot.DetectorLengthMm;
+        _detectorDensityGcm3 = snapshot.DetectorDensityGcm3;
+        _casingThicknessMm = snapshot.CasingThicknessMm;
+        _windowThicknessMm = snapshot.WindowThicknessMm;
+        _windowMaterial = snapshot.WindowMaterial;
+        _reflectorThicknessMm = snapshot.ReflectorThicknessMm;
+        _opticalWindowThicknessMm = snapshot.OpticalWindowThicknessMm;
+        _opticalWindowMaterial = snapshot.OpticalWindowMaterial;
+        _enablePmtBackscatter = snapshot.EnablePmtBackscatter;
+        _pmtLengthMm = snapshot.PmtLengthMm;
+        _pmtDensityGcm3 = snapshot.PmtDensityGcm3;
+        _wellRadiusMm = snapshot.WellRadiusMm;
+        _wellDepthMm = snapshot.WellDepthMm;
+        _wellLinerThicknessMm = snapshot.WellLinerThicknessMm;
+        _wellLinerMaterial = snapshot.WellLinerMaterial;
+        _coaxialCoreRadiusMm = snapshot.CoaxialCoreRadiusMm;
+        _coaxialCoreDepthMm = snapshot.CoaxialCoreDepthMm;
+        _coaxialBoreTipRadiusMm = snapshot.CoaxialBoreTipRadiusMm;
+        _coaxialBulletRadiusMm = snapshot.CoaxialBulletRadiusMm;
+        _coaxialOuterDeadLayerMm = snapshot.CoaxialOuterDeadLayerMm;
+        _coaxialInnerDeadLayerMm = snapshot.CoaxialInnerDeadLayerMm;
+        _coaxialContactPinRadiusMm = snapshot.CoaxialContactPinRadiusMm;
+        _coaxialContactPinLengthMm = snapshot.CoaxialContactPinLengthMm;
+        _coaxialCopperCupThicknessMm = snapshot.CoaxialCopperCupThicknessMm;
+        _coaxialCopperCupLengthMm = snapshot.CoaxialCopperCupLengthMm;
+        _coaxialCopperCupBottomMm = snapshot.CoaxialCopperCupBottomMm;
+        _detectorXMm = snapshot.DetectorXMm;
+        _detectorYMm = snapshot.DetectorYMm;
+        _detectorZMm = snapshot.DetectorZMm;
+        _detectorTiltThetaDeg = snapshot.DetectorTiltThetaDeg;
+        _detectorAzimuthPhiDeg = snapshot.DetectorAzimuthPhiDeg;
+        _coeffA = snapshot.CoeffA;
+        _coeffB = snapshot.CoeffB;
+        _coeffC = snapshot.CoeffC;
+    }
+
+    private void NotifyDetectorFields()
+    {
+        OnPropertyChanged(nameof(SetupShapeIndex));
+        OnPropertyChanged(nameof(SetupTopologyIndex));
+        OnPropertyChanged(nameof(DetectorCategory));
+        OnPropertyChanged(nameof(CategoryDetectorPresets));
+        OnPropertyChanged(nameof(SelectedPresetIndex));
+        OnPropertyChanged(nameof(BrowserDetectorPreset));
+        OnPropertyChanged(nameof(SelectedDetectorPresetId));
+        OnPropertyChanged(nameof(DetectorSummaryBadge));
+        OnPropertyChanged(nameof(DetectorTechnicalSummary));
+        OnPropertyChanged(nameof(ResolutionValidationMessage));
+        OnPropertyChanged(nameof(ResolutionMinKeV));
+        OnPropertyChanged(nameof(ResolutionMaxKeV));
+        OnPropertyChanged(nameof(CrystalShape));
+        OnPropertyChanged(nameof(IsRectangular));
+        OnPropertyChanged(nameof(WidthMm));
+        OnPropertyChanged(nameof(HeightMm));
+        OnPropertyChanged(nameof(ThicknessMm));
+        OnPropertyChanged(nameof(FrontDeadLayerMm));
+        OnPropertyChanged(nameof(SideDeadLayerMm));
+        OnPropertyChanged(nameof(RearDeadLayerMm));
+        OnPropertyChanged(nameof(Topology));
+        OnPropertyChanged(nameof(IsSolidCylinder));
+        OnPropertyChanged(nameof(IsWellType));
+        OnPropertyChanged(nameof(IsCoaxial));
+        OnPropertyChanged(nameof(IsScintillator));
+        OnPropertyChanged(nameof(ShowScintillatorOpticalControls));
+        OnPropertyChanged(nameof(ShowInactiveDeadLayers));
+        OnPropertyChanged(nameof(DetectorMaterial));
+        OnPropertyChanged(nameof(DetectorRadiusMm));
+        OnPropertyChanged(nameof(DetectorLengthMm));
+        OnPropertyChanged(nameof(DetectorDensityGcm3));
+        OnPropertyChanged(nameof(CasingThicknessMm));
+        OnPropertyChanged(nameof(WindowThicknessMm));
+        OnPropertyChanged(nameof(WindowMaterial));
+        OnPropertyChanged(nameof(ReflectorThicknessMm));
+        OnPropertyChanged(nameof(OpticalWindowThicknessMm));
+        OnPropertyChanged(nameof(EnablePmtBackscatter));
+        OnPropertyChanged(nameof(PmtLengthMm));
+        OnPropertyChanged(nameof(WellRadiusMm));
+        OnPropertyChanged(nameof(WellDepthMm));
+        OnPropertyChanged(nameof(WellLinerThicknessMm));
+        OnPropertyChanged(nameof(WellLinerMaterial));
+        OnPropertyChanged(nameof(CoaxialCoreRadiusMm));
+        OnPropertyChanged(nameof(CoaxialCoreDepthMm));
+        OnPropertyChanged(nameof(CoaxialBoreTipRadiusMm));
+        OnPropertyChanged(nameof(CoaxialBulletRadiusMm));
+        OnPropertyChanged(nameof(CoaxialOuterDeadLayerMm));
+        OnPropertyChanged(nameof(CoaxialInnerDeadLayerMm));
+        OnPropertyChanged(nameof(CoaxialContactPinRadiusMm));
+        OnPropertyChanged(nameof(CoaxialContactPinLengthMm));
+        OnPropertyChanged(nameof(CoaxialCopperCupThicknessMm));
+        OnPropertyChanged(nameof(CoaxialCopperCupLengthMm));
+        OnPropertyChanged(nameof(CoaxialCopperCupBottomMm));
+        OnPropertyChanged(nameof(DetectorXMm));
+        OnPropertyChanged(nameof(DetectorYMm));
+        OnPropertyChanged(nameof(DetectorZMm));
+        OnPropertyChanged(nameof(DetectorTiltThetaDeg));
+        OnPropertyChanged(nameof(DetectorAzimuthPhiDeg));
+        OnPropertyChanged(nameof(CoeffA));
+        OnPropertyChanged(nameof(CoeffB));
+        OnPropertyChanged(nameof(CoeffC));
+        OnPropertyChanged(nameof(ResolutionReadoutText));
+        OnPropertyChanged(nameof(ResolutionFormulaText));
+        OnPropertyChanged(nameof(FwhmKeV662));
+        OnPropertyChanged(nameof(ResolutionPct662));
+        OnPropertyChanged(nameof(McaSummaryBadge));
+    }
+
+    // Restore only this section. Reapplying an entire snapshot would replace the
+    // user's source rows, material editors and environment object selection.
+    internal void RevertDraftDetector(ExperimentSetupSnapshot opening)
+    {
+        if (!IsWorkingCopy || !CanEditParameters) return;
+        bool changedTopology = Topology != opening.Topology;
+        RestoreDetectorFields(opening);
+        if (changedTopology)
+        {
+            _sourceInWell = CanBeInWell && opening.SourceInWell;
+            if (_sourceInWell) _standoffDistanceMm = opening.StandoffDistanceMm;
+        }
+        _materialDropdownWritebackSuppressDepth++;
+        try
+        {
+            InvalidateGeometryWarningCache();
+            NotifyDetectorBrowser();
+            NotifyDetectorFields();
+            OnPropertyChanged(nameof(SelectedDetectorMaterialItem));
+            OnPropertyChanged(nameof(SelectedWindowMaterialItem));
+            OnPropertyChanged(nameof(SelectedWellLinerMaterialItem));
+            OnPropertyChanged(nameof(SelectedOpticalWindowMaterialItem));
+            OnPropertyChanged(nameof(CanBeInWell));
+            OnPropertyChanged(nameof(SourceInWell));
+            OnPropertyChanged(nameof(StandoffLabelText));
+            OnPropertyChanged(nameof(StandoffDistanceMm));
+            OnPropertyChanged(nameof(IsVialExceedingWell));
+            OnPropertyChanged(nameof(VialWellWarningNote));
+            NotifyGeometryChanged();
+        }
+        finally { _materialDropdownWritebackSuppressDepth--; }
+    }
+
     public MainViewModel CreateConfigurationWorkingCopy()
     {
         var copy = new MainViewModel(isWorkingCopy: true);
@@ -944,45 +1054,85 @@ public partial class MainViewModel
         return copy;
     }
 
-    public void CommitConfigurationFromWorkingCopy(MainViewModel workingCopy)
+    public void CommitConfigurationFromWorkingCopy(MainViewModel workingCopy) =>
+        PrepareConfiguration(workingCopy).Commit();
+
+    public PreparedConfiguration PrepareConfiguration(MainViewModel workingCopy)
     {
         ArgumentNullException.ThrowIfNull(workingCopy);
-        _colorSettings.PropertyChanged -= OnColorSettingsPropertyChanged;
-        _colorSettings = workingCopy.ColorSettings.Clone();
-        _colorSettings.PropertyChanged += OnColorSettingsPropertyChanged;
-        OnPropertyChanged(nameof(ColorSettings));
-        _spectrumColors.PropertyChanged -= OnSpectrumColorsPropertyChanged;
-        _spectrumColors = workingCopy.SpectrumColors.Clone();
-        _spectrumColors.PropertyChanged += OnSpectrumColorsPropertyChanged;
-        OnPropertyChanged(nameof(SpectrumColors));
-        ApplyAppAppearance();
-        SpectrumThemeChanged?.Invoke();
-        var normalized = workingCopy.CreateConfigurationWorkingCopy();
-        foreach (var material in normalized.CustomMaterials)
-            if (material.CanNormalize && !material.IsNormalized) material.AutoNormalize();
-        var errors = normalized.ValidateConfiguration();
-        if (errors.Count != 0)
-            throw new ArgumentException("Configuration was not saved: " + string.Join("; ", errors.Select(e => e.Message)), nameof(workingCopy));
-        var snapshot = normalized.CreateConfigurationSnapshot();
-        CommitConfigurationSnapshot(snapshot);
+        // Some editors reject a value without changing the bound property (notably physics).
+        // Their issues would be lost if we validated only the reconstructed snapshot.
+        var issues = workingCopy.ValidateConfiguration(allowMaterialNormalization: true);
+        if (issues.Count != 0) return new([.. issues]);
+        return PrepareValidatedDraft(workingCopy);
     }
+
+    internal PreparedConfiguration PrepareValidatedDraft(MainViewModel workingCopy) =>
+        PrepareCandidate(workingCopy.CreateConfigurationWorkingCopy(), allowGeometryWarnings: false);
 
     public void CommitConfigurationSnapshot(ExperimentSetupSnapshot newSnapshot)
     {
         ArgumentNullException.ThrowIfNull(newSnapshot);
+        var candidate = CreateConfigurationWorkingCopy();
+        candidate.ApplyConfigurationSnapshot(newSnapshot);
+        PrepareCandidate(candidate, allowGeometryWarnings: false).Commit();
+    }
 
-        var currentSnapshot = CreateConfigurationSnapshot();
-        if (!newSnapshot.HasAnyChanges(currentSnapshot))
+    // Accessory fitting and the explicit template warning policy permit an editable
+    // geometry warning. Setup Save and ordinary file loads remain strict.
+    internal void CommitWithGeometryWarnings(MainViewModel verifiedCopy) =>
+        PrepareCandidate(verifiedCopy.CreateConfigurationWorkingCopy(), allowGeometryWarnings: true).Commit();
+
+    internal PreparedConfiguration PrepareCandidate(MainViewModel candidate, bool allowGeometryWarnings)
+    {
+        if (!candidate.IsWorkingCopy || ReferenceEquals(candidate, this))
+            throw new ArgumentException("Preparation requires an isolated working copy.", nameof(candidate));
+        foreach (var material in candidate.CustomMaterials)
+            if (material.CanNormalize && !material.IsNormalized) material.AutoNormalize();
+        var issues = candidate.ValidateConfiguration();
+        if (issues.Count != 0 && allowGeometryWarnings)
         {
-            return;
+            var warnings = candidate.GetGeometryWarningSummary().Messages;
+            issues = issues.Where(i => !warnings.Contains(i.Message)).ToArray();
         }
+        if (issues.Count != 0) return new([.. issues]);
 
-        bool geometryChanged = newSnapshot.HasGeometryChanges(currentSnapshot);
-        bool spectrumChanged = newSnapshot.HasSpectrumAffectingChanges(currentSnapshot);
-        bool physicsChanged = newSnapshot.Physics != currentSnapshot.Physics;
-        bool resolutionChanged = newSnapshot.HasResolutionCoefficientChanges(currentSnapshot);
-        bool linesChanged = newSnapshot.HasExpectedLinesChanges(currentSnapshot);
-        bool roiAnalysisChanged = newSnapshot.RoiBackgroundWidthChannels != currentSnapshot.RoiBackgroundWidthChannels;
+        var before = CreateConfigurationSnapshot();
+        var snapshot = candidate.CreateConfigurationSnapshot();
+        // A working copy has no spectrum, so its time equivalent starts at history zero.
+        // A retained spectrum will instead recompute the increment at the live offset.
+        if (snapshot.BatchIncrementUsesTime && CurrentSpectrum is { } retained &&
+            !snapshot.HasSpectrumAffectingChanges(before))
+        {
+            candidate._totalEvents = Math.Max(1, retained.Clock.HistoriesForDuration(
+                retained.TotalSimulatedHistories, snapshot.RequestedBatchTime));
+            snapshot = candidate.CreateConfigurationSnapshot();
+        }
+        var changes = snapshot.CompareConfiguration(before);
+        // Clone changed palettes without the candidate's event subscriptions.
+        string oldGeometry = JsonSerializer.Serialize(ColorSettings);
+        string oldSpectrum = JsonSerializer.Serialize(SpectrumColors);
+        var geometryColors = JsonSerializer.Serialize(candidate.ColorSettings) != oldGeometry ? candidate.ColorSettings.Clone() : null;
+        var spectrumColors = JsonSerializer.Serialize(candidate.SpectrumColors) != oldSpectrum ? candidate.SpectrumColors.Clone() : null;
+        if (geometryColors != null || spectrumColors != null) changes = changes with { Presentation = true };
+        var impact = new ConfigurationImpact(changes, RetainedResults);
+
+        // Capture the isolated snapshot and palettes, never the caller's mutable draft.
+        return new(impact, snapshot, () =>
+        {
+            if (!CanEditParameters || RetainedResults != impact.Before || before.HasAnyChanges(CreateConfigurationSnapshot()) ||
+                (geometryColors != null && JsonSerializer.Serialize(ColorSettings) != oldGeometry) ||
+                (spectrumColors != null && JsonSerializer.Serialize(SpectrumColors) != oldSpectrum))
+                throw new InvalidOperationException("The experiment changed or is busy. Review the settings again.");
+            if (changes.Sections.Length > 0) ApplyPreparedConfiguration(snapshot, impact);
+            if (geometryColors != null) ColorSettings = geometryColors;
+            if (spectrumColors != null) SpectrumColors = spectrumColors;
+        });
+    }
+
+    private void ApplyPreparedConfiguration(ExperimentSetupSnapshot newSnapshot, ConfigurationImpact impact)
+    {
+        var changes = impact.Changes;
         var selectedRoi = SelectedRoi;
 
         _isApplyingTransaction = true;
@@ -995,44 +1145,36 @@ public partial class MainViewModel
             _isApplyingTransaction = false;
         }
 
-        if (physicsChanged)
-        {
-            _spectrumPhysicsInvalidated = CurrentSpectrum != null;
-            DeleteSharedEngineStatus();
-            ClearTrajectories();
-            NotifyPhysicsSettings();
-            OnPropertyChanged(nameof(IsSpectrumStale));
-            OnPropertyChanged(nameof(CanContinue));
-            StatusText = "Physics changed. Existing spectrum retains its physics metadata; the next acquisition starts a new spectrum.";
-        }
+        if (changes.Physics) InvalidateAppliedPhysics();
 
-        if (spectrumChanged)
+        if (changes.Spectrum)
         {
             InvalidateDetectorSpectrum();
         }
-        else if (resolutionChanged)
+        else if (changes.Resolution)
         {
             OnResolutionCoefficientsChanged();
         }
-        else if (roiAnalysisChanged && _rois.Count > 0)
+        else if (impact.RecalculateRois)
         {
             RecalculateRois();
         }
 
-        if (geometryChanged)
+        if (changes.Geometry)
         {
             GeometryChanged?.Invoke();
         }
 
-        if (linesChanged || spectrumChanged)
+        if (impact.RefreshExpectedLines)
         {
             RefreshExpectedEmissionLines();
             UpdateExpectedLinesMatchingRois();
         }
 
-        if (roiAnalysisChanged && selectedRoi != null && _rois.Contains(selectedRoi))
+        if (changes.RoiBackground && selectedRoi != null && _rois.Contains(selectedRoi))
             SelectedRoi = selectedRoi;
 
+        NotifyAcquisitionState();
         SpectrumDisplayOptionsChanged?.Invoke();
         StatusText = "Experiment configuration committed.";
     }
@@ -1136,70 +1278,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(SourceZMm));
         OnPropertyChanged(nameof(SourceTiltThetaDeg));
         OnPropertyChanged(nameof(SourceAzimuthPhiDeg));
-        OnPropertyChanged(nameof(DetectorCategory));
-        OnPropertyChanged(nameof(CategoryDetectorPresets));
-        OnPropertyChanged(nameof(SelectedPresetIndex));
-        OnPropertyChanged(nameof(BrowserDetectorPreset));
-        OnPropertyChanged(nameof(SelectedDetectorPresetId));
-        OnPropertyChanged(nameof(DetectorSummaryBadge));
-        OnPropertyChanged(nameof(DetectorTechnicalSummary));
-        OnPropertyChanged(nameof(ResolutionValidationMessage));
-        OnPropertyChanged(nameof(ResolutionMinKeV));
-        OnPropertyChanged(nameof(ResolutionMaxKeV));
-        OnPropertyChanged(nameof(CrystalShape));
-        OnPropertyChanged(nameof(IsRectangular));
-        OnPropertyChanged(nameof(WidthMm));
-        OnPropertyChanged(nameof(HeightMm));
-        OnPropertyChanged(nameof(ThicknessMm));
-        OnPropertyChanged(nameof(FrontDeadLayerMm));
-        OnPropertyChanged(nameof(SideDeadLayerMm));
-        OnPropertyChanged(nameof(RearDeadLayerMm));
-        OnPropertyChanged(nameof(Topology));
-        OnPropertyChanged(nameof(IsSolidCylinder));
-        OnPropertyChanged(nameof(IsWellType));
-        OnPropertyChanged(nameof(IsCoaxial));
-        OnPropertyChanged(nameof(IsScintillator));
-        OnPropertyChanged(nameof(ShowScintillatorOpticalControls));
-        OnPropertyChanged(nameof(ShowInactiveDeadLayers));
-        OnPropertyChanged(nameof(DetectorMaterial));
-        OnPropertyChanged(nameof(DetectorRadiusMm));
-        OnPropertyChanged(nameof(DetectorLengthMm));
-        OnPropertyChanged(nameof(DetectorDensityGcm3));
-        OnPropertyChanged(nameof(CasingThicknessMm));
-        OnPropertyChanged(nameof(WindowThicknessMm));
-        OnPropertyChanged(nameof(WindowMaterial));
-        OnPropertyChanged(nameof(ReflectorThicknessMm));
-        OnPropertyChanged(nameof(OpticalWindowThicknessMm));
-        OnPropertyChanged(nameof(EnablePmtBackscatter));
-        OnPropertyChanged(nameof(PmtLengthMm));
-        OnPropertyChanged(nameof(WellRadiusMm));
-        OnPropertyChanged(nameof(WellDepthMm));
-        OnPropertyChanged(nameof(WellLinerThicknessMm));
-        OnPropertyChanged(nameof(WellLinerMaterial));
-        OnPropertyChanged(nameof(CoaxialCoreRadiusMm));
-        OnPropertyChanged(nameof(CoaxialCoreDepthMm));
-        OnPropertyChanged(nameof(CoaxialBoreTipRadiusMm));
-        OnPropertyChanged(nameof(CoaxialBulletRadiusMm));
-        OnPropertyChanged(nameof(CoaxialOuterDeadLayerMm));
-        OnPropertyChanged(nameof(CoaxialInnerDeadLayerMm));
-        OnPropertyChanged(nameof(CoaxialContactPinRadiusMm));
-        OnPropertyChanged(nameof(CoaxialContactPinLengthMm));
-        OnPropertyChanged(nameof(CoaxialCopperCupThicknessMm));
-        OnPropertyChanged(nameof(CoaxialCopperCupLengthMm));
-        OnPropertyChanged(nameof(CoaxialCopperCupBottomMm));
-        OnPropertyChanged(nameof(DetectorXMm));
-        OnPropertyChanged(nameof(DetectorYMm));
-        OnPropertyChanged(nameof(DetectorZMm));
-        OnPropertyChanged(nameof(DetectorTiltThetaDeg));
-        OnPropertyChanged(nameof(DetectorAzimuthPhiDeg));
-        OnPropertyChanged(nameof(CoeffA));
-        OnPropertyChanged(nameof(CoeffB));
-        OnPropertyChanged(nameof(CoeffC));
-        OnPropertyChanged(nameof(ResolutionReadoutText));
-        OnPropertyChanged(nameof(ResolutionFormulaText));
-        OnPropertyChanged(nameof(FwhmKeV662));
-        OnPropertyChanged(nameof(ResolutionPct662));
-        OnPropertyChanged(nameof(McaSummaryBadge));
+        NotifyDetectorFields();
         OnPropertyChanged(nameof(ShieldEnclosureMode));
         OnPropertyChanged(nameof(SurroundingsMode));
         OnPropertyChanged(nameof(SelectedShieldEnclosureIndex));

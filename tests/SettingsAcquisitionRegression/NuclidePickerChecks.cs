@@ -205,15 +205,15 @@ internal static class NuclidePickerChecks
         Require(!clearBtn.IsVisible, "Clear search button should be hidden when search text is empty.");
         Require(pickerList.SelectedItem is NuclidePickerEntry { IsHeader: false } initEntry && initEntry.Nuclide!.Id == "Cs137",
             $"Expected initial NuclidePickerList item Cs137, got {pickerList.SelectedItem}.");
-        Require(addBtn.Content?.ToString() == "+ Add Cs-137",
-            $"Expected dynamic CTA button '+ Add Cs-137', got '{addBtn.Content}'.");
+        Require(addBtn.Content?.ToString() == "Add Cs-137 to mixture",
+            $"Expected a mixture action for Cs-137, got '{addBtn.Content}'.");
 
         searchBox.Text = "Au-198";
         Dispatcher.UIThread.RunJobs();
         dialog.RefreshValidation();
         Require(clearBtn.IsVisible &&
                 pickerList.SelectedItem is NuclidePickerEntry { Nuclide.Id: "Au198" } &&
-                addBtn.Content?.ToString() == "+ Add Au-198" &&
+                addBtn.Content?.ToString() == "Add Au-198 to mixture" &&
                 saveBtn.IsEnabled,
             "Typing in NuclideSearchBox did not narrow NuclidePickerList cleanly or caused validation error.");
 
@@ -233,8 +233,8 @@ internal static class NuclidePickerChecks
         var na24Entry = dialog.WorkingViewModel.FilteredNuclidePickerEntries.First(e => !e.IsHeader && e.Nuclide!.Id == "Na24");
         dialog.WorkingViewModel.SelectedNuclidePickerEntry = na24Entry;
         Dispatcher.UIThread.RunJobs();
-        Require(addBtn.Content?.ToString() == "+ Add Na-24",
-            $"Expected CTA button '+ Add Na-24', got '{addBtn.Content}'.");
+        Require(addBtn.Content?.ToString() == "Add Na-24 to mixture",
+            $"Expected a mixture action for Na-24, got '{addBtn.Content}'.");
         Invoke(dialog, "OnAddNuclideToCocktailClicked");
         Dispatcher.UIThread.RunJobs();
         Require(dialog.WorkingViewModel.ActiveNuclides.Any(s => s.Nuclide.Id == "Na24"),
@@ -344,7 +344,7 @@ internal static class NuclidePickerChecks
                 dialog.WorkingViewModel.SelectedNuclide.Id == "Am241",
             "Re-adding Am-241 after emptying Active Nuclides must sync SelectedNuclide, hide empty notice, and re-enable Save.");
 
-        dialog.Close();
+        Invoke(dialog, "OnCancelClicked");
         Console.WriteLine("PASS standardized radionuclide library metadata, category/search picker, and Source UI integration.");
     }
 }

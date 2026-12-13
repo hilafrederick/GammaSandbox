@@ -92,6 +92,39 @@ Require(SourceModel.Signature(flatRestored.CreateSimulationConfig()) != uniformS
     "Corrected continuum must have a different acquisition source signature");
 Console.WriteLine("PASS flat continuum density, preserved boundaries, settings persistence and historical source identity.");
 
+var paste = new MainViewModel();
+paste.ApplyDiscreteLinesPresetById(EquilibriumPhotonLibrary.Thorium.Id);
+var evaluated = paste.CurrentPhotonSource;
+var referenceLines = paste.DiscreteLines.ToArray();
+double initialAxis = paste.MaxEnergyKeV;
+foreach (string malformed in new[] { "9000, 1\n9001, bad", "NaN,1", "1000,Infinity", "-1,2", "1000,0", "10,,label", "1.7e308,1", "# empty" })
+{
+    paste.DiscreteLinesTextInput = malformed;
+    paste.ApplyDiscreteLinesFromText();
+    Require(paste.DiscreteLines.SequenceEqual(referenceLines) && paste.CurrentPhotonSource == evaluated &&
+        paste.MaxEnergyKeV == initialAxis, "Rejected lines changed the evaluated list or maximum: " + malformed);
+}
+paste.FormatDiscreteLinesAsText();
+paste.ApplyDiscreteLinesFromText();
+Require(paste.CurrentPhotonSource == evaluated && paste.IsParentPhotonNormalization, "Formatting changed evaluated yields or energies");
+paste.SelectedEmissionMode = SourceEmissionMode.HistogramSpectrum;
+var referenceBins = paste.SpectrumBins.ToArray();
+initialAxis = paste.MaxEnergyKeV;
+foreach (string malformed in new[] { "0,9000,1\n10,9,3", "2,3,-1", "-10,10,1", "0,10,NaN", "0,10,0", "0,,10,2", "3,4,2,extra" })
+{
+    paste.SpectrumBinsTextInput = malformed;
+    paste.ApplySpectrumBinsFromText();
+    Require(paste.SpectrumBins.SequenceEqual(referenceBins) && paste.MaxEnergyKeV == initialAxis,
+        "Rejected bins changed the existing rows or maximum: " + malformed);
+}
+paste.SpectrumBinsTextInput = "0, 1.23456789, 0.00012345678\n1.23456789, 5, 0";
+paste.ApplySpectrumBinsFromText();
+paste.ApplySpectrumBinsFromText();
+Require(paste.SpectrumBins.Count == 2 && paste.SpectrumBins[0].EMaxKeV == 1.23456789 &&
+    paste.SpectrumBins[0].Weight == 0.00012345678 && paste.SpectrumBins[1].Weight == 0,
+    "Round-tripping bins lost precision or zero-weight rows");
+Console.WriteLine("PASS all-or-nothing line/bin paste, malformed bounds, zero totals, precise evaluated yields and bin round trip.");
+
 if (args.Contains("--native"))
 {
     using var service = new Geant4SimulationService();

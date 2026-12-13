@@ -8,6 +8,18 @@ The 3D workspace now separates tracing, event navigation and camera actions. Pro
 
 A unified workspace with a split mode remains a reasonable future option if simultaneous inspection becomes a frequent workflow. Implement it by hosting the existing renderer instances in a layout container, retaining camera state and shared configuration. Avoid introducing independent geometry or appearance copies for each pane. This change does not add a split view.
 
+## Inspecting recorded events in 3D
+
+Set **Histories** to the number of independent histories to simulate. **Trace new (F5)** replaces existing events after review and a successful run. **Append** keeps the current events and adds a batch. Appended events receive consecutive display IDs after the highest retained ID. Track and parent IDs are local to each event. **Stop** cancels the pending trace and leaves the previous events available. **Clear tracks** removes the recorded events after review.
+
+The count reports recorded events. **Interacting only** includes events with positive recorded energy deposition in the detector. The count then shows how many events match. **All Events (Overlaid)** summarizes just those events, including event zero if it matches. Use **Previous**, **Next** or the event picker to inspect one event. Navigation wraps through the overlay. If nothing matches, the picker is disabled and **Reset filters** restores the list.
+
+Open **Event details** in the toolbar or under **View → 3D**. In the overlay, **Inspect first event** opens the first matching event. In an individual event, select a track with the pointer or arrow keys. The highlighted path has a contrasting outline. The list shows the recorded points in order, including the initial point when supplied. A dash marks a missing process or volume. The worker records the volume at the end of a step and the energy deposited over that step. Deposits outside the detector can appear in the list. The event total is the recorded detector deposit.
+
+**Particles** and **View → 3D → Particle filters** provide keyboard access to all six legend switches. Hidden tracks remain inspectable. **Reset filters** restores every particle type, hit markers and source points, leaving camera and environment visibility alone. **Show environment** controls the drawing of the enclosure, room and custom objects.
+
+The 3D simulation runs independently of the MCA acquisition. A displayed event cannot be linked to a particular spectrum count. Returning to MCA after a trace preserves the spectrum, pending target and checkpoint.
+
 ## Camera and interaction
 
 - The camera uses an analytic orthonormal frame derived from yaw and elevation. Its up vector remains defined at both poles; Top and Bottom look exactly along Z.
@@ -24,7 +36,15 @@ A unified workspace with a split mode remains a reasonable future option if simu
 - Color edits preview immediately. Apply commits; Cancel, Escape and window close restore the original color. Cancelling from a named preset also restores its identity.
 - Invalid hex values and non-finite widths cannot enter renderer settings. Preset application refreshes all bindings with one aggregate notification instead of one notification per property.
 - Replacing appearance settings unsubscribes the old settings object. Setup continues to clone settings for buffered editing and commit them with the configuration.
-- The compact setup schematic suppresses status/legend overlays and navigation text. Its 3D counterpart suppresses event HUD text and particle legends.
+- The compact Setup schematic puts navigation below the canvas and details in **Parts**. Its 3D counterpart suppresses event HUD text and particle legends.
+
+## Inspecting a component in 2D
+
+Use **View → 2D → Parts** and the arrow keys to select a component. The list shows physical dimensions, materials and the relevant coordinate frame. Source offsets are relative to the detector. Detector placement and custom object coordinates use the world frame. A dashed outline marks the selected component's extent in the schematic. Custom objects retain their section or projected outline and clash highlighting.
+
+The dock and View menu share four Fit commands. **Fit all** includes visible surroundings. **Fit detector** frames the assembly. **Fit source** on a composite foil and **Fit selected** on a thin layer show a central section so both interfaces can be inspected at the same scale on both axes. The lateral edges may be outside the viewport. **Reset view** restores the default camera. Setup's 2D preview has its own camera and layer choices.
+
+**Layers** controls dimensions, labels, material names, grid and environment outlines. When space is tight, selected dimensions take priority and the full values remain in Parts. Hiding a layer leaves the experiment unchanged. **Locate** can reveal a hidden outline and frame an identified problem. **Edit** opens the corresponding Setup control, using the object ID for custom objects and the preset selector for a fixed foil. Cancel returns to the same selection and framing. A warning with only a known section opens that section. The X–Z schematic does not estimate collision points or measure arbitrary distances.
 
 ## Physical geometry
 
@@ -44,7 +64,7 @@ The renderers still contain separate detector surface construction code. A longe
 
 ## True-scale micro navigation and light personas
 
-The schematic zoom range is 0.04–5000× in both the main workspace and setup preview. Wheel deltas support fractional input; geometry remains anchored under the cursor across multiple wheel events before repaint. Native dimensions and foil geometry are unchanged. The former display-only foil enlargement is removed. Deep views show a physical metric grid, an adaptive µm/mm/m scale bar, and fixed-size foil labels/calipers. Room and shield hatching are clipped before generating hatch lines, bounding work by the viewport at high magnification.
+Both schematic views zoom up to 5000×. The usual 0.04× minimum decreases when necessary to fit large surroundings. Wheel deltas support fractional input and geometry remains anchored under the cursor across multiple wheel events before repaint. Native dimensions and foil geometry are unchanged. Deep views show a physical metric grid, an adaptive µm/mm/m scale bar, and fixed-size foil labels and calipers. Room and shield hatching are clipped before generating hatch lines, bounding work by the viewport at high magnification.
 
 The light theme labels now include Technical Manuscript (Drafting Light), Laboratory Cleanroom (Cool Ice), Academic Monograph (Warm Vellum), and Monochrome Print (High-Contrast), plus Technical Drafting (Blue Ink). Existing enum values and stored selection IDs remain stable. Warm paper uses charcoal annotation text; print mode normalizes every viewport brush and uses grayscale font antialiasing, including fixed material cues and orientation axes. Custom width edits preserve print rendering style.
 

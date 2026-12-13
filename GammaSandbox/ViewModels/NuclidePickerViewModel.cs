@@ -241,8 +241,8 @@ namespace GammaSandbox.ViewModels
 
         public string AddSelectedNuclideButtonText =>
             SelectedNuclidePickerEntry is { IsHeader: false } entry
-                ? $"+ Add {entry.Name}"
-                : "+ Add Nuclide";
+                ? $"Add {entry.Name} to mixture"
+                : "Add to mixture";
 
         public string SelectedNuclideActionHint =>
             SelectedNuclidePickerEntry is { IsHeader: false } entry

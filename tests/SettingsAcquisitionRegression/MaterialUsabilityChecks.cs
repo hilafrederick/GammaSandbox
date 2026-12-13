@@ -20,7 +20,7 @@ internal static class MaterialUsabilityChecks
         var live = new MainViewModel();
         string original = Config(live);
         var dialog = new ExperimentSetupDialog(live, SetupSection.Materials)
-        { ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Position = new PixelPoint(-20_000, -20_000) };
+        { Width = 1140, Height = 740, ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Position = new PixelPoint(-20_000, -20_000) };
         dialog.Show();
         Dispatcher.UIThread.RunJobs();
         Require(dialog.FindControl<Border>("MaterialLibrarySection")!.Child is Grid && !dialog.FindControl<TabItem>("MaterialsTab")!.GetLogicalDescendants().OfType<Expander>().Any(), "Material library is still collapsible");

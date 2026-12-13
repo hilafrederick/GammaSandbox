@@ -127,6 +127,15 @@
                 <Border x:Name="CameraDivider" Classes="hud-dock-divider"/>
             </StackPanel>
 
+            <StackPanel x:Name="SchematicControls" Orientation="Horizontal" Spacing="2" IsVisible="False">
+                <Button x:Name="BtnFit" Classes="hud-dock-btn" Content="Fit ▴" AutomationProperties.Name="Fit schematic">
+                    <Button.Flyout><MenuFlyout Placement="Top"/></Button.Flyout>
+                </Button>
+                <Button x:Name="BtnLayers" Classes="hud-dock-btn" Content="Layers ▴" AutomationProperties.Name="Schematic layers">
+                    <Button.Flyout><MenuFlyout Placement="Top"/></Button.Flyout>
+                </Button>
+                <Border Classes="hud-dock-divider"/>
+            </StackPanel>
             <!-- Unified Core Actions (identical slot & order in both 3D and 2D) -->
             <Button x:Name="BtnResetView"
                     Classes="hud-dock-btn"

@@ -30,13 +30,15 @@
 
         <!-- Avalonia ColorView (Interactive 2D Spectrum & Gradient Map) -->
         <Border Grid.Row="1" Background="{DynamicResource SectionCardBackground}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10">
-            <ColorView x:Name="PickerColorView"
-                       IsAlphaEnabled="False"
-                       IsAlphaVisible="False"
-                       IsColorSpectrumVisible="True"
-                       IsColorPaletteVisible="True"
-                       IsColorComponentsVisible="True"
-                       ColorSpectrumShape="Box"/>
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <ColorView x:Name="PickerColorView"
+                           IsAlphaEnabled="False"
+                           IsAlphaVisible="False"
+                           IsColorSpectrumVisible="True"
+                           IsColorPaletteVisible="True"
+                           IsColorComponentsVisible="True"
+                           ColorSpectrumShape="Box"/>
+            </ScrollViewer>
         </Border>
 
         <!-- Actions -->

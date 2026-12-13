@@ -77,8 +77,13 @@ foreach (var mode in Enum.GetValues<SourceEmissionMode>())
     foreach (var batch in new[] { Create(mode, 1000, 100), Create(mode, 1, 0) })
         queue.GetType().GetMethod("Enqueue")!.Invoke(queue, new[] { Activator.CreateInstance(itemType, new object?[] { batch, null }) });
     var tick = typeof(MainViewModel).GetMethod("DrainStreamTick", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    stream.IsContinuousAcquiring = true;
     tick.Invoke(stream, new object[] { 0.001 });
     Require(stream.CurrentSpectrum!.TotalScoredEvents is > 0 and < 100, "Paced streaming did not partially drain the batch");
+    var partial = stream.AcquisitionState;
+    Require(partial.NextAction == AcquisitionAction.Stop && partial.NextTargetHistories == null &&
+        partial.RetainedHistories == stream.CurrentSpectrum.TotalSimulatedHistories && partial.ScoredHits == stream.CurrentSpectrum.TotalScoredEvents,
+        "Stream projection included queued histories or offered a bounded action");
     Near(stream.CurrentSpectrum.LiveTimeSeconds, stream.CurrentSpectrum.TotalSimulatedHistories / rate,
         "Partial streaming effective live time is wrong");
     stream.SelectedPlaybackRate = "Uncapped";
@@ -86,6 +91,9 @@ foreach (var mode in Enum.GetValues<SourceEmissionMode>())
     Require(stream.CurrentSpectrum.TotalSimulatedHistories == 1001 && stream.CurrentSpectrum.RawCounts.Sum() == 100,
         "Streaming lost histories or counts");
     Near(stream.CurrentSpectrum.LiveTimeSeconds, 1001 / rate, "Streaming live time did not accumulate");
+    stream.IsContinuousAcquiring = false;
+    Require(stream.AcquisitionState is { RetainedHistories: 1001, ScoredHits: 100, NextAction: AcquisitionAction.Add },
+        "Stopped stream did not project the fully drained result");
     stream.ClearSpectrum();
     stream.UpdateRoiSeedingForCurrentMode();
     Require(!stream.HasRois && stream.SelectedRoi == null, "Clear re-seeded empty ROIs");
@@ -374,6 +382,8 @@ foreach (var mode in Enum.GetValues<SourceEmissionMode>())
 vm = new MainViewModel { SelectedEmissionMode = SourceEmissionMode.DiscreteLines, EffectiveEmissionRate = 1234 };
 vm.BatchLiveTimeSeconds = 1.25;
 Require(vm.TotalEvents == 1542, "Time increment did not use Math.Round to whole histories");
+Require(vm.AcquisitionState is { RequestedSeconds: 1.25, RequestedHistories: 1542, NextTargetHistories: 1542 },
+    "Projection lost requested time or rounded histories");
 Near(vm.BatchLiveTimeSeconds, 1542.0 / 1234, "Time did not reflect its representable history increment");
 vm.TotalEvents = 2468;
 Near(vm.BatchLiveTimeSeconds, 2, "History edit did not update time");
@@ -384,6 +394,28 @@ Require(vm.TotalEvents == 1, "Minimum batch increment must remain one history");
 vm.SelectedEmissionMode = SourceEmissionMode.RadioactiveDecay;
 vm.BatchLiveTimeSeconds = 0.01;
 Require(vm.TotalEvents == (long)Math.Round(vm.AcquisitionEmissionRate * 0.01), "Decay time increment ignored total activity");
+
+var finite = new MainViewModel { Channels = 64, MaxEnergyKeV = 1000 };
+finite.ActiveNuclides[0].ActivityKBq = 4e-7;
+var clock = finite.ActiveAcquisitionClock;
+var retained = new McaSpectrum(Result(30_000, 100), 0, 0, 0, acquisitionClock: clock);
+typeof(MainViewModel).GetProperty(nameof(finite.CurrentSpectrum))!.SetValue(finite, retained);
+finite.BatchLiveTimeSeconds = 10_000_000;
+long equivalent = clock.HistoriesForDuration(30_000, 10_000_000);
+Require(equivalent != clock.HistoriesForDuration(0, 10_000_000) &&
+    finite.AcquisitionState is { NextAction: AcquisitionAction.Add, RequestedSeconds: 10_000_000 } plan &&
+    plan.RequestedHistories == equivalent && plan.NextTargetHistories == 30_000 + equivalent,
+    "Time request must use the evolving acquisition clock at the retained count");
+var sameTime = finite.PrepareConfiguration(finite.CreateConfigurationWorkingCopy());
+Require(sameTime.Impact?.Effect == ConfigurationEffect.Unchanged, "Time-equivalent working copy fabricated a new request");
+finite.TotalEvents = clock.MaximumHistories;
+var blocked = finite.AcquisitionState;
+Require(blocked.NextAction == AcquisitionAction.Blocked && blocked.NextTargetHistories == null && blocked.BlockedReason != null,
+    "Over-inventory projection offered a new target");
+finite.RunSimulationAsync().GetAwaiter().GetResult();
+Require(finite.StatusText == blocked.BlockedReason && ReferenceEquals(finite.CurrentSpectrum, retained),
+    "Actual command disagreed with the inventory block");
+finite.DisposeSimulationService();
 
 var mixture = new List<SourceNuclideItem> {
     new(RadionuclideLibrary.GetById("Cs-137")!, 10),

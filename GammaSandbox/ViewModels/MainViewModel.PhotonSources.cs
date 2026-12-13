@@ -44,11 +44,11 @@ public partial class MainViewModel
         get
         {
             var d = _photonPresetId == null ? null : EquilibriumPhotonLibrary.Find(_photonPresetId);
-            return d == null ? "Custom photon weights. Set the emitted photon rate in Execution settings." :
+            return d == null ? $"Relative weights · {EffectiveEmissionRate:G8} photons/s. Set the direct rate in Acquisition & MCA." :
                 $"{d.SelectedYield:G8} selected photons per parent-equivalent decay. " +
                 (IsParentPhotonNormalization ? $"{PhotonParentActivityKBq:G6} kBq before cooling → {EffectiveEmissionRate:G8} photons/s at acquisition start. " :
                     $"Direct rate: {EffectiveEmissionRate:G8} photons/s. ") +
-                "One independent photon per history; omitted emissions, source betas, cascade summing and random pileup are excluded.";
+                "The model excludes omitted emissions, source betas, cascade summing and random pileup.";
         }
     }
 
@@ -86,6 +86,8 @@ public partial class MainViewModel
                 OnPropertyChanged(nameof(SelectedDiscretePresetIndex));
             }
         }
+        if (_photonPresetId == null && _selectedDiscretePresetIndex >= 0)
+            SelectedDiscretePresetIndex = -1;
         FormatDiscreteLinesAsText();
         NotifyPhotonSettingsChanged();
         UpdateRoiSeedingForCurrentMode();

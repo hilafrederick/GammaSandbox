@@ -211,8 +211,8 @@ if errorlevel 1 (
     echo [ERROR] dotnet publish failed!
     exit /b 1
 )
-:: Verify CompileAvaloniaXaml patched the staged assembly before packing the installer.
-powershell -NoProfile -Command "$b=[IO.File]::ReadAllBytes('%STAGING_DIR%\GammaSandbox.dll'); $s=[Text.Encoding]::ASCII.GetString($b); if (-not ($s.Contains('CompiledAvaloniaXaml') -and $s.Contains('!XamlLoader') -and $s.Contains('!AvaloniaResources'))) { Write-Error 'Missing CompiledAvaloniaXaml or !AvaloniaResources in staged GammaSandbox.dll'; exit 1 }"
+:: Keep the literal XAML marker names out of cmd's delayed variable expansion.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%BUILD_DIR%\verify-avalonia-xaml.ps1" -AssemblyPath "%STAGING_DIR%\GammaSandbox.dll"
 if errorlevel 1 (
     echo [ERROR] Avalonia XAML compilation verification failed for %STAGING_DIR%\GammaSandbox.dll!
     exit /b 1

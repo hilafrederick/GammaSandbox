@@ -1,0 +1,33 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="GammaSandbox.Views.ResultReviewDialog"
+        Title="Review changes" Width="580" MinWidth="560" MaxHeight="520"
+        SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False" CanResize="False" Background="{DynamicResource AppDialogBackground}">
+    <Border Padding="20" Background="{DynamicResource AppDialogBackground}">
+        <Grid RowDefinitions="Auto,*,Auto,Auto">
+            <TextBlock x:Name="Heading" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"
+                       MaxLines="3" TextTrimming="CharacterEllipsis"/>
+            <ScrollViewer Grid.Row="1" Margin="0,16,0,0" MaxHeight="260" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="12">
+                    <Border Background="{DynamicResource DialogSectionBackground}" CornerRadius="6" Padding="12">
+                        <TextBlock x:Name="Consequence" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                    </Border>
+                    <TextBlock x:Name="Details" FontSize="13" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="ExportHint" FontSize="12" Foreground="{DynamicResource AppTextMuted}" TextWrapping="Wrap"
+                               Text="Exports save analysis results only. They cannot restore continuation or recorded events."/>
+                </StackPanel>
+            </ScrollViewer>
+            <TextBlock Grid.Row="2" x:Name="ReviewStatus" Margin="0,12,0,0" IsVisible="False" MaxLines="3"
+                       TextWrapping="Wrap" TextTrimming="CharacterEllipsis" FontSize="13"/>
+            <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,20,0,0">
+                <Button x:Name="ExportButton" Content="Export results…" Padding="12,7">
+                    <Button.Flyout><MenuFlyout/></Button.Flyout>
+                </Button>
+                <Button Grid.Column="1" x:Name="BackButton" IsCancel="True" Padding="12,7" Click="OnBack"/>
+                <Button Grid.Column="2" x:Name="ConfirmButton" FontWeight="SemiBold" Padding="12,7"
+                        Background="#B91C1C" Foreground="White" Click="OnConfirm"/>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

@@ -19,7 +19,7 @@ using GammaSandbox.Views;
 
 namespace ExperimentSetupTransactionalRegression;
 
-internal static class SetupTemplateUiRegression
+internal static partial class SetupTemplateUiRegression
 {
     internal static void Run()
     {
@@ -32,6 +32,7 @@ internal static class SetupTemplateUiRegression
         CheckSharedLibraryTemplates();
         CheckSharedFileOpening();
         CheckMainWindowFileMenuAndPickerHelpers();
+        RunWorkflow();
         Console.WriteLine("SetupTemplateUiRegression passed.");
     }
 
@@ -48,7 +49,7 @@ internal static class SetupTemplateUiRegression
         var dialog = new ExperimentSetupDialog(liveVm, SetupSection.Environment);
         try
         {
-            dialog.Show();
+            GuiBaselineCapture.ShowOffscreen(dialog, new Size(1280, 840));
             Dispatcher.UIThread.RunJobs();
             var selector = dialog.FindControl<ComboBox>("EnvironmentPresetComboBox")!;
             var presets = selector.Items.OfType<EnvironmentPreset>().ToArray();
@@ -59,20 +60,27 @@ internal static class SetupTemplateUiRegression
                     && selector.GetLogicalAncestors().OfType<TabItem>().Any(tab => tab.Name == "EnvironmentTab"),
                 "The Environment tab must expose four enclosures in UI order and four accessory choices");
             var templatesBar = dialog.FindControl<Border>("UserTemplatesBar")!;
-            Require(templatesBar.Child is Grid { RowDefinitions.Count: 2 } && dialog.FindControl<ItemsControl>("MeasurementStartersList") == null,
-                "User Templates must have two rows and no duplicate environment presets");
+            Require(templatesBar.Child is Grid { RowDefinitions.Count: 1 } && dialog.FindControl<ItemsControl>("MeasurementStartersList") == null,
+                "User Templates must have one row and no duplicate environment presets");
 
+            void Select(ComboBox box, int index)
+            {
+                if (box.SelectedIndex == index) return;
+                box.SelectedIndex = index;
+                ResultReviewRegression.Respond(dialog, true);
+                Require(box.SelectedIndex == index, "Reviewed environment selection was not restored");
+            }
             var service = new SetupTemplateService();
             var vm = dialog.WorkingViewModel;
             var choices = new[] { (Selector: selector, Index: 2, Template: presets[2].Template!) }
                 .Concat(options.Skip(1).Select((option, index) => (Selector: accessories, Index: index + 1, Template: option.Template!)));
             foreach (var (picker, index, starter) in choices)
             {
-                accessories.SelectedIndex = 0;
-                selector.SelectedIndex = 0;
+                Select(accessories, 0);
+                Select(selector, 0);
                 vm.StandoffDistanceMm = 0.5;
                 var before = vm.ExportSetupTemplate(SetupTemplateScope.FullSetup, "Before apply");
-                picker.SelectedIndex = index;
+                Select(picker, index);
                 Dispatcher.UIThread.RunJobs();
                 string status = dialog.FindControl<TextBlock>("ValidationStatus")!.Text!;
                 Require(dialog.FindControl<Button>("SaveButton")!.IsEnabled, $"{starter.Name} must produce a valid setup: {status}");
@@ -106,20 +114,21 @@ internal static class SetupTemplateUiRegression
             Require(!liveVm.CreateConfigurationSnapshot().HasAnyChanges(vm.CreateConfigurationSnapshot()),
                 "Saving must commit the fitted geometry and any standoff adjustment together");
 
-            accessories.SelectedIndex = 1;
+            Select(accessories, 1);
             var aperture = dialog.FindControl<CheckBox>("NarrowBeamApertureCheckBox")!;
             double beforeAperture = vm.StandoffDistanceMm;
             aperture.IsChecked = true;
             aperture.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ResultReviewRegression.Respond(dialog, true);
             Require(vm.NarrowBeamApertureEnabled && vm.StandoffDistanceMm > beforeAperture,
                 "The narrow-beam option must fit its aperture and increase standoff when necessary");
             const int caveIndex = 2;
             foreach (int destination in new[] { 0, 1, 3 })
             {
-                selector.SelectedIndex = caveIndex;
+                Select(selector, caveIndex);
                 Require(vm.EnvironmentCustomObjects.Count(obj => !obj.IsAccessoryObject) >= 18,
                     "Selecting the brick cave must install its fitted bricks around the accessory");
-                selector.SelectedIndex = destination;
+                Select(selector, destination);
                 var expectedPreset = presets[destination];
                 Require(vm.EnvironmentPresetId == expectedPreset.Id && vm.NarrowBeamApertureEnabled
                         && vm.EnvironmentCustomObjects.Count == 2 && vm.EnvironmentCustomObjects.All(obj => obj.IsAccessoryObject)
@@ -130,7 +139,7 @@ internal static class SetupTemplateUiRegression
         }
         finally
         {
-            dialog.Close();
+            Click(dialog, "CancelButton");
         }
     }
 
@@ -259,6 +268,8 @@ internal static class SetupTemplateUiRegression
         try
         {
             var vm = (MainViewModel)window.DataContext!;
+            vm.StopEngineWarmupAsync().GetAwaiter().GetResult();
+            GuiBaselineCapture.ShowOffscreen(window, new(1200, 700));
             ConfigureEnvironmentSetupTarget(vm, "hpge-bulletized", "cylinder_vial", tilt: 53);
             var workspaceMaterial = vm.CustomMaterials.First().Clone();
             workspaceMaterial.Id = "measurement_menu_material";
@@ -267,7 +278,7 @@ internal static class SetupTemplateUiRegression
 
             var menu = window.FindControl<MenuItem>("EnvironmentPresetsMenuItem")!;
             var accessoryMenu = window.FindControl<MenuItem>("EnvironmentAccessoriesMenuItem")!;
-            Require(Equals(menu.Header, "_Enclosure Presets") && menu.GetLogicalParent() is MenuItem { Header: "_Environment" }
+            Require(Equals(menu.Header, "_Enclosure") && menu.GetLogicalParent() is MenuItem { Header: "_Environment" }
                     && ReferenceEquals(menu.GetLogicalParent(), accessoryMenu.GetLogicalParent())
                     && window.FindControl<MenuItem>("MeasurementStartersMenuItem") == null,
                 "The Environment menu must present separate sibling submenus");
@@ -292,6 +303,13 @@ internal static class SetupTemplateUiRegression
                 var before = vm.ExportSetupTemplate(SetupTemplateScope.FullSetup, "Before apply");
                 item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 Dispatcher.UIThread.RunJobs();
+                if (window.OwnedWindows.Any())
+                {
+                    Require(vm.StandoffDistanceMm == 0.5 &&
+                        ResultReviewRegression.Review(window).FindControl<TextBlock>("Details")!.Text!.Contains("Source standoff"),
+                        "A fitted displacement must be disclosed before publishing the accessory");
+                    ResultReviewRegression.Respond(window, true);
+                }
                 CheckEnvironmentApply(starter, before, vm, vm.StatusText);
                 Require(vm.CustomMaterials.Any(material => material.Id == workspaceMaterial.Id),
                     $"The {starter.Name} menu action must preserve workspace materials");
@@ -614,17 +632,15 @@ internal static class SetupTemplateUiRegression
             // Verify CanEditParameters == false disables template actions and rejects applies.
             var applyBtn = dialog.FindControl<Button>("ApplyUserTemplateButton")!;
             var saveTplBtn = dialog.FindControl<Button>("SaveUserTemplateButton")!;
-            var renameBtn = dialog.FindControl<Button>("RenameUserTemplateButton")!;
-            var deleteBtn = dialog.FindControl<Button>("DeleteUserTemplateButton")!;
             var userTemplatesBar = dialog.FindControl<Border>("UserTemplatesBar")!;
 
-            Require(userTemplatesBar.IsEnabled && saveTplBtn.IsEnabled && applyBtn.IsEnabled && renameBtn.IsEnabled && deleteBtn.IsEnabled,
+            Require(userTemplatesBar.IsEnabled && saveTplBtn.IsEnabled && applyBtn.IsEnabled,
                 "Header User Templates controls must be enabled when idle with a selected template");
 
             liveVm.IsRunning = true;
             Require(!dialog.WorkingViewModel.CanEditParameters,
                 "WorkingViewModel.CanEditParameters must mirror liveVm.IsRunning == true");
-            Require(!userTemplatesBar.IsEnabled && !saveTplBtn.IsEnabled && !applyBtn.IsEnabled && !renameBtn.IsEnabled && !deleteBtn.IsEnabled,
+            Require(!userTemplatesBar.IsEnabled && !saveTplBtn.IsEnabled && !applyBtn.IsEnabled,
                 "Header User Templates controls must disable while simulation is running");
 
             double beforeLockedRadius = dialog.WorkingViewModel.DetectorRadiusMm;
@@ -678,6 +694,7 @@ internal static class SetupTemplateUiRegression
             string malformedPath = Path.Combine(root, "second", "broken.json");
             File.WriteAllText(malformedPath, "{ broken");
             dialog.Show();
+            WaitUntil(() => !dialog.ScanningLibrary, "Open must scan the library");
             var options = dialog.FindControl<ComboBox>("UserTemplatesComboBox")!;
             var labels = options.Items.Select(option => option!.ToString()!).ToArray();
             Require(labels.Length == 2 && labels.Any(s => s.Contains(Path.GetRelativePath(root, firstPath))) &&
@@ -689,9 +706,13 @@ internal static class SetupTemplateUiRegression
 
             var chooser = dialog.RefreshUserTemplates(secondPath);
             var second = chooser.Single(t => t.FilePath == secondPath);
-            InvokePrivateHandler(dialog, "OnRefreshUserTemplatesClicked");
+            var manager = OpenManager(dialog);
+            Click(manager, "RefreshLibrary");
+            WaitUntil(() => !dialog.ScanningLibrary, "Manager refresh");
+            Click(manager, "CloseButton");
             Require(dialog.GetSelectedUserTemplate()?.FilePath == secondPath, "Refresh must retain the selected duplicate by path");
-            InvokePrivateHandler(dialog, "OnApplyUserTemplateClicked");
+            Click(dialog, "ApplyUserTemplateButton");
+            ResultReviewRegression.Respond(dialog, true);
             Require(donor.DetectorRadiusMm == 42.75, "Apply must read the selected second file");
             string exportedJson = dialog.ExportLibraryTemplate(dialog.GetSelectedUserTemplate()!);
             Require(JsonNode.DeepEquals(handEdited, JsonNode.Parse(exportedJson)),
@@ -703,8 +724,9 @@ internal static class SetupTemplateUiRegression
                     exported.CustomMaterials.Single().Id == windowMaterial.Id,
                 "Export must use the selected second file and preserve its metadata and bundled material");
 
-            InvokePrivateHandler(dialog, "OnRenameUserTemplateClicked");
-            var renamePrompt = dialog.OwnedWindows.Single(window => window.Title == "Rename User Template");
+            manager = OpenManager(dialog);
+            Click(manager, "RenameUserTemplateButton");
+            var renamePrompt = manager.OwnedWindows.Single(window => window.Title == "Rename User Template");
             var metadataFields = ((Control)renamePrompt.Content!).GetLogicalDescendants().OfType<TextBox>().ToArray();
             Require(metadataFields.Select(field => field.Text).SequenceEqual(
                     new[] { "Shared detector", "Crystal dimensions", "Ada Chen", "nai, bench" }),
@@ -713,7 +735,8 @@ internal static class SetupTemplateUiRegression
             metadataFields[1].Text = "Hand-edited dimensions";
             metadataFields[2].Text = "Lee Tran";
             metadataFields[3].Text = "lab, alignment, ,lab";
-            ClickOwnedDialogButton(dialog, "Rename User Template", "Rename");
+            ClickOwnedDialogButton(manager, "Rename User Template", "Rename");
+            Click(manager, "CloseButton");
             Require(dialog.GetSelectedUserTemplate()?.FilePath == secondPath && File.ReadAllText(firstPath) == firstJson,
                 "Rename must update and retain selection of the exact nested file");
             var renamed = service.LoadFromFile(secondPath);
@@ -723,7 +746,8 @@ internal static class SetupTemplateUiRegression
 
             dialog.RefreshUserTemplates(firstPath);
             Require(dialog.GetSelectedUserTemplate()?.FilePath == firstPath, "The first duplicate should also be selectable by path");
-            InvokePrivateHandler(dialog, "OnApplyUserTemplateClicked");
+            Click(dialog, "ApplyUserTemplateButton");
+            ResultReviewRegression.Respond(dialog, true);
             Require(donor.DetectorRadiusMm == 37, "Apply must read the selected first file");
             Require(service.Deserialize(dialog.ExportLibraryTemplate(dialog.GetSelectedUserTemplate()!)).Detector?.DetectorRadiusMm == 37,
                 "Export must read the selected first file");
@@ -731,11 +755,24 @@ internal static class SetupTemplateUiRegression
             Require(imported.Id != detector.Id && dialog.GetSelectedUserTemplate()?.FilePath == importedPath &&
                     donor.DetectorRadiusMm == 37,
                 "Import must save and select a fresh library copy without applying it");
-            InvokePrivateHandler(dialog, "OnApplyUserTemplateClicked");
+            Click(dialog, "ApplyUserTemplateButton");
+            ResultReviewRegression.Respond(dialog, true);
             Require(donor.DetectorRadiusMm == 42.75, "Hand-edited detector parameter must survive import and apply");
             dialog.RefreshUserTemplates(secondPath);
-            InvokePrivateHandler(dialog, "OnDeleteUserTemplateClicked");
-            ClickOwnedDialogButton(dialog, "Delete User Template", "Delete");
+            manager = OpenManager(dialog);
+            Click(manager, "DeleteUserTemplateButton");
+            ClickOwnedDialogButton(manager, "Delete User Template", "Cancel");
+            Require(File.Exists(secondPath), "Cancelling Delete must retain the selected duplicate");
+            Click(manager, "DeleteUserTemplateButton");
+            renamed.Description = "New external notes";
+            service.SaveToFile(renamed, secondPath);
+            ClickOwnedDialogButton(manager, "Delete User Template", "Delete");
+            ClickOwnedDialogButton(manager, "Template Library", "OK");
+            Require(File.Exists(secondPath) && service.LoadFromFile(secondPath).Description == renamed.Description,
+                "A changed file must survive stale deletion confirmation");
+            Click(manager, "DeleteUserTemplateButton");
+            ClickOwnedDialogButton(manager, "Delete User Template", "Delete");
+            Click(manager, "CloseButton");
             Require(!File.Exists(secondPath) && File.ReadAllText(firstPath) == firstJson,
                 "Delete must target the selected duplicate path and preserve its peer");
             dialog.RefreshUserTemplates(importedPath);
@@ -746,7 +783,10 @@ internal static class SetupTemplateUiRegression
                 "A missing selected file should report the failure and refresh without applying another file");
             ClickOwnedDialogButton(dialog, "Apply User Template Failed", "OK");
             File.Delete(malformedPath);
-            InvokePrivateHandler(dialog, "OnRefreshUserTemplatesClicked");
+            manager = OpenManager(dialog);
+            Click(manager, "RefreshLibrary");
+            WaitUntil(() => !dialog.ScanningLibrary, "Manager refresh");
+            Click(manager, "CloseButton");
             Require(!issues.IsVisible, "Refresh must clear resolved library warnings");
 
             dialog.SelectedSection = SetupSection.Source;
@@ -762,7 +802,8 @@ internal static class SetupTemplateUiRegression
             donor.StandoffDistanceMm = 21;
             CheckImportedScope(dialog, source);
             Require(donor.StandoffDistanceMm == 21, "Import must leave working source parameters alone");
-            InvokePrivateHandler(dialog, "OnApplyUserTemplateClicked");
+            Click(dialog, "ApplyUserTemplateButton");
+            ResultReviewRegression.Respond(dialog, true);
             Require(donor.StandoffDistanceMm == 32 && donor.DetectorRadiusMm == 42.75,
                 "Source apply must restore the saved source parameter and preserve the detector");
 
@@ -788,7 +829,7 @@ internal static class SetupTemplateUiRegression
             Require(tip?.Text is { } details && details.Contains("Ada Chen") && details.Contains("A movable shield") &&
                     details.Contains("shielding, bench") && details.Contains("Borated Lead"),
                 "Selected template tooltip must show attribution, notes, tags, and bundled materials");
-            dialog.Close();
+            Click(dialog, "CancelButton");
 
             var localMaterial = new CustomMaterialDefinition(shieldMaterial.Id, "Local Steel", 7.8, "Shielding",
                 new[] { new MaterialElementFraction("Fe", 100) });
@@ -822,6 +863,13 @@ internal static class SetupTemplateUiRegression
                 liveVm.IsRunning = false;
                 InvokePrivateHandler(recipient, "OnApplyUserTemplateClicked");
                 ClickOwnedDialogButton(recipient, "Resolve Custom Material Conflicts", "Import Copy");
+                var review = ResultReviewRegression.Review(recipient);
+                var detailsText = review.FindControl<TextBlock>("Details")!.Text!;
+                Require(detailsText.Contains("shared_shield → ") && detailsText.Contains("Borated Sleeve") &&
+                        !recipient.WorkingViewModel.EnvironmentCustomObjects.Any() &&
+                        recipient.WorkingViewModel.CustomMaterials.Count == materialCount,
+                    "Conflict review must disclose rewritten references without mutating the draft");
+                ResultReviewRegression.Respond(recipient, true);
                 string copyId = recipient.WorkingViewModel.EnvironmentCustomObjects.Single().MaterialId;
                 Require(copyId != shieldMaterial.Id &&
                         recipient.WorkingViewModel.CustomMaterials.Single(m => m.Id == copyId).DensityGcm3 == 9.2 &&
@@ -861,6 +909,20 @@ internal static class SetupTemplateUiRegression
                 $"Import and Export Selected must round-trip the complete {document.Scope} library document");
             return selected;
         }
+    }
+
+    private static TemplateManagerDialog OpenManager(ExperimentSetupDialog setup)
+    {
+        Click(setup, "ManageUserTemplatesButton");
+        return setup.OwnedWindows.OfType<TemplateManagerDialog>().Single();
+    }
+
+    private static void Click(Window owner, string name)
+    {
+        var button = owner.FindControl<Button>(name)!;
+        Require(button.IsEffectivelyEnabled && button.IsVisible, $"Unavailable button {name}");
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
     }
 
     private static void ClickOwnedDialogButton(Window owner, string title, string button)
@@ -903,7 +965,9 @@ internal static class SetupTemplateUiRegression
                     GammaSandbox.Program.GetStartupTemplatePath(new[] { shared, legacy }) == null &&
                     GammaSandbox.Program.IsIpcTestRequested(new[] { "--test-ipc", shared }),
                 "Startup must consume one path as passed by the OS and preserve leading --test-ipc");
-            Complete(main.OpenSharedTemplateAtStartupAsync(shared));
+            var firstStartup = main.OpenSharedTemplateAtStartupAsync(shared);
+            ResultReviewRegression.Respond(main, true);
+            Complete(firstStartup);
             Require(live.DetectorRadiusMm == 45, "Startup must apply a versioned file from a path containing spaces");
             live.DetectorRadiusMm = 36;
             foreach (var (path, reason) in new[]
@@ -912,7 +976,7 @@ internal static class SetupTemplateUiRegression
                 (malformed, "Invalid JSON"),
                 (unsupported, "Unsupported template schema version 250"),
                 (wrongSuffix, "requires a .gsx.json file"),
-                (legacy, "File > Load Setup Template")
+                (legacy, "File > Open setup file")
             })
             {
                 var opening = main.OpenSharedTemplateAtStartupAsync(path);
@@ -930,15 +994,29 @@ internal static class SetupTemplateUiRegression
             RaiseDrop(main, sharedItem, legacyItem);
             Require(live.DetectorRadiusMm == 36, "A drop with multiple files must be ignored");
             RaiseDrop(main, legacyItem);
-            VerifyOpenError(main, legacy, "File > Load Setup Template");
+            VerifyOpenError(main, legacy, "File > Open setup file");
+            var paused = new PausedAcquisition(live);
+            var startup = main.OpenSharedTemplateAtStartupAsync(shared);
+            ResultReviewRegression.Respond(main, false);
+            Complete(startup);
+            paused.ExpectRetained("startup cancellation");
             RaiseDrop(main, sharedItem);
+            ResultReviewRegression.Respond(main, false);
+            paused.ExpectRetained("main drop cancellation");
+            Require(live.DetectorRadiusMm == 36, "Cancelled startup/drop leaked detector edits");
+            RaiseDrop(main, sharedItem);
+            ResultReviewRegression.Respond(main, true);
             WaitFor(() => live.DetectorRadiusMm == 45);
             Require(live.StatusText.Contains("Opened detector"), "Main window drop must use the interactive load workflow");
+            paused.ExpectCleared("main detector drop");
             live.DetectorRadiusMm = 37;
-            Complete(main.OpenSetupTemplateAsync(legacyItem, sharedOnly: false));
-            Require(live.DetectorRadiusMm == 45, "File > Load Setup Template must still accept legacy detector JSON");
+            var openingLegacy = main.OpenSetupTemplateAsync(legacyItem, sharedOnly: false);
+            ResultReviewRegression.Respond(main, true);
+            Complete(openingLegacy);
+            Require(live.DetectorRadiusMm == 45, "File > Open setup file must still accept legacy detector JSON");
 
             live.DetectorRadiusMm = 38;
+            paused = new PausedAcquisition(live);
             var dialog = new ExperimentSetupDialog(live, SetupSection.Detector) { TemplatesDirectoryOverride = Path.Combine(root, "library") };
             dialog.Show();
             try
@@ -948,12 +1026,23 @@ internal static class SetupTemplateUiRegression
                 Require(dialog.WorkingViewModel.DetectorRadiusMm == 38, "The live acquisition lock must block Experiment Setup drops");
                 live.IsContinuousAcquiring = false;
                 RaiseDrop(dialog, legacyItem);
-                VerifyOpenError(dialog, legacy, "File > Load Setup Template");
+                VerifyOpenError(dialog, legacy, "File > Open setup file");
                 RaiseDrop(dialog, sharedItem);
+                ResultReviewRegression.Respond(dialog, false);
+                Require(dialog.WorkingViewModel.DetectorRadiusMm == 38, "Cancel must preserve the pre-drop draft");
+                RaiseDrop(dialog, sharedItem);
+                ResultReviewRegression.Respond(dialog, true);
                 WaitFor(() => dialog.WorkingViewModel.DetectorRadiusMm == 45);
                 Require(live.DetectorRadiusMm == 38, "A dropped template must apply only to the Experiment Setup working copy");
+                paused.ExpectRetained("Setup detector drop");
                 dialog.WorkingViewModel.DetectorRadiusMm = 39;
-                Complete(dialog.OpenScopedTemplateFileAsync(legacyItem, sharedOnly: false, SetupTemplateScope.Detector));
+                var wrong = dialog.OpenScopedTemplateFileAsync(sharedItem, sharedOnly: false, SetupTemplateScope.Source);
+                VerifyOpenError(dialog, shared, "Expected a Source template");
+                Complete(wrong);
+                Require(dialog.WorkingViewModel.DetectorRadiusMm == 39, "Wrong scope changed the draft");
+                var legacyLoad = dialog.OpenScopedTemplateFileAsync(legacyItem, sharedOnly: false, SetupTemplateScope.Detector);
+                ResultReviewRegression.Respond(dialog, true);
+                Complete(legacyLoad);
                 Require(dialog.WorkingViewModel.DetectorRadiusMm == 45, "The scoped Detector picker must still accept legacy JSON");
                 var imported = dialog.ImportLibraryTemplate(File.ReadAllText(legacy));
                 Require(imported.SavedDocument.Scope == SetupTemplateScope.Detector &&
@@ -961,10 +1050,82 @@ internal static class SetupTemplateUiRegression
                     "Import to Library must still convert legacy detector JSON");
                 InvokePrivateHandler(dialog, "OnCancelClicked");
                 Require(!dialog.IsCommitted && live.DetectorRadiusMm == 38, "Cancel must discard the dropped template");
+                paused.ExpectRetained("Setup detector drop then Cancel");
             }
             finally
             {
                 if (dialog.IsVisible) dialog.Close();
+            }
+
+            string physicsPath = Path.Combine(root, "Physics.gsx.json");
+            donor.CorrelatedGamma = !live.CorrelatedGamma;
+            service.SaveToFile(donor.ExportSetupTemplate(SetupTemplateScope.Physics, "Physics change"), physicsPath);
+            using var physicsFile = GetStorageFile(main, physicsPath);
+            var physicsDialog = new ExperimentSetupDialog(live, SetupSection.Physics);
+            GuiBaselineCapture.ShowOffscreen(physicsDialog, new Size(1040, 620));
+            var physicsLoad = physicsDialog.OpenScopedTemplateFileAsync(physicsFile, sharedOnly: false, SetupTemplateScope.Physics);
+            ResultReviewRegression.Respond(physicsDialog, true);
+            Complete(physicsLoad);
+            Require(physicsDialog.WorkingViewModel.Physics == donor.Physics && live.Physics != donor.Physics,
+                "A scoped physics load must update only the draft");
+            paused.ExpectRetained("Setup physics file");
+            physicsDialog.RefreshValidation();
+            Require(physicsDialog.PendingImpact is { Changes.Physics: true, ClearsSpectrum: true, ClearsPendingTarget: true },
+                "Scoped physics file did not forecast a transactional reset");
+            InvokePrivateHandler(physicsDialog, "OnSaveClicked");
+            ResultReviewRegression.Respond(physicsDialog, true);
+            Require(physicsDialog.IsCommitted && live.Physics == donor.Physics, "Setup did not commit the physics file");
+            paused.ExpectCleared("Setup physics file then Save");
+
+            live.CorrelatedGamma = !donor.CorrelatedGamma;
+            paused = new PausedAcquisition(live);
+            var physicsDraft = live.CreateConfigurationWorkingCopy();
+            physicsDraft.Physics = donor.Physics;
+            var physicsImpact = live.PrepareConfiguration(physicsDraft).Impact!;
+            var cancelled = main.OpenSetupTemplateAsync(physicsFile, sharedOnly: false);
+            ResultReviewRegression.Respond(main, false);
+            Complete(cancelled);
+            paused.ExpectRetained("File menu physics cancellation");
+            var changedFile = main.OpenSharedTemplateAtStartupAsync(physicsPath);
+            ResultReviewRegression.Review(main);
+            File.AppendAllText(physicsPath, " ");
+            ResultReviewRegression.Respond(main, true);
+            Complete(changedFile);
+            Require(live.Physics != donor.Physics && live.StatusText.Contains("Reopen"), "An edited file was applied after review");
+            paused.ExpectRetained("file changed during review");
+            var applying = main.OpenSetupTemplateAsync(physicsFile, sharedOnly: false);
+            ResultReviewRegression.Respond(main, true);
+            Complete(applying);
+            Require(live.Physics == donor.Physics, "File menu did not apply physics");
+            paused.ExpectCleared("File menu physics load");
+            ConfigurationImpactRegression.CheckOutcome(live, physicsImpact, "File menu physics");
+
+            CheckFileEdit("background", SetupTemplateScope.Acquisition, draft => draft.RoiBackgroundWidthChannels += 3,
+                before => before.ExpectRetained("File menu ROI background", recalculate: true));
+            CheckFileEdit("resolution", SetupTemplateScope.Detector, draft => draft.CoeffA += 0.01,
+                before => before.ExpectRetained("File menu resolution", broaden: true));
+            CheckFileEdit("seed", SetupTemplateScope.Acquisition, draft => draft.Seed++,
+                before => before.ExpectCleared("File menu seed"));
+
+            void CheckFileEdit(string name, SetupTemplateScope scope, Action<MainViewModel> edit, Action<PausedAcquisition> check)
+            {
+                var before = new PausedAcquisition(live);
+                var draft = live.CreateConfigurationWorkingCopy();
+                edit(draft);
+                var predicted = live.PrepareConfiguration(draft).Impact!;
+                string path = Path.Combine(root, name + ".gsx.json");
+                service.SaveToFile(draft.ExportSetupTemplate(scope, name), path);
+                using var file = GetStorageFile(main, path);
+                var opening = main.OpenSetupTemplateAsync(file, sharedOnly: false);
+                var prompt = ResultReviewRegression.Review(main);
+                Require(Equals(prompt.FindControl<Button>("ConfirmButton")!.Content, "Apply to current setup"),
+                    "File review should identify its live destination");
+                ResultReviewRegression.Respond(main, true);
+                Complete(opening);
+                Require(!live.CreateConfigurationSnapshot().HasAnyChanges(draft.CreateConfigurationSnapshot()),
+                    $"File menu {name} load must apply only the intended change");
+                check(before);
+                ConfigurationImpactRegression.CheckOutcome(live, predicted, "File menu " + name);
             }
         }
         finally
@@ -1035,10 +1196,10 @@ internal static class SetupTemplateUiRegression
 
         var saveMenuItem = window.FindControl<MenuItem>("SaveSetupTemplateMenuItem");
         var loadMenuItem = window.FindControl<MenuItem>("LoadSetupTemplateMenuItem");
-        if (saveMenuItem == null || !string.Equals(saveMenuItem.Header?.ToString(), "Save Setup Template…", StringComparison.Ordinal))
-            throw new Exception("MainWindow File menu must contain 'Save Setup Template…'");
-        if (loadMenuItem == null || !string.Equals(loadMenuItem.Header?.ToString(), "Load Setup Template…", StringComparison.Ordinal))
-            throw new Exception("MainWindow File menu must contain 'Load Setup Template…'");
+        if (saveMenuItem == null || !string.Equals(saveMenuItem.Header?.ToString(), "Save setup file as… (.gsx.json)", StringComparison.Ordinal))
+            throw new Exception("MainWindow File menu must identify committed .gsx.json saves");
+        if (loadMenuItem == null || !string.Equals(loadMenuItem.Header?.ToString(), "Open setup file… (.gsx.json)", StringComparison.Ordinal))
+            throw new Exception("MainWindow File menu must identify .gsx.json opens");
 
         Require(saveMenuItem.IsEnabled && loadMenuItem.IsEnabled,
             "File template menu items must be enabled when idle");
@@ -1066,17 +1227,11 @@ internal static class SetupTemplateUiRegression
         {
             "ApplyUserTemplateButton",
             "SaveUserTemplateButton",
-            "RenameUserTemplateButton",
-            "DeleteUserTemplateButton",
-            "ExportUserTemplateButton",
-            "SaveSourceTemplateButton",
-            "LoadSourceTemplateButton",
+            "ManageUserTemplatesButton",
+            "TemplateFilesButton",
+            "ImportUserTemplateButton",
             "SaveDetectorButton",
-            "LoadDetectorButton",
-            "SaveDetectorTemplateButton",
-            "LoadDetectorTemplateButton",
-            "SaveEnvironmentTemplateButton",
-            "LoadEnvironmentTemplateButton"
+            "LoadDetectorButton"
         };
 
         foreach (string name in buttonNames)

@@ -144,6 +144,16 @@
             <Setter Property="Background" Value="{DynamicResource AppWindowBackground}"/>
             <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}"/>
         </Style>
+        <!-- Windows exposes the Fluent editor and spinner buttons, not the outer numeric control. -->
+        <Style Selector="NumericUpDown /template/ TextBox#PART_TextBox">
+            <Setter Property="AutomationProperties.Name" Value="{ReflectionBinding (AutomationProperties.Name), RelativeSource={RelativeSource FindAncestor, AncestorType=NumericUpDown}}"/>
+        </Style>
+        <Style Selector="NumericUpDown /template/ ButtonSpinner /template/ RepeatButton#PART_IncreaseButton">
+            <Setter Property="AutomationProperties.Name" Value="{ReflectionBinding (AutomationProperties.Name), RelativeSource={RelativeSource FindAncestor, AncestorType=NumericUpDown}, StringFormat='Increase {0}'}"/>
+        </Style>
+        <Style Selector="NumericUpDown /template/ ButtonSpinner /template/ RepeatButton#PART_DecreaseButton">
+            <Setter Property="AutomationProperties.Name" Value="{ReflectionBinding (AutomationProperties.Name), RelativeSource={RelativeSource FindAncestor, AncestorType=NumericUpDown}, StringFormat='Decrease {0}'}"/>
+        </Style>
         <Style Selector="Border.viewport-toolbar">
             <Setter Property="Background" Value="{DynamicResource ViewportToolbarBackground}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource ViewportToolbarBorder}"/>

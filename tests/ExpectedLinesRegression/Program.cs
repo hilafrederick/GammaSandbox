@@ -15,6 +15,7 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "config"));
         AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
         var window = new MainWindow();
         var vm = (MainViewModel)window.DataContext!;
@@ -35,6 +36,15 @@ internal static class Program
             "Startup canvas must be empty with gridlines matching SpectrumColors.ShowGridlines");
         Require(vm.ExpectedEmissionLines.All(l => l.ExpectedDecays == 0 && l.EmittedPhotons == 0 && l.EmittedPhotonsDisplay == "—"),
             "Startup table must not show photons from requested histories");
+        Require(vm.ExpectedEmissionLines.All(l => l.PhotonTallyDisplay == "—"), "No acquisition is distinct from a measured zero");
+        vm.SeedRoisFromExpectedLines();
+        Require(vm.HasRois && !vm.HasSpectrum && vm.GenerateRoiReportCsv() == "",
+            "Seeded windows before acquisition are not a quantitative ROI report");
+        var initialReport = vm.GenerateExpectedLinesReportCsv();
+        Require(vm.HasExpectedLines && initialReport.Contains("# Total Decays / MC Events: 0") &&
+            initialReport.Split('\n').Count(row => row.Length > 0 && char.IsDigit(row[0])) == vm.ExpectedEmissionLines.Count,
+            "Expected lines must export before acquisition with zero histories and one row per line");
+        vm.ClearRois();
         vm.ShowExpectedLines = false;
         vm.ShowExpectedLines = true;
         Require(plot.PlottableList.Count == 0, "Toggling expected lines before acquisition must leave the canvas clean");
@@ -102,8 +112,25 @@ internal static class Program
                     Require(!(a.Left < b.Right && a.Right > b.Left && a.Top < b.Bottom && a.Bottom > b.Top),
                         $"{source}: badges overlap at {badges[i].X} and {badges[j].X}");
                 }
+            if (source == "Eu-152")
+            {
+                var coincident = Enumerable.Range(1, 4).Select(n => new ExpectedEmissionLineItem
+                {
+                    Id = 500 + n, EnergyKeV = 2730, YieldPercent = n == 4 ? 0.01 : 80
+                }).ToArray();
+                foreach (var line in coincident) vm.ExpectedEmissionLines.Add(line);
+                vm.SelectedExpectedLine = coincident[^1];
+                var crowded = Lines().Where(l => l.X == 2730).ToArray();
+                Require(crowded.Length == 4 && crowded.Count(l => l.Text.Length > 0) == 2 &&
+                    crowded.Last().Text.StartsWith(">") && crowded.Last().LineWidth == 2.5 &&
+                    plot.Legend.Alignment == ScottPlot.Alignment.UpperLeft, "Selected coincident line lost priority");
+                vm.SelectedExpectedLine = null;
+                foreach (var line in coincident) vm.ExpectedEmissionLines.Remove(line);
+            }
             vm.ShowExpectedLines = false;
             Require(Lines().Length == 0, "Disabling expected lines must remove all expected markers");
+            Require(vm.HasExpectedLines && vm.GenerateExpectedLinesReportCsv().Contains("Energy_keV,Label,Type,Yield_Pct"),
+                "Hiding plot annotations must not disable the expected lines report");
             vm.ShowExpectedLines = true;
             SetSpectrum(null);
             Require(plot.PlottableList.Count == 0, "Clearing a spectrum left premature markers");

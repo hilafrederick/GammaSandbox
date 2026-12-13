@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -26,6 +27,7 @@ namespace GammaSandbox.Views
         private bool _hasProjection;
         public const double MinimumZoom = 0.04;
         public const double MaximumZoom = 5000;
+        internal ObjectPreview ObjectFilter { get; set; } = ObjectPreview.Default;
         public bool ShowCustomEnvironmentObjects { get; set; } = true;
         public double ZoomFactor => _zoomFactor;
         public string ZoomReadout => _zoomFactor > 2.0
@@ -113,6 +115,7 @@ namespace GammaSandbox.Views
 
         public void ResetView()
         {
+            _pendingFit = null;
             _panOffset = new Point(0, 0);
             _zoomFactor = 1.0;
             _hasProjection = false;
@@ -223,10 +226,13 @@ namespace GammaSandbox.Views
         {
             base.OnAttachedToVisualTree(e);
             _viewModel = DataContext as MainViewModel;
+            _parts = null;
             if (_viewModel != null)
             {
                 _viewModel.GeometryChanged -= OnGeometryChanged;
+                _viewModel.PropertyChanged -= OnSourceLabelChanged;
                 _viewModel.GeometryChanged += OnGeometryChanged;
+                _viewModel.PropertyChanged += OnSourceLabelChanged;
             }
             InvalidateVisual();
         }
@@ -237,6 +243,7 @@ namespace GammaSandbox.Views
             if (_viewModel != null)
             {
                 _viewModel.GeometryChanged -= OnGeometryChanged;
+                _viewModel.PropertyChanged -= OnSourceLabelChanged;
             }
         }
 
@@ -246,19 +253,52 @@ namespace GammaSandbox.Views
             if (_viewModel != null)
             {
                 _viewModel.GeometryChanged -= OnGeometryChanged;
+                _viewModel.PropertyChanged -= OnSourceLabelChanged;
             }
 
             _viewModel = DataContext as MainViewModel;
+            _parts = null;
             if (_viewModel != null)
             {
                 _viewModel.GeometryChanged += OnGeometryChanged;
+                _viewModel.PropertyChanged += OnSourceLabelChanged;
             }
             InvalidateVisual();
         }
 
+        private void OnSourceLabelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(MainViewModel.SourceSummaryBadge)) OnGeometryChanged();
+        }
+
+        internal static string SourceLabel(MainViewModel vm)
+        {
+            if (vm.IsDiscreteLinesMode) return "Discrete lines";
+            if (vm.IsHistogramSpectrumMode) return "Binned spectrum";
+            var active = vm.ActiveNuclides.Where(n => n.IsEnabled).ToArray();
+            return active.Length switch
+            {
+                0 => "No active nuclides",
+                1 => active[0].Nuclide.Name,
+                _ => $"{active.Length} nuclides"
+            };
+        }
+
         private void OnGeometryChanged()
         {
-            Dispatcher.UIThread.Post(InvalidateVisual);
+            _parts = null;
+            if (_refreshPending) return;
+            _refreshPending = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                _refreshPending = false;
+                if (Interactive && IsLoaded)
+                {
+                    if (SelectedPart == null) _partId = null;
+                    InspectionChanged?.Invoke();
+                }
+                InvalidateVisual();
+            });
         }
 
         public override void Render(DrawingContext context)
@@ -293,7 +333,7 @@ namespace GammaSandbox.Views
             double lCryst = vm.IsRectangular ? vm.ThicknessMm : Math.Max(10.0, vm.DetectorLengthMm);
             double tRef = Math.Max(0.0, vm.ReflectorThicknessMm);
             double tCas = Math.Max(0.0, vm.CasingThicknessMm);
-            double tWin = vm.WindowThicknessMm > 0.0 ? vm.WindowThicknessMm : tCas;
+            double tWin = vm.EntranceWindowThicknessMm;
             double tLg = vm.IsScintillator ? Math.Max(0.0, vm.OpticalWindowThicknessMm) : 0.0;
             double standoff = Math.Max(0.0, vm.StandoffDistanceMm);
             bool enablePmt = vm.IsScintillator && vm.EnablePmtBackscatter;
@@ -324,7 +364,7 @@ namespace GammaSandbox.Views
             string containerGeom = vm.SourceGeometry;
             string matrixMat = vm.MatrixMaterial;
             double matrixDensity = vm.MatrixDensityGcm3;
-            var sourceDimensions = SourceDisplayDimensions.From(vm);
+            var sourceDimensions = SchematicParts.SourceDimensions(vm);
             double fillHeight = Math.Max(1.0, vm.MatrixFillHeightMm);
             double containerWall = sourceDimensions.Wall;
             double vialRadius = sourceDimensions.VialRadius;
@@ -433,11 +473,11 @@ namespace GammaSandbox.Views
             double minBaseScale = hasCustom ? 1e-4 : 0.01;
             baseScale = Math.Max(minBaseScale, Math.Min(vm.IsRectangular ? 12.0 : 4.5, baseScale));
             _lastBaseScale = baseScale;
-            double scale = baseScale * _zoomFactor;
 
-            // Origin: center of crystal (Z=0, R=0) in screen coordinates
-            double cx = (w / 2.0) + _panOffset.X;
-            double cy = (h / 2.0) + _panOffset.Y;
+            // Compute the unpanned origin first. Fit and every subsequent repaint
+            // use the same additions, even when a microscopic view is far from zero.
+            double cx = w / 2.0;
+            double cy = h / 2.0;
             if (hasCustom)
             {
                 double zCombinedMid = 0.5 * (combinedZMin + combinedZMax);
@@ -459,6 +499,18 @@ namespace GammaSandbox.Views
                 cy += (sourceSpan * baseScale / 3.0);
             }
 
+            double srcRefZ = (inWell ? lCryst / 2 - dWell : frontWindowZ) + standoff + vm.SourceZMm;
+            double sourceCenterOffset = containerSpanH / 2 - (vm.IsMarinelli ? marWellDepth : 0);
+            double detTiltRad = vm.DetectorTiltThetaDeg * Math.PI / 180.0;
+            double srcThetaRad = vm.SourceTiltThetaDeg * Math.PI / 180.0;
+            if (_pendingFit is { } target)
+            {
+                _pendingFit = null;
+                Frame(target, w, h, cx, cy);
+            }
+            double scale = baseScale * _zoomFactor;
+            cx += _panOffset.X;
+            cy += _panOffset.Y;
             _lastCx = cx;
             _lastCy = cy;
             _lastScale = scale;
@@ -467,7 +519,8 @@ namespace GammaSandbox.Views
             // Helper lambda: mm (r, z) -> screen Point
             Point ToScreen(double rMm, double zMm) => new Point(cx + rMm * scale, cy - zMm * scale);
 
-            DrawMetricGrid(context, w, h, cx, cy, scale, vm.ColorSettings.GridFloorColor);
+            if (Shows(SchematicLayer.Grid))
+                DrawMetricGrid(context, w, h, cx, cy, scale, vm.ColorSettings.GridFloorColor);
 
             // Brushes and Pens
             IBrush crystalBrush = GetCrystalBrush(material, vm);
@@ -481,26 +534,26 @@ namespace GammaSandbox.Views
             IPen deadLayerPen = new Pen(PaletteBrush(Color.Parse("#6B21A8")), 1.0);
 
             // 1b. Draw Surrounding Environment Enclosure (Lead castle, Graded liners, and/or Table)
-            if (isRoom)
+            bool environment = Shows(SchematicLayer.Environment);
+            if (environment && isRoom)
             {
                 DrawCountingRoomEnvironment(context, ToScreen, envBounds,
                     vm.EnvironmentTableThicknessMm, vm.EnvironmentTableHeightMm,
                     isLight);
             }
 
-            if (isShield)
+            if (environment && isShield)
             {
                 DrawLeadShield(context, ToScreen, rCav, zCavBot, zCavTop, tPb, tSn, tCu, envBounds, vm.ColorSettings, isLight);
             }
 
-            bool showCustomObjects = vm.ShowShieldEnclosure && ShowCustomEnvironmentObjects && hasCustom;
+            bool showCustomObjects = environment && (Interactive || vm.ShowShieldEnclosure) && ShowCustomEnvironmentObjects && hasCustom;
             if (showCustomObjects)
             {
                 DrawCustomEnvironmentObjects(context, ToScreen, vm, isLight, projectedPass: false);
             }
 
             // 2. Draw Master Envelope 2D Transform (X, Z, Theta)
-            double detTiltRad = vm.DetectorTiltThetaDeg * Math.PI / 180.0;
             Matrix detMatrix = Matrix.CreateTranslation(-cx, -cy)
                              * Matrix.CreateRotation(detTiltRad)
                              * Matrix.CreateTranslation(cx + vm.DetectorXMm * scale, cy - vm.DetectorZMm * scale);
@@ -511,7 +564,7 @@ namespace GammaSandbox.Views
             double axisZTop = isShield ? zShieldTop + 10.0 : totalLength / 2.0 + sourceSpan + 10.0;
             double axisZBot = isShield ? zShieldBot - 10.0 : -totalLength / 2.0 - 15.0;
 
-            if (isRoom && Math.Abs(detTiltRad - Math.PI / 2.0) < 0.25)
+            if (Interactive || isRoom && Math.Abs(detTiltRad - Math.PI / 2.0) < 0.25)
             {
                 // When detector is horizontal, draw the centerline through the rotated detector
                 using (context.PushTransform(detMatrix))
@@ -553,19 +606,9 @@ namespace GammaSandbox.Views
             }
 
             // 5. Draw Radioactive Source & Container with Source 2D Transform (relative to Detector)
-            double srcRefZ = inWell
-                ? ((lCryst / 2.0) - dWell + standoff + vm.SourceZMm)
-                : (frontWindowZ + standoff + vm.SourceZMm);
-            double sourceCenterOffset = containerGeom switch
-            {
-                "cylinder_vial" => vialHeight / 2,
-                "marinelli" => marHeight / 2 - marWellDepth,
-                _ => vm.EncapsulationEnabled ? sourceDimensions.BodyThickness / 2 : 0
-            };
             Point srcPivot = ToScreen(0, srcRefZ - vm.SourceZMm + sourceCenterOffset);
             double srcShiftX = vm.SourceXMm * scale;
             double srcShiftY = -vm.SourceZMm * scale;
-            double srcThetaRad = vm.SourceTiltThetaDeg * Math.PI / 180.0;
             Matrix srcMatrix = Matrix.CreateTranslation(-srcPivot.X, -srcPivot.Y)
                              * Matrix.CreateRotation(srcThetaRad)
                              * Matrix.CreateTranslation(srcPivot.X + srcShiftX, srcPivot.Y + srcShiftY);
@@ -590,7 +633,7 @@ namespace GammaSandbox.Views
 
             // Macro annotations leave the viewport at high magnification. Keep
             // micro measurements in viewport space instead of scaling their text.
-            if (_zoomFactor <= 10)
+            if (!Interactive && _zoomFactor <= 10)
             {
                 if (vm.IsRectangular)
                     DrawText(context, $"W × H × T = {vm.WidthMm:G4} × {vm.HeightMm:G4} × {vm.ThicknessMm:G4} mm", ToScreen(-rCryst, -lCryst / 2 - 5), 11,
@@ -598,13 +641,17 @@ namespace GammaSandbox.Views
                 else DrawAnnotations(context, ToScreen, scale, cx, cy, frontWindowZ, detTiltRad, topology, inWell,
                     rCryst, lCryst, tRef, tCas, rWell, dWell, rCore, dCore, standoff, zDetBot, isLight);
                 if (ShowOverlays)
-                    DrawInfoOverlay(context, w, h, vm, topology, material, rCryst, lCryst, rWell, dWell, rCore, dCore, tOdl, inWell, isLight);
+                    DrawInfoOverlay(context, w, h, vm, topology, material, inWell, isLight);
             }
-            if (vm.IsCompositeFoilSource && _zoomFactor > 10)
+            AnnotationBounds.Clear();
+            if (Interactive) DrawPartHighlight(context, ToScreen, scale, isLight);
+            if (vm.IsCompositeFoilSource && _zoomFactor > 10 && Shows(SchematicLayer.Dimensions))
                 DrawFoilMeasurements(context, ToScreen, combinedSrcMatrix, sourceDimensions,
                     srcRefZ - vm.SourceZMm, vm, w, h, isLight);
             DrawNavigationHud(context, w, h, scale, vm, isLight);
-            if (ShowOverlays && vm.GetGeometryWarningSummary() is { HasGeometryWarning: true } warning)
+            if (Interactive)
+                DrawPartAnnotations(context, ToScreen, scale, vm, isLight);
+            else if (ShowOverlays && vm.GetGeometryWarningSummary() is { HasGeometryWarning: true } warning)
             {
                 DrawGeometryWarningOverlay(context, w, h, warning, isLight);
             }
@@ -1094,7 +1141,7 @@ namespace GammaSandbox.Views
             double rCryst, double lCryst, double rWell, double dWell, bool inWell, bool isLight, bool showDetails)
         {
             var colors = vm.ColorSettings;
-            string topology = vm.Topology, nuclideName = vm.SelectedNuclide.Name;
+            string topology = vm.Topology, nuclideName = SourceLabel(vm);
             string containerGeom = vm.SourceGeometry, matrixMat = vm.MatrixMaterial;
             string containerWallMat = vm.ContainerWallMaterial;
             double diskRadius = dimensions.DiskRadius, standoff = Math.Max(0, vm.StandoffDistanceMm);
@@ -1164,7 +1211,7 @@ namespace GammaSandbox.Views
                 // Callout label
                 string matLabel = matrixMat.Contains("WATER") ? "Water" : (matrixMat.Contains("SILICON") ? "Soil" : "Air");
                 string wallLabel = containerWallMat.Replace("G4_", "").Replace("_", " ");
-                string vialText = $"☢ {nuclideName} in {wallLabel} Vial ({sampleVolMl:F1} mL {matLabel})";
+                string vialText = !ShowOverlays ? $"{nuclideName} · vial" : $"☢ {nuclideName} in {wallLabel} Vial ({sampleVolMl:F1} mL {matLabel})";
                 DrawText(context, vialText, new Point(pVialBotRight.X + 8, (pVialTopLeft.Y + pVialBotRight.Y) / 2.0 - 8), 11,
                     PaletteBrush(isLight ? Color.Parse("#0284C7") : Color.Parse("#38BDF8")));
             }
@@ -1265,7 +1312,7 @@ namespace GammaSandbox.Views
                 // Callout label
                 string matLabel = matrixMat.Contains("WATER") ? "Water" : (matrixMat.Contains("SILICON") ? "Soil" : "Air");
                 string wallLabel = containerWallMat.Replace("G4_", "").Replace("_", " ");
-                string marText = $"☢ {nuclideName} in {wallLabel} Marinelli ({sampleVolMl:F1} mL {matLabel})";
+                string marText = !ShowOverlays ? $"{nuclideName} · Marinelli" : $"☢ {nuclideName} in {wallLabel} Marinelli ({sampleVolMl:F1} mL {matLabel})";
                 DrawText(context, marText, new Point(pRightMantleBotRight.X + 8, (pTopCylTopLeft.Y + pTopCylBotRight.Y) / 2.0 - 8), 11,
                     PaletteBrush(isLight ? Color.Parse("#0284C7") : Color.Parse("#38BDF8")));
             }
@@ -1445,7 +1492,7 @@ namespace GammaSandbox.Views
                 // Callout label
                 var encBrush = PaletteBrush(isLight ? Color.Parse("#B45309") : Color.Parse("#FDE047"));
                 string invTag = encInverted ? " 🔄 [INVERTED: Backing Facing Det]" : "";
-                string encText = $"☢ {nuclideName} Check Source (Ø {encBodyDia:F1} mm × {tBody:F1} mm, Core Ø {encActDia:F1} mm){invTag}";
+                string encText = !ShowOverlays ? $"{nuclideName} · Ø{encBodyDia:G4} mm" : $"☢ {nuclideName} Check Source (Ø {encBodyDia:F1} mm × {tBody:F1} mm, Core Ø {encActDia:F1} mm){invTag}";
                 var pOuterBR = toScreen(rBody, zCoinBot);
                 DrawText(context, encText, new Point(pOuterBR.X + 8, actCenter.Y - 8), 11, encBrush);
             }
@@ -1520,7 +1567,7 @@ namespace GammaSandbox.Views
                 if (srcR == 0) context.DrawEllipse(sourceBrush, null, srcCenter, 1.5, 1.5);
 
                 // Dimension callout for disk diameter when disk radius is significant
-                if (!inWell && diskRadius >= 2.0 && halfW > 12)
+                if (!Interactive && !inWell && diskRadius >= 2.0 && halfW > 12)
                 {
                     double dimY = srcCenter.Y - halfH - 6;
                     var diskDimPen = new Pen(PaletteBrush(Color.Parse("#EF4444")), 1.0);
@@ -1531,9 +1578,11 @@ namespace GammaSandbox.Views
                         PaletteBrush(isLight ? Color.Parse("#DC2626") : Color.Parse("#F87171")));
                 }
 
-                string srcLabel = inWell 
-                    ? (srcR > 0 ? $"☢ {nuclideName} (In Well, Ø={srcR * 2.0:F1} mm)" : $"☢ {nuclideName} (In Well, Point)")
-                    : (srcR > 0 ? $"☢ {nuclideName} (Disk Ø={srcR * 2.0:F1} mm, r={srcR:F1} mm)" : $"☢ {nuclideName} (Point Source)");
+                string srcLabel = !ShowOverlays
+                    ? (srcR > 0 ? $"{nuclideName} · Ø{srcR * 2.0:G4} mm" : $"{nuclideName} · point")
+                    : inWell
+                        ? (srcR > 0 ? $"☢ {nuclideName} (In Well, Ø={srcR * 2.0:F1} mm)" : $"☢ {nuclideName} (In Well, Point)")
+                        : (srcR > 0 ? $"☢ {nuclideName} (Disk Ø={srcR * 2.0:F1} mm, r={srcR:F1} mm)" : $"☢ {nuclideName} (Point Source)");
                 DrawText(context, srcLabel, new Point(srcCenter.X + halfW + 8, srcCenter.Y - 8), 11,
                     PaletteBrush(isLight ? Color.Parse("#B91C1C") : Color.Parse("#FCA5A5")));
             }
@@ -1711,29 +1760,17 @@ namespace GammaSandbox.Views
             }
         }
 
-        private void DrawInfoOverlay(
-            DrawingContext context,
-            double w, double h,
-            MainViewModel vm,
-            string topology,
-            string material,
-            double rCryst, double lCryst,
-            double rWell, double dWell,
-            double rCore, double dCore, double tOdl,
-            bool inWell,
-            bool isLight = false)
+        // Retain the original schematic estimate in the inspector's legend.
+        internal static double SchematicVolume(MainViewModel vm)
         {
-            string topoName = topology switch
-            {
-                "well_type" => "Well-Type Scintillation Counter",
-                "coaxial" => "Closed-End Coaxial HPGe",
-                _ => "Solid Cylindrical Detector"
-            };
-            if (vm.IsRectangular) topoName = "Rectangular semiconductor";
-            else if (vm.UsesIndependentGeometry && vm.IsWellType) topoName = "HPGe front sample well";
-            else if (vm.UsesIndependentGeometry) topoName = "Broad-energy HPGe cylinder";
-
-            // Compute active volume in cm3
+            if (vm.UsesIndependentGeometry) return vm.IndependentActiveVolumeMm3 / 1000;
+            string topology = vm.Topology;
+            double rCryst = Math.Max(5, vm.DetectorRadiusMm), lCryst = Math.Max(10, vm.DetectorLengthMm);
+            double rWell = Math.Min(rCryst - 2, Math.Max(2, vm.WellRadiusMm));
+            double dWell = Math.Min(lCryst - 5, Math.Max(2, vm.WellDepthMm));
+            double rCore = Math.Min(rCryst - 3, Math.Max(2, vm.CoaxialCoreRadiusMm));
+            double dCore = Math.Min(lCryst - 5, Math.Max(5, vm.CoaxialCoreDepthMm));
+            double tOdl = Math.Max(0, vm.CoaxialOuterDeadLayerMm);
             double activeVolCm3 = (Math.PI * rCryst * rCryst * lCryst) / 1000.0;
             if (topology == "well_type")
             {
@@ -1748,8 +1785,30 @@ namespace GammaSandbox.Views
                 activeVolCm3 = Math.Max(0.1, (Math.PI * rAct * rAct * lAct) / 1000.0 - coreVolCm3);
             }
 
+            return activeVolCm3;
+        }
+
+        private void DrawInfoOverlay(
+            DrawingContext context,
+            double w, double h,
+            MainViewModel vm,
+            string topology,
+            string material,
+            bool inWell,
+            bool isLight = false)
+        {
+            string topoName = topology switch
+            {
+                "well_type" => "Well-Type Scintillation Counter",
+                "coaxial" => "Closed-End Coaxial HPGe",
+                _ => "Solid Cylindrical Detector"
+            };
+            if (vm.IsRectangular) topoName = "Rectangular semiconductor";
+            else if (vm.UsesIndependentGeometry && vm.IsWellType) topoName = "HPGe front sample well";
+            else if (vm.UsesIndependentGeometry) topoName = "Broad-energy HPGe cylinder";
+
+            double activeVolCm3 = SchematicVolume(vm);
             string matText = $"Material: {material} (ρ = {vm.DetectorDensityGcm3:F2} g/cm³)";
-            if (vm.UsesIndependentGeometry) activeVolCm3 = vm.IndependentActiveVolumeMm3 / 1000;
             string volText = $"Active Crystal Volume: {activeVolCm3:F1} cm³";
             string placeText = inWell
                 ? "Geometry: 4π Internal Cavity (Near 100% Geometry)"
@@ -1825,7 +1884,7 @@ namespace GammaSandbox.Views
             }
 
             // Legend badges at Bottom Left
-            DrawLegend(context, 14, h, topology, vm, w, isLight);
+            DrawLegend(context, 14, h, vm, w, isLight);
         }
 
         private void DrawGeometryWarningOverlay(
@@ -1856,8 +1915,9 @@ namespace GammaSandbox.Views
             }
         }
 
-        private void DrawLegend(DrawingContext context, double x, double h, string topology, MainViewModel vm, double viewWidth, bool isLight = false)
+        internal List<(string Label, IBrush Fill, IBrush Stroke)> LegendBadges(MainViewModel vm)
         {
+            string topology = vm.Topology;
             var badges = new List<(string Label, IBrush Fill, IBrush Stroke)>();
             static string FormatWindowShort(string? mat) => mat switch
             {
@@ -1992,6 +2052,12 @@ namespace GammaSandbox.Views
                        vm.IsVacuumAtmosphere ? PaletteBrush(Color.Parse("#1E293B")) : PaletteBrush(Color.Parse("#0369A1")),
                        PaletteBrush(Brushes.White)));
 
+            return badges;
+        }
+
+        private void DrawLegend(DrawingContext context, double x, double h, MainViewModel vm, double viewWidth, bool isLight = false)
+        {
+            var badges = LegendBadges(vm);
             // Pack badges into wrapped rows safely clear of the bottom-center HUD dock
             const double badgeHorizontalGap = 12.0;
             const double swatchToTextGap = 6.0;
@@ -2181,6 +2247,11 @@ namespace GammaSandbox.Views
                 ? new Pen(PaletteBrush(Color.Parse("#EF4444")), 1.6, dashStyle: DashStyle.Dash)
                 : new Pen(PaletteBrush(isLight ? Color.Parse("#CBD5E1") : Color.Parse("#1E293B")), 1.0, dashStyle: DashStyle.Dash);
             context.FillRectangle(cavBg, cavRect, 1);
+            if (Interactive && Shows(SchematicLayer.Grid))
+            {
+                using (context.PushClip(cavRect))
+                    DrawMetricGrid(context, Bounds.Width, Bounds.Height, _lastCx, _lastCy, _lastScale, colors.GridFloorColor);
+            }
             context.DrawRectangle(cavBorder, cavRect, 1);
 
             // Cavity dimension note (shows exact requested cavity; highlights red if overlapping)
@@ -2226,7 +2297,7 @@ namespace GammaSandbox.Views
             var pCavTL = toScreen(-dRoom, zCeiling);
             var pCavBR = toScreen(dRoom, zFloor);
             var cavRect = new Rect(pCavTL, pCavBR);
-            context.FillRectangle(roomCavityBrush, cavRect);
+            if (!Interactive) context.FillRectangle(roomCavityBrush, cavRect);
             context.DrawRectangle(roomCavityPen, cavRect);
 
             // 2. Concrete Enclosure (Floor at zFloor, Ceiling at zCeiling, West/East Walls)
@@ -2461,15 +2532,19 @@ namespace GammaSandbox.Views
             bool isLight,
             bool projectedPass)
         {
-            var labelBounds = ShowOverlays && _zoomFactor <= 10.0 ? new List<Rect>() : null;
+            var labelBounds = !Interactive && ShowOverlays && _zoomFactor <= 10.0 ? new List<Rect>() : null;
             var overlappingObjects = vm.GetGeometryWarningSummary().OverlappingCustomObjects;
+            string? selectedId = Interactive ? SelectedPart?.ObjectId : ObjectFilter.SelectedId;
             foreach (var obj in vm.EnvironmentCustomObjects)
             {
-                if (obj == null || !obj.IsEnabled || !EventDisplay3DControl.HasRenderableShape(obj, out string shape))
+                if (obj == null || !ObjectFilter.Shows(obj) || !EventDisplay3DControl.HasRenderableShape(obj, out string shape))
                     continue;
 
                 bool isInPlane = IsAlignedInXZPlane(obj, shape, out bool coverRight, out bool coverLeft);
-                if (projectedPass == isInPlane) continue;
+                bool selected = string.Equals(selectedId, obj.Id, StringComparison.OrdinalIgnoreCase);
+                // Draw the selected section in front even if the clash puts
+                // its whole outline behind the detector.
+                if (projectedPass != (!isInPlane || selected)) continue;
 
                 bool isOverlap = overlappingObjects.Contains(obj);
                 System.Numerics.Matrix4x4 worldMtx = EventDisplay3DControl.BuildCustomObjectTransformMatrix(obj);
@@ -2480,8 +2555,8 @@ namespace GammaSandbox.Views
                     return toScreen(wp.X, wp.Z);
                 }
 
-                Color raw = EventDisplay3DControl.ResolveCustomObjectBaseColor(obj);
-                if (!projectedPass)
+                Color raw = selected && !isOverlap ? (isLight ? Colors.DarkCyan : Colors.Cyan) : EventDisplay3DControl.ResolveCustomObjectBaseColor(obj);
+                if (isInPlane)
                 {
                     Color strokeRgb = isOverlap
                         ? (isLight ? ViewportWarningOverlay.AlertRedLight : ViewportWarningOverlay.AlertRed)
@@ -2489,7 +2564,7 @@ namespace GammaSandbox.Views
                     var wallFill = isOverlap
                         ? PaletteBrush(Color.FromArgb(68, 239, 68, 68))
                         : PaletteBrush(Color.FromArgb(48, raw.R, raw.G, raw.B));
-                    var wallStroke = new Pen(PaletteBrush(Color.FromArgb(isOverlap ? (byte)235 : (byte)215, strokeRgb.R, strokeRgb.G, strokeRgb.B)), isOverlap ? 1.8 : 1.4);
+                    var wallStroke = new Pen(PaletteBrush(Color.FromArgb(isOverlap ? (byte)235 : (byte)215, strokeRgb.R, strokeRgb.G, strokeRgb.B)), selected ? 3.6 : isOverlap ? 1.8 : 1.4);
                     var wallHatch = isOverlap
                         ? new Pen(PaletteBrush(Color.FromArgb(120, 239, 68, 68)), 1.0)
                         : new Pen(PaletteBrush(Color.FromArgb(95, raw.R, raw.G, raw.B)), 0.9);
@@ -2795,8 +2870,8 @@ namespace GammaSandbox.Views
                         ? PaletteBrush(Color.FromArgb(42, 239, 68, 68))
                         : PaletteBrush(Color.FromArgb(26, raw.R, raw.G, raw.B));
                     var projPen = isOverlap
-                        ? new Pen(PaletteBrush(Color.FromArgb(230, 239, 68, 68)), 1.8, new DashStyle(new double[] { 5, 4 }, 0))
-                        : new Pen(PaletteBrush(Color.FromArgb(205, raw.R, raw.G, raw.B)), 1.4,
+                        ? new Pen(PaletteBrush(Color.FromArgb(230, 239, 68, 68)), selected ? 3.6 : 1.8, new DashStyle(new double[] { 5, 4 }, 0))
+                        : new Pen(PaletteBrush(Color.FromArgb(205, raw.R, raw.G, raw.B)), selected ? 3.6 : 1.4,
                             new DashStyle(new double[] { 5, 4 }, 0));
                     DrawWallPolygon(context, outerHull, projFill, projPen, null);
 
@@ -2928,12 +3003,14 @@ namespace GammaSandbox.Views
 
         private void DrawText(DrawingContext context, string text, Point origin, double fontSize, IBrush brush)
         {
+            if (Interactive) return; // The inspector places level callouts after all geometry transforms.
             var formatted = CreateFormattedText(text, fontSize, brush);
             context.DrawText(formatted, origin);
         }
 
         private void DrawTextCentered(DrawingContext context, string text, double centerX, double topY, double fontSize, IBrush brush)
         {
+            if (Interactive) return;
             var formatted = CreateFormattedText(text, fontSize, brush);
             context.DrawText(formatted, new Point(centerX - formatted.Width / 2.0, topY));
         }

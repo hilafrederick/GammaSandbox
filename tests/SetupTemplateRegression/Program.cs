@@ -1099,6 +1099,26 @@ internal static class Program
         }
     }
 
+    private static void TestDisposableReview(SetupTemplateService service)
+    {
+        var live = new MainViewModel();
+        var before = live.CreateConfigurationSnapshot();
+        var donor = live.CreateConfigurationWorkingCopy();
+        donor.Seed++;
+        var file = service.CreateFromViewModel(donor, SetupTemplateScope.Acquisition, "Review");
+        var draft = live.CreateConfigurationWorkingCopy();
+        var guard = live.CaptureReviewGuard();
+        var result = draft.ApplySetupTemplate(file, new SetupTemplateApplyOptions { CommitChanges = false });
+        var prepared = live.PrepareConfiguration(draft);
+        Assert(result.Succeeded && draft.Seed == donor.Seed && prepared.Impact is { Changes.Spectrum: true } &&
+            guard() && !before.HasAnyChanges(live.CreateConfigurationSnapshot()),
+            "Preparing a file for review must mutate only the disposable draft");
+        live.IsTracingTrajectories = true;
+        live.IsTracingTrajectories = false;
+        Assert(!guard(), "A completed job during template review must invalidate the decision");
+        live.DisposeSimulationService();
+    }
+
     public static int Main(string[] args)
     {
         var service = new SetupTemplateService();
@@ -1113,6 +1133,7 @@ internal static class Program
         try
         {
             TestFullSetupRoundTrip(service);
+            TestDisposableReview(service);
             TestThreadClamping(service);
             TestEnvironmentSetupFitting(service);
             TestComposedEnvironmentRoundTrip(service);

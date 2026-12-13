@@ -165,6 +165,7 @@ internal static class Program
         Console.WriteLine("PASS empirical search, outward bounds, equal/unequal sidebands, linear continuum, and spectrum-edge uncertainties.");
 
         // Exercise the real plot and controls, including zero-valued backgrounds.
+        Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "config"));
         AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
         var window = new MainWindow();
         var uiVm = (MainViewModel)window.DataContext!;

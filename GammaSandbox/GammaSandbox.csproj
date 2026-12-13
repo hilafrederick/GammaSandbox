@@ -7,7 +7,7 @@
     <ApplicationIcon>Assets\gammasandbox_logo.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <SatelliteResourceLanguages>en-US</SatelliteResourceLanguages>
-    <Version>1.0.0-alpha.4</Version>
+    <Version>1.0.0-alpha.5</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -28,6 +28,9 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ExperimentSetupTransactionalRegression" />
+    <InternalsVisibleTo Include="WorkerDiagnosticsRegression" />
+    <InternalsVisibleTo Include="EngineStartupRegression" />
+    <InternalsVisibleTo Include="ContinuousRenderingRegression" />
     <InternalsVisibleTo Include="DetectorLibraryRegression" />
     <InternalsVisibleTo Include="EnvironmentCustomObjectsRegression" />
     <InternalsVisibleTo Include="SetupTemplateRegression" />

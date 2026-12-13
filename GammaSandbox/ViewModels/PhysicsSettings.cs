@@ -14,18 +14,32 @@ public partial class MainViewModel
         set
         {
             if (!CanEditParameters) throw new InvalidOperationException("Physics settings are frozen during acquisition or trajectory generation. Stop the active operation first.");
-            ArgumentNullException.ThrowIfNull(value);
-            value.Validate();
-            if (_physics == value) return;
+            var impact = PreviewDirectPhysicsChange(value);
+            if (!impact.Changes.Physics) return;
             _physics = value;
-            _spectrumPhysicsInvalidated = CurrentSpectrum != null;
-            DeleteSharedEngineStatus();
-            ClearTrajectories();
-            NotifyPhysicsSettings();
-            OnPropertyChanged(nameof(IsSpectrumStale));
-            OnPropertyChanged(nameof(CanContinue));
+            InvalidateAppliedPhysics();
             StatusText = "Physics changed. Existing spectrum retains its physics metadata; the next acquisition starts a new spectrum.";
         }
+    }
+
+    public ConfigurationImpact PreviewDirectPhysicsChange(PhysicsConfiguration value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        value.Validate();
+        bool changed = value != _physics;
+        return new(new ConfigurationChanges(changed ? [SetupSection.Physics] : [],
+            Spectrum: changed, Physics: changed), RetainedResults, DirectPhysics: true);
+    }
+
+    private void InvalidateAppliedPhysics()
+    {
+        _spectrumPhysicsInvalidated = CurrentSpectrum != null;
+        DeleteSharedEngineStatus();
+        ClearTrajectories();
+        NotifyPhysicsSettings();
+        OnPropertyChanged(nameof(IsSpectrumStale));
+        OnPropertyChanged(nameof(CanContinue));
+        NotifyAcquisitionState();
     }
 
     public string[] EmConstructorNames { get; } = { "Standard EM Option 1", "Standard EM Option 2", "Standard EM Option 3", "Standard EM Option 4", "Livermore", "Penelope" };
@@ -49,13 +63,15 @@ public partial class MainViewModel
         _ => "Penelope uses Penelope low-energy models with standard models at higher energies."
     };
     public string PhysicsValidationMessage { get; private set; } = "";
+    internal string? RejectedPhysicsEditor { get; private set; }
     public string SpectrumPhysicsSummary => CurrentSpectrum?.Metadata.Physics?.Summary ?? _configurationSpectrumPhysicsSummary ?? "No native physics provenance recorded for the displayed spectrum.";
     public void ResetPhysicsDefaults() => EditPhysics(PhysicsConfiguration.Default);
-    private void EditPhysics(PhysicsConfiguration value)
+    private void EditPhysics(PhysicsConfiguration value, [System.Runtime.CompilerServices.CallerMemberName] string? editor = null)
     {
         try { Physics = value; PhysicsValidationMessage = ""; }
         catch (ArgumentException e) { PhysicsValidationMessage = e.Message; }
         catch (InvalidOperationException e) { PhysicsValidationMessage = e.Message; }
+        RejectedPhysicsEditor = PhysicsValidationMessage.Length == 0 ? null : editor;
         NotifyPhysicsSettings();
     }
     private void NotifyPhysicsSettings()

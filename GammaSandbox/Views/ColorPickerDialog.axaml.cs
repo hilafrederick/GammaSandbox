@@ -22,6 +22,7 @@ public partial class ColorPickerDialog : Window
     public ColorPickerDialog(string targetName, string initialHex, Action<string>? liveCallback = null)
     {
         InitializeComponent();
+        Services.WindowSettingsService.TrackWorkingArea(this);
         _initialHex = string.IsNullOrWhiteSpace(initialHex) ? "#7C3AED" : initialHex.Trim();
         ResultHex = _initialHex;
         _liveCallback = liveCallback;

@@ -1,0 +1,68 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:GammaSandbox.Views" xmlns:vm="using:GammaSandbox.ViewModels"
+             x:Class="GammaSandbox.Views.SchematicInspector">
+    <Border Background="{DynamicResource DialogSectionBackground}" BorderBrush="{DynamicResource CardBorderBrush}"
+            BorderThickness="1" CornerRadius="6" Padding="12">
+        <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="8">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBlock Text="Parts · X–Z" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Button Grid.Column="1" x:Name="Deselect" Content="Deselect" FontSize="12" Padding="6,2" Click="OnDeselect"/>
+                <Button Grid.Column="2" x:Name="Legend" Content="Legend" FontSize="12" Padding="6,2">
+                    <Button.Flyout>
+                        <Flyout Placement="Left" Opening="OnLegendOpening">
+                            <ScrollViewer MaxHeight="390" Width="316" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="LegendRows" Spacing="6" Margin="0,0,12,0"/>
+                            </ScrollViewer>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+            <ListBox x:Name="PartList" Grid.Row="1" AutomationProperties.Name="Schematic parts"
+                     SelectionChanged="OnPartChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="views:SchematicPart">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="13" LineHeight="17"
+                                   ToolTip.Tip="{Binding Name}"/>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <Border Grid.Row="2" Background="{DynamicResource CardBackground}" CornerRadius="4" Padding="8">
+                <ScrollViewer x:Name="Details" MaxHeight="168" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="4" Margin="0,0,8,0">
+                        <TextBlock x:Name="PartName" FontWeight="SemiBold" TextWrapping="Wrap" FontSize="14" LineHeight="19"/>
+                        <TextBlock x:Name="PartSize" TextWrapping="Wrap" FontSize="13" LineHeight="17"
+                                   Foreground="{DynamicResource AppAccentTextBrush}"/>
+                        <TextBlock x:Name="PartMaterial" TextWrapping="Wrap" FontSize="13" LineHeight="17"/>
+                        <TextBlock x:Name="Frame" TextWrapping="Wrap" FontSize="12" LineHeight="16" Foreground="{DynamicResource AppTextMuted}"/>
+                        <TextBlock x:Name="Hint" TextWrapping="Wrap" FontSize="12" LineHeight="16" Foreground="{DynamicResource AppTextSecondary}"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+            <Grid Grid.Row="3" ColumnDefinitions="*,*" ColumnSpacing="8">
+                <Button x:Name="FitPart" Content="Fit selected" Click="OnFit" FontSize="13" Padding="4,6"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                <Button x:Name="EditPart" Grid.Column="1" Content="Edit in Setup…" Click="OnEdit" FontSize="13" Padding="4,6"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+            </Grid>
+            <StackPanel x:Name="Problems" Grid.Row="4" Spacing="4" IsVisible="False">
+                <TextBlock x:Name="ProblemCount" FontWeight="SemiBold" FontSize="13"/>
+                <ComboBox x:Name="Issues" HorizontalAlignment="Stretch" AutomationProperties.Name="Geometry issues"
+                          HorizontalContentAlignment="Stretch" SelectionChanged="OnIssueChanged">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ConfigurationIssue">
+                            <TextBlock Text="{Binding Message}" FontSize="12" LineHeight="16" TextWrapping="Wrap" MaxWidth="226"
+                                       MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Message}"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <Button x:Name="LocateIssue" Content="Locate" Click="OnLocate" AutomationProperties.Name="Locate issue"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                    <Button x:Name="EditIssue" Grid.Column="1" Content="Edit…" Click="OnEditIssue" AutomationProperties.Name="Edit issue in Setup"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                </Grid>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

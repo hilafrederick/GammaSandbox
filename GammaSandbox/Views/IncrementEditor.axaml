@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:GammaSandbox.ViewModels"
+             x:Class="GammaSandbox.Views.IncrementEditor" x:DataType="vm:MainViewModel"
+             IsEnabled="{Binding CanEditParameters}">
+    <Grid ColumnDefinitions="136,180" ColumnSpacing="4">
+        <ComboBox x:Name="BatchIncrementModeSelector" Tag="BatchIncrementModeIndex"
+                  AutomationProperties.Name="Next increment unit"
+                  ItemsSource="{Binding BatchIncrementModes}" SelectedIndex="{Binding BatchIncrementModeIndex, Mode=TwoWay}"
+                  HorizontalAlignment="Stretch" MinHeight="28" FontSize="12"
+                  Padding="8,2,0,2" VerticalContentAlignment="Center" VerticalAlignment="Top"/>
+        <NumericUpDown x:Name="BatchIncrementInput" Grid.Column="1" Tag="BatchIncrementValue"
+                       AutomationProperties.Name="Next increment"
+                       Value="{Binding BatchIncrementValue, Mode=TwoWay}"
+                       Minimum="0" Maximum="1000000000000000" Increment="{Binding BatchIncrementStep}"
+                       FormatString="{Binding BatchIncrementFormat}" Width="180" MinHeight="28"
+                       FontSize="12" Padding="6,3" VerticalAlignment="Top" VerticalContentAlignment="Center"
+                       ToolTip.Tip="Additional histories or effective live time. A pending target takes precedence."/>
+    </Grid>
+</UserControl>

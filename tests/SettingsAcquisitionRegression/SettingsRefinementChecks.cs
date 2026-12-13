@@ -49,7 +49,16 @@ internal static class SettingsRefinementChecks
         Dispatcher.UIThread.RunJobs();
         Require(preset.SelectedItem is DetectorPresetChoice { IsCurrentCustom: true } && Config(working) == edited, "Clearing the selector left a blank display or lost the valid custom definition");
         var resetChoice = working.DetectorPresetChoices.First(c => c.Preset == working.BrowserDetectorPreset);
+        dialog.ShowActivated = dialog.ShowInTaskbar = false;
+        dialog.WindowStartupLocation = WindowStartupLocation.Manual;
+        dialog.Position = new Avalonia.PixelPoint(-20000, -20000);
+        dialog.Show();
+        Dispatcher.UIThread.RunJobs();
         preset.SelectedItem = resetChoice;
+        Dispatcher.UIThread.RunJobs();
+        var review = dialog.OwnedWindows.OfType<ResultReviewDialog>().Single();
+        Require(Config(working) == edited, "Choosing a preset discarded the custom definition before approval");
+        review.FindControl<Button>("ConfirmButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         Dispatcher.UIThread.RunJobs();
         Require(working.SelectedDetectorPresetId == resetChoice.Preset!.Id && working.SelectedDetectorPresetChoice?.IsCurrentCustom == false, "Explicitly choosing the original preset did not reset custom edits");
         working.DetectorCategory = "Missing family";
@@ -119,7 +128,9 @@ internal static class SettingsRefinementChecks
         typeof(MainViewModel).GetProperty(nameof(MainViewModel.CurrentSpectrum))!.SetValue(spectrumOwner, spectrum);
         var physics = new ExperimentSetupDialog(spectrumOwner, SetupSection.Physics);
         physics.WorkingViewModel.Physics = PhysicsConfiguration.Default with { GammaCutMm = .2 };
-        Require(physics.FindControl<TextBlock>("DisplayedSpectrumPhysicsInfo")!.Text == spectrum.Metadata.Physics!.Summary, "Applied physics note shows the working-copy settings instead of spectrum provenance");
+        var recorded = physics.FindControl<TextBlock>("DisplayedSpectrumPhysicsInfo")!.Text!;
+        Require(recorded.Contains("original-spectrum-engine") && recorded.Contains("Unknown") &&
+            !recorded.Contains("0.2 mm") && !recorded.Contains("Off"), "Partial metadata inferred cut or process values from the draft or missing fields");
         Require(ReferenceEquals(spectrumOwner.CurrentSpectrum, spectrum) && spectrumOwner.Physics == PhysicsConfiguration.Default, "Editing physics mutated the displayed spectrum or live settings");
         Require(!physics.FindControl<TextBlock>("DisplayedSpectrumPhysicsInfo")!.GetLogicalAncestors().OfType<Expander>().Any(), "The applied physics note still has a disclosure control");
         physics.Close();

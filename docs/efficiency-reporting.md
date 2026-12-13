@@ -1,10 +1,21 @@
 # Efficiency interpretation and status
 
-Both the ROI table and expected-emission table show **Efficiency ± σstat**,
-**Eff. type**, and a right-hand **Status / comment** column. Hover over the value,
-type or status for the normalization and full explanation. Headers and rows share
-a horizontal scroller on smaller windows; the uncertainty note stays visible
-outside that scroller.
+Both **ROIs** and **Expected lines** show **Efficiency ± σstat**, **Eff. type**
+and **Status / comment** in the default **Compact** view. Select a row and
+press **Enter** or choose **Details** to inspect the normalization, matching
+lines and counting uncertainty. Use **Page Down** and **Page Up** to scroll
+the explanation. Choose **Columns → Analysis** for more fields, including
+emitted photons. In the expected-line table, `0` means a zero photon tally
+after acquisition. A dash means no tally is available. Neither provides a
+positive denominator. Both column presets export the same complete reports.
+
+Click the spectrum to place the cursor. With both series visible, the cursor
+reads the broadened counts. Choose **Select peak** and click a peak or press
+**Enter** at the cursor to select a region or line. If several candidates
+overlap, choose one from the list. Selecting a row preserves the current zoom.
+Use its context menu to zoom in. **Analyze expected lines** rebuilds automatic
+windows and keeps manual bounds. **Find peaks in spectrum** adds uncovered
+peaks and keeps existing windows.
 
 | ROI interpretation | Type | Reported result |
 | --- | --- | --- |

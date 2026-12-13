@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:GammaSandbox.ViewModels"
         xmlns:models="using:GammaSandbox.Models"
+        xmlns:services="using:GammaSandbox.Services"
         xmlns:sp="clr-namespace:ScottPlot.Avalonia;assembly=ScottPlot.Avalonia"
         xmlns:views="using:GammaSandbox.Views"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -53,42 +54,48 @@
             <Setter Property="BorderBrush" Value="{DynamicResource InputFocusBorderBrush}"/>
         </Style>
 
-        <!-- Terminal Console Log Viewer Override -->
-        <Style Selector="TextBox#LogTextBox">
-            <Setter Property="Opacity" Value="1.0"/>
+        <Style Selector="ListBox#LogRows">
+            <Setter Property="Background" Value="{DynamicResource AppWindowBackground}"/>
+        </Style>
+        <Style Selector="ListBox#LogRows ListBoxItem">
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="MinHeight" Value="26"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        </Style>
+        <Style Selector="ListBox#LogRows.wrap TextBlock.message">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="ListBox#LogRows.console">
             <Setter Property="Background" Value="#0F172A"/>
+        </Style>
+        <Style Selector="ListBox#LogRows.console TextBlock, TextBlock#LogEmpty.console">
             <Setter Property="Foreground" Value="#F8FAFC"/>
-            <Setter Property="BorderBrush" Value="#334155"/>
+        </Style>
+        <Style Selector="ListBox#LogRows.console ListBoxItem:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#1E293B"/>
+        </Style>
+        <Style Selector="ListBox#LogRows.console ListBoxItem:selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="#334D75"/>
+        </Style>
+        <Style Selector="TextBox#LogTextBox.console /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#0F172A"/>
+            <Setter Property="BorderBrush" Value="#475569"/>
+        </Style>
+        <Style Selector="TextBox#LogTextBox.console">
+            <Setter Property="Background" Value="#0F172A"/>
+            <Setter Property="BorderBrush" Value="#475569"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
             <Setter Property="CaretBrush" Value="#38BDF8"/>
             <Setter Property="SelectionBrush" Value="#334155"/>
             <Setter Property="SelectionForegroundBrush" Value="#F8FAFC"/>
-            <Setter Property="Cursor" Value="IBeam"/>
         </Style>
-        <Style Selector="TextBox#LogTextBox /template/ Border#PART_BorderElement">
-            <Setter Property="Background" Value="#0F172A"/>
-            <Setter Property="BorderBrush" Value="#334155"/>
+        <Style Selector="TabItem.workspace PathIcon">
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
         </Style>
-        <Style Selector="TextBox#LogTextBox:pointerover">
-            <Setter Property="Background" Value="#0F172A"/>
-            <Setter Property="BorderBrush" Value="#475569"/>
-            <Setter Property="Foreground" Value="#F8FAFC"/>
-        </Style>
-        <Style Selector="TextBox#LogTextBox:pointerover /template/ Border#PART_BorderElement">
-            <Setter Property="Background" Value="#0F172A"/>
-            <Setter Property="BorderBrush" Value="#475569"/>
-        </Style>
-        <Style Selector="TextBox#LogTextBox:focus">
-            <Setter Property="Background" Value="#0F172A"/>
-            <Setter Property="BorderBrush" Value="#38BDF8"/>
-            <Setter Property="Foreground" Value="#F8FAFC"/>
-        </Style>
-        <Style Selector="TextBox#LogTextBox:focus /template/ Border#PART_BorderElement">
-            <Setter Property="Background" Value="#0F172A"/>
-            <Setter Property="BorderBrush" Value="#38BDF8"/>
-        </Style>
-        <Style Selector="TextBox#LogTextBox:focus:pointerover /template/ Border#PART_BorderElement">
-            <Setter Property="Background" Value="#0F172A"/>
-            <Setter Property="BorderBrush" Value="#38BDF8"/>
+        <Style Selector="TabItem.workspace StackPanel.tab-heading">
+            <Setter Property="Orientation" Value="Horizontal"/>
+            <Setter Property="Spacing" Value="8"/>
         </Style>
 
         <!-- Tab-Local Action Bar Styling -->
@@ -99,7 +106,6 @@
             <Setter Property="CornerRadius" Value="6"/>
             <Setter Property="Padding" Value="8,6"/>
             <Setter Property="Margin" Value="0,0,0,6"/>
-            <Setter Property="Height" Value="42"/>
         </Style>
 
         <!-- MCA GridSplitter Sleek Minimal Styling -->
@@ -146,6 +152,7 @@
         <!-- Geometry Clash Alert Pill Styling -->
         <Style Selector="Button.warning-pill">
             <Setter Property="Background" Value="#FEE2E2"/>
+            <Setter Property="Foreground" Value="#991B1B"/>
             <Setter Property="BorderBrush" Value="#EF4444"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="10"/>
@@ -187,7 +194,6 @@
             <Setter Property="Padding" Value="0"/>
             <Setter Property="Margin" Value="0,1"/>
             <Setter Property="CornerRadius" Value="4"/>
-            <Setter Property="FocusAdorner" Value="{x:Null}"/>
         </Style>
         <Style Selector="Border#McaBottomPane ListBoxItem:pointerover /template/ ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource TableRowHoverBackground}"/>
@@ -206,159 +212,93 @@
         <Style Selector="ComboBox">
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
+        <Style Selector="ComboBox#BatchIncrementModeSelector, NumericUpDown#BatchIncrementInput">
+            <Setter Property="Height" Value="28"/>
+        </Style>
     </Window.Styles>
 
     <!-- Clean DockPanel Root Layout: Menu on Top, 100% Client Width Central Workspace -->
     <DockPanel Margin="0" Background="{DynamicResource AppWindowBackground}">
         <!-- Top Menu Bar: Full Desktop Application Menu -->
         <Border DockPanel.Dock="Top" Background="{DynamicResource MenuBarBackground}" BorderBrush="{DynamicResource MenuBarBorderBrush}" BorderThickness="0,0,0,1" Padding="8,2">
-            <Menu>
-                <!-- File Menu -->
-                <MenuItem Header="_File">
-                    <MenuItem x:Name="SaveSetupTemplateMenuItem" Header="Save Setup Template…" Click="OnSaveSetupTemplateClicked"/>
-                    <MenuItem x:Name="LoadSetupTemplateMenuItem" Header="Load Setup Template…" Click="OnLoadSetupTemplateClicked" IsEnabled="{Binding CanEditParameters}"/>
+            <Menu x:Name="MainMenuBar">
+                <MenuItem x:Name="FileMenu" Header="_File">
+                    <MenuItem x:Name="SetupMenuItem"/>
                     <Separator/>
-                    <MenuItem Header="Save Spectrum (.csv)" Click="OnExportButtonClicked" InputGesture="Ctrl+S" IsEnabled="{Binding HasSpectrum}"/>
-                    <MenuItem Header="Save Spectrum (.json)" Click="OnSaveSpectrumJsonClicked" InputGesture="Ctrl+Shift+S" IsEnabled="{Binding HasSpectrum}"/>
-                    <MenuItem Header="Export Plot (.png)" Click="OnExportPlotPngClicked" InputGesture="Ctrl+P" IsEnabled="{Binding HasSpectrum}"/>
-                    <MenuItem Header="Export ROI Analysis Report (.csv)" Click="OnExportRoiReportClicked" IsEnabled="{Binding HasRois}"/>
+                    <MenuItem x:Name="LoadSetupTemplateMenuItem"/>
+                    <MenuItem x:Name="SaveSetupTemplateMenuItem"/>
+                    <MenuItem x:Name="TemplatesMenuItem"/>
+                    <Separator/>
+                    <MenuItem x:Name="FileExportMenu" Header="Export results"/>
                     <Separator/>
                     <MenuItem Header="E_xit" Click="OnExitClicked" InputGesture="Alt+F4"/>
                 </MenuItem>
-
-                <!-- Source Menu -->
-                <MenuItem Header="_Source" IsEnabled="{Binding CanEditParameters}">
-                    <MenuItem Header="_Active Nuclide">
-                        <MenuItem Header="Cs-137 (661.7 keV)" Click="OnSelectNuclideMenuItemClicked" Tag="cs137"/>
-                        <MenuItem Header="Co-60 (1173 &amp; 1332 keV)" Click="OnSelectNuclideMenuItemClicked" Tag="co60"/>
-                        <MenuItem Header="Na-22 (511 &amp; 1275 keV, β+)" Click="OnSelectNuclideMenuItemClicked" Tag="na22"/>
-                        <MenuItem Header="Na-24 (1369 &amp; 2754 keV Cascade)" Click="OnSelectNuclideMenuItemClicked" Tag="na24"/>
-                        <MenuItem Header="Bi-207 (570 &amp; 1064 keV Cascade)" Click="OnSelectNuclideMenuItemClicked" Tag="bi207"/>
-                        <MenuItem Header="Ba-133 (81, 276, 303, 356, 384 keV)" Click="OnSelectNuclideMenuItemClicked" Tag="ba133"/>
-                        <MenuItem Header="Am-241 (59.5 keV)" Click="OnSelectNuclideMenuItemClicked" Tag="am241"/>
-                        <MenuItem Header="Eu-152 (Multi-line Calibration)" Click="OnSelectNuclideMenuItemClicked" Tag="eu152"/>
-                        <MenuItem Header="Ra-226 Equilibrium (Selected Lower-Chain Emitters)" Click="OnSelectCocktailPresetMenuItemClicked" Tag="ra226_eq_lower_gamma_roots"/>
-                        <MenuItem Header="Th-232 Equilibrium (Selected Gamma Emitters)" Click="OnSelectCocktailPresetMenuItemClicked" Tag="th232_eq_gamma_roots"/>
-                    </MenuItem>
-                    <MenuItem Header="_Cocktail Presets">
-                        <MenuItem Header="Cs-137 + Co-60 Standard Benchmark" Click="OnSelectCocktailPresetMenuItemClicked" Tag="cs137_co60"/>
-                        <MenuItem Header="Triple Calibration Standard (Am-241 + Cs-137 + Co-60)" Click="OnSelectCocktailPresetMenuItemClicked" Tag="triple_calibration"/>
-                        <MenuItem Header="Th-232 Equilibrium: Selected Gamma Emitters" Click="OnSelectCocktailPresetMenuItemClicked" Tag="th232_eq_gamma_roots"/>
-                        <MenuItem Header="Ra-226 Equilibrium: Selected Lower-Chain Emitters" Click="OnSelectCocktailPresetMenuItemClicked" Tag="ra226_eq_lower_gamma_roots"/>
-                        <MenuItem Header="Environmental Mix (K-40 + Cs-137 + Tl-208)" Click="OnSelectCocktailPresetMenuItemClicked" Tag="environmental_mix"/>
-                        <Separator/>
-                        <MenuItem Header="Th-232 Equilibrium: Extended Main-Branch Inventory" Click="OnSelectCocktailPresetMenuItemClicked" Tag="th232_eq_extended_main_branches"/>
-                        <MenuItem Header="U-238 Equilibrium: Extended Main-Branch Inventory" Click="OnSelectCocktailPresetMenuItemClicked" Tag="u238_eq_extended_main_branches"/>
-                    </MenuItem>
+                <MenuItem x:Name="SourceMenu" Header="_Source" IsEnabled="{Binding CanEditParameters}"/>
+                <MenuItem x:Name="DetectorMenu" Header="_Detector" IsEnabled="{Binding CanEditParameters}"/>
+                <MenuItem x:Name="EnvironmentMenu" Header="_Environment" IsEnabled="{Binding CanEditParameters}">
+                    <MenuItem x:Name="EnvironmentSettingsMenuItem"/>
                     <Separator/>
-                    <MenuItem Header="Equilibrium Photon Lines">
-                        <MenuItem Header="Th-232 (5 Independent Lines)" Click="OnSelectPhotonPresetMenuItemClicked" Tag="th232_eq_photon_lines_5"/>
-                        <MenuItem Header="Ra-226 Lower Chain (7 Independent Lines)" Click="OnSelectPhotonPresetMenuItemClicked" Tag="ra226_eq_lower_photon_lines_7"/>
-                    </MenuItem>
-                    <MenuItem Header="_Geometry Preset">
-                        <MenuItem Header="Point / Check Disk (Standard)" Click="OnSelectSourceGeometryMenuItemClicked" Tag="0"/>
-                        <MenuItem Header="Cylindrical Vial (20 mL)" Click="OnSelectSourceGeometryMenuItemClicked" Tag="1"/>
-                        <MenuItem Header="Marinelli Beaker (500 mL)" Click="OnSelectSourceGeometryMenuItemClicked" Tag="2"/>
-                        <Separator/>
-                        <MenuItem Header="Toggle Well Cavity Placement (4π)" Click="OnSelectSourceGeometryMenuItemClicked" Tag="well"/>
-                    </MenuItem>
-
-                    <Separator/>
-                    <MenuItem Header="Full Source Configuration..." Click="OnOpenSourceSetupClicked" InputGesture="Ctrl+1"/>
+                    <MenuItem x:Name="EnvironmentPresetsMenuItem" Header="_Enclosure" IsEnabled="{Binding CanEditParameters}"/>
+                    <MenuItem x:Name="EnvironmentAccessoriesMenuItem" Header="_Accessory" IsEnabled="{Binding CanEditParameters}"/>
+                    <MenuItem x:Name="ApertureMenuItem" IsVisible="{Binding IsAttenuationPlateSelected}"/>
                 </MenuItem>
-
-                <!-- Detector Menu -->
-                <MenuItem Header="_Detector" IsEnabled="{Binding CanEditParameters}">
-                    <MenuItem Header="_Presets">
-                        <MenuItem Header="3&quot;×3&quot; NaI(Tl 0.2 wt%) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="nai-3x3"/>
-                        <MenuItem Header="2&quot;×2&quot; NaI(Tl 0.2 wt%) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="nai-2x2"/>
-                        <MenuItem Header="3&quot;×3&quot; Well-Type NaI(Tl) Counter" Click="OnSelectDetectorPresetMenuItemClicked" Tag="nai-well-3x3"/>
-                        <MenuItem Header="Closed-End Coaxial HPGe" Click="OnSelectDetectorPresetMenuItemClicked" Tag="hpge-bulletized"/>
-                        <MenuItem Header="LaBr3(Ce 5.0 wt%) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="labr3-2x2"/>
-                        <MenuItem Header="BGO (Bi4Ge3O12) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="bgo-2x2"/>
-                        <MenuItem Header="CeBr3 (Cerium Bromide) Scintillator" Click="OnSelectDetectorPresetMenuItemClicked" Tag="cebr3-2x2"/>
-                        <Separator/>
-                        <MenuItem Header="2&quot;×2&quot; Well-Type NaI(Tl) Counter" Click="OnSelectDetectorPresetMenuItemClicked" Tag="nai-well-2x2"/>
-                        <MenuItem Header="HPGe Well Detector (65×70 mm)" Click="OnSelectDetectorPresetMenuItemClicked" Tag="hpge-well"/>
-                    </MenuItem>
-
-
-                    <Separator/>
-                    <MenuItem Header="Full Detector Configuration..." Click="OnOpenDetectorSetupClicked" InputGesture="Ctrl+2"/>
-                </MenuItem>
-
-                <!-- Environment Menu -->
-                <MenuItem Header="_Environment" IsEnabled="{Binding CanEditParameters}">
-                    <MenuItem x:Name="EnvironmentPresetsMenuItem" Header="_Enclosure Presets" IsEnabled="{Binding CanEditParameters}">
-                        <MenuItem Header="Bare / Floating" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="bare"/>
-                        <MenuItem Header="Counting Room on Table (Concrete + Al Bench)" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="counting_room"/>
-                        <Separator/>
-                        <MenuItem Header="Lead Shield Castle (Cylindrical, Pb / Sn / Cu)" Click="OnSelectEnvironmentPresetMenuItemClicked" Tag="lead_shield"/>
-                    </MenuItem>
-                    <MenuItem x:Name="EnvironmentAccessoriesMenuItem" Header="Experiment _Accessory" IsEnabled="{Binding CanEditParameters}"/>
-                    <MenuItem Header="_Atmosphere Medium">
-                        <MenuItem Header="Air (Sea Level, 1.205 mg/cm³)" Click="OnSelectAtmosphereMenuItemClicked" Tag="0"/>
-                        <MenuItem Header="Ideal Vacuum" Click="OnSelectAtmosphereMenuItemClicked" Tag="1"/>
-                    </MenuItem>
-                    <Separator/>
-                    <MenuItem Header="Materials &amp; Media..." Click="OnOpenMaterialsSetupClicked"/>
-                    <MenuItem Header="Full Environment Configuration..." Click="OnOpenEnvironmentSetupClicked" InputGesture="Ctrl+3"/>
-                </MenuItem>
-
-                <!-- Physics Menu -->
-
-
-                <!-- Settings / Setup Menu -->
-                <MenuItem Header="_Acquisition" IsEnabled="{Binding CanEditParameters}">
-                    <MenuItem Header="Acquisition &amp; MCA Parameters..." Click="OnOpenAcquisitionSetupClicked" InputGesture="Ctrl+4"/>
-                </MenuItem>
-
-                <MenuItem Header="_Physics" IsEnabled="{Binding CanEditParameters}">
-                    <MenuItem Header="_Physics Models &amp; Transport Settings..." Click="OnPhysicsSettingsClicked"/>
-                </MenuItem>
-
-                <!-- Help Menu -->
-                <MenuItem Header="_Help">
-                    <MenuItem Header="_About GammaSandbox" Click="OnAboutClicked"/>
-                    <MenuItem Header="_Documentation &amp; User Guide" Click="OnDocumentationClicked"/>
-                </MenuItem>
+                <MenuItem x:Name="AcquisitionMenu" Header="_Acquisition"/>
+                <MenuItem x:Name="PhysicsMenu" Header="_Physics"/>
+                <MenuItem x:Name="ViewMenu" Header="_View"/>
+                <MenuItem x:Name="HelpMenu" Header="_Help"/>
             </Menu>
         </Border>
 
-        <!-- Shared status remains visible while initializing in any workspace. -->
-        <Border DockPanel.Dock="Bottom" Padding="12,7" Background="{DynamicResource StatusBarBackground}"
+        <Border DockPanel.Dock="Bottom" Padding="12,4" Background="{DynamicResource StatusBarBackground}"
                 BorderBrush="{DynamicResource StatusBarBorderBrush}" BorderThickness="0,1,0,0">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
-                <ProgressBar x:Name="EngineStatusProgress" Width="100" Height="6" Margin="0,0,12,0" VerticalAlignment="Center"
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+                <TextBlock x:Name="EngineState" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"/>
+                <ProgressBar x:Name="EngineStatusProgress" Grid.Column="1" Width="72" MinWidth="0" Height="6" VerticalAlignment="Center"
                              Minimum="0" Maximum="100" Value="{Binding ProgressValue}"
-                             IsIndeterminate="{Binding IsStatusIndeterminate}"
-                             IsVisible="{Binding IsStatusBusy}"/>
-                <Button x:Name="FooterGeometryWarningBadge" Grid.Column="1" Classes="warning-pill"
-                        Margin="0,0,10,0"
-                        IsVisible="{Binding HasGeometryWarning}"
-                        Click="OnGeometryWarningBadgeClicked"
-                        ToolTip.Tip="{Binding GeometryWarningBannerText}">
-                    <TextBlock Text="⚠ Geometry Clash"/>
+                             IsIndeterminate="{Binding IsStatusIndeterminate}" IsVisible="{Binding IsStatusBusy}"/>
+                <Button x:Name="StatusDetailsButton" Grid.Column="2" Padding="4,0" MinHeight="26"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent"
+                        AutomationProperties.Name="Engine status and acquisition details">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                        <TextBlock x:Name="EngineStatusText" Text="{Binding StatusText}" FontSize="12"
+                                   VerticalAlignment="Center" MaxLines="1" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Grid.Column="1" Text="Details…" FontSize="12" Foreground="{DynamicResource AppAccentTextBrush}"/>
+                    </Grid>
+                    <Button.Flyout>
+                        <Flyout Placement="TopEdgeAlignedLeft">
+                            <StackPanel Width="420" Spacing="8">
+                                <TextBlock Text="Engine and acquisition" FontWeight="SemiBold"/>
+                                <ScrollViewer MaxHeight="260" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel Spacing="8">
+                                        <SelectableTextBlock Text="{Binding StatusText}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding CumulativeAcquisitionText}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding AcquisitionSummary}" TextWrapping="Wrap"/>
+                                        <TextBlock IsVisible="{Binding HasGeometryWarning}" Text="{Binding GeometryWarningBannerText}" TextWrapping="Wrap"/>
+                                        <TextBlock IsVisible="{Binding HasLateDecayWarning}" Text="{Binding LateDecayWarningText}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
                 </Button>
-                <TextBlock x:Name="EngineStatusText" Grid.Column="2" Text="{Binding StatusText}" FontSize="11.5"
-                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                           ToolTip.Tip="{Binding StatusText}"/>
-                <TextBlock Grid.Column="3" Margin="12,0,0,0" Text="{Binding CumulativeAcquisitionText}" FontSize="11" VerticalAlignment="Center"/>
-                <Border x:Name="FooterLateDecayWarningBadge" Grid.Column="4"
-                        Margin="10,0,0,0" Padding="8,2" CornerRadius="10"
-                        Background="#FEF3C7" BorderBrush="#D97706" BorderThickness="1"
-                        VerticalAlignment="Center"
-                        IsVisible="{Binding HasLateDecayWarning}"
-                        ToolTip.Tip="{Binding LateDecayWarningText}">
-                    <TextBlock Text="⚠ Late IT Gated Out" FontSize="10.5" FontWeight="SemiBold" Foreground="#92400E"/>
-                </Border>
+                <TextBlock Grid.Column="3" x:Name="CommittedTotals" FontSize="12" VerticalAlignment="Center"/>
+                <Button x:Name="FooterGeometryWarningBadge" Grid.Column="4" Classes="warning-pill"
+                        IsVisible="{Binding HasGeometryWarning}" Click="OnGeometryWarningBadgeClicked"
+                        Content="Geometry blocked" ToolTip.Tip="{Binding GeometryWarningBannerText}"/>
+                <Button x:Name="FooterLateDecayWarningBadge" Grid.Column="5" Classes="warning-pill"
+                        IsVisible="{Binding HasLateDecayWarning}" Click="OnTimingWarningClicked"
+                        Content="Timing advisory" ToolTip.Tip="{Binding LateDecayWarningText}"/>
+                <Button x:Name="LatestFailureButton" Grid.Column="6" Padding="8,3"
+                        Content="Last worker failure" FontSize="12" Foreground="{DynamicResource AppDangerTextBrush}"
+                        IsVisible="{Binding HasWorkerFailure}" Click="OnShowWorkerFailure"
+                        ToolTip.Tip="View failure details in Worker Logs"/>
             </Grid>
         </Border>
 
-        <!-- Central View Workspace Tabs: Spans 100% Client Width -->
-        <TabControl x:Name="MainTabControl" Margin="8,4,8,8"
-                    Background="{DynamicResource AppWindowBackground}"
-                    FontFamily="Segoe UI Emoji, Segoe UI, -apple-system, sans-serif">
+        <Grid x:Name="ShellBody">
+        <ScrollViewer x:Name="ShellScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
+        <Grid x:Name="WorkspaceHost">
+        <TabControl x:Name="MainTabControl" Margin="8,4,8,8" Background="{DynamicResource AppWindowBackground}">
             <TabControl.Styles>
                 <Style Selector="TabControl#MainTabControl > TabItem">
                     <Setter Property="FontSize" Value="13"/>
@@ -375,7 +315,13 @@
             </TabControl.Styles>
 
             <!-- Tab 1: Interactive MCA Spectrum -->
-            <TabItem Header="📊 MCA Spectrum (Interactive)">
+            <TabItem Classes="workspace" AutomationProperties.Name="MCA Spectrum">
+                <TabItem.Header>
+                    <StackPanel Classes="tab-heading">
+                        <PathIcon Data="M0,0H2V14H16V16H0Z M4,12V8H6V12Z M8,12V2H10V12Z M12,12V6H14V12Z"/>
+                        <TextBlock Text="MCA Spectrum"/>
+                    </StackPanel>
+                </TabItem.Header>
                 <Grid x:Name="McaTabGrid" Margin="4,6,4,4">
                     <Grid.RowDefinitions>
                         <!-- Row 0: Dedicated Tab-Local Action Bar directly above ScottPlot chart -->
@@ -387,118 +333,106 @@
                         <!-- Row 3: GridSplitter between Plot and Spectrometry Pane -->
                         <RowDefinition Height="6" />
                         <!-- Row 4: Spectrometry Quantitative Analysis & Expected Lines TabControl -->
-                        <RowDefinition Height="2*" MinHeight="120" />
+                        <RowDefinition Height="2*" MinHeight="152" />
                     </Grid.RowDefinitions>
                     <!-- Row 0: Dedicated Tab-Local Action Bar directly above ScottPlot chart -->
-                    <Border Grid.Row="0" Classes="ActionBar" Margin="0,0,0,6" Padding="8,6" Height="42" Background="{DynamicResource CardBackground}">
-                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+                    <Border Grid.Row="0" Classes="ActionBar" Margin="0,0,0,6" Padding="8,6" Background="{DynamicResource CardBackground}">
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
                             <!-- 1. Monte Carlo Histories with Presets -->
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,0,12,0">
-                                <ComboBox x:Name="BatchIncrementModeSelector" ItemsSource="{Binding BatchIncrementModes}"
-                                          SelectedIndex="{Binding BatchIncrementModeIndex, Mode=TwoWay}"
-                                          Width="145" Height="28" MinHeight="28" FontSize="11"
-                                          Padding="8,2,0,2" VerticalContentAlignment="Center"
-                                          IsEnabled="{Binding CanEditParameters}"/>
-                                <NumericUpDown x:Name="BatchIncrementInput" Value="{Binding BatchIncrementValue, Mode=TwoWay}"
-                                               Minimum="0" Maximum="1000000000000000" Increment="{Binding BatchIncrementStep}"
-                                               FormatString="{Binding BatchIncrementFormat}" Width="180" MinWidth="180" Height="28" MinHeight="28" FontSize="11"
-                                               Padding="6,3"
-                                               HorizontalAlignment="Left"
-                                               VerticalAlignment="Center" VerticalContentAlignment="Center"
-                                               IsEnabled="{Binding CanEditParameters}"
-                                               ToolTip.Tip="Additional histories or effective live time for the next batch; time uses the evolving source activity"/>
-                                <TextBlock Text="{Binding BatchIncrementEquivalent}" VerticalAlignment="Center" FontSize="11" Opacity="0.75"/>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="Next increment" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"/>
+                                <views:IncrementEditor x:Name="LiveIncrement" VerticalAlignment="Center"/>
                             </StackPanel>
 
                             <!-- 2. Simulation Execution Buttons: Run, Continuous, Stop, Clear -->
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <StackPanel x:Name="RunControls" Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,12,0">
                                 <Button x:Name="RunButton"
                                         Content="{Binding RunButtonText}"
-                                        Background="#059669" Foreground="White" FontWeight="Bold" 
-                                        Height="28" Padding="10,0" FontSize="11"
+                                        Background="#059669" Foreground="White" FontWeight="Bold"
+                                        Height="28" Padding="10,0" FontSize="12"
                                         VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                         FontFamily="Segoe UI, Segoe UI Emoji, sans-serif"
-                                        IsEnabled="{Binding CanRun}" 
+                                        IsEnabled="{Binding CanStartBounded}"
                                         IsVisible="{Binding !IsSimulationBusy}"
-                                        Click="OnRunButtonClicked" 
+                                        Click="OnRunButtonClicked"
                                         ToolTip.Tip="Run an additional increment, or resume an interrupted request (F5). Clear starts again from the seed."/>
 
                                 <Button x:Name="ContinuousButton"
-                                        Content="{Binding ContinuousButtonText}" 
-                                        Background="{Binding ContinuousButtonBackground}" Foreground="White" FontWeight="SemiBold" 
-                                        Height="28" Padding="10,0" FontSize="11"
+                                        Content="{Binding ContinuousButtonText}"
+                                        Background="{Binding ContinuousButtonBackground}" Foreground="White" FontWeight="SemiBold"
+                                        Height="28" Padding="10,0" FontSize="12"
                                         VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                         FontFamily="Segoe UI, Segoe UI Emoji, sans-serif"
-                                        IsEnabled="{Binding CanRun}"
+                                        IsEnabled="{Binding CanStartContinuous}"
                                         IsVisible="{Binding !IsSimulationBusy}"
-                                        Click="OnContinuousButtonClicked" 
+                                        Click="OnContinuousButtonClicked"
                                         ToolTip.Tip="{Binding ContinuousButtonToolTip}"/>
 
                                 <Button x:Name="StopButton"
-                                        Content="⏹ Stop (Esc)"
-                                        Background="#DC2626" Foreground="White" FontWeight="Bold" 
-                                        Height="28" Padding="10,0" FontSize="11"
+                                        Content="Stop (Esc)"
+                                        Background="#DC2626" Foreground="White" FontWeight="Bold"
+                                        Height="28" Padding="10,0" FontSize="12"
                                         VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                         FontFamily="Segoe UI, Segoe UI Emoji, sans-serif"
                                         IsEnabled="{Binding IsSimulationBusy}"
                                         IsVisible="{Binding IsSimulationBusy}"
-                                        Click="OnStopButtonClicked" 
-                                        ToolTip.Tip="Stop simulation run (preserves counts) [Esc]"/>
+                                        Click="OnStopButtonClicked"
+                                        ToolTip.Tip="Stop (Esc). Bounded runs retain completed 10,000-history chunks and the smaller final chunk on completion. Stopping before the first commit can retain zero new histories."/>
 
                                 <!-- Live MCA Streaming Speed (Visible during Continuous Mode) -->
-                                <StackPanel x:Name="StreamingSpeedPanel" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                <StackPanel x:Name="StreamingSpeedPanel" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
                                             IsVisible="{Binding IsContinuousAcquiring}" Margin="2,0,0,0">
-                                    <TextBlock Text="Speed:" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" Opacity="0.8"/>
-                                    <ComboBox x:Name="PlaybackSpeedComboBox"
+                                    <TextBlock Text="Playback speed" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Opacity="0.8"/>
+                                    <ComboBox x:Name="PlaybackSpeedComboBox" AutomationProperties.Name="Playback speed"
                                               ItemsSource="{Binding PlaybackRates}"
                                               SelectedItem="{Binding SelectedPlaybackRate, Mode=TwoWay}"
-                                              Width="142" Height="28" MinHeight="28" FontSize="11"
+                                              Width="152" Height="28" MinHeight="28" FontSize="12"
                                               Padding="8,2,0,2" VerticalContentAlignment="Center"
                                               HorizontalContentAlignment="Left"
                                               ToolTip.Tip="Live MCA Streaming Playback Speed (adjusts spectrum accumulation pacing in real time)"/>
                                 </StackPanel>
 
                                 <Button x:Name="ClearButton"
-                                        Content="🗑 Clear" 
-                                        Height="28" Padding="8,0" FontSize="11"
+                                        Content="Clear spectrum…"
+                                        Height="28" Padding="8,0" FontSize="12"
                                         VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                         FontFamily="Segoe UI, Segoe UI Emoji, sans-serif"
-                                        IsEnabled="{Binding CanClear}" 
+                                        IsEnabled="{Binding CanClear}"
                                         IsVisible="{Binding CanClear}"
-                                        Click="OnClearButtonClicked" 
-                                        ToolTip.Tip="Reset spectrum channels, live time, and ROIs back to zero"/>
+                                        Click="OnClearButtonClicked"
+                                        ToolTip.Tip="Reset the spectrum, live time, ROIs and any pending target"/>
                             </StackPanel>
 
                             <!-- 3. CPU Worker Threads Selector -->
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,0">
-                                <TextBlock Text="CPU Threads:" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" Opacity="0.8"/>
-                                <ComboBox x:Name="ThreadsComboBox"
+                            <StackPanel x:Name="CpuSelectorPanel" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="CPU Threads" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Opacity="0.8"/>
+                                <ComboBox x:Name="ThreadsComboBox" AutomationProperties.Name="CPU threads"
                                           ItemsSource="{Binding AvailableThreads}"
                                           SelectedItem="{Binding SelectedThreadOption, Mode=TwoWay}"
-                                          Width="105" Height="28" MinHeight="28" FontSize="11"
+                                          Width="105" Height="28" MinHeight="28" FontSize="12"
                                           Padding="8,2,0,2" VerticalContentAlignment="Center"
                                           HorizontalContentAlignment="Left"
                                           IsEnabled="{Binding CanEditParameters}"
                                           ToolTip.Tip="{Binding SelectedThreadOption.ToolTipText}">
                                     <ComboBox.SelectionBoxItemTemplate>
                                         <DataTemplate x:DataType="models:CpuThreadOption">
-                                            <TextBlock Text="{Binding ShortTitle}" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="11"/>
+                                            <TextBlock Text="{Binding ShortTitle}" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12"/>
                                         </DataTemplate>
                                     </ComboBox.SelectionBoxItemTemplate>
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate x:DataType="models:CpuThreadOption">
                                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding ShortTitle}" Width="22" FontWeight="Bold" FontSize="11" VerticalAlignment="Center"/>
-                                                <Border Background="{Binding BadgeBackground}" 
-                                                        BorderBrush="{Binding BadgeBorder}" 
-                                                        BorderThickness="1" 
-                                                        CornerRadius="4" 
+                                                <TextBlock Text="{Binding ShortTitle}" Width="22" FontWeight="Bold" FontSize="12" VerticalAlignment="Center"/>
+                                                <Border Background="{Binding BadgeBackground}"
+                                                        BorderBrush="{Binding BadgeBorder}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="4"
                                                         Width="50"
                                                         Height="18"
                                                         VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding BadgeText}" 
-                                                               Foreground="{Binding BadgeForeground}" 
-                                                               FontSize="9.5" 
+                                                    <TextBlock Text="{Binding BadgeText}"
+                                                               Foreground="{Binding BadgeForeground}"
+                                                               FontSize="9.5"
                                                                FontWeight="Bold"
                                                                HorizontalAlignment="Center"
                                                                VerticalAlignment="Center"
@@ -511,73 +445,72 @@
                             </StackPanel>
 
                             <!-- 4. Execution Progress Bar -->
-                            <ProgressBar Grid.Column="3" Width="90" Height="6" VerticalAlignment="Center" Margin="0,0,12,0"
-                                         Value="{Binding ProgressValue}" Minimum="0" Maximum="100"
-                                         IsIndeterminate="{Binding IsEngineInitializing}"
-                                         IsVisible="{Binding IsSimulationBusy}"/>
+                            <StackPanel x:Name="McaWorkProgress" Grid.Column="3" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding IsSimulationBusy}">
+                                <TextBlock x:Name="WallTime" FontSize="12" HorizontalAlignment="Center"/>
+                                <ProgressBar x:Name="McaProgress" MinWidth="0" Height="5"
+                                             Value="{Binding ProgressValue}" Minimum="0" Maximum="100">
+                                    <ProgressBar.IsIndeterminate>
+                                        <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                                            <Binding Path="IsEngineInitializing"/>
+                                            <Binding Path="IsContinuousAcquiring"/>
+                                        </MultiBinding>
+                                    </ProgressBar.IsIndeterminate>
+                                </ProgressBar>
+                            </StackPanel>
 
-                            <Button x:Name="McaGeometryWarningBadge" Grid.Column="4" Classes="warning-pill"
-                                    HorizontalAlignment="Right" Margin="0,0,8,0" MaxWidth="280"
-                                    IsVisible="{Binding HasGeometryWarning}"
-                                    Click="OnGeometryWarningBadgeClicked"
-                                    ToolTip.Tip="{Binding GeometryWarningBannerText}">
-                                <TextBlock Text="⚠ Geometry Clash — Simulation Blocked"/>
-                            </Button>
-
-                            <!-- 5. Live Acquisition Status Badge -->
-                            <Border Grid.Column="5" Classes="HeaderBadge status-badge" VerticalAlignment="Center" Padding="8,2" CornerRadius="10">
-                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                        <TextBlock Text="Histories:" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding LiveHistoriesSimulatedText}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AppAccentTextBrush}" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                    <TextBlock Text="•" FontSize="10" Opacity="0.4" VerticalAlignment="Center"/>
-                                    <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                        <TextBlock Text="Live s:" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding LiveEffectiveTimeText}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AppSuccessTextBrush}" VerticalAlignment="Center"/>
-                                    </StackPanel>
+                            <Grid Grid.Row="2" Grid.ColumnSpan="4" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
+                                <TextBlock x:Name="AcquisitionSummary" Text="{Binding AcquisitionSummary}" FontWeight="SemiBold"
+                                           TextWrapping="Wrap" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource AppAccentTextBrush}"/>
+                                <TextBlock x:Name="IncrementEquivalent" Grid.Column="1" Text="{Binding BatchIncrementEquivalent, StringFormat='Increment  {0}'}"
+                                           VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource AppTextMuted}"/>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <Button x:Name="McaGeometryWarningBadge" Classes="warning-pill" Margin="0,0,8,0"
+                                            IsVisible="{Binding HasGeometryWarning}" Click="OnGeometryWarningBadgeClicked"
+                                            ToolTip.Tip="{Binding GeometryWarningBannerText}">
+                                        <TextBlock Text="Geometry clash"/>
+                                    </Button>
+                                    <TextBlock Text="Simulated live time" FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding LiveEffectiveTimeText, StringFormat='{}{0} s'}" FontSize="12"
+                                               FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 </StackPanel>
-                            </Border>
+                            </Grid>
                         </Grid>
                     </Border>
 
-                    <!-- Row 1: Grouped plot display controls -->
-                    <Border x:Name="McaSeriesToolbar" Grid.Row="1" Margin="0,0,0,6" Padding="10,5" Height="42"
+                    <!-- Series and cursor stay visible when overlays move into a menu. -->
+                    <Border x:Name="McaSeriesToolbar" Grid.Row="1" Margin="0,0,0,4" Padding="12,2"
                             Background="{DynamicResource SectionCardBackground}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="6">
-                        <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                                <TextBlock Text="Spectrum" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center"/>
-                                <CheckBox Content="MC spectrum (broadened)"
-                                          IsChecked="{Binding ShowBroadenedSpectrum, Mode=TwoWay}"
-                                          FontSize="11.5" FontWeight="SemiBold"
-                                          ToolTip.Tip="Show the detector-broadened spectrum sampled event by event by Monte Carlo"/>
-                                <CheckBox Content="Raw (unbroadened)"
-                                          IsChecked="{Binding ShowRawOverlay, Mode=TwoWay}" FontSize="11.5"
-                                          ToolTip.Tip="Show raw, unbroadened energy deposition before detector resolution is applied"/>
+                        <Border.Styles>
+                            <Style Selector="CheckBox">
+                                <Setter Property="FontSize" Value="13"/>
+                            </Style>
+                        </Border.Styles>
+                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="16">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <CheckBox Content="Broadened" IsChecked="{Binding ShowBroadenedSpectrum, Mode=TwoWay}"
+                                          ToolTip.Tip="Detector-broadened spectrum sampled event by event"/>
+                                <CheckBox Content="Raw" IsChecked="{Binding ShowRawOverlay, Mode=TwoWay}"
+                                          ToolTip.Tip="Energy deposition before detector resolution is applied"/>
                             </StackPanel>
-                            <Border Width="1" Height="20" Background="{DynamicResource AppDividerBrush}"/>
-                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                                <TextBlock Text="Overlays" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center"/>
-                                <CheckBox Content="ROIs"
-                                          IsChecked="{Binding ShowRoiWindows, Mode=TwoWay}" FontSize="11.5"
-                                          ToolTip.Tip="Show quantitative ROI centroids and energy windows"/>
-                                <CheckBox Content="Gaussian fits"
-                                          IsChecked="{Binding ShowGaussianFits, Mode=TwoWay}" FontSize="11.5"
-                                          ToolTip.Tip="Show Gaussian peak fits constrained by the detector energy resolution"/>
-                                <CheckBox Content="Expected lines"
-                                          IsChecked="{Binding ShowExpectedLines, Mode=TwoWay}"
-                                          FontSize="11.5" FontWeight="SemiBold"
-                                          ToolTip.Tip="Show expected gamma and X-ray emission energies with compact labels"/>
+                            <StackPanel x:Name="InlineOverlays" Grid.Column="1" Orientation="Horizontal" Spacing="12">
+                                <Border Width="1" Height="20" Background="{DynamicResource AppDividerBrush}"/>
+                                <CheckBox Content="ROIs" IsChecked="{Binding ShowRoiWindows, Mode=TwoWay}"/>
+                                <CheckBox Content="Gaussian fits" IsChecked="{Binding ShowGaussianFits, Mode=TwoWay}"/>
+                                <CheckBox Content="Expected lines" IsChecked="{Binding ShowExpectedLines, Mode=TwoWay}"/>
                             </StackPanel>
-                            <Border Width="1" Height="20" Background="{DynamicResource AppDividerBrush}"/>
-                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                                <TextBlock Text="Interaction" FontSize="10.5" Opacity="0.7" VerticalAlignment="Center"/>
-                                <CheckBox Content="Cursor"
-                                          IsChecked="{Binding ShowInteractiveMarker, Mode=TwoWay}"
-                                          FontSize="11.5" FontWeight="SemiBold"
-                                          ToolTip.Tip="Show the interactive channel cursor and readout below the chart. Click the chart to snap; use Left/Right arrows to nudge (Shift = ×10)."/>
+                            <Button x:Name="CompactDisplayButton" Grid.Column="1" Height="28" Padding="8,2" FontSize="13" IsVisible="False" VerticalAlignment="Center">
+                                <Button.Flyout><MenuFlyout/></Button.Flyout>
+                            </Button>
+                            <TextBlock x:Name="PeakHint" Grid.Column="2" FontSize="12" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AppTextMuted}"/>
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="12">
+                                <CheckBox Content="Cursor" IsChecked="{Binding ShowInteractiveMarker, Mode=TwoWay}"
+                                          ToolTip.Tip="Click to snap. Left and Right move one channel or ten with Shift."/>
+                                <ToggleButton x:Name="SelectPeakButton" Content="Select peak" Height="28" Padding="12,2" FontSize="13"
+                                              VerticalAlignment="Center" IsEnabled="{Binding HasSpectrum}" Click="OnSelectPeakClicked"
+                                              ToolTip.Tip="Choose a peak on the plot or press Enter at the cursor. Esc returns to cursor mode."/>
                             </StackPanel>
-                        </StackPanel>
+                        </Grid>
                     </Border>
 
                     <!-- Row 2: Plot and separate channel cursor readout -->
@@ -588,7 +521,22 @@
                                 BorderBrush="{DynamicResource CardBorderBrush}"
                                 ClipToBounds="True">
                             <Grid x:Name="McaPlotSurface" Background="White">
-                                <sp:AvaPlot x:Name="PlotControl" MinHeight="220" Margin="0,32,0,0" Focusable="True" />
+                                <!-- The enclosing plot row enforces the minimum including the cursor and toolbar. -->
+                                <sp:AvaPlot x:Name="PlotControl" Margin="0,32,0,0" Focusable="True" />
+                                <Border x:Name="PlotNotice" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="680" Margin="8,32,8,8"
+                                        Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorderBrush}"
+                                        BorderThickness="1" CornerRadius="8" Padding="16,12">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                                        <StackPanel Spacing="4" VerticalAlignment="Center">
+                                            <TextBlock x:Name="PlotNoticeTitle" Text="Ready to acquire" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <StackPanel x:Name="PlotSetupNames" Orientation="Horizontal" Spacing="12">
+                                                <TextBlock Text="{Binding SourceSummaryBadge}" MaxWidth="220" TextWrapping="Wrap" FontSize="13"/>
+                                                <TextBlock Text="{Binding DetectorSummaryBadge}" MaxWidth="290" TextWrapping="Wrap" FontSize="13"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <Button Grid.Column="1" x:Name="PlotAction" VerticalAlignment="Center" Click="OnPlotActionClicked"/>
+                                    </Grid>
+                                </Border>
                                 <Border x:Name="McaPlotToolbar"
                                         HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
                                         Background="{DynamicResource McaToolbarSurfaceBrush}"
@@ -699,22 +647,24 @@
                                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                         <Border x:Name="CursorSwatchDot" Background="{DynamicResource McaCursorDotBrush}" CornerRadius="4" Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,2,0"/>
-                                        <TextBlock x:Name="CursorTitleLabel" Text="Cursor:" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource McaCursorTitleBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorTitleLabel" Text="Cursor" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource McaCursorTitleBrush}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                        <TextBlock x:Name="CursorChannelTitle" Text="Ch:" FontSize="10.5" Foreground="{DynamicResource McaCursorMutedBrush}" VerticalAlignment="Center"/>
-                                        <TextBlock x:Name="CursorChannelValue" Text="{Binding MarkerChannelDisplay}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource McaCursorChannelBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorChannelTitle" Text="Channel" FontSize="12" Foreground="{DynamicResource McaCursorMutedBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorChannelValue" Text="{Binding MarkerChannelDisplay}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource McaCursorChannelBrush}" VerticalAlignment="Center"/>
                                     </StackPanel>
-                                    <TextBlock x:Name="CursorSep1" Text="|" FontSize="10" Foreground="{DynamicResource McaCursorSepBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="CursorSep1" Text="|" FontSize="12" Foreground="{DynamicResource McaCursorSepBrush}" VerticalAlignment="Center"/>
                                     <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                        <TextBlock x:Name="CursorEnergyTitle" Text="Energy:" FontSize="10.5" Foreground="{DynamicResource McaCursorMutedBrush}" VerticalAlignment="Center"/>
-                                        <TextBlock x:Name="CursorEnergyValue" Text="{Binding MarkerEnergyDisplay}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource McaCursorEnergyBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorEnergyTitle" Text="Energy" FontSize="12" Foreground="{DynamicResource McaCursorMutedBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorEnergyValue" Text="{Binding MarkerEnergyDisplay}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource McaCursorEnergyBrush}" VerticalAlignment="Center"/>
                                     </StackPanel>
-                                    <TextBlock x:Name="CursorSep2" Text="|" FontSize="10" Foreground="{DynamicResource McaCursorSepBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="CursorSep2" Text="|" FontSize="12" Foreground="{DynamicResource McaCursorSepBrush}" VerticalAlignment="Center"/>
                                     <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-                                        <TextBlock x:Name="CursorCountsTitle" Text="Counts:" FontSize="10.5" Foreground="{DynamicResource McaCursorMutedBrush}" VerticalAlignment="Center"/>
-                                        <TextBlock x:Name="CursorCountsValue" Text="{Binding MarkerCountsDisplay}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource McaCursorCountsBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorCountsTitle" Text="Counts" FontSize="12" Foreground="{DynamicResource McaCursorMutedBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CursorCountsValue" Text="{Binding MarkerCountsDisplay}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource McaCursorCountsBrush}" VerticalAlignment="Center"/>
                                     </StackPanel>
+                                    <TextBlock x:Name="CursorSeries" Text="{Binding MarkerSeriesDisplay, StringFormat='Series  {0}'}" FontSize="12"
+                                               Foreground="{DynamicResource McaCursorTitleBrush}" VerticalAlignment="Center"/>
                                 </StackPanel>
                         </Border>
                     </Grid>
@@ -731,112 +681,100 @@
                     <!-- Row 4: Spectrometry Quantitative Analysis & Expected Lines TabControl -->
                     <Grid Grid.Row="4" Margin="0,4,0,0">
                         <Border x:Name="McaBottomPane" Padding="6,4"
-                                MinHeight="120"
+                                MinHeight="148"
                                 Background="{DynamicResource SectionCardBackground}"
                                 BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="6">
                             <Grid>
                                 <TabControl x:Name="McaBottomTabControl">
                                     <TabControl.Styles>
-                                        <Style Selector="Grid.spectrum-table-header > TextBlock">
+                                        <Style Selector="views|SpectrumTableGrid.spectrum-table-header > TextBlock">
                                             <Setter Property="Margin" Value="6,0"/>
                                             <Setter Property="TextWrapping" Value="Wrap"/>
                                             <Setter Property="Opacity" Value="0.75"/>
                                         </Style>
-                                        <Style Selector="Grid.spectrum-table-row > TextBlock">
+                                        <Style Selector="views|SpectrumTableGrid.spectrum-table-row > TextBlock">
                                             <Setter Property="Margin" Value="6,0"/>
                                         </Style>
-                                        <Style Selector="TabItem">
-                                            <Setter Property="MinHeight" Value="42"/>
-                                            <Setter Property="Padding" Value="16,8,16,2"/>
-                                            <Setter Property="FontSize" Value="12.5"/>
-                                            <Setter Property="FontWeight" Value="SemiBold"/>
-                                            <Setter Property="VerticalContentAlignment" Value="Center"/>
-                                        </Style>
-                                        <Style Selector="TabItem:selected /template/ Border#PART_SelectedPipe">
-                                            <Setter Property="VerticalAlignment" Value="Bottom"/>
-                                            <Setter Property="Margin" Value="0,0,0,0"/>
-                                            <Setter Property="Height" Value="2.5"/>
+                                        <Style Selector="TextBlock">
+                                            <Setter Property="LineHeight" Value="16"/>
                                         </Style>
                                     </TabControl.Styles>
                             <!-- Sub-Tab 1: Quantitative ROI Spectrometry & Peak Fitting -->
-                            <TabItem MinHeight="42" Padding="16,8,16,2" VerticalContentAlignment="Center">
+                            <TabItem MinHeight="36" Padding="8,6,8,2" VerticalContentAlignment="Center">
                                 <TabItem.Header>
-                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,2,0,9">
-                                        <TextBlock Text="🎯 Quantitative ROIs &amp; Peak Fitting" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,2,0,6">
+                                        <TextBlock x:Name="RoiTabHeading" Text="ROIs" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center"/>
                                         <Border Background="{DynamicResource PrimaryBadgeBackground}" Padding="6,2" CornerRadius="8" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding RoiSummaryBadge}" FontSize="10" Foreground="{DynamicResource PrimaryBadgeForeground}" FontWeight="Bold" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Rois.Count}" FontSize="12" Foreground="{DynamicResource PrimaryBadgeForeground}" FontWeight="Bold" VerticalAlignment="Center"/>
                                         </Border>
                                     </StackPanel>
                                 </TabItem.Header>
-                                <Grid RowDefinitions="Auto,*" Margin="2,4,2,2">
+                                <Grid RowDefinitions="Auto,*" Margin="2,0,2,2">
                                     <!-- ROI Action Bar -->
-                                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,6">
-                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+                                        <TextBlock x:Name="RoiNote" Text="σstat covers counting only. Press Enter for normalization and overlap details."
+                                                   Margin="8,0" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                                             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                <TextBlock Text="New ROI (keV)" FontSize="11" VerticalAlignment="Center" Opacity="0.8"/>
-                                                <TextBox x:Name="NewRoiStartInput" Text="{Binding RoiStartEnergyKeV, Mode=TwoWay}"
-                                                         Width="56" Height="28" MinHeight="28" FontSize="11" Padding="4,2"
-                                                         VerticalContentAlignment="Center" 
+                                                <TextBlock Text="New ROI (keV)" FontSize="12" VerticalAlignment="Center" Opacity="0.8"/>
+                                                <TextBox x:Name="NewRoiStartInput" AutomationProperties.Name="New ROI lower limit in keV" Text="{Binding RoiStartEnergyKeV, Mode=OneWay}"
+                                                         Width="76" Height="28" MinHeight="28" FontSize="12" Padding="4,2"
+                                                         VerticalContentAlignment="Center"
                                                          HorizontalContentAlignment="Center"
                                                          KeyDown="OnToolbarRoiTextBoxKeyDown"/>
-                                                <TextBlock Text="–" FontSize="11" VerticalAlignment="Center"/>
-                                                <TextBox Text="{Binding RoiEndEnergyKeV, Mode=TwoWay}" 
-                                                         Width="56" Height="28" MinHeight="28" FontSize="11" Padding="4,2"
-                                                         VerticalContentAlignment="Center" 
+                                                <TextBlock Text="–" FontSize="12" VerticalAlignment="Center"/>
+                                                <TextBox x:Name="NewRoiEndInput" AutomationProperties.Name="New ROI upper limit in keV" Text="{Binding RoiEndEnergyKeV, Mode=OneWay}"
+                                                         Width="76" Height="28" MinHeight="28" FontSize="12" Padding="4,2"
+                                                         VerticalContentAlignment="Center"
                                                          HorizontalContentAlignment="Center"
                                                          KeyDown="OnToolbarRoiTextBoxKeyDown"/>
-                                                <Button Content="+ Add ROI" Height="28" MinHeight="28" Padding="10,0" FontSize="11" FontWeight="SemiBold" 
+                                                <Button Content="Add ROI" x:Name="AddRoiButton" Height="28" MinHeight="28" Padding="10,0" FontSize="12" FontWeight="SemiBold"
                                                         VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                                                        Click="OnAddRoiClicked" IsEnabled="{Binding HasSpectrum}"/>
+                                                        Click="OnAddRoiClicked" IsEnabled="{Binding CanAddRoi}"/>
                                             </StackPanel>
 
-                                            <Button x:Name="PeakToolsButton" Content="Peak Tools ▾" Height="28" MinHeight="28" Padding="10,0" FontSize="11"
-                                                    VerticalContentAlignment="Center" HorizontalContentAlignment="Center">
-                                                <Button.Flyout>
-                                                    <MenuFlyout>
-                                                        <MenuItem Header="Analyze Expected Lines" Click="OnSeedRoisFromExpectedLinesClicked"
-                                                                  IsEnabled="{Binding HasExpectedLines}"
-                                                                  ToolTip.Tip="Rebuild automatic ROIs from expected emissions and check for peak evidence. Keeps manually drawn ROIs."/>
-                                                        <MenuItem Header="Find Peaks in Spectrum" Click="OnAutoFindPeaksClicked"
-                                                                  IsEnabled="{Binding HasSpectrum}"
-                                                                  ToolTip.Tip="Scan the spectrum and add detected peaks outside existing ROIs."/>
-                                                    </MenuFlyout>
-                                                </Button.Flyout>
-                                            </Button>
-                                            <Button Content="Clear ROIs" Height="28" MinHeight="28" Padding="10,0" FontSize="11" 
+                                            <Button x:Name="ClearRoisButton" Content="Clear ROIs…" Height="28" MinHeight="28" Padding="10,0" FontSize="12"
                                                     VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                                                    Click="OnClearRoisClicked" IsEnabled="{Binding HasRois}"/>
+                                                    Click="OnClearRoisClicked">
+                                                <Button.IsEnabled>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                        <Binding Path="HasRois"/>
+                                                        <Binding Path="CanEditParameters"/>
+                                                    </MultiBinding>
+                                                </Button.IsEnabled>
+                                            </Button>
                                         </StackPanel>
                                     </Grid>
 
                                     <ScrollViewer x:Name="RoiResultsScroll" Grid.Row="1"
                                                   HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                                        <Grid RowDefinitions="Auto,*" MinWidth="1450">
+                                        <Grid RowDefinitions="Auto,*">
 
                                     <!-- Table Column Headers -->
-                                    <Border Grid.Row="0" Background="{DynamicResource TableHeaderBackground}" MinHeight="34" Padding="8,6" CornerRadius="6,6,0,0">
-                                        <Grid x:Name="RoiHeaderGrid" Classes="spectrum-table-header"
-                                              ColumnDefinitions="32,176,120,84,74,66,90,128,128,112,160,94,240,32">
-                                            <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="1" Text="Nuclide / Peak" FontWeight="SemiBold" FontSize="10.5" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="2" Text="Range (keV)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="3" Text="Centroid" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="4" Text="FWHM" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="5" Text="Res (%)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="6" Text="Gross (cts)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="7" Text="Net Area ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="8" Text="Net CPS ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="9" Text="Photons Emitted" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="Photon denominator for the identified gamma line. Available for FEPE and apparent efficiency; unavailable for ambiguous multi-line ROIs."/>
-                                            <TextBlock Grid.Column="10" Text="Efficiency ± σstat" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    <Border Grid.Row="0" Background="{DynamicResource TableHeaderBackground}" MinHeight="30" Padding="8,2" CornerRadius="6,6,0,0">
+                                        <views:SpectrumTableGrid x:Name="RoiHeaderGrid" Classes="spectrum-table-header" Expected="False">
+                                            <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="Nuclide / Peak" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="2" Text="Range (keV)" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="3" Text="Centroid" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="4" Text="FWHM" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="5" Text="Res (%)" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="6" Text="Gross (cts)" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="7" Text="Net area ± σ (cts)" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="8" Text="Net CPS ± σ" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="9" Text="Emitted photons" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="Photon denominator for the identified gamma line. Available for FEPE and apparent efficiency; unavailable for ambiguous multi-line ROIs."/>
+                                            <TextBlock Grid.Column="10" Text="Efficiency ± σstat" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                        ToolTip.Tip="σstat is counting uncertainty only. Apparent efficiency may include other contributions; interference and summing corrections are not included."/>
-                                            <TextBlock Grid.Column="11" Text="Eff. type" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="12" Text="Status / comment" FontWeight="SemiBold" FontSize="10.5" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="11" Text="Eff. type" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="12" Text="Status / comment" FontWeight="SemiBold" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="13" Text=""/>
-                                        </Grid>
+                                        </views:SpectrumTableGrid>
                                     </Border>
 
-                                    <!-- Table Rows ListBox -->
-                                    <ListBox x:Name="RoiResultsList" Grid.Row="1" ItemsSource="{Binding Rois}"
+                                    <TextBlock Grid.Row="1" IsVisible="{Binding !HasRois}" Margin="8,4" FontSize="12"
+                                               Foreground="{DynamicResource AppTextMuted}" VerticalAlignment="Center"
+                                               Text="No ROIs. Use Peak tools to analyze expected lines, or enter a range after acquisition."/>
+                                    <ListBox x:Name="RoiResultsList" Grid.Row="1" KeyDown="OnAnalysisKeyDown" ItemsSource="{Binding Rois}"
                                              SelectedItem="{Binding SelectedRoi, Mode=TwoWay}"
                                              Background="Transparent" Padding="0">
                                         <ListBox.Styles>
@@ -847,7 +785,7 @@
                                         </ListBox.Styles>
                                         <ListBox.ItemTemplate>
                                             <DataTemplate x:DataType="models:RoiRecord">
-                                                <Border Padding="8,6" MinHeight="40" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
+                                                <Border Padding="8,3" MinHeight="34" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
                                                     <Border.ContextMenu>
                                                         <ContextMenu>
                                                             <MenuItem Header="Zoom to ROI" Click="OnZoomToRoiRowClicked"/>
@@ -855,86 +793,89 @@
                                                             <MenuItem Header="Remove ROI" Click="OnRemoveRoiContextMenuClicked"/>
                                                         </ContextMenu>
                                                     </Border.ContextMenu>
-                                                    <Grid Classes="spectrum-table-row" ColumnDefinitions="32,176,120,84,74,66,90,128,128,112,160,94,240,32">
+                                                    <views:SpectrumTableGrid Classes="spectrum-table-row" Expected="False"
+                                                        ShowMeasurements="{Binding $parent[ListBox].((vm:MainViewModel)DataContext).HasSpectrum}">
                                                         <!-- Color Badge ID -->
-                                                        <Border Grid.Column="0" Background="{Binding ColorHex}" CornerRadius="10" 
+                                                        <Border Grid.Column="0" Background="{Binding ColorHex}" CornerRadius="10"
                                                                 Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Id}" FontSize="10" FontWeight="Bold" Foreground="White" 
+                                                            <TextBlock Text="{Binding Id}" FontSize="12" FontWeight="Bold" Foreground="White"
                                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                         </Border>
 
                                                         <!-- Label -->
-                                                        <TextBlock Grid.Column="1" Text="{Binding Label}" FontWeight="SemiBold" FontSize="11" 
+                                                        <TextBlock Grid.Column="1" Text="{Binding Label}" FontWeight="SemiBold" FontSize="12"
                                                                    VerticalAlignment="Center" TextWrapping="Wrap"
                                                                    ToolTip.Tip="{Binding Label}"/>
 
                                                         <!-- Energy Range (Inline Editable) -->
-                                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                            <TextBox Text="{Binding LowerEnergyKeV, Mode=OneWay, StringFormat='{}{0:F1}'}" 
-                                                                     Width="48" Height="22" MinHeight="22" FontSize="10.5" Padding="2,1"
+                                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                    IsEnabled="{Binding $parent[ListBox].((vm:MainViewModel)DataContext).CanEditParameters}">
+                                                            <TextBox Text="{Binding LowerEnergyKeV, Mode=OneWay, StringFormat='{}{0:G8}'}"
+                                                                     Width="70" Height="26" MinHeight="26" FontSize="12" Padding="2,1"
                                                                      VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                                                      KeyDown="OnRoiBoundaryTextBoxKeyDown"
                                                                      LostFocus="OnRoiBoundaryTextBoxLostFocus"
                                                                      GotFocus="OnRoiBoundaryTextBoxGotFocus"
-                                                                     Tag="Lower"
+                                                                     Tag="Lower" AutomationProperties.Name="ROI lower limit in keV"
                                                                      ToolTip.Tip="Lower energy boundary in keV. Edit and press Enter or tab out to commit."/>
-                                                            <TextBlock Text="–" FontSize="10.5" VerticalAlignment="Center" Opacity="0.7"/>
-                                                            <TextBox Text="{Binding UpperEnergyKeV, Mode=OneWay, StringFormat='{}{0:F1}'}" 
-                                                                     Width="48" Height="22" MinHeight="22" FontSize="10.5" Padding="2,1"
+                                                            <TextBlock Text="–" FontSize="12" VerticalAlignment="Center" Opacity="0.7"/>
+                                                            <TextBox Text="{Binding UpperEnergyKeV, Mode=OneWay, StringFormat='{}{0:G8}'}"
+                                                                     Width="70" Height="26" MinHeight="26" FontSize="12" Padding="2,1"
                                                                      VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                                                      KeyDown="OnRoiBoundaryTextBoxKeyDown"
                                                                      LostFocus="OnRoiBoundaryTextBoxLostFocus"
                                                                      GotFocus="OnRoiBoundaryTextBoxGotFocus"
-                                                                     Tag="Upper"
+                                                                     Tag="Upper" AutomationProperties.Name="ROI upper limit in keV"
                                                                      ToolTip.Tip="Upper energy boundary in keV. Edit and press Enter or tab out to commit."/>
                                                         </StackPanel>
 
                                                         <!-- Centroid -->
-                                                        <TextBlock Grid.Column="3" Text="{Binding CentroidDisplay}" FontWeight="SemiBold" FontSize="11" 
+                                                        <TextBlock Grid.Column="3" Text="{Binding CentroidDisplay}" FontWeight="SemiBold" FontSize="12"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
                                                         <!-- FWHM -->
-                                                        <TextBlock Grid.Column="4" Text="{Binding FwhmDisplay}" FontSize="11" 
+                                                        <TextBlock Grid.Column="4" Text="{Binding FwhmDisplay}" FontSize="12"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
                                                         <!-- Resolution -->
-                                                        <TextBlock Grid.Column="5" Text="{Binding ResolutionDisplay}" FontSize="11" 
+                                                        <TextBlock Grid.Column="5" Text="{Binding ResolutionDisplay}" FontSize="12"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
                                                         <!-- Gross -->
-                                                        <TextBlock Grid.Column="6" Text="{Binding GrossDisplay}" FontSize="11" 
+                                                        <TextBlock Grid.Column="6" Text="{Binding GrossDisplay}" FontSize="12"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
                                                         <!-- Net Area ± Uncertainty -->
-                                                        <TextBlock Grid.Column="7" Text="{Binding NetAreaDisplay}" FontWeight="SemiBold" FontSize="11" 
-                                                                   Foreground="{DynamicResource SystemAccentColor}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                        <TextBlock Grid.Column="7" Text="{Binding NetAreaDisplay}" FontWeight="SemiBold" FontSize="12"
+                                                                   Foreground="{DynamicResource AppAccentTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
                                                         <!-- Net CPS ± Uncertainty -->
-                                                        <TextBlock Grid.Column="8" Text="{Binding NetCpsDisplay}" FontSize="11" 
+                                                        <TextBlock Grid.Column="8" Text="{Binding NetCpsDisplay}" FontSize="12"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
                                                         <!-- Expected Photons Emitted -->
-                                                        <TextBlock Grid.Column="9" Text="{Binding ExpectedPhotonsDisplay}" FontSize="11" 
+                                                        <TextBlock Grid.Column="9" Text="{Binding ExpectedPhotonsDisplay}" FontSize="12"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
                                                         <!-- Full-Energy Peak Efficiency (FEPE) ± Uncertainty -->
-                                                        <TextBlock Grid.Column="10" Text="{Binding EfficiencyDisplay}" ToolTip.Tip="{Binding EfficiencyDetails}" FontWeight="SemiBold" FontSize="11"
-                                                                   Foreground="{DynamicResource SystemAccentColor}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                        <TextBlock Grid.Column="10" Text="{Binding EfficiencyDisplay}" ToolTip.Tip="{Binding EfficiencyDetails}" FontWeight="SemiBold" FontSize="12"
+                                                                   Foreground="{DynamicResource AppAccentTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
                                                         <Border Grid.Column="11" Background="{Binding EfficiencyBadgeBackground}" CornerRadius="4"
                                                                 Padding="5,2" Margin="8,0,2,0" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                                 ToolTip.Tip="{Binding EfficiencyDetails}">
-                                                            <TextBlock Text="{Binding EfficiencyKindDisplay}" Foreground="{Binding EfficiencyBadgeForeground}" FontSize="10" FontWeight="SemiBold"/>
+                                                            <TextBlock Text="{Binding EfficiencyKindDisplay}" Foreground="{Binding EfficiencyBadgeForeground}" FontSize="12" FontWeight="SemiBold"/>
                                                         </Border>
-                                                        <TextBlock Grid.Column="12" Text="{Binding EfficiencyStatusDisplay}" FontSize="10.5"
+                                                        <TextBlock Grid.Column="12" Text="{Binding EfficiencyStatusDisplay}" FontSize="12"
                                                                    Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
                                                                    ToolTip.Tip="{Binding EfficiencyDetails}"/>
 
                                                         <!-- Delete button -->
-                                                        <Button Grid.Column="13" Content="✕" Padding="3,1" FontSize="9.5"
-                                                                HorizontalAlignment="Center" VerticalAlignment="Center" 
+                                                        <Button Grid.Column="13" Content="✕" AutomationProperties.Name="Remove ROI" Padding="3,1" FontSize="9.5"
+                                                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                IsEnabled="{Binding $parent[ListBox].((vm:MainViewModel)DataContext).CanEditParameters}"
                                                                 Click="OnRemoveRoiClicked" Tag="{Binding}"/>
-                                                    </Grid>
+                                                    </views:SpectrumTableGrid>
                                                 </Border>
                                             </DataTemplate>
                                         </ListBox.ItemTemplate>
@@ -945,48 +886,44 @@
                             </TabItem>
 
                             <!-- Sub-Tab 2: Expected Emission Lines & Tally Table -->
-                            <TabItem MinHeight="42" Padding="16,8,16,2" VerticalContentAlignment="Center">
+                            <TabItem MinHeight="36" Padding="8,6,8,2" VerticalContentAlignment="Center">
                                 <TabItem.Header>
-                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,2,0,9">
-                                        <TextBlock Text="📊 Expected Emission Lines &amp; Tally" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,2,0,6">
+                                        <TextBlock x:Name="ExpectedTabHeading" Text="Expected lines" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center"/>
                                         <Border Background="{DynamicResource PrimaryBadgeBackground}" Padding="6,2" CornerRadius="8" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding ExpectedLinesSummaryBadge}" FontSize="10" Foreground="{DynamicResource PrimaryBadgeForeground}" FontWeight="Bold" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding ExpectedEmissionLines.Count}" FontSize="12" Foreground="{DynamicResource PrimaryBadgeForeground}" FontWeight="Bold" VerticalAlignment="Center"/>
                                         </Border>
                                     </StackPanel>
                                 </TabItem.Header>
-                                <Grid RowDefinitions="Auto,Auto,*" Margin="2,4,2,2">
-                                    <Border Grid.Row="0" HorizontalAlignment="Left" Margin="0,0,0,6"
-                                            Background="{DynamicResource SubtleBadgeBackground}" BorderBrush="{DynamicResource SubtleBadgeBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="6,1.5">
-                                        <TextBlock Text="Theoretical Nuclear Decay Data" FontSize="10.5" Foreground="{DynamicResource SubtleBadgeForeground}"/>
-                                    </Border>
-
-                                            <TextBlock Grid.Row="1" Margin="8,0,8,5" FontSize="10.5" TextWrapping="Wrap"
-                                                       Text="σstat is counting uncertainty only. Apparent efficiency may include other contributions; interference and summing corrections are not included."/>
+                                <Grid RowDefinitions="Auto,Auto,*" Margin="2,0,2,2">
+                                    <TextBlock Margin="8,4,8,6" FontSize="12" TextWrapping="Wrap"
+                                               Text="A matching window alone does not establish detection. σstat covers counting only. Press Enter for details."/>
                                     <ScrollViewer x:Name="ExpectedResultsScroll" Grid.Row="2"
                                                   HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                                        <Grid RowDefinitions="Auto,*" MinWidth="1410">
+                                        <Grid RowDefinitions="Auto,*">
 
                                     <!-- Table Column Headers -->
-                                    <Border Grid.Row="0" Background="{DynamicResource TableHeaderBackground}" MinHeight="34" Padding="8,6" CornerRadius="6,6,0,0">
-                                        <Grid x:Name="ExpectedHeaderGrid" Classes="spectrum-table-header"
-                                              ColumnDefinitions="32,86,96,216,108,72,112,166,128,160,94,260">
-                                            <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="1" Text="Nuclide" FontWeight="SemiBold" FontSize="10.5" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="2" Text="Energy (keV)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="3" Text="Transition / Label" FontWeight="SemiBold" FontSize="10.5" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="4" Text="Type" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="5" Text="Yield (%)" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="6" Text="Photons Emitted" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="Total photons emitted by source for this line: N_emitted = N_decays × Yield"/>
-                                            <TextBlock Grid.Column="7" Text="Matching ROI" FontWeight="SemiBold" FontSize="10.5" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="8" Text="Net Counts ± σ" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="9" Text="Efficiency ± σstat" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="10" Text="Eff. type" FontWeight="SemiBold" FontSize="10.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="11" Text="Status / comment" FontWeight="SemiBold" FontSize="10.5" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                                        </Grid>
+                                    <Border Grid.Row="0" Background="{DynamicResource TableHeaderBackground}" MinHeight="30" Padding="8,2" CornerRadius="6,6,0,0">
+                                        <views:SpectrumTableGrid x:Name="ExpectedHeaderGrid" Classes="spectrum-table-header" Expected="True">
+                                            <TextBlock Grid.Column="0" Text="#" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="Nuclide" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="2" Text="Energy (keV)" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="3" Text="Transition" FontWeight="SemiBold" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="4" Text="Type" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="5" Text="Yield (%)" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="6" Text="Emitted photons" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="Emitted photons for this line. See Details for the efficiency denominator."/>
+                                            <TextBlock Grid.Column="7" Text="Matching ROI" FontWeight="SemiBold" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="8" Text="Net area ± σ (cts)" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="9" Text="Efficiency ± σstat" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="10" Text="Eff. type" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="11" Text="Status / comment" FontWeight="SemiBold" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                        </views:SpectrumTableGrid>
                                     </Border>
 
-                                    <!-- Table Rows ListBox -->
-                                    <ListBox x:Name="ExpectedResultsList" Grid.Row="1" ItemsSource="{Binding ExpectedEmissionLines}"
+                                    <TextBlock Grid.Row="1" IsVisible="{Binding !HasExpectedLines}" Margin="8,4" FontSize="12"
+                                               Foreground="{DynamicResource AppTextMuted}" VerticalAlignment="Center"
+                                               Text="This source has no expected lines. Use Find peaks in spectrum after acquisition."/>
+                                    <ListBox x:Name="ExpectedResultsList" Grid.Row="1" KeyDown="OnAnalysisKeyDown" ItemsSource="{Binding ExpectedEmissionLines}"
                                              SelectedItem="{Binding SelectedExpectedLine, Mode=TwoWay}"
                                              Background="Transparent" Padding="0">
                                         <ListBox.Styles>
@@ -997,73 +934,73 @@
                                         </ListBox.Styles>
                                         <ListBox.ItemTemplate>
                                             <DataTemplate x:DataType="models:ExpectedEmissionLineItem">
-                                                <Border Padding="8,6" MinHeight="40" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
+                                                <Border Padding="8,3" MinHeight="34" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
                                                     <Border.ContextMenu>
                                                         <ContextMenu>
                                                             <MenuItem Header="Zoom to Line" Click="OnZoomToExpectedLineRowClicked"/>
                                                         </ContextMenu>
                                                     </Border.ContextMenu>
-                                                    <Grid Classes="spectrum-table-row" ColumnDefinitions="32,86,96,216,108,72,112,166,128,160,94,260">
+                                                    <views:SpectrumTableGrid Classes="spectrum-table-row" Expected="True">
                                                         <!-- Color Badge ID -->
-                                                        <Border Grid.Column="0" Background="{Binding LineColorHex}" CornerRadius="10" 
+                                                        <Border Grid.Column="0" Background="{Binding LineColorHex}" CornerRadius="10"
                                                                 Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Id}" FontSize="10" FontWeight="Bold" Foreground="White" 
+                                                            <TextBlock Text="{Binding Id}" FontSize="12" FontWeight="Bold" Foreground="White"
                                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                         </Border>
 
                                                         <!-- Nuclide Name -->
-                                                        <TextBlock Grid.Column="1" Text="{Binding NuclideName}" FontWeight="SemiBold" FontSize="11"
+                                                        <TextBlock Grid.Column="1" Text="{Binding NuclideName}" FontWeight="SemiBold" FontSize="12"
                                                                    VerticalAlignment="Center" TextWrapping="Wrap"/>
 
                                                         <!-- Energy -->
-                                                        <TextBlock Grid.Column="2" Text="{Binding EnergyDisplay}" FontWeight="Bold" FontSize="11"
-                                                                   Foreground="{DynamicResource SystemAccentColor}"
+                                                        <TextBlock Grid.Column="2" Text="{Binding EnergyDisplay}" FontWeight="Bold" FontSize="12"
+                                                                   Foreground="{DynamicResource AppAccentTextBrush}"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
                                                         <!-- Label -->
-                                                        <TextBlock Grid.Column="3" Text="{Binding Label}" FontSize="11" Margin="8,0,0,0"
+                                                        <TextBlock Grid.Column="3" Text="{Binding Label}" FontSize="12" Margin="8,0,0,0"
                                                                    VerticalAlignment="Center" TextWrapping="Wrap"
                                                                    ToolTip.Tip="{Binding Label}"/>
 
                                                         <!-- Type Badge -->
-                                                        <Border Grid.Column="4" Background="{Binding TypeBadgeBackground}" 
+                                                        <Border Grid.Column="4" Background="{Binding TypeBadgeBackground}"
                                                                 BorderBrush="{Binding TypeBadgeBorder}" BorderThickness="1"
                                                                 CornerRadius="10" Padding="6,1.5" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding TransitionType}" FontSize="10" FontWeight="SemiBold"
+                                                            <TextBlock Text="{Binding TransitionType}" FontSize="12" FontWeight="SemiBold"
                                                                        Foreground="{Binding TypeBadgeForeground}"/>
                                                         </Border>
 
                                                         <!-- Yield -->
-                                                        <TextBlock Grid.Column="5" Text="{Binding YieldDisplay}" FontSize="11"
+                                                        <TextBlock Grid.Column="5" Text="{Binding YieldDisplay}" FontSize="12"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
                                                         <!-- Emitted Photons -->
-                                                        <TextBlock Grid.Column="6" Text="{Binding EmittedPhotonsDisplay}" FontSize="11"
+                                                        <TextBlock Grid.Column="6" Text="{Binding PhotonTallyDisplay}" FontSize="12"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
                                                         <!-- Matching ROI -->
-                                                        <TextBlock Grid.Column="7" Text="{Binding MatchingRoiDisplay}" FontSize="10.5" Margin="8,0,0,0"
+                                                        <TextBlock Grid.Column="7" Text="{Binding MatchingRoiDisplay}" FontSize="12" Margin="8,0,0,0"
                                                                    VerticalAlignment="Center" TextWrapping="Wrap"
                                                                    ToolTip.Tip="{Binding MatchingRoiDisplay}"/>
 
                                                         <!-- Net Counts -->
-                                                        <TextBlock Grid.Column="8" Text="{Binding DetectedNetCountsDisplay}" FontWeight="SemiBold" FontSize="11"
+                                                        <TextBlock Grid.Column="8" Text="{Binding DetectedNetCountsDisplay}" FontWeight="SemiBold" FontSize="12"
                                                                    Foreground="{DynamicResource AppAccentTextBrush}"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
 
                                                         <!-- FEPE -->
-                                                        <TextBlock Grid.Column="9" Text="{Binding EfficiencyDisplay}" ToolTip.Tip="{Binding EfficiencyDetails}" FontWeight="Bold" FontSize="11"
+                                                        <TextBlock Grid.Column="9" Text="{Binding EfficiencyDisplay}" ToolTip.Tip="{Binding EfficiencyDetails}" FontWeight="Bold" FontSize="12"
                                                                    Foreground="{DynamicResource AppSuccessTextBrush}"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                                         <Border Grid.Column="10" Background="{Binding EfficiencyBadgeBackground}" CornerRadius="4"
                                                                 Padding="5,2" Margin="8,0,2,0" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                                 ToolTip.Tip="{Binding EfficiencyDetails}">
-                                                            <TextBlock Text="{Binding EfficiencyKindDisplay}" Foreground="{Binding EfficiencyBadgeForeground}" FontSize="10" FontWeight="SemiBold"/>
+                                                            <TextBlock Text="{Binding EfficiencyKindDisplay}" Foreground="{Binding EfficiencyBadgeForeground}" FontSize="12" FontWeight="SemiBold"/>
                                                         </Border>
-                                                        <TextBlock Grid.Column="11" Text="{Binding EfficiencyStatusDisplay}" FontSize="10.5"
+                                                        <TextBlock Grid.Column="11" Text="{Binding EfficiencyStatusDisplay}" FontSize="12"
                                                                    Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
                                                                    ToolTip.Tip="{Binding EfficiencyDetails}"/>
-                                                    </Grid>
+                                                    </views:SpectrumTableGrid>
                                                 </Border>
                                             </DataTemplate>
                                         </ListBox.ItemTemplate>
@@ -1076,17 +1013,19 @@
 
                                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,3,6,0"
                                             HorizontalAlignment="Right" VerticalAlignment="Top">
-                                    <Button x:Name="SpectrumExportButton" Content="Export ▾" Height="28" MinHeight="28" Padding="10,0" FontSize="11"
+                                    <Button x:Name="RowDetailsButton" Content="Details" Click="OnRowDetailsClicked"
+                                            Height="28" Padding="10,0" FontSize="12" ToolTip.Tip="Select a row and press Enter for details"/>
+                                    <Button x:Name="PeakToolsButton" Content="Peak tools ▾" Height="28" Padding="10,0" FontSize="12">
+                                        <Button.Flyout><MenuFlyout/></Button.Flyout>
+                                    </Button>
+                                    <Button x:Name="ColumnPresetButton" Content="Columns · Compact ▾" Height="28" Padding="10,0" FontSize="12"
+                                            AutomationProperties.Name="Analysis columns">
+                                        <Button.Flyout><MenuFlyout/></Button.Flyout>
+                                    </Button>
+                                    <Button x:Name="SpectrumExportButton" Content="Export ▾" Height="28" MinHeight="28" Padding="10,0" FontSize="12"
                                             VerticalContentAlignment="Center" HorizontalContentAlignment="Center">
                                         <Button.Flyout>
-                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                                <MenuItem Header="Spectrum CSV" Click="OnExportButtonClicked" IsEnabled="{Binding HasSpectrum}"/>
-                                                <MenuItem Header="Spectrum JSON" Click="OnSaveSpectrumJsonClicked" IsEnabled="{Binding HasSpectrum}"/>
-                                                <MenuItem Header="Plot PNG" Click="OnExportPlotPngClicked" IsEnabled="{Binding HasSpectrum}"/>
-                                                <Separator/>
-                                                <MenuItem Header="ROI Report CSV" Click="OnExportRoiReportClicked" IsEnabled="{Binding HasRois}"/>
-                                                <MenuItem Header="Expected Lines CSV" Click="OnExportExpectedLinesReportClicked" IsEnabled="{Binding HasExpectedLines}"/>
-                                            </MenuFlyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedRight"/>
                                         </Button.Flyout>
                                     </Button>
                                     <Button x:Name="CollapseBottomPaneButton" Padding="8,4" Height="26"
@@ -1095,8 +1034,8 @@
                                             Click="OnToggleBottomPaneClicked"
                                             ToolTip.Tip="Collapse spectrometry pane (expand spectrum view)">
                                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                            <TextBlock Text="&#x2014;" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AppTextMuted}" VerticalAlignment="Center"/>
-                                            <TextBlock Text="Collapse" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource AppTextMuted}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="&#x2014;" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AppTextMuted}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Collapse" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppTextMuted}" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>
@@ -1109,7 +1048,11 @@
                                 Background="{DynamicResource CardBackground}"
                                 BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="4"
                                 IsVisible="False">
-                            <Button Background="Transparent" BorderThickness="0" Padding="0"
+                            <DockPanel>
+                                <Button x:Name="CollapsedExportButton" DockPanel.Dock="Right" Margin="12,0,0,0" Content="Export ▾" FontSize="12" Padding="8,0" MinHeight="24" Height="24">
+                                    <Button.Flyout><MenuFlyout Placement="TopEdgeAlignedRight"/></Button.Flyout>
+                                </Button>
+                            <Button x:Name="RestoreAnalysisButton" Background="Transparent" BorderThickness="0" Padding="0"
                                     HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                     HorizontalContentAlignment="Stretch"
                                     Cursor="Hand"
@@ -1118,172 +1061,141 @@
                                 <Grid ColumnDefinitions="*,Auto">
                                     <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                         <TextBlock Text="&#x25B2;" FontSize="9.5" Foreground="{DynamicResource AppAccentSecondaryTextBrush}" VerticalAlignment="Center"/>
-                                        <TextBlock Text="Spectrometry Quantitative ROIs &amp; Expected Lines" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource AppTextPrimary}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Analysis" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource AppTextPrimary}" VerticalAlignment="Center"/>
                                         <Border Background="{DynamicResource PrimaryBadgeBackground}" Padding="5,1" CornerRadius="8">
-                                            <TextBlock Text="{Binding Rois.Count, StringFormat='{}{0} Peak(s)'}" FontSize="9.5" Foreground="{DynamicResource PrimaryBadgeForeground}" FontWeight="Bold"/>
+                                            <TextBlock Text="{Binding RoiSummaryBadge}" FontSize="12" Foreground="{DynamicResource PrimaryBadgeForeground}" FontWeight="Bold"/>
                                         </Border>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                        <TextBlock Text="Restore Pane" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource AppAccentSecondaryTextBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Restore pane" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppAccentSecondaryTextBrush}" VerticalAlignment="Center"/>
                                         <TextBlock Text="&#x25B2;" FontSize="9" Foreground="{DynamicResource AppAccentSecondaryTextBrush}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Grid>
                             </Button>
+                            </DockPanel>
                         </Border>
                     </Grid>
                 </Grid>
             </TabItem>
 
             <!-- Tab 2: 3D Particle Trajectory & Geometry Viewport -->
-            <TabItem Header="🌐 3D Event Display &amp; Geometry">
+            <TabItem Classes="workspace" AutomationProperties.Name="3D Events &amp; Geometry">
+                <TabItem.Header>
+                    <StackPanel Classes="tab-heading">
+                        <PathIcon Data="M8,0L16,4V12L8,16L0,12V4Z M8,2L3,4.5L8,7L13,4.5Z M2,6V11L7,13.5V8.5Z M14,6L9,8.5V13.5L14,11Z"/>
+                        <TextBlock Text="3D Events &amp; Geometry"/>
+                    </StackPanel>
+                </TabItem.Header>
                 <Border Background="{DynamicResource ViewportTabBackdropBrush}" CornerRadius="6" Padding="4,6,4,4">
                 <Grid RowDefinitions="Auto,Auto,*">
-                    <!-- Row 0: Dedicated Trajectory Simulation Run Action Bar -->
-                    <Border Grid.Row="0" Classes="ActionBar" Margin="0,0,0,6" Padding="8,6" Height="42" Background="{DynamicResource CardBackground}">
-                        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,0">
-                                <TextBlock Text="Histories to Trace:" VerticalAlignment="Center" FontSize="11.5" FontWeight="SemiBold"/>
-                                <NumericUpDown x:Name="HistoriesToTraceInputBox"
+                    <Border Classes="ActionBar">
+                        <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12">
+                            <StackPanel x:Name="TraceCommands" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock Text="Histories" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold"/>
+                                <NumericUpDown x:Name="HistoriesToTraceInputBox" AutomationProperties.Name="Histories to trace"
                                                Value="{Binding HistoriesToTrace, Mode=TwoWay}"
                                                Minimum="1" Maximum="100000" Increment="1"
                                                ClipValueToMinMax="True" ParsingNumberStyle="Float, AllowThousands"
-                                               FormatString="N0" Width="180" MinWidth="180" Height="28" MinHeight="28" FontSize="11"
-                                               Padding="6,3"
-                                               HorizontalAlignment="Left"
-                                               VerticalAlignment="Center" VerticalContentAlignment="Center"
+                                               FormatString="N0" Width="148" Height="32" MinHeight="32" FontSize="13"
+                                               Padding="6,3" VerticalContentAlignment="Center"
                                                IsEnabled="{Binding CanTraceTrajectories}"
-                                               ToolTip.Tip="Number of primary particle histories to simulate (1–100,000). Use the arrows or type a count; scientific notation is supported, e.g. 1.12E3."/>
-                            </StackPanel>
-
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,0,12,0">
-                                <Button x:Name="TraceButton"
-                                        Content="🎲 Trace 3D Histories (F5)" 
-                                        Height="28" Padding="10,0" FontSize="11" FontWeight="Bold"
-                                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                                        FontFamily="Segoe UI, Segoe UI Emoji, sans-serif"
-                                        Background="#059669" Foreground="White"
-                                        Click="OnTraceTracksClicked" 
-                                        IsEnabled="{Binding CanTraceTrajectories}"
+                                               ToolTip.Tip="Independent histories to simulate (1–100,000). Scientific notation is supported, e.g. 1.12E3."/>
+                                <Button x:Name="TraceButton" Content="Trace new (F5)" FontSize="13" FontWeight="SemiBold"
+                                        Background="#047857" Foreground="White" Click="OnTraceTracksClicked"
+                                        IsEnabled="{Binding CanTraceTrajectories}" IsVisible="{Binding !IsTracingTrajectories}"
+                                        ToolTip.Tip="Trace new (F5) replaces recorded events on success. MCA histories and continuation are independent."/>
+                                <TextBlock x:Name="TraceEffect" Text="{Binding TraceHint}" VerticalAlignment="Center"
+                                           FontSize="12" IsVisible="{Binding !IsTracingTrajectories}"
+                                           Foreground="{DynamicResource AppTextSecondary}"/>
+                                <Button x:Name="AppendTracksButton" Content="Append" FontSize="13"
+                                        Click="OnAppendTracksClicked" IsEnabled="{Binding CanTraceTrajectories}"
                                         IsVisible="{Binding !IsTracingTrajectories}"
-                                        ToolTip.Tip="Trace 3D Histories (F5) — Run simulation batch and render fresh tracks to 3D view (replaces existing tracks)"/>
-
-                                <Button x:Name="AppendTracksButton"
-                                        Content="➕ Append Tracks" 
-                                        Height="28" Padding="10,0" FontSize="11" FontWeight="SemiBold"
-                                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                                        FontFamily="Segoe UI, Segoe UI Emoji, sans-serif"
-                                        Background="#2563EB" Foreground="White"
-                                        Click="OnAppendTracksClicked" 
-                                        IsEnabled="{Binding CanTraceTrajectories}"
-                                        IsVisible="{Binding !IsTracingTrajectories}"
-                                        ToolTip.Tip="Run another simulation batch and append tracks to active 3D view"/>
-
-                                <Button x:Name="StopTrajectoryButton"
-                                        Content="⏹ Stop (Esc)"
-                                        Height="28" Padding="10,0" FontSize="11" FontWeight="Bold"
-                                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                                        FontFamily="Segoe UI, Segoe UI Emoji, sans-serif"
-                                        Background="#DC2626" Foreground="White"
-                                        Click="OnStopTrajectoryClicked" 
-                                        IsEnabled="{Binding IsTracingTrajectories}"
-                                        IsVisible="{Binding IsTracingTrajectories}"
-                                        ToolTip.Tip="Halt active 3D trajectory simulation [Esc]"/>
-
-                                <Button x:Name="ClearTracksButton"
-                                        Content="🗑 Clear Tracks" 
-                                        Height="28" Padding="8,0" FontSize="11"
-                                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                                        FontFamily="Segoe UI, Segoe UI Emoji, sans-serif"
-                                        Click="OnClearTracksClicked" 
-                                        IsEnabled="{Binding CanClearTracks}"
+                                        ToolTip.Tip="Keep recorded events and add an independent trace. MCA results stay intact."/>
+                                <Button x:Name="StopTrajectoryButton" Content="Stop (Esc)" FontSize="13" FontWeight="SemiBold"
+                                        Background="#B91C1C" Foreground="White" Click="OnStopTrajectoryClicked"
+                                        IsEnabled="{Binding IsTracingTrajectories}" IsVisible="{Binding IsTracingTrajectories}"
+                                        ToolTip.Tip="Cancel this trace and keep the previous events."/>
+                                <Button x:Name="ClearTracksButton" Content="Clear tracks…" FontSize="13"
+                                        Click="OnClearTracksClicked" IsEnabled="{Binding CanClearTracks}"
                                         IsVisible="{Binding CanClearTracks}"
-                                        ToolTip.Tip="Clear all recorded trajectories (preserves detector geometry)"/>
+                                        ToolTip.Tip="Clear recorded events and keep the geometry and MCA results."/>
                             </StackPanel>
-
-                            <TextBlock Grid.Column="2" Text="{Binding StatusText}" MaxWidth="360"
+                            <TextBlock x:Name="TraceActionStatus" Grid.Column="1" Text="{Binding StatusText}"
                                        TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}"
-                                       IsVisible="{Binding IsTracingTrajectories}"
-                                       VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" 
-                                       Foreground="{DynamicResource SystemAccentColor}" Margin="0,0,12,0"/>
-
-                            <Button x:Name="TrajectoryGeometryWarningBadge" Grid.Column="3" Classes="warning-pill"
-                                    HorizontalAlignment="Right" Margin="0,0,8,0" MaxWidth="260"
-                                    IsVisible="{Binding HasGeometryWarning}"
-                                    Click="OnGeometryWarningBadgeClicked"
-                                    ToolTip.Tip="{Binding GeometryWarningBannerText}">
-                                <TextBlock Text="⚠ Geometry Clash — Trace Blocked"/>
+                                       IsVisible="{Binding IsTracingTrajectories}" VerticalAlignment="Center"
+                                       HorizontalAlignment="Left" FontSize="13" Foreground="{DynamicResource AppAccentTextBrush}"/>
+                            <Button x:Name="TrajectoryGeometryWarningBadge" Grid.Column="1" Classes="warning-pill"
+                                    HorizontalAlignment="Right" IsVisible="{Binding HasGeometryWarning}"
+                                    Click="OnGeometryWarningBadgeClicked" ToolTip.Tip="{Binding GeometryWarningBannerText}">
+                                <TextBlock Text="Geometry clash" TextTrimming="CharacterEllipsis"/>
                             </Button>
-
-                            <Border x:Name="TrajectoryStatusBadge" Grid.Column="4" Classes="HeaderBadge status-badge" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="8,2" CornerRadius="10">
-                                <TextBlock Text="{Binding TrajectorySummaryText}" ToolTip.Tip="{Binding TrajectorySummaryText}" VerticalAlignment="Center"/>
+                            <Border x:Name="TrajectoryStatusBadge" Grid.Column="2" Classes="HeaderBadge status-badge" HorizontalAlignment="Right">
+                                <TextBlock x:Name="RecordedEvents" Text="{Binding TrajectorySummaryText}" FontSize="13"/>
                             </Border>
                         </Grid>
                     </Border>
 
-                    <!-- Row 1: Event Scrubbing, Filters & Camera Navigation Strip -->
                     <Border Grid.Row="1" Classes="viewport-toolbar" Margin="0,0,0,6">
-                        <WrapPanel Orientation="Horizontal">
-
-                            <!-- Event Selection / Scrubbing -->
-                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,0">
-                                <TextBlock Text="Event:" VerticalAlignment="Center" FontSize="11.5" FontWeight="SemiBold"/>
-                                <Button Content="◀ Prev" Padding="6,3" FontSize="11" Click="OnPrevEventClicked" ToolTip.Tip="Previous event"/>
-                                <ComboBox ItemsSource="{Binding Trajectories}" 
+                        <WrapPanel Orientation="Horizontal" ItemSpacing="12" LineSpacing="4">
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <Button x:Name="PreviousEvent" Content="Previous" FontSize="13" Click="OnPrevEventClicked"
+                                        AutomationProperties.Name="Previous event" IsEnabled="{Binding CanNavigateEvents}"/>
+                                <ComboBox x:Name="EventPicker" ItemsSource="{Binding Trajectories}" AutomationProperties.Name="Recorded event"
                                           SelectedItem="{Binding SelectedTrajectoryEvent, Mode=TwoWay}"
-                                          Width="240" Height="28" MinHeight="28" FontSize="11"
-                                          VerticalAlignment="Center"
-                                          Padding="8,2,0,2" VerticalContentAlignment="Center"
-                                          PlaceholderText="No events recorded">
+                                          IsEnabled="{Binding CanNavigateEvents}" Width="256" FontSize="13"
+                                          VerticalAlignment="Center" HorizontalContentAlignment="Stretch"
+                                          PlaceholderText="{Binding EventPlaceholder}">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate x:DataType="models:EventTrajectory">
-                                            <TextBlock Text="{Binding DisplayName}" FontSize="11"/>
+                                            <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DisplayName}"/>
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </ComboBox>
-                                <Button Content="Next ▶" Padding="6,3" FontSize="11" Click="OnNextEventClicked" ToolTip.Tip="Next event"/>
+                                <Button x:Name="NextEvent" Content="Next" FontSize="13" Click="OnNextEventClicked"
+                                        AutomationProperties.Name="Next event" IsEnabled="{Binding CanNavigateEvents}"/>
                             </StackPanel>
-
-                            <!-- Filter Checkbox -->
-                            <CheckBox
-                                      Content="Interacting Only" 
+                            <CheckBox x:Name="OnlyInteracting" Content="Interacting only" FontSize="13"
                                       IsChecked="{Binding FilterInteractingOnly, Mode=TwoWay}"
-                                      Margin="0,0,10,0"
-                                      FontSize="11.5"
-                                      ToolTip.Tip="Filter events that deposited energy in the detector"/>
-
-                            <!-- Show External Environment Checkbox -->
-                            <CheckBox
-                                      Content="Show External Environment" 
+                                      ToolTip.Tip="Show only recorded events with positive energy deposition in the detector."/>
+                            <CheckBox x:Name="ShowEnvironment" Content="Show environment" FontSize="13"
                                       IsChecked="{Binding ShowShieldEnclosure, Mode=TwoWay}"
-                                      Margin="0,0,10,0"
-                                      FontSize="11.5"
-                                      ToolTip.Tip="Toggle 3D visualization of the external environment (shield castle, graded liners, table, and counting room walls)"/>
-
-
+                                      ToolTip.Tip="Show the enclosure, room and custom objects in 3D. Transport stays unchanged."/>
+                            <Button x:Name="ParticleFilters" Content="Particles ▾" FontSize="13" AutomationProperties.Name="Particle filters">
+                                <Button.Flyout><MenuFlyout/></Button.Flyout>
+                            </Button>
+                            <Button x:Name="ResetEventFilters" Content="Reset filters" FontSize="13" Click="OnResetEventFilters"
+                                    ToolTip.Tip="Show all event types, particles, hits and source points. Keep the camera and environment visibility."/>
+                            <ToggleButton x:Name="EventDetailsButton" Content="Event details" FontSize="13"
+                                          IsChecked="{Binding EventDetailsOpen, Mode=TwoWay}"/>
                         </WrapPanel>
                     </Border>
 
-                    <!-- Interactive 3D Perspective Control + Unified Floating HUD Dock -->
-                    <Grid Grid.Row="2" ClipToBounds="True">
-                        <views:EventDisplay3DControl x:Name="EventDisplay3D"
-                                                     HorizontalAlignment="Stretch"
-                                                     VerticalAlignment="Stretch"/>
-                        <views:ViewportHudDock x:Name="ViewportDock3D"
-                                               ShowCameraControls="True"
-                                               HorizontalAlignment="Center"
-                                               VerticalAlignment="Bottom"
-                                               Margin="0,0,0,14"
-                                               ResetViewRequested="On3DResetClicked"
-                                               ProjectionToggled="On3DProjectionToggleClicked"
-                                               CameraPresetSelected="On3DCameraPresetSelected"/>
+                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+                        <Grid ClipToBounds="True">
+                            <views:EventDisplay3DControl x:Name="EventDisplay3D"/>
+                            <views:ViewportHudDock x:Name="ViewportDock3D" ShowCameraControls="True"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14"
+                                                   ResetViewRequested="On3DResetClicked" ProjectionToggled="On3DProjectionToggleClicked"
+                                                   CameraPresetSelected="On3DCameraPresetSelected"/>
+                        </Grid>
+                        <views:EventInspector Grid.Column="1" x:Name="EventDetails" Width="380" Margin="8,0,0,0"
+                                              IsVisible="{Binding EventDetailsOpen}"/>
                     </Grid>
                 </Grid>
                 </Border>
             </TabItem>
 
             <!-- Tab 3: 2D Geometry Schematic -->
-            <TabItem Header="📐 2D Geometry Schematic">
+            <TabItem Classes="workspace" AutomationProperties.Name="2D Schematic">
+                <TabItem.Header>
+                    <StackPanel Classes="tab-heading">
+                        <PathIcon Data="M0,0H16V16H0Z M2,2V14H14V2Z M4,4H7V12H4Z M9,7H12V12H9Z"/>
+                        <TextBlock Text="2D Schematic"/>
+                    </StackPanel>
+                </TabItem.Header>
                 <Border Background="{DynamicResource ViewportTabBackdropBrush}" CornerRadius="6" Padding="4,6,4,4">
+                <Grid ColumnDefinitions="*,296" ColumnSpacing="8">
+                <views:SchematicInspector Grid.Column="1" x:Name="SchematicInspector"/>
                 <Grid ClipToBounds="True">
                     <views:DetectorSchematicControl x:Name="DetectorSchematic"
                                                     HorizontalAlignment="Stretch"
@@ -1295,32 +1207,137 @@
                                            Margin="0,0,0,14"
                                            ResetViewRequested="On2DResetClicked"/>
                 </Grid>
+                </Grid>
                 </Border>
             </TabItem>
 
             <!-- Tab 4: Real-time Worker Logs -->
-            <TabItem Header="📋 Worker Logs">
-                <Grid RowDefinitions="Auto,*" Margin="4,8,4,4">
-                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
-                        <TextBlock Grid.Column="0" Text="Geant4 Native Process Stdout / Stderr" FontWeight="SemiBold" FontSize="13"/>
-                        <Button Grid.Column="1" Content="Clear Logs" Padding="8,4" FontSize="11" Click="OnClearLogClicked"/>
+            <TabItem Classes="workspace" AutomationProperties.Name="Worker Logs">
+                <TabItem.Header>
+                    <StackPanel Classes="tab-heading">
+                        <PathIcon Data="M0,0H16V16H0Z M2,2V14H14V2Z M4,4L8,8L4,12L3,11L6,8L3,5Z M8,10H12V12H8Z"/>
+                        <TextBlock Text="Worker Logs"/>
+                    </StackPanel>
+                </TabItem.Header>
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" Margin="4,8,4,4">
+                    <Border x:Name="WorkerFailurePanel" IsVisible="{Binding HasWorkerFailure}" Loaded="OnFailurePanelLoaded"
+                            Background="{DynamicResource AppDialogBackground}" BorderBrush="{DynamicResource AppDividerBrush}"
+                            BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,12">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <ScrollViewer MaxHeight="200" Margin="0,0,12,0" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Last worker failure" Foreground="{DynamicResource AppDangerTextBrush}"
+                                               FontWeight="SemiBold" FontSize="14"/>
+                                    <TextBlock x:Name="WorkerFailureHeading" Text="{Binding LatestWorkerFailure.Heading}"
+                                               TextWrapping="Wrap" FontWeight="SemiBold" FontSize="13"/>
+                                    <SelectableTextBlock Text="{Binding LatestWorkerFailure.Reason}" TextWrapping="Wrap" FontSize="13"/>
+                                    <SelectableTextBlock x:Name="WorkerReportPath" Text="{Binding LatestWorkerFailure.Report}"
+                                                         Foreground="{DynamicResource AppTextSecondary}" TextWrapping="Wrap" FontSize="12"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+                                <Button x:Name="OpenWorkerReportButton" Content="Open report" Click="OnOpenWorkerReport"
+                                        IsVisible="{Binding LatestWorkerFailure.CanOpenReport, FallbackValue=False}"/>
+                                <Button x:Name="CopyWorkerSummaryButton" Content="Copy summary" Click="OnCopyWorkerSummary"
+                                        ToolTip.Tip="Copy failure details including the local report path"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Grid Grid.Row="1" ColumnDefinitions="172,142,142,*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,8">
+                        <ComboBox x:Name="LogScope" HorizontalAlignment="Stretch" AutomationProperties.Name="Log scope"
+                                  SelectedIndex="0">
+                            <ComboBoxItem Content="Session"/>
+                            <ComboBoxItem Content="Current operation"/>
+                        </ComboBox>
+                        <ComboBox x:Name="LogSource" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.Name="Log source"/>
+                        <ComboBox x:Name="LogSeverity" Grid.Column="2" HorizontalAlignment="Stretch" AutomationProperties.Name="Log severity"/>
+                        <TextBox x:Name="LogSearch" Grid.Column="3" Watermark="Find in logs (Ctrl+F)"
+                                 AutomationProperties.Name="Find in logs" KeyDown="OnLogSearchKeyDown"/>
+                        <Button x:Name="LogPrevious" Content="Previous" Grid.Column="4" ToolTip.Tip="Previous matching line (Shift+Enter)"/>
+                        <Button x:Name="LogNext" Content="Next" Grid.Column="5" ToolTip.Tip="Next matching line (Enter)"/>
                     </Grid>
-                    <TextBox Grid.Row="1" 
-                             x:Name="LogTextBox"
-                             Text="{Binding LogOutput}" 
-                             IsReadOnly="True" 
-                             AcceptsReturn="True"
-                             TextWrapping="Wrap" 
-                             FontFamily="Consolas, Cascadia Code, Courier New"
-                             FontSize="11.5"
-                             Background="#0F172A"
-                             Foreground="#F8FAFC"
-                             BorderBrush="#334155"
-                             CaretBrush="#38BDF8"
-                             SelectionBrush="#334155"
-                             SelectionForegroundBrush="#F8FAFC"/>
+                    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="0,0,0,8">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <CheckBox x:Name="LogWrap" Content="Wrap" IsChecked="True"/>
+                            <CheckBox x:Name="LogFollow" Content="Follow latest" IsChecked="True"/>
+                        </StackPanel>
+                        <Button x:Name="LogUnread" Grid.Column="1" IsVisible="False" ToolTip.Tip="Resume following the live log"/>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="LogCopy" Content="Copy selected" ToolTip.Tip="Copy selected text or the complete selected line (Ctrl+C)"/>
+                            <Button x:Name="LogSave" Content="Save filtered…" ToolTip.Tip="Save the displayed lines with timestamps, source and severity"/>
+                            <Button x:Name="ClearLogButton" Content="Clear view…" Click="OnClearLogClicked"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Grid.Row="3" x:Name="LogClearPanel" IsVisible="False" Background="{DynamicResource WarningBannerBackground}"
+                            CornerRadius="4" Padding="8" Margin="0,0,0,8">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                            <TextBlock x:Name="LogClearPrompt" TextWrapping="Wrap" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource WarningBannerForeground}" FontSize="13"/>
+                            <Button Grid.Column="1" x:Name="CancelLogClear" Content="Cancel"/>
+                            <Button Grid.Column="2" x:Name="ConfirmLogClear" Content="Clear view"/>
+                        </Grid>
+                    </Border>
+                    <Border Grid.Row="4" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
+                        <Grid RowDefinitions="Auto,*">
+                            <Border Background="{DynamicResource TableHeaderBackground}" Padding="8,6" ClipToBounds="True">
+                                <Grid x:Name="LogHeader" ColumnDefinitions="108,132,96,84,*">
+                                    <TextBlock FontSize="12" FontWeight="SemiBold" Text="Local time"/>
+                                    <TextBlock FontSize="12" FontWeight="SemiBold" Text="Operation" Grid.Column="1"/>
+                                    <TextBlock FontSize="12" FontWeight="SemiBold" Text="Source" Grid.Column="2"/>
+                                    <TextBlock FontSize="12" FontWeight="SemiBold" Text="Severity" Grid.Column="3"/>
+                                    <TextBlock FontSize="12" FontWeight="SemiBold" Text="Message" Grid.Column="4"/>
+                                </Grid>
+                            </Border>
+                            <ListBox x:Name="LogRows" Grid.Row="1" Classes="wrap" AutoScrollToSelectedItem="False"
+                                     BorderThickness="0" Padding="0" AutomationProperties.Name="Worker log records"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="services:WorkerLogRecord">
+                                        <Grid ColumnDefinitions="108,132,96,84,*">
+                                            <TextBlock Text="{Binding Time}" FontFamily="Consolas, Cascadia Code, Courier New" FontSize="13"/>
+                                            <TextBlock Text="{Binding Origin}" Grid.Column="1" FontSize="13" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                                            <TextBlock Text="{Binding Source}" Grid.Column="2" FontSize="13"/>
+                                            <TextBlock Text="{Binding Severity}" Grid.Column="3" FontSize="13"/>
+                                            <TextBlock Text="{Binding Preview}" Grid.Column="4" Classes="message" FontSize="13"
+                                                       FontFamily="Consolas, Cascadia Code, Courier New"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock x:Name="LogEmpty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                       IsHitTestVisible="False"/>
+                        </Grid>
+                    </Border>
+                    <Grid Grid.Row="5" x:Name="LogDetail" ColumnDefinitions="Auto,*" Margin="0,8,0,0" ColumnSpacing="8" IsVisible="False">
+                        <TextBlock x:Name="LogSequence" VerticalAlignment="Center" FontSize="12"/>
+                        <TextBox x:Name="LogTextBox" Grid.Column="1" MaxHeight="92" IsReadOnly="True" AcceptsReturn="True"
+                                 AutomationProperties.Name="Selected log line" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 FontFamily="Consolas, Cascadia Code, Courier New" FontSize="13"/>
+                    </Grid>
+                    <Grid Grid.Row="6" ColumnDefinitions="*,Auto" Margin="0,8,0,0" ColumnSpacing="12">
+                        <TextBlock x:Name="LogCount" FontSize="12" Foreground="{DynamicResource AppTextSecondary}" TextWrapping="Wrap"/>
+                        <TextBlock Text="Saved logs may include paths and configuration." Grid.Column="1"
+                                   Foreground="{DynamicResource AppTextSecondary}" FontSize="12"/>
+                    </Grid>
                 </Grid>
             </TabItem>
         </TabControl>
+        </Grid>
+        </ScrollViewer>
+        <StackPanel x:Name="ShellActions" HorizontalAlignment="Right" VerticalAlignment="Top"
+                    Margin="0,12,16,0" Orientation="Horizontal" Spacing="8">
+            <Button x:Name="GlobalStopButton" Content="Stop (Esc)" Click="OnStopButtonClicked"
+                    IsVisible="{Binding IsSimulationBusy}" IsEnabled="{Binding IsSimulationBusy}"
+                    Background="#B91C1C" Foreground="White" FontWeight="SemiBold" Padding="12,4"/>
+            <Button x:Name="SetupButton" IsEnabled="{Binding CanEditParameters}" Padding="12,4"
+                    AutomationProperties.Name="Experiment Setup" ToolTip.Tip="Open the last Setup section (Ctrl+,)">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Width="16" Height="16" Data="M0,3H3V1H6V3H16V5H6V7H3V5H0Z M0,11H10V9H13V11H16V13H13V15H10V13H0Z"/>
+                    <TextBlock Text="Experiment Setup…" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock Text="Ctrl+," FontSize="12" Opacity="0.8" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+        </StackPanel>
+        </Grid>
     </DockPanel>
 </Window>

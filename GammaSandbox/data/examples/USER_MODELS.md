@@ -10,11 +10,14 @@ The files beside this guide are exported GammaSandbox models you can open, edit,
 
 ## Export, edit, import, and share
 
-1. Configure your model in **Experiment Setup**. Open **User Templates → Save Current as Template…**, select the scope, and enter a name. Add a description, author, and comma-separated tags to help others understand the model.
-2. Select the library entry and choose **Export Selected…**. Save it as `.gsx.json`. **File → Save Setup Template…** and the scoped **Save … Template…** buttons also export directly to a file.
+1. In **Experiment Setup**, use **User Templates → Save draft as…** to save a library copy. On narrow windows, look under **Templates → More…**. The scope starts on the current section. You can switch to any section or **Full Setup**. Enter a name and optional description, author and comma-separated tags.
+2. In **Manage…**, select a library entry and choose **Export selected…** to share a `.gsx.json` file. **Save draft to file…** writes directly from Setup. **File → Save setup file as…** uses the committed experiment.
 3. To edit a file by hand, make a copy and use a plain-text editor. Keep the schema fields and the sections for your chosen scope. Edit numeric parameters such as `DetectorRadiusMm`, `StandoffDistanceMm`, or an environment object's `XMm`. Use JSON numbers with decimal points and save as UTF-8. Give independently maintained models distinct names and IDs.
-4. Choose **Import to Library…** in Experiment Setup to add a validated local copy. Select the model under **User Templates** on its matching tab and click **Apply**. Resolve any material conflicts, check the geometry preview, then click **Save** to commit or **Cancel** to discard changes to the working setup and its materials. Import saves the library entry immediately.
-5. Share the exported file. A recipient can import it for reuse, choose **File → Load Setup Template…**, or drag a single `.gsx.json` file from Explorer onto GammaSandbox. Dropping it on the main window applies it to the current setup. Dropping it on Experiment Setup buffers the changes until Save. Stop acquisition or simulation before applying a model.
+4. Use **Manage… → Import to library…** to add a validated copy. Search by name, author, tag, path or material and filter by scope. **Open file into draft…** skips the library. Choose the scope that matches the file.
+5. Select **Review…** to compare a library entry with your draft. A full setup can change all sections from any tab. Resolve material conflicts, check any fitted standoff and choose **Use in draft**. Review the live impact in the footer. **Save** commits the draft after validation and any result-loss review. **Cancel** discards draft edits. Library saves, imports, renames, deletions and exports take effect immediately and survive Cancel.
+6. Share a single `.gsx.json` file. Dropping it on Experiment Setup opens a draft review. Dropping it on the main window, using **File → Open setup file…** or opening it at startup offers **Apply to current setup**. Stop acquisition or simulation before applying a model.
+
+When two materials share an ID but differ in composition or density, **Import Copy** gives the incoming definition a new ID. Check the reassigned components and percentages in the review. **Keep Existing** uses the current definition. **Overwrite** replaces it wherever the ID is used. Cancelling the decision keeps your current assignments. Exporting results during a loss review leaves the decision open.
 
 You can also pass one file path at startup. Quote paths that contain spaces.
 
@@ -22,13 +25,13 @@ You can also pass one file path at startup. Quote paths that contain spaces.
 GammaSandbox.exe "C:\Shared Models\detector-nai.gsx.json"
 ```
 
-For legacy detector configuration JSON, use **File → Load Setup Template…**, **Load Detector Template…** on the Detector tab, or **Import to Library…** to convert it.
+On the Detector tab, **Save legacy detector JSON…** and **Open legacy detector JSON…** preserve the older detector format, including in-well placement. To convert a legacy detector to a scoped template, use **Import to library…**. Opening it through **Open file into draft…** with Detector selected uses the same scoped conversion and keeps the current source placement.
 
 ## Template library and schema
 
-Use **Open Folder** to find the library. The default installed path is `%APPDATA%\GammaSandbox\templates`. Portable mode uses `config\templates` beside `GammaSandbox.exe` when a sibling `config` directory exists. The library reads versioned `.json` and `.gsx.json` files in subfolders. Click **Refresh** after copying or editing files there. The shipped examples are in `data\examples` beside the executable.
+Use **Manage… → Open folder** to find the library. The default installed path is `%APPDATA%\GammaSandbox\templates`. Portable mode uses `config\templates` beside `GammaSandbox.exe` when a sibling `config` directory exists. The library reads versioned `.json` and `.gsx.json` files in subfolders. Use **Refresh** in the manager after copying or editing files there. Entries with duplicate IDs show their relative paths. Check the library issue count for unreadable files. The shipped examples are in `data\examples` beside the executable.
 
-The current format has `"Schema": "gammasandbox.setup_template"` and `"SchemaVersion": 1`. `Id` identifies the template, and `Name`, `Description`, `Author`, and `Tags` describe it. `Tags` is a JSON array of strings. `Scope` determines which settings Apply replaces.
+The current format has `"Schema": "gammasandbox.setup_template"` and `"SchemaVersion": 1`. `Id` identifies the template, and `Name`, `Description`, `Author`, and `Tags` describe it. `Tags` is a JSON array of strings. `Scope` determines which settings the template covers.
 
 | Scope | Sections |
 | --- | --- |

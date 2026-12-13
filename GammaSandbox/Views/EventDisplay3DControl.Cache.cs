@@ -48,9 +48,19 @@ public partial class EventDisplay3DControl
     private readonly Dictionary<int, SKPoint[]> _skPolyByLen = new();
 
     private CachedStaticScene? _cachedScene;
+    private ObjectPreview _objectFilter = ObjectPreview.Default;
+    internal ObjectPreview ObjectFilter
+    {
+        get => _objectFilter;
+        set
+        {
+            if (ReferenceEquals(_objectFilter, value)) return;
+            _objectFilter = value;
+            _geometryDirty = true;
+        }
+    }
     private CachedTrajectoryScene? _cachedTrajectories;
     private bool _geometryDirty = true;
-    private bool _trajectoriesDirty = true;
 
     private static TrigSample[] GetTrigTable(int segments)
     {
@@ -610,82 +620,38 @@ public partial class EventDisplay3DControl
         }
     }
 
-    private enum ParticleKind : byte
-    {
-        Gamma = 0,
-        Electron = 1,
-        Positron = 2,
-        AlphaOrIon = 3
-    }
-
-    private readonly record struct CachedTrackSpan(int PointStart, int PointCount, ParticleKind Kind);
+    private readonly record struct CachedTrackSpan(int PointStart, int PointCount, ParticleKind Kind, TrackTrajectory Track);
     private readonly record struct CachedHit(Vector3 Pos, float EdepKeV, ParticleKind Kind);
 
     private sealed class CachedTrajectoryScene
     {
-        public MainViewModel? ViewModelRef;
-        public int RawEventCount;
-        public int DisplayedEventCount;
-        public bool ShowAllTrajectories;
-        public bool FilterInteractingOnly;
-        public EventTrajectory? SelectedEvent;
-        public EventTrajectory? FirstDisplayedEvent;
-        public EventTrajectory? LastDisplayedEvent;
-        public int TotalRawTracks;
+        private readonly IReadOnlyList<EventTrajectory> _events;
+        private readonly EventTrajectory? _selected;
+        private readonly HashSet<ParticleKind> _kinds = [];
 
         public readonly List<Vector3> PolyPoints = new(4096);
         public readonly List<CachedTrackSpan> TrackSpans = new(1024);
         public readonly List<CachedHit> Hits = new(512);
         public readonly List<Vector3> SourcePoints = new(64);
 
-        public bool Matches(MainViewModel vm)
-        {
-            if (!ReferenceEquals(ViewModelRef, vm)) return false;
-            int rawCount = vm.RawTrajectories.Count;
-            int dispCount = vm.Trajectories.Count;
-            if (RawEventCount != rawCount ||
-                DisplayedEventCount != dispCount ||
-                ShowAllTrajectories != vm.ShowAllTrajectories ||
-                FilterInteractingOnly != vm.FilterInteractingOnly ||
-                !ReferenceEquals(SelectedEvent, vm.SelectedTrajectoryEvent))
-                return false;
+        public bool Matches(MainViewModel vm) =>
+            ReferenceEquals(_events, vm.Trajectories) && ReferenceEquals(_selected, vm.SelectedTrajectoryEvent);
 
-            if (dispCount > 0)
-            {
-                if (!ReferenceEquals(FirstDisplayedEvent, vm.Trajectories[0]) ||
-                    !ReferenceEquals(LastDisplayedEvent, vm.Trajectories[dispCount - 1]))
-                    return false;
-            }
-            return true;
+        public bool PathsHidden(MainViewModel vm)
+        {
+            foreach (var kind in _kinds)
+                if (vm.IsVisible(kind)) return false;
+            return _kinds.Count != 0;
         }
 
-        public void Rebuild(MainViewModel vm)
+        public CachedTrajectoryScene(MainViewModel vm)
         {
-            ViewModelRef = vm;
-            RawEventCount = vm.RawTrajectories.Count;
-            DisplayedEventCount = vm.Trajectories.Count;
-            ShowAllTrajectories = vm.ShowAllTrajectories;
-            FilterInteractingOnly = vm.FilterInteractingOnly;
-            SelectedEvent = vm.SelectedTrajectoryEvent;
-            FirstDisplayedEvent = DisplayedEventCount > 0 ? vm.Trajectories[0] : null;
-            LastDisplayedEvent = DisplayedEventCount > 0 ? vm.Trajectories[DisplayedEventCount - 1] : null;
-
-            int totalRawTracks = 0;
-            for (int i = 0; i < RawEventCount; i++)
-                totalRawTracks += vm.RawTrajectories[i].Tracks.Count;
-            TotalRawTracks = totalRawTracks;
-
-            PolyPoints.Clear();
-            TrackSpans.Clear();
-            Hits.Clear();
-            SourcePoints.Clear();
-
-            if (DisplayedEventCount == 0) return;
-
+            _events = vm.Trajectories;
+            _selected = vm.SelectedTrajectoryEvent;
             var uniqueSources = new HashSet<Vector3>();
-            IEnumerable<EventTrajectory> eventsToDraw = (ShowAllTrajectories || SelectedEvent == null)
-                ? vm.Trajectories.Where(t => !t.IsAllEvents)
-                : new[] { SelectedEvent };
+            IEnumerable<EventTrajectory> eventsToDraw = _selected is { IsAllEvents: false }
+                ? new[] { _selected }
+                : _events.Where(t => !t.IsAllEvents);
 
             foreach (var evt in eventsToDraw)
             {
@@ -705,7 +671,8 @@ public partial class EventDisplay3DControl
                     }
 
                     if (trk.Steps.Count < 2) continue;
-                    if (!TryClassifyParticle(trk.Particle, out var kind)) continue;
+                    if (TrajectoryParticles.Classify(trk.Particle) is not { } kind) continue;
+                    _kinds.Add(kind);
 
                     int startIdx = PolyPoints.Count;
                     var steps = trk.Steps;
@@ -737,7 +704,7 @@ public partial class EventDisplay3DControl
                         PolyPoints.Add(lastKept);
                         addedCount = 2;
                     }
-                    TrackSpans.Add(new CachedTrackSpan(startIdx, addedCount, kind));
+                    TrackSpans.Add(new CachedTrackSpan(startIdx, addedCount, kind, trk));
                 }
             }
         }
@@ -751,29 +718,6 @@ public partial class EventDisplay3DControl
                    particle.StartsWith("anti_nu_", StringComparison.Ordinal) ||
                    particle.EndsWith("_nu", StringComparison.Ordinal) ||
                    particle.Contains("neutrino", StringComparison.Ordinal);
-        }
-
-        private static bool TryClassifyParticle(string particle, out ParticleKind kind)
-        {
-            switch (particle)
-            {
-                case "gamma": kind = ParticleKind.Gamma; return true;
-                case "e-": kind = ParticleKind.Electron; return true;
-                case "e+": kind = ParticleKind.Positron; return true;
-                case "alpha":
-                case "GenericIon":
-                    kind = ParticleKind.AlphaOrIon;
-                    return true;
-                default:
-                    if (particle.StartsWith("GenericIon", StringComparison.Ordinal) ||
-                        (particle.Length >= 2 && char.IsUpper(particle[0]) && particle.Any(char.IsDigit)))
-                    {
-                        kind = ParticleKind.AlphaOrIon;
-                        return true;
-                    }
-                    kind = default;
-                    return false;
-            }
         }
     }
 
@@ -1606,12 +1550,12 @@ public partial class EventDisplay3DControl
         });
     }
 
-    private static void BakeCustomEnvironmentObjectsFacets(CachedStaticScene scene, MainViewModel vm)
+    private void BakeCustomEnvironmentObjectsFacets(CachedStaticScene scene, MainViewModel vm)
     {
         var overlapping = vm.GetGeometryWarningSummary().OverlappingCustomObjects;
         foreach (var obj in vm.EnvironmentCustomObjects)
         {
-            if (obj == null || !obj.IsEnabled || !HasRenderableShape(obj, out string shape)) continue;
+            if (obj == null || !ObjectFilter.Shows(obj) || !HasRenderableShape(obj, out string shape)) continue;
 
             bool isOverlap = overlapping.Contains(obj);
             Matrix4x4 transform = BuildCustomObjectTransformMatrix(obj);
@@ -2090,7 +2034,7 @@ public partial class EventDisplay3DControl
         var overlapping = vm.GetGeometryWarningSummary().OverlappingCustomObjects;
         foreach (var obj in vm.EnvironmentCustomObjects)
         {
-            if (obj == null || !obj.IsEnabled || !HasRenderableShape(obj, out string shape)) continue;
+            if (obj == null || !ObjectFilter.Shows(obj) || !HasRenderableShape(obj, out string shape)) continue;
 
             bool isOverlap = overlapping.Contains(obj);
             Matrix4x4 transform = BuildCustomObjectTransformMatrix(obj);
@@ -2098,6 +2042,13 @@ public partial class EventDisplay3DControl
             var edgePen = isOverlap
                 ? MakePalettePenKey(vm, Color.FromArgb(240, 239, 68, 68), 2.0)
                 : MakePalettePenKey(vm, Color.FromArgb(205, raw.R, raw.G, raw.B), 1.3);
+            if (ObjectFilter.IsSelected(obj))
+            {
+                var bg = vm.ColorSettings.BackgroundColor;
+                bool light = bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114 > 130;
+                var accent = light ? Colors.DarkCyan : Colors.Cyan;
+                edgePen = MakePalettePenKey(vm, isOverlap ? Color.FromRgb(239, 68, 68) : accent, 3.6);
+            }
             var innerPen = isOverlap
                 ? MakePalettePenKey(vm, Color.FromArgb(180, 239, 68, 68), 1.3, dashed: true)
                 : MakePalettePenKey(vm, Color.FromArgb(145, raw.R, raw.G, raw.B), 1.0, dashed: true);
@@ -2313,17 +2264,12 @@ public partial class EventDisplay3DControl
 
     private CachedTrajectoryScene? EnsureTrajectoryScene(MainViewModel? vm)
     {
-        if (IsPureGeometryPreview || vm == null || vm.Trajectories.Count == 0)
-            return null;
+        if (IsPureGeometryPreview || vm == null || !vm.CanNavigateEvents)
+            return _cachedTrajectories = null;
 
-        if (_cachedTrajectories != null && !_trajectoriesDirty && _cachedTrajectories.Matches(vm))
-            return _cachedTrajectories;
-
-        var nextTraj = new CachedTrajectoryScene();
-        nextTraj.Rebuild(vm);
-        _cachedTrajectories = nextTraj;
-        _trajectoriesDirty = false;
-        return nextTraj;
+        if (_cachedTrajectories == null || !_cachedTrajectories.Matches(vm))
+            _cachedTrajectories = new CachedTrajectoryScene(vm);
+        return _cachedTrajectories;
     }
 
     private readonly record struct FrameSceneOptions(
@@ -2336,6 +2282,8 @@ public partial class EventDisplay3DControl
         bool ShowAlphas,
         bool ShowHits,
         bool ShowSourcePoints,
+        TrackTrajectory? Highlight,
+        SKColor HighlightOutline,
         EventDisplayColorSettings? ColorSettings,
         double GammaThickness,
         double ElectronThickness,
@@ -2379,6 +2327,9 @@ public partial class EventDisplay3DControl
             ShowAlphas: vm?.ShowAlphas ?? ShowAlphas,
             ShowHits: vm?.ShowHits ?? ShowHits,
             ShowSourcePoints: vm?.ShowSourcePoints ?? ShowSourcePoints,
+            Highlight: vm?.SelectedTrack,
+            HighlightOutline: cs?.BackgroundColor is { } bg && bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114 > 130
+                ? SKColors.Black : SKColors.White,
             ColorSettings: cs,
             GammaThickness: cs?.GammaTrackThickness ?? 2.0,
             ElectronThickness: cs?.ElectronTrackThickness ?? 1.8,
@@ -2821,18 +2772,24 @@ public partial class EventDisplay3DControl
         var pts = CollectionsMarshal.AsSpan(trajScene.PolyPoints);
         var spans = CollectionsMarshal.AsSpan(trajScene.TrackSpans);
 
-        // Emit tracks in natural (event, track) order via a single reused SKPath per track:
-        // avoids StreamGeometry allocations while keeping Skia scanline bounds small and matching layer order.
-        for (int t = 0; t < spans.Length; t++)
+        // Defer the selected span until last. Track IDs can repeat between events.
+        int highlight = -1;
+        for (int t = 0; t < spans.Length || t == spans.Length && highlight >= 0; t++)
         {
-            var span = spans[t];
+            bool selected = t == spans.Length;
+            var span = spans[selected ? highlight : t];
+            if (!selected && ReferenceEquals(span.Track, opts.Highlight))
+            {
+                highlight = t;
+                continue;
+            }
             int kindIdx = (int)span.Kind;
             if (!enabled[kindIdx]) continue;
             int start = span.PointStart;
             int count = span.PointCount;
             if (count < 2) continue;
 
-            double thickness = thicknesses[kindIdx];
+            double thickness = thicknesses[kindIdx] + (selected ? 2.5 : 0);
             trackPath.Rewind();
 
             Vector4 prevClip = cam.TransformToClip(pts[start]);
@@ -2903,6 +2860,14 @@ public partial class EventDisplay3DControl
 
             if (emittedAny)
             {
+                if (selected)
+                {
+                    var outline = _skAuxStrokePaint!;
+                    outline.PathEffect = null;
+                    outline.Color = opts.HighlightOutline;
+                    outline.StrokeWidth = 3;
+                    canvas.DrawPath(trackPath, outline);
+                }
                 fillPaint.Color = speciesColors[kindIdx];
                 canvas.DrawPath(trackPath, fillPaint);
             }

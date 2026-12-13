@@ -53,7 +53,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(NarrowBeamApertureEnabled));
     }
 
-    private EnvironmentCustomObject? FindNarrowBeamAperture() =>
+    internal EnvironmentCustomObject? FindNarrowBeamAperture() =>
         _environmentCustomObjects.FirstOrDefault(obj => obj.IsPresetObject && obj.IsAccessoryObject
             && obj.Id.StartsWith("attenuation_aperture", System.StringComparison.Ordinal));
 
@@ -78,15 +78,14 @@ public partial class MainViewModel
                 return new SetupTemplateApplyResult { ErrorMessage = string.Join("; ", blocking.Select(issue => issue.Message)) };
         }
 
-        var snapshot = candidate.CreateConfigurationSnapshot();
         if (IsWorkingCopy)
         {
-            ApplyConfigurationSnapshot(snapshot);
+            ApplyConfigurationSnapshot(candidate.CreateConfigurationSnapshot());
             NotifyGeometryChanged();
         }
         else
         {
-            CommitConfigurationSnapshot(snapshot);
+            CommitWithGeometryWarnings(candidate);
         }
         return new SetupTemplateApplyResult { Succeeded = true, AdjustedSourceStandoffMm = adjustedStandoff };
     }

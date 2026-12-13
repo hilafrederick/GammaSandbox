@@ -6,7 +6,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -15,6 +14,7 @@ using Avalonia.Threading;
 using GammaSandbox.Models;
 using GammaSandbox.Services;
 using GammaSandbox.ViewModels;
+using GammaSandbox.Views;
 using ScottPlot;
 
 namespace GammaSandbox
@@ -135,6 +135,7 @@ namespace GammaSandbox
         private ScottPlot.Plottables.Scatter? _broadenedPlottable = null;
         private ScottPlot.Plottables.VerticalLine? _markerPlottable = null;
         private readonly List<IPlottable> _roiPlottables = new();
+        private readonly List<IPlottable> _roiLabels = new();
         private readonly List<IPlottable> _roiBackgroundPlottables = new();
         private readonly List<IPlottable> _gaussianFitPlottables = new();
         private readonly List<IPlottable> _expectedLinePlottables = new();
@@ -169,13 +170,14 @@ namespace GammaSandbox
             WindowSettingsService.Manage(this);
             _viewModel = new MainViewModel();
             DataContext = _viewModel;
-            PopulateEnvironmentMenus();
+            InitializeShell();
             Views.TemplatePromptDialogs.RegisterTemplateDropTarget(
-                this, () => _viewModel.CanEditParameters, file => OpenSetupTemplateAsync(file, sharedOnly: true));
+                this, () => CanStartAction, file => OpenSetupTemplateAsync(file, sharedOnly: true));
 
             Loaded += (_, _) => _viewModel.StartEngineWarmup();
             Closed += async (_, _) =>
             {
+                _closed = true;
                 await _viewModel.StopEngineWarmupAsync();
                 _viewModel.DisposeSimulationService();
             };
@@ -186,6 +188,9 @@ namespace GammaSandbox
             _viewModel.RoiSelected += OnRoiSelected;
             _viewModel.MarkerPositionChanged += UpdateMarkerPlottable;
 
+            AddHandler(KeyUpEvent, (_, e) => _pressedShortcuts.Remove(e.Key), handledEventsToo: true);
+            Deactivated += (_, _) => _pressedShortcuts.Clear();
+            PlotControl.AddHandler(InputElement.KeyDownEvent, OnPlotKeyDown, RoutingStrategies.Tunnel);
             PlotControl.AddHandler(InputElement.PointerWheelChangedEvent, OnPlotPointerWheelChanged, RoutingStrategies.Tunnel);
             PlotControl.AddHandler(InputElement.PointerPressedEvent, OnPlotPointerPressed, RoutingStrategies.Tunnel);
             PlotControl.AddHandler(InputElement.PointerMovedEvent, OnPlotPointerMoved, RoutingStrategies.Tunnel);
@@ -344,12 +349,7 @@ namespace GammaSandbox
 
                 if (_plotStructureValid && _viewModel.CurrentSpectrum != null)
                 {
-                    double maxBroadened = GetCurrentMaxPlottedY();
-                    RebuildRoiAndFitPlottables(
-                        _viewModel.CurrentSpectrum,
-                        _lastLogScale,
-                        maxBroadened,
-                        _viewModel.CurrentSpectrum.KeVPerChannel);
+                    RebuildRoiAndFitPlottables(_lastLogScale, _viewModel.CurrentSpectrum.KeVPerChannel);
                 }
 
                 RebuildExpectedLinePlottables();
@@ -359,17 +359,6 @@ namespace GammaSandbox
 
             ApplySpectrumChromeTheme();
             SafeRefreshPlot(force: true);
-        }
-
-        private double GetCurrentMaxPlottedY()
-        {
-            double maxVal = 0.0;
-            for (int i = 0; i < _plotYsSmeared.Length; i++)
-            {
-                if (_viewModel.ShowBroadenedSpectrum && _plotYsSmeared[i] > maxVal) maxVal = _plotYsSmeared[i];
-                if (_viewModel.ShowRawOverlay && _plotYsRaw[i] > maxVal) maxVal = _plotYsRaw[i];
-            }
-            return maxVal;
         }
 
         private void ApplyPrimarySeriesThemeCore(SpectrumColorSettings sc)
@@ -435,11 +424,11 @@ namespace GammaSandbox
             if (list.Count <= 1) return;
 
             var ordered = new List<IPlottable>(list.Count);
-            var seen = new HashSet<IPlottable>();
+            var available = new HashSet<IPlottable>(list);
 
             void AppendIfPresent(IPlottable? p)
             {
-                if (p != null && list.Contains(p) && seen.Add(p))
+                if (p != null && available.Remove(p))
                 {
                     ordered.Add(p);
                 }
@@ -457,12 +446,13 @@ namespace GammaSandbox
             AppendIfPresent(_rawPlottable);
             AppendRange(_gaussianFitPlottables);
             AppendRange(_roiPlottables);
-            AppendRange(_expectedLinePlottables);
             AppendIfPresent(_markerPlottable);
+            AppendRange(_expectedLinePlottables);
+            AppendRange(_roiLabels);
 
             foreach (var p in list)
             {
-                if (seen.Add(p))
+                if (available.Remove(p))
                 {
                     ordered.Add(p);
                 }
@@ -667,6 +657,13 @@ namespace GammaSandbox
                 RequestSpectrumRender();
                 return;
             }
+            if (_linkingSelection) return;
+            if (_viewModel.SelectedExpectedLine is { } selected && selected.MatchingRoi != _viewModel.SelectedRoi)
+            {
+                if (ViewingLines) LinkSelection(() => _viewModel.SelectedRoi = selected.MatchingRoi);
+                else if (_viewModel.SelectedRoi is { } active) MatchRoi(active);
+            }
+            if (_rowDetails.IsOpen) RefreshRowDetails();
             bool isLog = _viewModel.IsLogScale;
 
             // Changing log scale requires recalculating plotted values and axes.
@@ -681,23 +678,9 @@ namespace GammaSandbox
                 lock (PlotControl.Plot.Sync)
                 {
                     if (_viewModel.CurrentSpectrum != null)
-                    {
-
-                        double maxBroadened = 0.0;
-                        for (int i = 0; i < _plotYsSmeared.Length; i++)
-                        {
-                            if (_viewModel.ShowBroadenedSpectrum && _plotYsSmeared[i] > maxBroadened) maxBroadened = _plotYsSmeared[i];
-                            if (_viewModel.ShowRawOverlay && _plotYsRaw[i] > maxBroadened) maxBroadened = _plotYsRaw[i];
-                        }
-                        RebuildRoiAndFitPlottables(_viewModel.CurrentSpectrum, _viewModel.IsLogScale, maxBroadened, _viewModel.CurrentSpectrum.KeVPerChannel);
-                        RebuildExpectedLinePlottables();
-                        EnsurePlottableZOrder();
-                    }
-                    else
-                    {
-                        RebuildExpectedLinePlottables();
-                        EnsurePlottableZOrder();
-                    }
+                        RebuildRoiAndFitPlottables(isLog, _viewModel.CurrentSpectrum.KeVPerChannel);
+                    RebuildExpectedLinePlottables();
+                    EnsurePlottableZOrder();
                 }
                 UpdateSeriesVisibility();
             }
@@ -743,6 +726,7 @@ namespace GammaSandbox
                     FitSpectrumAxes(_viewModel.MaxEnergyKeV, 100);
                     PlotControl.Plot.Legend.Alignment = Alignment.UpperRight;
                     _plotStructureValid = false;
+                    _wasContinuousAcquiring = false;
                     _rawPlottable = null;
                     _broadenedPlottable = null;
                     _markerPlottable = null;
@@ -769,12 +753,9 @@ namespace GammaSandbox
             string nuclideId = nuclide?.Id ?? "";
             string topology = spectrum.Metadata.Detector ?? "";
 
+            // Finalize overlays after Stop without discarding the live viewport.
             if (_wasContinuousAcquiring && !_viewModel.IsContinuousAcquiring)
-            {
-                // Continuous acquisition just stopped: force full rebuild for final ROI spectrometry and peak fitting
                 _plotStructureValid = false;
-            }
-            _wasContinuousAcquiring = _viewModel.IsContinuousAcquiring;
 
             lock (PlotControl.Plot.Sync)
             {
@@ -803,6 +784,7 @@ namespace GammaSandbox
                 }
             }
 
+            _wasContinuousAcquiring = _viewModel.IsContinuousAcquiring;
             if (scaleChanged)
                 OnResetViewClicked(this, new RoutedEventArgs());
             else
@@ -868,7 +850,7 @@ namespace GammaSandbox
 
             ApplyAxisLimits(spectrum.MaxEnergyKeV, yUpper);
 
-            RebuildRoiAndFitPlottables(spectrum, isLog, maxBroadened, deltaE);
+            RebuildRoiAndFitPlottables(isLog, deltaE);
             RebuildExpectedLinePlottables();
 
             UpdateMarkerPlottable();
@@ -942,7 +924,7 @@ namespace GammaSandbox
             ApplyPrimarySeriesThemeCore(_viewModel.SpectrumColors);
 
             // 3. Shaded Quantitative ROI Spans, Background Trapezoids, and Gaussian Fit Overlays
-            RebuildRoiAndFitPlottables(spectrum, isLog, maxBroadened, deltaE);
+            RebuildRoiAndFitPlottables(isLog, deltaE);
 
 
             PlotControl.Plot.Axes.Bottom.Label.Text = "Energy (keV)";
@@ -1028,21 +1010,15 @@ namespace GammaSandbox
             return coords.Count >= 4 ? coords.ToArray() : Array.Empty<ScottPlot.Coordinates>();
         }
 
-        private void RebuildRoiAndFitPlottables(
-            McaSpectrum spectrum,
-            bool isLog,
-            double maxBroadened,
-            double deltaE)
+        private void RebuildRoiAndFitPlottables(bool isLog, double deltaE)
         {
             ClearRoiAndFitPlottables();
             var sc = _viewModel.SpectrumColors;
-            var roiLabelAv = sc.EnsureContrast(sc.RoiLabelTextColor, sc.DataBackgroundColor, sc.OverlayMinContrast);
             double spanOpacity = sc.RoiSpanFillOpacity;
             double fitOpacity = sc.GaussianFitOpacity;
             float fitWidth = (float)sc.GaussianFitLineWidth;
             bool solidSpectrumStyle = sc.BroadenedFillOpacity >= 0.45;
             bool highlightPeakBodyBase = _viewModel.ShowBroadenedSpectrum && _plotYsSmeared.Length > 1 && deltaE > 0 && (solidSpectrumStyle || sc.UseUniformRoiColor);
-            var roiLabelBgSc = SpectrumColorSettings.ToScottPlot(sc.DataBackgroundColor, highlightPeakBodyBase ? 0.88 : 0.78);
 
             foreach (var roi in _viewModel.Rois)
             {
@@ -1060,6 +1036,11 @@ namespace GammaSandbox
                     roiAv,
                     Math.Min(1.0, spanOpacity * 3.8 + (sc.UseUniformRoiColor || solidSpectrumStyle ? 0.25 : 0.12)));
                 span.LineStyle.Width = (sc.UseUniformRoiColor || solidSpectrumStyle) ? 1.3f : 1.0f;
+                if (roi == _viewModel.SelectedRoi)
+                {
+                    span.LineStyle.Width = 2.5f;
+                    span.LineStyle.Color = roiColor;
+                }
                 span.IsVisible = _viewModel.ShowRoiWindows;
                 EnsurePlottableAxes(span);
                 _roiPlottables.Add(span);
@@ -1197,7 +1178,8 @@ namespace GammaSandbox
                     var fitLine = PlotControl.Plot.Add.ScatterLine(fitXs, fitYs);
                     fitLine.Color = SpectrumColorSettings.ToScottPlot(roiAv, fitOpacity);
                     fitLine.LineWidth = fitWidth;
-                    fitLine.LegendText = $"{roi.Label} Gaussian Fit";
+                    fitLine.LegendText = _viewModel.Rois.Count <= 3 ? $"{roi.Label} Gaussian Fit"
+                        : _gaussianFitPlottables.Count == 0 ? "Gaussian fits" : "";
                     fitLine.IsVisible = _viewModel.ShowGaussianFits;
                     EnsurePlottableAxes(fitLine);
                     _gaussianFitPlottables.Add(fitLine);
@@ -1215,24 +1197,72 @@ namespace GammaSandbox
                     _roiPlottables.Add(centroidLine);
                 }
 
-                // E. ROI count label annotation
-                double yRoiText = isLog ? (maxBroadened > 0 ? maxBroadened * 0.90 : 0.9) : maxBroadened * 0.90;
-                string countLabel = $"{roi.NetCounts:N0} cts";
-                string roiTitle = roi.IsLibrarySeeded ? roi.PeakStatusDisplay : "ROI";
-                double labelEnergy = roi.CanShowPeakShape ? roi.CentroidEnergyKeV : (roi.LowerEnergyKeV + roi.UpperEnergyKeV) / 2;
-                var roiTxt = PlotControl.Plot.Add.Text($"{roiTitle} {roi.Id}\n{countLabel}", labelEnergy, yRoiText);
-                roiTxt.LabelFontSize = 10f;
-                roiTxt.LabelFontColor = SpectrumColorSettings.ToScottPlot(roiLabelAv);
-                roiTxt.LabelBackgroundColor = roiLabelBgSc;
-                roiTxt.LabelBorderColor = roiColor.WithAlpha(highlightPeakBody ? 0.90f : 0.60f);
-                roiTxt.LabelBorderWidth = highlightPeakBody ? 1.2f : 1f;
-                roiTxt.LabelBorderRadius = 3f;
-                roiTxt.LabelPadding = 3f;
-                roiTxt.LabelBold = true;
-                roiTxt.LabelAlignment = Alignment.LowerCenter;
-                roiTxt.IsVisible = _viewModel.ShowRoiWindows;
-                EnsurePlottableAxes(roiTxt);
-                _roiPlottables.Add(roiTxt);
+            }
+        }
+
+        // Room for the longest swatch ("Broadened Spectrum (MC Sampled)") and its margins.
+        private const double LegendWidth = 260;
+
+        private static double RoiLabelEnergy(RoiRecord roi) => roi.CanShowPeakShape
+            ? roi.CentroidEnergyKeV : (roi.LowerEnergyKeV + roi.UpperEnergyKeV) / 2;
+
+        private bool UnderLegend(double center, double halfWidth, double plotWidth) =>
+            PlotControl.Plot.Legend.Alignment == Alignment.UpperLeft
+                ? center - halfWidth < LegendWidth
+                : center + halfWidth > plotWidth - LegendWidth;
+
+        // Each ROI keeps its window and centroid. Reserve a separate lane below
+        // expected-energy badges, and give the selected window first choice.
+        private void RebuildRoiLabels()
+        {
+            var plot = PlotControl.Plot;
+            foreach (var label in _roiLabels) plot.PlottableList.Remove(label);
+            _roiLabels.Clear();
+            if (!_viewModel.HasSpectrum || !_viewModel.ShowRoiWindows) return;
+            var limits = plot.Axes.GetLimits();
+            if (limits.Right <= limits.Left || limits.Top <= 0) return;
+            var sc = _viewModel.SpectrumColors;
+            var text = sc.EnsureContrast(sc.RoiLabelTextColor, sc.DataBackgroundColor, sc.OverlayMinContrast);
+            double width = Math.Max(500, PlotControl.Bounds.Width - 110);
+            double height = Math.Max(90, PlotControl.Bounds.Height - 70);
+            double offset = _viewModel.ShowExpectedLines ? 68 : 14;
+            var reserved = new List<(double Left, double Right)>();
+            foreach (var roi in _viewModel.Rois.OrderByDescending(r => r == _viewModel.SelectedRoi)
+                         .ThenByDescending(r => r.HasDetectedPeak).ThenByDescending(r => r.NetCounts))
+            {
+                double energy = RoiLabelEnergy(roi);
+                if (energy < limits.Left || energy > limits.Right) continue;
+                bool selected = roi == _viewModel.SelectedRoi;
+                string caption = $"{(selected ? "> " : "")}ROI {roi.Id}  ·  {roi.NetCounts:N0} net";
+                double half = caption.Length * 3.7 + 8;
+                double pixel = (energy - limits.Left) * width / (limits.Right - limits.Left);
+                double center = Math.Clamp(pixel, half, width - half);
+                if (reserved.Any(r => center + half > r.Left && center - half < r.Right)) continue;
+                double top = offset;
+                if (UnderLegend(center, half, width))
+                {
+                    // ScottPlot draws its legend over annotations. Use the space below
+                    // its rows, or omit a low-priority caption on a very short chart.
+                    int rows = (_viewModel.ShowRawOverlay ? 1 : 0) + (_viewModel.ShowBroadenedSpectrum ? 1 : 0)
+                        + (_viewModel.ShowGaussianFits ? 1 : 0);
+                    top = Math.Max(top, 24 + 22 * rows);
+                    if (!selected && top + 24 > height) continue;
+                }
+                reserved.Add((center - half, center + half));
+                var color = sc.UseUniformRoiColor ? sc.RoiPeakColor : ParseAvaloniaColor(roi.ColorHex, sc.BroadenedStrokeColor);
+                var label = plot.Add.Text(caption, limits.Left + center / width * (limits.Right - limits.Left),
+                    limits.Top * (1 - top / height));
+                label.LabelFontSize = 11f;
+                label.LabelFontColor = SpectrumColorSettings.ToScottPlot(text);
+                label.LabelBackgroundColor = SpectrumColorSettings.ToScottPlot(sc.DataBackgroundColor, 0.96);
+                label.LabelBorderColor = SpectrumColorSettings.ToScottPlot(sc.EnsureReadableAgainstData(color));
+                label.LabelBorderWidth = selected ? 2 : 1;
+                label.LabelBorderRadius = 3;
+                label.LabelPadding = 3;
+                label.LabelBold = selected;
+                label.LabelAlignment = Alignment.UpperCenter;
+                EnsurePlottableAxes(label);
+                _roiLabels.Add(label);
             }
         }
 
@@ -1247,13 +1277,19 @@ namespace GammaSandbox
 
         private void RebuildExpectedLinePlottables()
         {
+            RebuildEnergyMarkers();
+            // Place count badges above the markers on every redraw, including resize and axis drag.
+            RebuildRoiLabels();
+        }
+
+        private void RebuildEnergyMarkers()
+        {
             ClearExpectedLinePlottables();
 
-            if (!_viewModel.ShowExpectedLines || !_viewModel.HasSpectrum) return;
+            PlotControl.Plot.Legend.Alignment = Alignment.UpperRight;
+            if (!_viewModel.HasSpectrum) return;
 
-            var selectedLine = _viewModel.SelectedExpectedLine;
-            var lines = _viewModel.ExpectedEmissionLines.Where(l => l.EnergyKeV > 0.0).ToList();
-            if (lines.Count == 0) return;
+            var selectedLine = _viewModel.ShowExpectedLines ? _viewModel.SelectedExpectedLine : null;
 
             // Reserve enough horizontal space for compact energy badges in two staggered lanes.
             var limits = PlotControl.Plot.Axes.GetLimits();
@@ -1262,17 +1298,25 @@ namespace GammaSandbox
             double xSpan = (xMax > xMin) ? (xMax - xMin) : (_viewModel.CurrentSpectrum?.MaxEnergyKeV ?? _viewModel.MaxEnergyKeV);
             if (xSpan <= 0.0 || double.IsNaN(xSpan)) xSpan = 3000.0;
 
-            double dataWidth = PlotControl.Plot.RenderManager.LastRender.DataRect.Width;
-            double plotWidthPx = dataWidth > 50.0 ? dataWidth : Math.Max(600.0, PlotControl.Bounds.Width);
-            double minDeltaKeV = xSpan * (48.0 / plotWidthPx);
+            double plotWidthPx = PlotControl.Bounds.Width > 150 ? PlotControl.Bounds.Width - 110 : 600;
+            double minDeltaKeV = xSpan * (70.0 / plotWidthPx);
             double fullSpan = _viewModel.CurrentSpectrum?.MaxEnergyKeV ?? _viewModel.MaxEnergyKeV;
             bool isZoomedIn = xSpan <= fullSpan / 4.0;
+            // A selected ROI still needs its label when expected lines are hidden.
+            double priority = selectedLine?.EnergyKeV ?? (_viewModel.ShowRoiWindows && _viewModel.SelectedRoi is { } roi
+                ? RoiLabelEnergy(roi) : double.NaN);
+            if (priority <= xMax && priority >= xMax - xSpan * ((LegendWidth + 80) / plotWidthPx))
+                PlotControl.Plot.Legend.Alignment = Alignment.UpperLeft;
+            if (!_viewModel.ShowExpectedLines) return;
+            var lines = _viewModel.ExpectedEmissionLines.Where(l => l.EnergyKeV > 0.0).ToList();
 
             var labelCandidates = lines
                 .Where(l => l.EnergyKeV >= xMin && l.EnergyKeV <= xMax)
                 .Where(l => l == selectedLine || isZoomedIn ||
                     (l.YieldPercent >= 5.0 && (l.TransitionType == "Photopeak" || l.TransitionType == "Annihilation")))
                 .OrderByDescending(l => l == selectedLine)
+                .ThenByDescending(l => l.MatchingRoi != null && l.MatchingRoi == _viewModel.SelectedRoi)
+                .ThenByDescending(l => l.YieldPercent)
                 .ThenBy(l => l.EnergyKeV);
             var labeledEnergies = new[] { new List<double>(), new List<double>() };
             var labelLanes = new Dictionary<int, int>();
@@ -1280,6 +1324,8 @@ namespace GammaSandbox
 
             foreach (var line in labelCandidates)
             {
+                if (line != selectedLine && PlotControl.Bounds.Width > 150 &&
+                    UnderLegend((line.EnergyKeV - xMin) * plotWidthPx / xSpan, 35, plotWidthPx)) continue;
                 for (int attempt = 0; attempt < 2; attempt++)
                 {
                     int lane = (nextLane + attempt) % 2;
@@ -1302,7 +1348,7 @@ namespace GammaSandbox
             var badgeBgSc = SpectrumColorSettings.ToScottPlot(badgeBgAv);
             var badgeTextSc = SpectrumColorSettings.ToScottPlot(badgeTextAv);
 
-            foreach (var line in lines)
+            foreach (var line in lines.OrderBy(l => l == selectedLine))
             {
                 var vLine = PlotControl.Plot.Add.VerticalLine(line.EnergyKeV);
                 Avalonia.Media.Color rawLineAv;
@@ -1389,7 +1435,7 @@ namespace GammaSandbox
 
         private void ApplyAxisLimits(double maxEnergyKeV, double yUpper)
         {
-            if (!_viewModel.IsContinuousAcquiring)
+            if (!_viewModel.IsContinuousAcquiring && !_wasContinuousAcquiring)
             {
                 FitSpectrumAxes(maxEnergyKeV, yUpper);
             }
@@ -1441,13 +1487,26 @@ namespace GammaSandbox
             SafeRefreshPlot(force: true);
         }
 
+        private void OnPlotKeyDown(object? sender, KeyEventArgs e)
+        {
+            if (e.KeyModifiers != KeyModifiers.None || e.Key is not (Key.Up or Key.Down)) return;
+
+            // Intercept ScottPlot's default pan so Up raises peaks relative to the zero baseline.
+            e.Handled = true;
+            ZoomY(zoomIn: e.Key == Key.Up);
+        }
+
         private void OnPlotPointerWheelChanged(object? sender, PointerWheelEventArgs e)
         {
             e.Handled = true; // Lock horizontal axis by intercepting event before ScottPlot
+            ZoomY(zoomIn: e.Delta.Y > 0);
+        }
 
+        private void ZoomY(bool zoomIn)
+        {
             lock (PlotControl.Plot.Sync)
             {
-                double factor = e.Delta.Y > 0 ? 1.25 : (1.0 / 1.25);
+                double factor = zoomIn ? 1.25 : (1.0 / 1.25);
                 var limits = PlotControl.Plot.Axes.GetLimits();
                 if (_viewModel.IsLogScale)
                 {
@@ -1459,6 +1518,7 @@ namespace GammaSandbox
                 {
                     PlotControl.Plot.Axes.SetLimitsY(0, Math.Max(1, limits.Top / factor));
                 }
+                RebuildRoiLabels();
                 GuardAllPlottables();
             }
             SafeRefreshPlot(force: true);
@@ -1512,16 +1572,15 @@ namespace GammaSandbox
             else if (pos.X >= dataRect.Left && pos.X <= dataRect.Right && pos.Y >= dataRect.Top && pos.Y <= dataRect.Bottom)
             {
                 PlotControl.Focus();
-                if (_viewModel.ShowInteractiveMarker && _viewModel.HasSpectrum)
+                var limits = PlotControl.Plot.Axes.GetLimits();
+                if (!_viewModel.HasSpectrum || limits.Right <= limits.Left) return;
+                double energy = limits.Left + (pos.X - dataRect.Left) / dataRect.Width * (limits.Right - limits.Left);
+                if (SelectPeakButton.IsChecked == true)
                 {
-                    var limits = PlotControl.Plot.Axes.GetLimits();
-                    if (dataRect.Width > 0 && limits.Right > limits.Left)
-                    {
-                        double frac = (pos.X - dataRect.Left) / dataRect.Width;
-                        double energy = limits.Left + frac * (limits.Right - limits.Left);
-                        _viewModel.SnapMarkerToEnergy(energy);
-                    }
+                    e.Handled = true;
+                    SelectAtEnergy(energy);
                 }
+                else if (_viewModel.ShowInteractiveMarker) _viewModel.SnapMarkerToEnergy(energy);
             }
         }
 
@@ -1612,6 +1671,7 @@ namespace GammaSandbox
                     {
                         PlotControl.Plot.Axes.SetLimitsY(0, Math.Max(1, _axisDragStartYMax * scaleFactor));
                     }
+                    RebuildRoiLabels();
                     GuardAllPlottables();
                 }
                 SafeRefreshPlot(force: true);
@@ -1686,188 +1746,156 @@ namespace GammaSandbox
 
         private void OnGain1000Click(object? sender, RoutedEventArgs e)
         {
-            _viewModel.MaxEnergyKeV = 1000.0;
+            _ = ApplyPresetAsync("Set MCA maximum to 1,000 keV", vm => vm.MaxEnergyKeV = 1000.0);
         }
 
         private void OnGain2000Click(object? sender, RoutedEventArgs e)
         {
-            _viewModel.MaxEnergyKeV = 2000.0;
+            _ = ApplyPresetAsync("Set MCA maximum to 2,000 keV", vm => vm.MaxEnergyKeV = 2000.0);
         }
 
         private void OnGain3000Click(object? sender, RoutedEventArgs e)
         {
-            _viewModel.MaxEnergyKeV = 3000.0;
+            _ = ApplyPresetAsync("Set MCA maximum to 3,000 keV", vm => vm.MaxEnergyKeV = 3000.0);
         }
+
+        // Avalonia sends repeated KeyDown events while a key is held. Allow repeating
+        // cursor/zoom steps, but never start a second operation or toggle back.
+        private readonly HashSet<Key> _pressedShortcuts = new();
 
         private void OnWindowKeyDown(object? sender, KeyEventArgs e)
         {
+            if (e.Handled || _reviewOpen || _setupDialog != null || MainMenuBar.IsOpen ||
+                ColumnPresetButton.Flyout?.IsOpen == true || CollapsedExportButton.Flyout?.IsOpen == true ||
+                _peakCandidates.IsOpen || _rowDetails.IsOpen ||
+                CompactDisplayButton.Flyout?.IsOpen == true || StatusDetailsButton.Flyout?.IsOpen == true || _palette?.IsOpen == true ||
+                ViewportDock2D.HasOpenFlyout || SchematicInspector.HasOpenFlyout ||
+                ViewportDock3D.HasOpenFlyout || ParticleFilters.Flyout?.IsOpen == true || SpectrumExportButton.Flyout?.IsOpen == true ||
+                PeakToolsButton.Flyout?.IsOpen == true || BtnSpectrumThemeColors.Flyout?.IsOpen == true ||
+                e.Source is Visual popupChild && TopLevel.GetTopLevel(popupChild) is Avalonia.Controls.Primitives.PopupRoot)
+                return;
+
+            var source = e.Source as Visual;
+            var combo = source as ComboBox ?? source?.FindAncestorOfType<ComboBox>();
+            if (combo?.IsDropDownOpen == true) return;
+
             if (e.Key == Key.Escape && _viewModel.IsSimulationBusy)
             {
-                _viewModel.StopSimulation();
+                Dispatch("Stop");
                 e.Handled = true;
                 return;
             }
-            if (e.Key == Key.F5)
+
+            bool mca = MainTabControl.SelectedIndex == 0;
+            if (MainTabControl.SelectedIndex == 3 && _commands["Find"].Gesture!.Matches(e))
             {
-                if (MainTabControl.SelectedIndex == 0 && _viewModel.CanRun)
+                e.Handled = true;
+                if (_pressedShortcuts.Add(e.Key)) Dispatch("Find");
+                return;
+            }
+            if (e.Key == Key.F5 && e.KeyModifiers == KeyModifiers.None && MainTabControl.SelectedIndex is 0 or 1)
+            {
+                e.Handled = true;
+                if (_pressedShortcuts.Add(e.Key)) Dispatch(mca ? "Run" : "Trace");
+                return;
+            }
+            if (combo != null || source?.GetSelfAndVisualAncestors().Any(v =>
+                    v is TextBox or AutoCompleteBox or NumericUpDown or ListBox or ListBoxItem or MenuItem) == true)
+                return;
+
+            // InputGesture supplies the displayed hint. Route it here only, without
+            // registering a second hotkey on either copy of the export menu.
+            var export = ResultExports.FirstOrDefault(x => x.Gesture?.Matches(e) == true);
+            if (export != null)
+            {
+                e.Handled = true;
+                if (_pressedShortcuts.Add(e.Key)) _ = ExportResultAsync(export);
+                return;
+            }
+
+            if (e.KeyModifiers == KeyModifiers.Control)
+            {
+                var key = e.Key is >= Key.NumPad1 and <= Key.NumPad6 ? Key.D1 + (e.Key - Key.NumPad1) : e.Key;
+                if (_setupKeys.TryGetValue(key, out var command))
                 {
-                    _ = _viewModel.RunSimulationAsync();
                     e.Handled = true;
-                }
-                else if (MainTabControl.SelectedIndex == 1 && _viewModel.CanTraceTrajectories)
-                {
-                    _ = _viewModel.RunTrajectorySimulationAsync(append: false);
-                    e.Handled = true;
+                    if (_pressedShortcuts.Add(e.Key)) Dispatch(command);
                 }
                 return;
             }
-            // Do not intercept if typing inside an editable TextBox or ComboBox or navigating list
-            if (e.Source is TextBox || e.Source is AutoCompleteBox || e.Source is NumericUpDown || e.Source is ListBox || e.Source is ListBoxItem) return;
-            if (e.Source is Visual v && (v.FindAncestorOfType<TextBox>() != null || v.FindAncestorOfType<AutoCompleteBox>() != null || v.FindAncestorOfType<NumericUpDown>() != null || v.FindAncestorOfType<ListBox>() != null || v.FindAncestorOfType<ListBoxItem>() != null)) return;
 
-            if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            if (!mca) return;
+            if (e.Key == Key.F6 && e.KeyModifiers == KeyModifiers.None)
             {
-                if (e.Key == Key.OemComma)
-                {
-                    _ = OpenExperimentSetupDialogAsync(_lastSetupSection);
-                    e.Handled = true;
-                    return;
-                }
-                if (e.Key == Key.D1 || e.Key == Key.NumPad1)
-                {
-                    _ = OpenExperimentSetupDialogAsync(SetupSection.Source);
-                    e.Handled = true;
-                    return;
-                }
-                if (e.Key == Key.D2 || e.Key == Key.NumPad2)
-                {
-                    _ = OpenExperimentSetupDialogAsync(SetupSection.Detector);
-                    e.Handled = true;
-                    return;
-                }
-                if (e.Key == Key.D3 || e.Key == Key.NumPad3)
-                {
-                    _ = OpenExperimentSetupDialogAsync(SetupSection.Environment);
-                    e.Handled = true;
-                    return;
-                }
-                if (e.Key == Key.D4 || e.Key == Key.NumPad4)
-                {
-                    _ = OpenExperimentSetupDialogAsync(SetupSection.Acquisition);
-                    e.Handled = true;
-                    return;
-                }
+                e.Handled = true;
+                if (_pressedShortcuts.Add(e.Key)) Dispatch(_viewModel.IsContinuousAcquiring ? "Stop" : "Continuous");
+                return;
             }
 
-            if (e.Key == Key.F6)
+            if (source == null || !(source == PlotControl || PlotControl.IsVisualAncestorOf(source) ||
+                source == McaPlotToolbar || McaPlotToolbar.IsVisualAncestorOf(source))) return;
+            if (e.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift)) return;
+
+            switch (e.Key)
             {
-                if (!_viewModel.IsRunning)
-                {
-                    _ = _viewModel.ToggleContinuousAcquisitionAsync();
-                    e.Handled = true;
-                }
+                case Key.Escape when SelectPeakButton.IsChecked == true:
+                    SetPeakMode(false);
+                    break;
+                case Key.Enter when SelectPeakButton.IsChecked == true && _viewModel.ShowInteractiveMarker:
+                    SelectAtEnergy(_viewModel.MarkerEnergyKeV);
+                    break;
+                case Key.A when e.KeyModifiers == KeyModifiers.None:
+                    Dispatch("Fit");
+                    break;
+                case Key.L when e.KeyModifiers == KeyModifiers.None:
+                    if (_pressedShortcuts.Add(e.Key)) Dispatch("LogY");
+                    break;
+                case Key.Add or Key.OemPlus:
+                    ZoomX(1.25);
+                    break;
+                case Key.Subtract or Key.OemMinus:
+                    ZoomX(1.0 / 1.25);
+                    break;
+                case Key.Left or Key.Right when _viewModel.ShowInteractiveMarker && _viewModel.HasSpectrum:
+                    int step = e.KeyModifiers == KeyModifiers.Shift ? 10 : 1;
+                    _viewModel.NudgeMarker(e.Key == Key.Left ? -step : step);
+                    break;
+                default:
+                    return;
             }
-            else if (e.Key == Key.Escape)
-            {
-                if (_viewModel.IsRunning || _viewModel.IsContinuousAcquiring || _viewModel.IsTracingTrajectories)
-                {
-                    _viewModel.StopSimulation();
-                    e.Handled = true;
-                }
-            }
-            else if (e.Key == Key.A && e.KeyModifiers == KeyModifiers.None)
-            {
-                OnResetViewClicked(sender, new RoutedEventArgs());
-                e.Handled = true;
-            }
-            else if (e.Key == Key.L && e.KeyModifiers == KeyModifiers.None)
-            {
-                _viewModel.IsLogScale = !_viewModel.IsLogScale;
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Add || e.Key == Key.OemPlus)
-            {
-                ZoomX(1.25);
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Subtract || e.Key == Key.OemMinus)
-            {
-                ZoomX(1.0 / 1.25);
-                e.Handled = true;
-            }
-            else if (MainTabControl.SelectedIndex == 0 && _viewModel.ShowInteractiveMarker && _viewModel.HasSpectrum)
-            {
-                if (e.Key == Key.Left)
-                {
-                    int step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1;
-                    _viewModel.NudgeMarker(-step);
-                    e.Handled = true;
-                }
-                else if (e.Key == Key.Right)
-                {
-                    int step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1;
-                    _viewModel.NudgeMarker(step);
-                    e.Handled = true;
-                }
-            }
+            e.Handled = true;
         }
 
-        private async void OnContinuousButtonClicked(object? sender, RoutedEventArgs e)
+        private void OnContinuousButtonClicked(object? sender, RoutedEventArgs e)
         {
-            await _viewModel.ToggleContinuousAcquisitionAsync();
+            Dispatch("Continuous");
         }
 
-        private async void OnExportButtonClicked(object? sender, RoutedEventArgs e)
+        private void OnRunButtonClicked(object? sender, RoutedEventArgs e)
         {
-            var spectrum = _viewModel.CurrentSpectrum;
-            if (spectrum == null) return;
-
-            string csvContent = _viewModel.GenerateSpectrumCsv();
-            if (string.IsNullOrEmpty(csvContent)) return;
-
-            var topLevel = TopLevel.GetTopLevel(this);
-            if (topLevel == null) return;
-
-            var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "Export MCA Spectrum CSV",
-                DefaultExtension = "csv",
-                SuggestedFileName = $"spectrum_{spectrum.Metadata.Source}_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
-            });
-
-            if (file != null)
-            {
-                using var stream = await file.OpenWriteAsync();
-                using var writer = new StreamWriter(stream);
-                await writer.WriteAsync(csvContent);
-                _viewModel.StatusText = $"Exported spectrum to: {file.Name}";
-            }
-        }
-
-        private async void OnRunButtonClicked(object? sender, RoutedEventArgs e)
-        {
-            System.Diagnostics.Debug.WriteLine($"[MainWindow] Run button clicked. HasSpectrum: {_viewModel.HasSpectrum}, TotalSimulatedHistories: {_viewModel.CurrentSpectrum?.TotalSimulatedHistories ?? 0}, TotalEvents: {_viewModel.TotalEvents}");
-            await _viewModel.RunSimulationAsync();
+            Dispatch("Run");
         }
 
         private void OnClearButtonClicked(object? sender, RoutedEventArgs e)
         {
-            _viewModel.ClearSpectrum();
+            Dispatch("ClearSpectrum");
         }
 
         private void OnStopButtonClicked(object? sender, RoutedEventArgs e)
         {
-            _viewModel.StopSimulation();
-        }
-
-        private void OnClearLogClicked(object? sender, RoutedEventArgs e)
-        {
-            _viewModel.LogOutput = string.Empty;
+            Dispatch("Stop");
         }
 
         private void OnRoiSelected(RoiRecord? roi)
         {
-            if (roi == null || _viewModel.CurrentSpectrum == null) return;
+            if (_linkingSelection) return;
+            if (roi != null) MatchRoi(roi);
+            OnSpectrumDisplayOptionsChanged();
+        }
+
+        private void ZoomToRoi(RoiRecord roi)
+        {
+            if (_viewModel.CurrentSpectrum == null) return;
             lock (PlotControl.Plot.Sync)
             {
                 double margin = Math.Max(30.0, roi.FwhmKeV * 2.5);
@@ -1882,24 +1910,19 @@ namespace GammaSandbox
 
         private void OnAddRoiClicked(object? sender, RoutedEventArgs e)
         {
-            _viewModel.AddManualRoi();
-        }
-
-        private void OnAutoFindPeaksClicked(object? sender, RoutedEventArgs e)
-        {
-            _viewModel.AutoFindPeaks();
+            AddManualWindow();
         }
 
         private void OnClearRoisClicked(object? sender, RoutedEventArgs e)
         {
-            _viewModel.ClearRois();
+            Dispatch("ClearRois");
         }
 
         private void OnRemoveRoiClicked(object? sender, RoutedEventArgs e)
         {
             if (sender is Button btn && btn.Tag is RoiRecord roi)
             {
-                _viewModel.RemoveRoi(roi);
+                if (_viewModel.CanEditParameters) _viewModel.RemoveRoi(roi);
             }
         }
 
@@ -1907,7 +1930,7 @@ namespace GammaSandbox
         {
             if (e.Key == Key.Enter)
             {
-                _viewModel.AddManualRoi();
+                AddManualWindow();
                 e.Handled = true;
             }
         }
@@ -1947,7 +1970,7 @@ namespace GammaSandbox
             if (sender is MenuItem item && item.DataContext is RoiRecord roi)
             {
                 _viewModel.SelectedRoi = roi;
-                OnRoiSelected(roi);
+                ZoomToRoi(roi);
             }
         }
 
@@ -1955,70 +1978,29 @@ namespace GammaSandbox
         {
             if (sender is MenuItem item && item.DataContext is RoiRecord roi)
             {
-                _viewModel.RemoveRoi(roi);
+                if (_viewModel.CanEditParameters) _viewModel.RemoveRoi(roi);
             }
-        }
-
-        private (TextBox? lowerBox, TextBox? upperBox) FindBoundaryBoxes(TextBox currentBox)
-        {
-            if (currentBox.Parent is StackPanel panel)
-            {
-                TextBox? lower = panel.Children.OfType<TextBox>().FirstOrDefault(tb => (string?)tb.Tag == "Lower");
-                TextBox? upper = panel.Children.OfType<TextBox>().FirstOrDefault(tb => (string?)tb.Tag == "Upper");
-                return (lower, upper);
-            }
-            return (null, null);
         }
 
         private void CommitRoiBoundaryEdit(TextBox box, RoiRecord roi)
         {
-            var (lowerBox, upperBox) = FindBoundaryBoxes(box);
-            if (lowerBox == null || upperBox == null) return;
-
-            string textLow = (lowerBox.Text ?? string.Empty).Trim();
-            string textHigh = (upperBox.Text ?? string.Empty).Trim();
-
-            if (!double.TryParse(textLow, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double newLower) &&
-                !double.TryParse(textLow, out newLower))
-            {
-                RevertRoiBoundaryEdit(box, roi);
+            bool lower = Equals(box.Tag, "Lower");
+            double original = lower ? roi.LowerEnergyKeV : roi.UpperEnergyKeV;
+            if (!_viewModel.CanEditParameters || !_viewModel.Rois.Contains(roi) || box.Text == original.ToString("G8"))
                 return;
-            }
 
-            if (!double.TryParse(textHigh, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double newUpper) &&
-                !double.TryParse(textHigh, out newUpper))
-            {
-                RevertRoiBoundaryEdit(box, roi);
-                return;
-            }
-
-            // If unchanged within 0.05 keV, reformat cleanly
-            if (Math.Abs(newLower - roi.LowerEnergyKeV) < 0.05 && Math.Abs(newUpper - roi.UpperEnergyKeV) < 0.05)
-            {
-                lowerBox.Text = roi.LowerEnergyKeV.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
-                upperBox.Text = roi.UpperEnergyKeV.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
-                return;
-            }
-
-            bool success = _viewModel.UpdateRoiBoundaries(roi, newLower, newUpper);
-            if (success)
-            {
-                lowerBox.Text = roi.LowerEnergyKeV.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
-                upperBox.Text = roi.UpperEnergyKeV.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
-            }
-            else
-            {
-                RevertRoiBoundaryEdit(box, roi);
-            }
+            // A formatted neighbour is never an input to this edit. Focus and Escape
+            // must also preserve sub-display precision and automatic window status.
+            if (!TryEnergy(box.Text, out double value) || value != original &&
+                !_viewModel.UpdateRoiBoundaries(roi, lower ? value : roi.LowerEnergyKeV, lower ? roi.UpperEnergyKeV : value))
+                ReportInvalidLimits(_viewModel.CurrentSpectrum?.MaxEnergyKeV ?? _viewModel.MaxEnergyKeV);
+            RevertRoiBoundaryEdit(box, roi);
         }
 
-        private void RevertRoiBoundaryEdit(TextBox box, RoiRecord roi)
+        private static void RevertRoiBoundaryEdit(TextBox box, RoiRecord roi)
         {
-            var (lowerBox, upperBox) = FindBoundaryBoxes(box);
-            if (lowerBox != null)
-                lowerBox.Text = roi.LowerEnergyKeV.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
-            if (upperBox != null)
-                upperBox.Text = roi.UpperEnergyKeV.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+            double original = Equals(box.Tag, "Lower") ? roi.LowerEnergyKeV : roi.UpperEnergyKeV;
+            box.SetCurrentValue(TextBox.TextProperty, original.ToString("G8"));
         }
 
         private void OnAddNuclideToCocktailClicked(object? sender, RoutedEventArgs e)
@@ -2057,70 +2039,11 @@ namespace GammaSandbox
             _viewModel.ApplySpectrumBinsFromText();
         }
 
-        private async void OnExportRoiReportClicked(object? sender, RoutedEventArgs e)
-        {
-            var spectrum = _viewModel.CurrentSpectrum;
-            if (spectrum == null || !_viewModel.HasRois) return;
-
-            string reportContent = _viewModel.GenerateRoiReportCsv();
-            if (string.IsNullOrEmpty(reportContent)) return;
-
-            var topLevel = TopLevel.GetTopLevel(this);
-            if (topLevel == null) return;
-
-            var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "Export Quantitative ROI Spectrometry Report (CSV)",
-                DefaultExtension = "csv",
-                SuggestedFileName = $"roi_report_{spectrum.Metadata.Source}_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
-            });
-
-            if (file != null)
-            {
-                using var stream = await file.OpenWriteAsync();
-                using var writer = new StreamWriter(stream);
-                await writer.WriteAsync(reportContent);
-                _viewModel.StatusText = $"Exported ROI analysis report to: {file.Name}";
-            }
-        }
-
-        private void OnSeedRoisFromExpectedLinesClicked(object? sender, RoutedEventArgs e)
-        {
-            _viewModel.SeedRoisFromExpectedLines();
-        }
-
-        private async void OnExportExpectedLinesReportClicked(object? sender, RoutedEventArgs e)
-        {
-            if (!_viewModel.HasExpectedLines) return;
-
-            string reportContent = _viewModel.GenerateExpectedLinesReportCsv();
-            if (string.IsNullOrEmpty(reportContent)) return;
-
-            var topLevel = TopLevel.GetTopLevel(this);
-            if (topLevel == null) return;
-
-            string sourceName = _viewModel.CurrentSpectrum?.Metadata.Source ?? _viewModel.SelectedNuclide.Name;
-            var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "Export Expected Emission Lines Report (CSV)",
-                DefaultExtension = "csv",
-                SuggestedFileName = $"expected_lines_{sourceName}_{DateTime.Now:yyyyMMdd_HHmmss}.csv"
-            });
-
-            if (file != null)
-            {
-                using var stream = await file.OpenWriteAsync();
-                using var writer = new StreamWriter(stream);
-                await writer.WriteAsync(reportContent);
-                _viewModel.StatusText = $"Exported expected emission lines report to: {file.Name}";
-            }
-        }
-
-
         private void OnZoomToExpectedLineRowClicked(object? sender, RoutedEventArgs e)
         {
             if (sender is MenuItem menuItem && menuItem.DataContext is ExpectedEmissionLineItem line)
             {
+                _viewModel.SelectedExpectedLine = line;
                 lock (PlotControl.Plot.Sync)
                 {
                     double margin = Math.Max(25.0, line.EnergyKeV * 0.15);
@@ -2135,24 +2058,26 @@ namespace GammaSandbox
             }
         }
 
-        private async void OnTraceTracksClicked(object? sender, RoutedEventArgs e)
+        private void OnTraceTracksClicked(object? sender, RoutedEventArgs e)
         {
-            await _viewModel.RunTrajectorySimulationAsync(append: false);
+            Dispatch("Trace");
         }
 
-        private async void OnAppendTracksClicked(object? sender, RoutedEventArgs e)
+        private void OnAppendTracksClicked(object? sender, RoutedEventArgs e)
         {
-            await _viewModel.RunTrajectorySimulationAsync(append: true);
+            Dispatch("Append");
         }
+
+        private void OnResetEventFilters(object? sender, RoutedEventArgs e) => Dispatch("ResetEventFilters");
 
         private void OnClearTracksClicked(object? sender, RoutedEventArgs e)
         {
-            _viewModel.ClearTrajectories();
+            _ = ExecuteResultActionAsync(ResultAction.ClearTracks);
         }
 
         private void OnStopTrajectoryClicked(object? sender, RoutedEventArgs e)
         {
-            _viewModel.StopTrajectorySimulation();
+            Dispatch("Stop");
         }
 
         private void OnPrevEventClicked(object? sender, RoutedEventArgs e)
@@ -2214,57 +2139,6 @@ namespace GammaSandbox
             DetectorSchematic?.ResetView();
         }
 
-        private async void OnSaveSpectrumJsonClicked(object? sender, RoutedEventArgs e)
-        {
-            var spectrum = _viewModel.CurrentSpectrum;
-            if (spectrum == null) return;
-
-            string jsonContent = _viewModel.GenerateSpectrumJson();
-            if (string.IsNullOrEmpty(jsonContent)) return;
-
-            var topLevel = TopLevel.GetTopLevel(this);
-            if (topLevel == null) return;
-
-            var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "Save Spectrum as JSON",
-                DefaultExtension = "json",
-                SuggestedFileName = $"spectrum_{spectrum.Metadata.Source}_{DateTime.Now:yyyyMMdd_HHmmss}.json"
-            });
-
-            if (file != null)
-            {
-                using var stream = await file.OpenWriteAsync();
-                using var writer = new StreamWriter(stream);
-                await writer.WriteAsync(jsonContent);
-                _viewModel.StatusText = $"Saved spectrum JSON to: {file.Name}";
-            }
-        }
-
-        private async void OnExportPlotPngClicked(object? sender, RoutedEventArgs e)
-        {
-            var topLevel = TopLevel.GetTopLevel(this);
-            if (topLevel == null) return;
-
-            var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "Export MCA Plot Image (PNG)",
-                DefaultExtension = "png",
-                SuggestedFileName = $"mca_plot_{DateTime.Now:yyyyMMdd_HHmmss}.png"
-            });
-
-            if (file != null)
-            {
-                var localPath = file.Path.LocalPath;
-                lock (PlotControl.Plot.Sync)
-                {
-                    ApplySpectrumPlotThemeCore(PlotControl.Plot, _viewModel.SpectrumColors);
-                    PlotControl.Plot.SavePng(localPath, 1600, 900);
-                }
-                _viewModel.StatusText = $"Exported MCA plot image to: {file.Name}";
-            }
-        }
-
         private void OnExitClicked(object? sender, RoutedEventArgs e)
         {
             Close();
@@ -2276,144 +2150,22 @@ namespace GammaSandbox
         }
 
 
-        private void OnSelectNuclideMenuItemClicked(object? sender, RoutedEventArgs e)
+        private void OnGeometryWarningBadgeClicked(object? sender, RoutedEventArgs e) =>
+            OpenWarning(_viewModel.PrimaryGeometryWarningSection, SetupDestination.GeometryIssue);
+
+        private void OnTimingWarningClicked(object? sender, RoutedEventArgs e) =>
+            OpenWarning(SetupSection.Physics, SetupDestination.Decay);
+
+        private void OpenWarning(SetupSection section, SetupDestination destination)
         {
-            if (!_viewModel.CanEditParameters) return;
-            if (sender is MenuItem item && item.Tag is string id)
-            {
-                string cleanTag = id.Replace("-", "").Replace("_", "").Trim();
-                var n = System.Linq.Enumerable.FirstOrDefault(_viewModel.Nuclides, x =>
-                    string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(x.Name, id, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(x.Id.Replace("-", "").Replace("_", ""), cleanTag, StringComparison.OrdinalIgnoreCase) ||
-                    x.Id.StartsWith(cleanTag, StringComparison.OrdinalIgnoreCase) ||
-                    x.Name.StartsWith(id, StringComparison.OrdinalIgnoreCase));
-                if (n != null)
-                {
-                    _viewModel.SelectedNuclide = n;
-                    _viewModel.StatusText = $"Selected active nuclide: {n.Name}";
-                }
-            }
-        }
-
-        private void OnSelectCocktailPresetMenuItemClicked(object? sender, RoutedEventArgs e)
-        {
-            if (!_viewModel.CanEditParameters) return;
-            if (sender is MenuItem item && item.Tag is string presetId)
-            {
-                _viewModel.ApplyCocktailPresetById(presetId);
-                _viewModel.StatusText = $"Applied Cocktail Preset: {_viewModel.CocktailPresets[_viewModel.SelectedCocktailPresetIndex].Name}";
-            }
-        }
-
-        private void OnSelectPhotonPresetMenuItemClicked(object? sender, RoutedEventArgs e)
-        {
-            if (!_viewModel.CanEditParameters) return;
-            if (sender is MenuItem item && item.Tag is string id)
-            {
-                _viewModel.ApplyDiscreteLinesPresetById(id);
-                _viewModel.StatusText = _viewModel.PhotonSourceSummary;
-            }
-        }
-
-        private void OnSelectSourceGeometryMenuItemClicked(object? sender, RoutedEventArgs e)
-        {
-            if (!_viewModel.CanEditParameters) return;
-            if (sender is MenuItem item && item.Tag is string tag)
-            {
-                if (tag == "well")
-                {
-                    _viewModel.SourceInWell = !_viewModel.SourceInWell;
-                }
-                else if (int.TryParse(tag, out int idx))
-                {
-                    _viewModel.SelectedSourceGeometryIndex = idx;
-                }
-
-                var warning = _viewModel.GetGeometryWarningSummary();
-                if (warning.HasGeometryWarning)
-                {
-                    _viewModel.StatusText = $"⚠ Geometry clash: {warning.SummaryMessage}";
-                }
-            }
-        }
-
-        private void OnGeometryWarningBadgeClicked(object? sender, RoutedEventArgs e)
-        {
-            _ = OpenExperimentSetupDialogAsync(_viewModel.PrimaryGeometryWarningSection);
-        }
-
-        private async void OnSelectEnvironmentPresetMenuItemClicked(object? sender, RoutedEventArgs e)
-        {
-            if (!_viewModel.CanEditParameters || sender is not MenuItem { Tag: { } tag }) return;
-
-            string? id = tag.ToString();
-            bool legacyGraded = string.Equals(id, "graded_shield", StringComparison.OrdinalIgnoreCase);
-            var presets = _viewModel.EnvironmentPresets;
-            int index = presets.ToList().FindIndex(p => string.Equals(p.Id, legacyGraded ? "lead_shield" : id, StringComparison.OrdinalIgnoreCase));
-            if (index < 0 && (!int.TryParse(id, out index) || index < 0 || index >= presets.Count)) return;
-
-            var preset = presets[index];
-            var result = _viewModel.ApplyEnvironmentPresetSelection(index);
-            if (legacyGraded && result.Succeeded) _viewModel.IsGradedShieldEnabled = true;
-            string? status = await Views.TemplatePromptDialogs.ReportEnvironmentSelectionAsync(this, preset.Name, result, isWorkingCopy: false);
-            if (status == null) return;
-
-            _viewModel.StatusText = status;
-            if (preset.IsCustom) await OpenExperimentSetupDialogAsync(SetupSection.Environment);
-        }
-
-        private void OnSelectAtmosphereMenuItemClicked(object? sender, RoutedEventArgs e)
-        {
-            if (!_viewModel.CanEditParameters) return;
-            if (sender is MenuItem item && item.Tag is string tagStr && int.TryParse(tagStr, out int idx))
-            {
-                _viewModel.SelectedAtmosphereIndex = idx;
-                _viewModel.StatusText = $"Atmosphere set to: {_viewModel.AtmosphereDisplayName}";
-            }
+            if (_viewModel.IsSimulationBusy) StatusDetailsButton.Flyout?.ShowAt(StatusDetailsButton);
+            else _ = OpenSetupAtAsync(section, destination);
         }
 
         private readonly SetupTemplateService _setupTemplateService = new();
         private Views.ExperimentSetupDialog? _setupDialog;
 
-        private void PopulateEnvironmentMenus()
-        {
-            int insertIndex = EnvironmentPresetsMenuItem.Items.Count;
-            for (int i = 0; i < EnvironmentPresetsMenuItem.Items.Count; i++)
-            {
-                if (EnvironmentPresetsMenuItem.Items[i] is MenuItem { Tag: "lead_shield" })
-                {
-                    insertIndex = i;
-                    break;
-                }
-            }
-            foreach (var preset in _viewModel.EnvironmentPresets.Where(p => p.Template != null))
-            {
-                var item = new MenuItem { Header = preset.Name, Tag = preset.Id };
-                item.Bind(IsEnabledProperty, new Binding(nameof(MainViewModel.CanEditParameters)) { Source = _viewModel });
-                item.Click += OnSelectEnvironmentPresetMenuItemClicked;
-                EnvironmentPresetsMenuItem.Items.Insert(insertIndex++, item);
-            }
-
-            foreach (var accessory in _viewModel.EnvironmentAccessories)
-            {
-                var item = new MenuItem { Header = accessory.Name, Tag = accessory };
-                item.Bind(IsEnabledProperty, new Binding(nameof(MainViewModel.CanEditParameters)) { Source = _viewModel });
-                item.Click += OnSelectEnvironmentAccessoryMenuItemClicked;
-                EnvironmentAccessoriesMenuItem.Items.Add(item);
-            }
-        }
-
-        private async void OnSelectEnvironmentAccessoryMenuItemClicked(object? sender, RoutedEventArgs e)
-        {
-            if (!_viewModel.CanEditParameters || sender is not MenuItem { Tag: EnvironmentAccessoryOption accessory }) return;
-            var result = _viewModel.ApplyEnvironmentAccessorySelection(EnvironmentAccessoryLibrary.IndexOf(accessory.Layout));
-            string? status = await Views.TemplatePromptDialogs.ReportEnvironmentSelectionAsync(
-                this, accessory.Name, result, isWorkingCopy: false, isAccessory: true);
-            if (status != null) _viewModel.StatusText = status;
-        }
-
-        private async void OnSaveSetupTemplateClicked(object? sender, RoutedEventArgs e)
+        private async Task SaveSetupFileAsync()
         {
             var topLevel = TopLevel.GetTopLevel(this);
             if (topLevel == null) return;
@@ -2423,7 +2175,7 @@ namespace GammaSandbox
                 this,
                 defaultScope: SetupTemplateScope.FullSetup,
                 allowScopeSelection: true,
-                title: "Save Setup Template",
+                title: "Save committed setup as .gsx.json",
                 initialName: suggestedName);
             if (metadata == null) return;
 
@@ -2438,7 +2190,7 @@ namespace GammaSandbox
                 string json = _setupTemplateService.Serialize(doc);
 
                 var file = await topLevel.StorageProvider.SaveFilePickerAsync(
-                    Views.TemplatePromptDialogs.BuildSaveTemplatePickerOptions("Save Setup Template", metadata.Name));
+                    Views.TemplatePromptDialogs.BuildSaveTemplatePickerOptions("Save committed setup as .gsx.json", metadata.Name));
                 if (file == null) return;
 
                 await Views.TemplatePromptDialogs.WriteStorageFileUtf8Async(file, json);
@@ -2456,7 +2208,7 @@ namespace GammaSandbox
             }
         }
 
-        private async void OnLoadSetupTemplateClicked(object? sender, RoutedEventArgs e)
+        private async Task OpenSetupFileAsync()
         {
             if (!_viewModel.CanEditParameters) return;
             var topLevel = TopLevel.GetTopLevel(this);
@@ -2465,7 +2217,7 @@ namespace GammaSandbox
             try
             {
                 var files = await topLevel.StorageProvider.OpenFilePickerAsync(
-                    Views.TemplatePromptDialogs.BuildOpenTemplatePickerOptions("Load Setup Template"));
+                    Views.TemplatePromptDialogs.BuildOpenTemplatePickerOptions("Open setup file (.gsx.json)"));
                 if (files.Count > 0)
                     await OpenSetupTemplateAsync(files[0], sharedOnly: false);
             }
@@ -2483,109 +2235,70 @@ namespace GammaSandbox
         internal Task OpenSharedTemplateAtStartupAsync(string path)
             => Views.TemplatePromptDialogs.OpenTemplateFileInteractivelyAsync(
                 this, _setupTemplateService, path, () => File.ReadAllTextAsync(path),
-                ApplySetupTemplateInteractivelyAsync, sharedOnly: true);
+                ApplyLiveTemplateAsync, sharedOnly: true);
 
         internal Task OpenSetupTemplateAsync(IStorageFile file, bool sharedOnly)
             => Views.TemplatePromptDialogs.OpenTemplateFileInteractivelyAsync(
                 this, _setupTemplateService, Views.TemplatePromptDialogs.GetTemplateFileLabel(file),
                 () => Views.TemplatePromptDialogs.ReadStorageFileUtf8Async(file),
-                ApplySetupTemplateInteractivelyAsync, sharedOnly);
-
-        private async Task ApplySetupTemplateInteractivelyAsync(SetupTemplateDocument document)
-        {
-            var outcome = await Views.TemplatePromptDialogs.ApplyTemplateInteractivelyAsync(
-                this, _viewModel, document, commitChanges: true);
-            if (outcome.Succeeded && outcome.ApplyResult != null)
-            {
-                _viewModel.StatusText = Views.TemplatePromptDialogs.SummarizeApplyStatus(
-                    document, outcome.ApplyResult, isWorkingCopy: false);
-            }
-        }
+                ApplyLiveTemplateAsync, sharedOnly);
 
         private SetupSection _lastSetupSection = SetupSection.Source;
 
-        private async Task OpenExperimentSetupDialogAsync(SetupSection section = SetupSection.Source)
+        private Task OpenExperimentSetupDialogAsync(SetupSection section) => OpenSetupAtAsync(section, SetupDestination.Section);
+
+        private async Task OpenSetupAtAsync(SetupSection section, SetupDestination destination, ConfigurationIssue? target = null)
         {
-            if (!_viewModel.CanEditParameters) return;
+            if (!_viewModel.CanEditParameters || _reviewOpen) return;
             if (_setupDialog != null)
             {
                 _setupDialog.SelectedSection = section;
                 _setupDialog.Activate();
+                if (target != null) _setupDialog.NavigateToPart(target);
                 return;
             }
-            _setupDialog = new Views.ExperimentSetupDialog(_viewModel, section);
+            var dialog = _setupDialog = CreateSetupDialog(section);
+            if (target != null)
+                dialog.Opened += (_, _) => Dispatcher.UIThread.Post(() => dialog.NavigateToPart(target), DispatcherPriority.Loaded);
+            else if (destination != SetupDestination.Section)
+                dialog.Opened += (_, _) => Dispatcher.UIThread.Post(() => dialog.NavigateTo(destination), DispatcherPriority.Loaded);
             _setupDialog.Closed += (_, _) => { _lastSetupSection = _setupDialog.SelectedSection; _setupDialog = null; };
-            await _setupDialog.ShowDialog(this);
+            await ShowSetupDialogAsync(_setupDialog);
         }
 
-        private void OnOpenMaterialsSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(SetupSection.Materials);
-        private void OnOpenSourceSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(SetupSection.Source);
-        private void OnOpenDetectorSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(SetupSection.Detector);
-        private void OnOpenEnvironmentSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(SetupSection.Environment);
-        private void OnOpenAcquisitionSetupClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(SetupSection.Acquisition);
+        internal virtual ExperimentSetupDialog CreateSetupDialog(SetupSection section) => new(_viewModel, section);
 
-        private void OnSelectDetectorPresetMenuItemClicked(object? sender, RoutedEventArgs e)
-        {
-            if (!_viewModel.CanEditParameters) return;
-            if (sender is MenuItem item && item.Tag is string tagStr)
-            {
-                int idx = _viewModel.DetectorPresets.ToList().FindIndex(p => p.Id == tagStr);
-                if (idx < 0 && int.TryParse(tagStr, out int parsedIdx))
-                {
-                    idx = parsedIdx;
-                }
-                if (idx >= 0 && idx < _viewModel.DetectorPresets.Count)
-                {
-                    _viewModel.SelectedPresetIndex = idx;
-                    _viewModel.IsDetectorExpanded = true;
-                    _viewModel.StatusText = $"Applied Detector Preset: {_viewModel.DetectorPresets[idx].Name}";
-                }
-            }
-        }
+        protected virtual Task ShowSetupDialogAsync(Views.ExperimentSetupDialog dialog) => dialog.ShowDialog(this);
 
-        private void OnPhysicsSettingsClicked(object? sender, RoutedEventArgs e) => _ = OpenExperimentSetupDialogAsync(SetupSection.Physics);
-
-        private async void OnAboutClicked(object? sender, RoutedEventArgs e)
-        {
-            string releaseVersion = AppVersion.Informational.Split('+', 2)[0];
-            await ShowInfoDialogAsync(
-                "About GammaSandbox",
-                "🔬 GammaSandbox — MCA Gamma-Ray Spectroscopy",
-                $"GammaSandbox Version {releaseVersion}\n" +
-                "A high-fidelity Monte Carlo gamma spectroscopy sandbox built on:\n\n" +
-                "• CERN Geant4 v11.4.3 native C++ simulation worker\n" +
-                "• Avalonia UI cross-platform desktop interface\n" +
-                "• ScottPlot 5 interactive scientific plotting engine\n\n" +
-                "This product includes software developed by Members of the Geant4 Collaboration (http://cern.ch/geant4).\n\n" +
-                "Core Features:\n" +
-                "• Radionuclide library with decay kinetics and cocktail mixing\n" +
-                "• Discrete photon line and continuous bremsstrahlung sources\n" +
-                "• Volumetric geometries: Marinelli beaker, vials, check disks\n" +
-                "• Shielding: Virgin lead castles, graded Z-shields (Pb/Sn/Cu), counting rooms\n" +
-                "• Real-time continuous streaming & decoupled resolution smearing\n" +
-                "• ANSI N42.14 quantitative ROI spectrometry & automated peak finding\n" +
-                "• 3D event tracking & interactive 2D schematic visualization.");
-        }
-
-        private async void OnDocumentationClicked(object? sender, RoutedEventArgs e)
-        {
-            await ShowInfoDialogAsync(
+        internal static Window CreateDocumentationDialog() =>
+            CreateInfoDialog(
                 "GammaSandbox Documentation",
-                "📖 Quick Reference & Workflow Guide",
-                "GammaSandbox Workflow:\n\n" +
-                "1. Radiation Source & Nuclides:\n" +
-                "   Choose decay cocktail, discrete lines, or continuous spectrum. Set container geometry (Disk, Vial, Marinelli).\n\n" +
-                "2. Detector Assembly:\n" +
-                "   Select standard NaI(Tl), HPGe coaxial, well-type, or custom detector. Adjust FWHM resolution coefficients.\n\n" +
-                "3. Shielding & Environment:\n" +
-                "   Configure bare air, lead castle (100mm Pb), graded cave (Pb/Sn/Cu), or counting room.\n\n" +
-                "4. Acquisition Setup:\n" +
-                "   Open Acquisition to set the increment and CPU threads. F5 runs; Stop retains completed histories; F5 resumes an interrupted request. Clear restarts from the seed. F6 starts continuous acquisition.\n\n" +
-                "5. Analysis & Quantitative ROI:\n" +
-                "   Autoscale plot, set ROIs, run 'Auto-Find Peaks', view gross/net counts and photopeak resolution, and export reports.");
-        }
+                "Getting started",
+                "1. Prepare the experiment\n" +
+                "Open Experiment Setup (Ctrl+,). Choose a decay mixture, independent photon lines or a binned spectrum in Source. " +
+                "Set the sample position, choose a detector and check the enclosure in Environment. Use Show errors to reach a problem field. " +
+                "F6 switches between the editor and preview.\n\n" +
+                "2. Review before saving\n" +
+                "Review changes lists affected sections and results. A background-only edit recalculates ROI analysis. " +
+                "A resolution-only edit keeps raw counts. Changing the seed or physics can clear results. " +
+                "Export results returns to the review. Keep editing leaves the experiment untouched. " +
+                "Cancel discards the draft but keeps files written to disk.\n\n" +
+                "3. Acquire on MCA Spectrum\n" +
+                "Set the increment and CPU threads on the MCA Spectrum toolbar. F5 runs, adds or resumes and F6 toggles Continuous on MCA only. " +
+                "Esc stops active work from any workspace. Clear spectrum restarts from the seed.\n\n" +
+                "A bounded run commits 10,000 histories at a time and a smaller final chunk on completion. " +
+                "Stopping before the first commit can leave zero new histories. Resume finishes the original target before a new increment applies. " +
+                "Continuous ends that target. Playback speed changes how quickly results appear. Wall time measures the current operation.\n\n" +
+                "4. Inspect and export\n" +
+                "Use Peak tools to analyze expected lines or find peaks. Select peak lets you choose among overlapping windows. " +
+                "Press Enter on a row for efficiency and uncertainty details. File → Export results works with the analysis pane collapsed. " +
+                "Ctrl+S exports CSV, Ctrl+Shift+S exports JSON and Ctrl+P exports PNG.\n\n" +
+                "5. Inspect geometry and worker output\n" +
+                "In 2D Schematic, use Parts to locate a component or edit it in Setup. In 3D Events & Geometry, F5 traces a new batch. " +
+                "Append keeps earlier events. Both are independent of the MCA acquisition. " +
+                "Worker Logs keeps the latest failure and any report link after Clear view. Search with Ctrl+F.");
 
-        private async Task ShowInfoDialogAsync(string title, string header, string content)
+        private static Window CreateInfoDialog(string title, string header, string content)
         {
             var dialog = new Window
             {
@@ -2598,7 +2311,6 @@ namespace GammaSandbox
 
             var grid = new Grid
             {
-                Margin = new Thickness(20),
                 RowDefinitions = new RowDefinitions("Auto,*,Auto")
             };
 
@@ -2614,16 +2326,17 @@ namespace GammaSandbox
             var contentBlock = new SelectableTextBlock
             {
                 Text = content,
+                Margin = new Thickness(0, 0, 12, 0),
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                FontSize = 12,
-                LineHeight = 18
+                FontSize = 13,
+                LineHeight = 19
             };
             var sv = new ScrollViewer { Content = contentBlock };
             Grid.SetRow(sv, 1);
 
             var closeBtn = new Button
             {
-                Content = "Close",
+                Content = "Close", IsCancel = true,
                 HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
                 Padding = new Thickness(16, 6),
                 Margin = new Thickness(0, 12, 0, 0)
@@ -2634,15 +2347,17 @@ namespace GammaSandbox
             grid.Children.Add(headerBlock);
             grid.Children.Add(sv);
             grid.Children.Add(closeBtn);
-            dialog.Content = grid;
+            var body = new Border { Padding = new Thickness(20), Child = grid };
+            App.BindDynamicResource(body, Border.BackgroundProperty, "AppDialogBackground");
+            dialog.Content = body;
 
-            await dialog.ShowDialog(this);
+            return dialog;
         }
 
         #region MCA Spectrum GridSplitter and Bottom Pane Minimize/Restore
         private void OnToggleBottomPaneClicked(object? sender, RoutedEventArgs e)
         {
-            ToggleBottomPane();
+            Dispatch("Analysis");
         }
 
         private void OnSplitterDoubleTapped(object? sender, TappedEventArgs e)
@@ -2674,15 +2389,9 @@ namespace GammaSandbox
         {
             if (_isBottomPaneMinimized) return;
 
-            // Save user-adjusted row heights before collapsing
-            if (McaBottomRow.Height.Value > 28)
-            {
-                _savedBottomRowHeight = McaBottomRow.Height;
-            }
-            if (McaPlotRow.Height.Value > 0)
-            {
-                _savedPlotRowHeight = McaPlotRow.Height;
-            }
+            // A star weight is a ratio, even when smaller than the restore bar in pixels.
+            _savedBottomRowHeight = McaBottomRow.Height;
+            _savedPlotRowHeight = McaPlotRow.Height;
 
             _isBottomPaneMinimized = true;
             McaBottomPane.IsVisible = false;
@@ -2702,43 +2411,16 @@ namespace GammaSandbox
             _isBottomPaneMinimized = false;
             McaCollapsedRestoreBar.IsVisible = false;
             McaBottomPane.IsVisible = true;
-            McaBottomPane.MinHeight = 120;
-            McaBottomRow.MinHeight = 120;
-            McaPlotRow.MinHeight = 220;
-
-            if (_savedPlotRowHeight.Value > 0 && !_savedPlotRowHeight.IsAuto)
+            McaBottomPane.MinHeight = 148;
+            McaBottomRow.MinHeight = 152;
+            McaPlotRow.Height = _savedPlotRowHeight;
+            McaBottomRow.Height = _savedBottomRowHeight;
+            // Re-measure the virtualized list before bringing its selected item back into view.
+            Dispatcher.UIThread.Post(() =>
             {
-                if (_savedPlotRowHeight.IsAbsolute && _savedPlotRowHeight.Value < 220)
-                {
-                    McaPlotRow.Height = new GridLength(220, GridUnitType.Pixel);
-                }
-                else
-                {
-                    McaPlotRow.Height = _savedPlotRowHeight;
-                }
-            }
-            else
-            {
-                McaPlotRow.Height = new GridLength(3, GridUnitType.Star);
-            }
-
-            if (_savedBottomRowHeight.Value > 28 && !_savedBottomRowHeight.IsAuto)
-            {
-                if (_savedBottomRowHeight.IsAbsolute && _savedBottomRowHeight.Value < 120)
-                {
-                    McaBottomRow.Height = new GridLength(120, GridUnitType.Pixel);
-                }
-                else
-                {
-                    McaBottomRow.Height = _savedBottomRowHeight;
-                }
-            }
-            else
-            {
-                McaBottomRow.Height = new GridLength(2, GridUnitType.Star);
-            }
-
-            Dispatcher.UIThread.Post(() => PlotControl.Refresh(), DispatcherPriority.Background);
+                RevealSelection();
+                PlotControl.Refresh();
+            }, DispatcherPriority.Background);
         }
         #endregion
     }

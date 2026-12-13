@@ -768,14 +768,15 @@ namespace GammaSandbox.Models
             : $"Front/side/rear inactive host: {FrontDeadLayerMm:G5}/{SideDeadLayerMm:G5}/{RearDeadLayerMm:G5} mm; reflector {ReflectorThicknessMm:G5} mm; Al housing {CasingThicknessMm:G5} mm; entrance {WindowThicknessMm:G5} mm {WindowMaterial}; rear interface {Scintillator.OpticalWindowThicknessMm:G5} mm{(Scintillator.OpticalWindowThicknessMm > 0.001 ? $" {Scintillator.OpticalWindowMaterial}" : "")}; PMT mass {(Scintillator.EnablePmtBackscatter ? "enabled" : "disabled")}.";
         public string DimensionsLabel => Shape == "rectangular" ? $"{WidthMm:G5} × {HeightMm:G5} × {ThicknessMm:G5} mm" : Id == "hpge-large-coaxial" ? $"Ø{2*(RadiusMm+Coaxial.OuterDeadLayerMm):G5} × {LengthMm+Coaxial.OuterDeadLayerMm:G5} mm (outer Ge)" : $"Ø{2*RadiusMm:G5} × {LengthMm:G5} mm";
         public string TechnicalSummary => BuildTechnicalSummary();
-        public string BuildTechnicalSummary(string? materialLabelOverride = null)
+        public string BuildTechnicalSummary(string? materialLabelOverride = null, string? geometryLabel = null)
         {
             string materialLabel = !string.IsNullOrWhiteSpace(materialLabelOverride)
                 ? materialLabelOverride
                 : DetectorLibrary.TryGetMaterial(Material, out var info)
                     ? info.Label
                     : Material;
-            return $"{materialLabel} · {DensityGcm3:G5} g/cm³ · {DimensionsLabel} · {Shape}/{Topology}\n{CalculateFwhmKeV(ReferenceEnergyKeV):F3} keV FWHM ({CalculateResolutionPct(ReferenceEnergyKeV):F2}%) at {ReferenceEnergyKeV:G5} keV · {Provenance}\n{ResolutionProvenance} Range: {ResolutionMinKeV:G5}–{ResolutionMaxKeV:G5} keV.\n{PassiveSummary}\n{Assumptions}";
+            geometryLabel ??= $"{DimensionsLabel} · {Shape}/{Topology}";
+            return $"{materialLabel} · {DensityGcm3:G5} g/cm³ · {geometryLabel}\n{CalculateFwhmKeV(ReferenceEnergyKeV):F3} keV FWHM ({CalculateResolutionPct(ReferenceEnergyKeV):F2}%) at {ReferenceEnergyKeV:G5} keV · {Provenance}\n{ResolutionProvenance} Range: {ResolutionMinKeV:G5}–{ResolutionMaxKeV:G5} keV.\n{PassiveSummary}\n{Assumptions}";
         }
         public string Name { get; set; } = string.Empty;
         public string Topology { get; set; } = "solid_cylinder"; // "solid_cylinder", "well_type", "coaxial"
@@ -1478,6 +1479,12 @@ namespace GammaSandbox.Models
             }
         }
 
+        // The table can distinguish an acquired zero from a missing tally.
+        // Keep the existing report fields and their formatting independent.
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string PhotonTallyDisplay => !HasAcquisition || TransitionType == "Cascade Sum" ? "—"
+            : EmittedPhotons > 0 && EmittedPhotons < 1 ? $"{EmittedPhotons:G4}" : $"{EmittedPhotons:N0}";
+
         public string EmittedPhotonsDisplay => EmittedPhotons > 0.0 ? $"{EmittedPhotons:N0}" : "—";
 
         public void NotifyMetricsChanged()
@@ -1582,6 +1589,7 @@ namespace GammaSandbox.Models
         private void NotifyEfficiencyChanged()
         {
             OnPropertyChanged(nameof(Efficiency));
+            OnPropertyChanged(nameof(PhotonTallyDisplay));
             OnPropertyChanged(nameof(EfficiencyKindDisplay));
             OnPropertyChanged(nameof(EfficiencyPercent));
             OnPropertyChanged(nameof(EfficiencyUncertaintyPercent));
@@ -2870,7 +2878,7 @@ namespace GammaSandbox.Models
 
         public string DisplayName => IsAllEvents
             ? "All Events (Overlaid)" 
-            : $"Event #{EventId} ({TotalEdepKeV:F1} keV, {Tracks.Count} track{(Tracks.Count == 1 ? "" : "s")})";
+            : $"Event #{EventId} ({TotalEdepKeV:G7} keV, {Tracks.Count} track{(Tracks.Count == 1 ? "" : "s")})";
     }
 
     public class SimulationConfig

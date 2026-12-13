@@ -32,6 +32,25 @@ public partial class MainViewModel
     }
     public IReadOnlyList<string> DetectorCategories => DetectorLibrary.Categories;
     public IReadOnlyList<string> AvailableCrystalShapes { get; } = new[] { "cylindrical", "rectangular" };
+    public int SetupShapeIndex
+    {
+        get => IsRectangular ? 1 : 0;
+        set
+        {
+            if (!CanEditParameters || IsApplyingBulkUpdate || value is < 0 or > 1 || value == SetupShapeIndex) return;
+            if (value == 1) Topology = "solid_cylinder";
+            CrystalShape = AvailableCrystalShapes[value];
+        }
+    }
+    public int SetupTopologyIndex
+    {
+        get => Topology switch { "solid_cylinder" => 0, "well_type" => 1, "coaxial" => 2, _ => -1 };
+        set
+        {
+            if (CanEditParameters && !IsApplyingBulkUpdate && !IsRectangular && value >= 0 && value < AvailableTopologies.Count)
+                Topology = AvailableTopologies[value];
+        }
+    }
     public string DetectorCategory
     {
         get => _detectorCategory;
@@ -106,14 +125,42 @@ public partial class MainViewModel
     public double FrontDeadLayerMm { get => _frontDeadLayerMm; set { if(SetField(ref _frontDeadLayerMm,value)) DetectorGeometryEdited(); } }
     public double SideDeadLayerMm { get => _sideDeadLayerMm; set { if(SetField(ref _sideDeadLayerMm,value)) DetectorGeometryEdited(); } }
     public double RearDeadLayerMm { get => _rearDeadLayerMm; set { if(SetField(ref _rearDeadLayerMm,value)) DetectorGeometryEdited(); } }
-    public string DetectorTechnicalSummary
+    internal string CrystalDimensionsLabel
     {
         get
         {
-            var p=Presets.ElementAtOrDefault(SelectedPresetIndex);
-            if (p == null) return "Custom detector";
-            if (!_detectorEdited) return p.TechnicalSummary.Replace(" Range:", " Resolution model reference:");
-            var current=DetectorLibrary.Clone(p);
+            if (IsRectangular) return $"Rectangular · {WidthMm:G6} × {HeightMm:G6} × {ThicknessMm:G6} mm (W × H × T)";
+            if (UsesExpandedCoaxial)
+                return $"Coaxial · Ø{2 * (DetectorRadiusMm + CoaxialOuterDeadLayerMm):G6} × {DetectorLengthMm + CoaxialOuterDeadLayerMm:G6} mm (outer Ge)";
+            string shape = IsWellType ? "Well cylinder" : IsCoaxial ? "Coaxial cylinder" : "Solid cylinder";
+            return $"{shape} · Ø{2 * DetectorRadiusMm:G6} × {DetectorLengthMm:G6} mm";
+        }
+    }
+
+    internal string DetectorDisplayName
+    {
+        get
+        {
+            if (!_detectorEdited) return DetectorSummaryBadge;
+            string label = SelectedDetectorMaterialItem is { } item && item.Id == DetectorMaterial
+                ? item.Name : CurrentDetectorMaterialInfo?.Label ?? "unknown material";
+            return $"Custom ({label})";
+        }
+    }
+    internal double EntranceWindowThicknessMm => WindowThicknessMm < 0 ? CasingThicknessMm : WindowThicknessMm;
+    internal string EntranceWindowLabel => SelectedWindowMaterialItem is { } item && item.Id == WindowMaterial ? item.Name : "Unknown material";
+
+    public string DetectorTechnicalSummary => BuildDetectorSummary(forDisplay: true);
+
+    // The report and configuration retain the original identifiers and assumptions.
+    private string BuildDetectorSummary(bool forDisplay)
+    {
+        var p = Presets.ElementAtOrDefault(SelectedPresetIndex);
+        if (p == null) return "Custom detector";
+        if (!_detectorEdited && !forDisplay) return p.TechnicalSummary.Replace(" Range:", " Resolution model reference:");
+        var current = DetectorLibrary.Clone(p);
+        if (_detectorEdited)
+        {
             current.Material=DetectorMaterial; current.DensityGcm3=DetectorDensityGcm3; current.Shape=CrystalShape; current.Topology=Topology;
             current.RadiusMm=DetectorRadiusMm; current.LengthMm=DetectorLengthMm; current.WidthMm=WidthMm; current.HeightMm=HeightMm; current.ThicknessMm=ThicknessMm;
             current.CoeffA=CoeffA; current.CoeffB=CoeffB; current.CoeffC=CoeffC; current.Provenance="custom (edited preset)";
@@ -127,12 +174,22 @@ public partial class MainViewModel
             current.Coaxial.CopperCupBottomMm=CoaxialCopperCupBottomMm;
             current.Assumptions=$"Edited from {p.Id}; inspect the current dimensions and passive layers. Original preset assumptions may no longer apply.";
             current.ResolutionProvenance="User-edited configuration; original preset reference is not a calibration of these edits.";
-            return current.BuildTechnicalSummary(CurrentDetectorMaterialInfo?.Label).Replace(" Range:", " Resolution model reference:");
         }
+        if (forDisplay)
+        {
+            current.WindowThicknessMm = EntranceWindowThicknessMm;
+            current.WindowMaterial = EntranceWindowLabel;
+            if (SelectedOpticalWindowMaterialItem is { } rear && rear.Id == current.Scintillator.OpticalWindowMaterial)
+                current.Scintillator.OpticalWindowMaterial = rear.Name;
+        }
+        return current.BuildTechnicalSummary(CurrentDetectorMaterialInfo?.Label, forDisplay ? CrystalDimensionsLabel : null)
+            .Replace(" Range:", " Resolution model reference:");
     }
     private void DetectorGeometryEdited() { InvalidateDetectorSpectrum(); GeometryChanged?.Invoke(); }
     private void MarkDetectorEdited(string? name)
     {
+        if (name == nameof(CrystalShape)) OnPropertyChanged(nameof(SetupShapeIndex));
+        if (name == nameof(Topology)) OnPropertyChanged(nameof(SetupTopologyIndex));
         if (_isApplyingPreset || _isApplyingTransaction) return;
         if (name is "Topology" or "DetectorMaterial" or "CrystalShape")
         {

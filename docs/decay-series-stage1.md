@@ -17,7 +17,7 @@ The physical Geant4 decay lifetimes remain unchanged. Supported inventories evol
 
 The old series selections route to these presets when selected through the view model. Adding a series alias as a single cocktail component is blocked. Direct managed/native attempts to simulate a series alias as one parent ion are rejected with an explanation. Pure Ra-226 remains separately available.
 
-Use **Source -> Cocktail Presets** to select the desired inventory. The preset descriptions state the model's scope and timing limitation. Source rows show which parent supports their activity. The existing single-nuclide activity control is not a parent-activity editor; change component activities through the mixture editor or reapply a preset.
+Use **Source → Decay mixtures** to select the desired inventory. The preset descriptions state the model's scope and timing limitation. Source rows show which parent supports their activity. Change component activities through the mixture editor or reapply a preset.
 
 ## Source identity, exports, and continuation
 

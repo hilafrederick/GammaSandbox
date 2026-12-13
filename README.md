@@ -2,13 +2,23 @@
 
 **GammaSandbox** is a desktop simulation and analysis platform for gamma-ray spectrometry, radiation detector engineering, and multi-channel analyzer (MCA) physics. It pairs a reactive **Avalonia 11 (.NET 10)** desktop user interface and **ScottPlot 5** real-time charting with a headless, multi-threaded **native C++ Geant4 Monte Carlo transport engine (`g4_worker_nai`)**.
 
-**Settings and interrupted acquisition:** Menus now open named configuration sections, including a dedicated Acquisition menu. Source/Detector cards start collapsed, the searchable Material Library stays visible, and composition edits preview automatic normalization on Save. CPU threads are edited in the MCA toolbar; simulation timing cutoffs live under Physics → Advanced decay handling, separate from electronics and random pile-up. F5 retains completed 10,000-history chunks; Resume finishes the interrupted target, and Clear restarts from the seed. See [behavior, validation, reproducibility tests, and platform/session limits](docs/settings-and-reproducible-acquisition.md).
+## Run and inspect an experiment
 
-Electromagnetic physics can be configured from **Physics → Physics Models & Transport Settings**: six native EM constructors, separate gamma/electron/positron production range cuts, and explicit atomic-relaxation, coherent-scattering, and bremsstrahlung overrides. The established Option 4 / 0.1 mm configuration remains the default. Spectra retain immutable requested/default/effective physics provenance, and physics changes require a new acquisition and worker initialization. See [Physics settings, baseline audit, regression coverage and measured comparisons](docs/physics-settings.md).
+1. Open **Experiment Setup** with **Ctrl+,**. Set the source and detector, check placement in Environment, and review material assignments, channelization and physics. **Show errors** takes you to a blocking field. **Review changes** explains which results Save will keep, recalculate or clear.
+2. On **MCA Spectrum**, set the next increment and CPU threads. Press **F5**. Stop keeps completed chunks. If you stop at 30,000 of 100,000 and change the increment to 7,000, **Resume** still finishes at 100,000. The next **Add** then targets 107,000. See [acquisition and reproducibility](docs/settings-and-reproducible-acquisition.md).
+3. Use **Peak tools**, then **Select peak** to choose among overlapping windows. Press Enter on an analysis row for [efficiency and counting uncertainty](docs/efficiency-reporting.md). **Export** and **File → Export results** offer the same five formats, including both reports with the analysis pane collapsed. Exporting during a review returns you to the decision.
+4. In **3D Events & Geometry**, trace a new batch or append independent events. Inspect the selected track and its steps in **Event details**. In **2D Schematic**, open **Parts**, choose a component, then fit it or edit it in Setup. **View** follows the active workspace and provides separate application, spectrum and geometry colors.
+5. Check **Worker Logs** for [diagnostics and local crash reports](docs/worker-crash-diagnostics.md). Selecting a line pauses the display while the worker continues. **Follow latest** resumes live output.
+
+**File → Save setup file as…** saves the committed experiment or a section. **User Templates** inside Setup works with the draft. Library writes and exports survive Cancel. Setup files and result exports cannot resume a checkpoint after closing the application. See the [template guide](GammaSandbox/data/examples/USER_MODELS.md) and [GUI verification record](docs/gui-verification.md).
+
+## Experiment models
+
+**Physics → Physics settings…** offers six native EM constructors, separate gamma/electron/positron production range cuts, and explicit atomic-relaxation, coherent-scattering, and bremsstrahlung overrides. The established Option 4 / 0.1 mm configuration remains the default. Spectra retain immutable requested/default/effective physics provenance, and physics changes require a new acquisition and worker initialization. See [Physics settings, baseline audit, regression coverage and measured comparisons](docs/physics-settings.md).
 
 **Decay-series stages 1–4:** Th-232 and lower-chain Ra-226 presets use supported activities, with separate evaluated five-line/seven-line independent photon presets. New radioactive presets use conditioned initiating decays, sampled descendant delays, explicit ownership, and a configurable local observation window. Four delayed-response entries retain labeled legacy timing. Full transport remains enabled. See [source models](docs/decay-series-stage1.md), [photon normalization](docs/decay-series-stage2.md), [timing and validation](docs/decay-series-stage3.md), and [profiling, benchmark results, and the optimization decision](docs/decay-series-stage4.md).
 
-**Extended actinide sources (Stage 5):** Source → Cocktail Presets now also offers extended main-branch thorium and uranium gamma-response inventories, including upper-chain uranium emitters and explicit Pa-234m state selection. These are closed-equilibrium response models, with documented delayed/trace omissions. Coupled-chain aging and intrinsic scintillator response remain separate features. See [source scope, nuclear data, and validation](docs/decay-series-stage5.md). The current source protocol is version 5; older source checkpoints require a new acquisition.
+**Source → Decay mixtures** includes extended main-branch thorium and uranium gamma-response inventories, including upper-chain uranium emitters and explicit Pa-234m state selection. These are closed-equilibrium response models, with documented delayed/trace omissions. Coupled-chain aging and intrinsic scintillator response remain separate features. See [source scope, nuclear data, and validation](docs/decay-series-stage5.md). The current source protocol is version 5. Older source checkpoints require a new acquisition.
 
 **Phase 2 detector library:** Experiment Setup now groups 20 built-in configurations and three custom starting points, including rectangular CZT/CdTe, additional HPGe/scintillator presets and PVT hosts. See the [preset catalog](docs/detector-presets.md), [material/geometry/response assumptions](docs/phase2-detector-library.md), and [verification report, including the preserved HPGe contact-overlap finding](docs/phase2-verification.md). The existing bulletized HPGe and solid 3-inch NaI configurations, transport and response are preserved.
 
@@ -145,7 +155,7 @@ Bare, the cylindrical castle, and the brick cave start at 0° detector tilt. Cou
     $$\text{FWHM}(E) = a + b\sqrt{\max(0, E + cE^2)}$$
   - Modifying coefficients $a, b, c$ (or $\text{FWHM}\%\text{ @ }662\text{ keV}$) re-broadens the spectrum **instantly in C#** without re-running Geant4.
 - **Batch & Continuous Live Acquisition Modes**:
-  - **Single Batch Simulation (`F5`)**: Executes a fixed history count (`TotalEvents`) and accumulates onto the current spectrum if geometry/source parameters are unchanged.
+  - **Bounded acquisition (F5)** runs a history or effective-time increment, adds to compatible data or resumes a pending target. Each completed chunk commits up to 10,000 histories. Stopping before the first commit can leave zero retained histories.
   - **Continuous Live Acquisition (`F6`)**: Runs a producer-consumer streaming pipeline that pre-buffers Geant4 batches in the background while trickling individual detector pulses onto the MCA canvas at real-time (`1.0x`), slow-motion (`0.5x`), accelerated (`2.0x`, `5.0x`, `10.0x`), or `Uncapped` playback rates.
 
 ---
@@ -175,7 +185,7 @@ Bare, the cylindrical castle, and the brick cave start at 0° detector tilt. Cou
     - **Energy Deposition Hits**: Glowing interaction markers scaled by $\sqrt{E_{\text{dep}}}$.
   - **Event Scrubbing**: Overlay all recorded events or step through individual primary histories (`◀ Prev`, `Next ▶`) with optional filtering for detector-interacting events.
 - **Live Worker Diagnostics & Logs Viewport (`Worker Logs` Tab)**:
-  - Real-time diagnostic console in `MainWindow` streaming stdout and stderr from child Geant4 processes, providing full traceability into geometry construction logs, multi-threaded event loop rates, CLI invocation parameters, and physics list initialization.
+  - Filter by operation, stream, known severity or text. The bounded view reports omissions. Clear view leaves the latest failure and saved reports intact. Check exported logs for local paths and experiment details before sharing.
 
 ---
 
@@ -190,7 +200,6 @@ GammaSandbox/
 │   ├── InnoSetup.iss                         # Inno Setup 6 64-bit Windows Installer Script
 │   └── build-release.bat                     # Automated Release & Packaging Script
 ├── dist/                                     # Output folder for user deliverables (git-ignored)
-│   ├── GammaSandbox-v1.0.0-Portable.zip
 │   └── GammaSandbox-v1.0.0-Setup.exe
 └── GammaSandbox/                             # Main Application Project (.NET 10 / Avalonia 11)
     ├── GammaSandbox.csproj                   # C# Project & NuGet Dependencies
@@ -245,24 +254,31 @@ dotnet build
 dotnet run
 ```
 
-### 3. Automated Packaging (Portable Zip & Windows Installer)
-GammaSandbox includes a standardized one-click release and packaging script:
+### 3. Local Windows installer
+
+**Use a fresh copy of the source tree. The script deletes that copy's entire `dist` folder.** Include local source, data, assets and untracked project files. Leave previous distributions and build caches out of the copy. Run the following from the copy's root with Inno Setup 6 and the native build tools available.
+
 ```cmd
-build\build-release.bat 1.0.0
+build\build-release.bat
 ```
-This compiles the native worker, publishes the .NET 10 desktop app, enforces English-only satellite resources, stages required Geant4 datasets, and produces final deliverables in `dist/`:
-- `dist\GammaSandbox-v1.0.0-Portable.zip` (standalone portable distribution with bundled worker and data)
-- `dist\GammaSandbox-v1.0.0-Setup.exe` (Inno Setup 6 64-bit installer)
+The script reads the project version by default. It builds the native worker and a self-contained Windows x64 desktop app, checks compiled Avalonia XAML, stages Geant4 data, examples and presets, and creates `dist\GammaSandbox-v<version>-Setup.exe`. It removes the staging directory after compilation.
 
 The release script passes the selected CMake executable and generator to the native build. It uses MSVC `dumpbin` to stage the worker's transitive DLL imports, including required Geant4 and C++ runtimes, without bundling unused visualization plugins. Windows system DLLs remain supplied by Windows. `dotnet publish` stages the canonical radionuclide catalog.
 
 ### Keyboard Shortcuts
 | Shortcut | Action |
 | :--- | :--- |
-| **`F5`** | Run Batch Simulation (or accumulate onto existing spectrum) |
-| **`F6`** | Toggle Continuous Live Acquisition Mode |
-| **`Esc`** | Stop active Batch, Continuous, or 3D Trajectory simulation |
-| **`+` / `-`** | Zoom in / Zoom out MCA horizontal energy axis |
+| **Ctrl+,** | Reopen the last Setup section |
+| **Ctrl+1 / 2 / 3 / 4 / 5 / 6** | Source, Detector, Environment, Acquisition & MCA, Materials & Media, Physics |
+| **Ctrl+Tab / Ctrl+Shift+Tab** | Next / previous tab in Setup |
+| **F5** | Run, Add or Resume on MCA. Trace new in 3D. Inactive in 2D and Logs |
+| **F6** | Toggle Continuous on MCA. Switch editor and preview in Setup |
+| **Esc** | Dismiss a popup or field edit first. Stop active work from any workspace. Check for unsaved changes on leaving Setup |
+| **A / L / + / −** | With plot or plot toolbar focus, fit, toggle log Y or zoom the energy axis |
+| **Up / Down** | Click the MCA plot, then make peaks taller or shorter without changing the energy range |
+| **Left / Right** | Move the MCA cursor one channel, or ten with Shift |
+| **Ctrl+S / Ctrl+Shift+S / Ctrl+P** | Export spectrum CSV, spectrum JSON or plot PNG outside editors and lists |
+| **Ctrl+F** | Focus search in Worker Logs or a searchable library |
 
 ---
 
@@ -277,7 +293,9 @@ dotnet run --project GammaSandbox\GammaSandbox.csproj -- --test-ipc
 From the repository root, build Release and run all default regression projects to cover source identity, physics settings, detector and material round-trips, acquisition, playback, setup transactions, and rendering:
 
 ```cmd
-dotnet build GammaSandbox.slnx -c Release --no-restore
+dotnet build GammaSandbox\GammaSandbox.csproj -c Release
+dotnet run --project tests\AutoRoiRegression
+dotnet run --project tests\CompositeFoilRegression
 dotnet run --project tests\ContinuousRenderingRegression
 dotnet run --project tests\CustomMaterialsRegression
 dotnet run --project tests\DecayAcquisitionRegression
@@ -285,6 +303,7 @@ dotnet run --project tests\DecaySeriesRegression
 dotnet run --project tests\DecayTimingRegression
 dotnet run --project tests\DetectorLibraryRegression
 dotnet run --project tests\EngineStartupRegression
+dotnet run --project tests\EnvironmentCustomObjectsRegression
 dotnet run --project tests\ExpectedLinesRegression
 dotnet run --project tests\ExperimentSetupTransactionalRegression
 dotnet run --project tests\ExtendedDecaySeriesRegression
@@ -293,15 +312,17 @@ dotnet run --project tests\PhysicalAcquisitionRegression
 dotnet run --project tests\PhysicsConfigurationRegression
 dotnet run --project tests\ProjectionRegression
 dotnet run --project tests\SettingsAcquisitionRegression
+dotnet run --project tests\SetupTemplateRegression
 dotnet run --project tests\SourceStateSyncRegression
 dotnet run --project tests\SpectrumPlaybackRegression
+dotnet run --project tests\WorkerDiagnosticsRegression
 ctest --test-dir GammaSandbox\native\g4_worker_nai\build -C Release --output-on-failure
 py -3 tests\DetectorLibraryRegression\source_guards.py
 ```
 
 Run `dotnet restore GammaSandbox.slnx` before a first build. Native CTests require a worker build with `BUILD_TESTING` enabled (the default); invoke `ctest` from the selected CMake installation's `bin` directory if it is not on `PATH`. Source guards require Python 3. `CustomMaterialsRegression` also runs native resident-worker checks, so build the worker and make its Geant4 environment available first.
 
-Add `-- --native` to the physical acquisition regression command to exercise one-history runs, custom channels, and linked batch increments and free-running continuous acquisition against the Geant4 worker in all three source modes.
+Composite foil, material and full Setup checks require the native worker. Add `-- --native` to SettingsAcquisitionRegression and ContinuousRenderingRegression for exact comparisons at matched history counts. Use the same switch with PhysicalAcquisitionRegression for one-history runs, custom channels, linked increments and streaming in all three source modes.
 
 **Validated Benchmarks Include:**
 - **Tests 1–8**: End-to-end IPC, volumetric vial/Marinelli self-attenuation, Well-Type $4\pi$ efficiency & Co-60 True Coincidence Summing ($2505.7\text{ keV}$), Coaxial HPGe dead layers, LaBr₃(Ce) & BGO high-$Z$ photofraction, Lead Castle X-ray fluorescence ($75\text{ keV}$) & Graded-Z ($\text{Pb/Sn/Cu}$) suppression, and Air vs. Vacuum low-energy transmission.

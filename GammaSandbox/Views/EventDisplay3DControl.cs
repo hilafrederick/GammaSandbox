@@ -84,7 +84,6 @@ namespace GammaSandbox.Views
                 _viewModel.TrajectoriesChanged += OnViewModelTrajectoriesChanged;
             }
             _geometryDirty = true;
-            _trajectoriesDirty = true;
             InvalidateVisual();
         }
 
@@ -115,7 +114,7 @@ namespace GammaSandbox.Views
                 _viewModel.TrajectoriesChanged += OnViewModelTrajectoriesChanged;
             }
             _geometryDirty = true;
-            _trajectoriesDirty = true;
+            _cachedTrajectories = null;
             if(_viewModel != null) { _framedPresetId=_viewModel.SelectedDetectorPresetId; if(_viewModel.SelectedDetectorPresetId is not ("nai-3x3" or "hpge-bulletized")) ResetView(); }
             InvalidateVisual();
         }
@@ -134,11 +133,10 @@ namespace GammaSandbox.Views
 
         private void OnViewModelTrajectoriesChanged()
         {
-            _trajectoriesDirty = true;
-            Dispatcher.UIThread.Post(() => {
-                _trajectoriesDirty = true;
-                InvalidateVisual();
-            });
+            // EnsureTrajectoryScene checks the data snapshot when drawing. A
+            // visibility or highlight change only needs new frame options.
+            if (Dispatcher.UIThread.CheckAccess()) InvalidateVisual();
+            else Dispatcher.UIThread.Post(InvalidateVisual);
         }
 
         #region Camera Navigation Presets
@@ -931,7 +929,7 @@ namespace GammaSandbox.Views
         private void RenderAxisGizmo(DrawingContext context, CameraProjection cam, double h)
         {
             // Bottom-left corner coordinate compass
-            Point center = new Point(50, h - 50);
+            Point center = new Point(50, h - (Bounds.Width < 740 ? 104 : 50));
             const float axisLen = 32.0f;
 
             // Transform axes by camera view rotation matrix
@@ -989,14 +987,6 @@ namespace GammaSandbox.Views
             return c;
         }
 
-        private static int CountRawTracks(MainViewModel vm)
-        {
-            int total = 0;
-            for (int i = 0; i < vm.RawTrajectories.Count; i++)
-                total += vm.RawTrajectories[i].Tracks.Count;
-            return total;
-        }
-
         private void RenderHudOverlay(DrawingContext context, MainViewModel? vm, double w, double h)
         {
             if (IsPureGeometryPreview) return;
@@ -1004,25 +994,16 @@ namespace GammaSandbox.Views
             bool isLight = (bgColor.R * 0.299 + bgColor.G * 0.587 + bgColor.B * 0.114) > 130;
 
             // Top-left: Simulation / Event Status Badge
-            string status;
-            if (vm != null && vm.HasTrajectories)
+            string status = vm switch
             {
-                if (vm.ShowAllTrajectories)
-                {
-                    int trackCount = (_cachedTrajectories != null && _cachedTrajectories.Matches(vm))
-                        ? _cachedTrajectories.TotalRawTracks
-                        : CountRawTracks(vm);
-                    status = $"3D Display: All Recorded Events ({vm.RawTrajectories.Count} events, {trackCount} tracks)";
-                }
-                else
-                {
-                    status = $"Selected: {vm.SelectedTrajectoryDisplayName}";
-                }
-            }
-            else
-            {
-                status = "3D Geant4 Particle Display • Ready (No trajectories yet)";
-            }
+                { HasTrajectories: true, CanNavigateEvents: false } => "No matching events · Reset filters to show all",
+                { HasTrajectories: true, AllParticlesHidden: true } => "All particle types hidden · Reset filters",
+                { HasTrajectories: true } when _cachedTrajectories?.PathsHidden(vm) == true =>
+                    "Particle filters hide all paths in this view",
+                { ShowAllTrajectories: true } => $"Overlay · {vm.OverlaySummary}",
+                { IsSingleEvent: true } => vm.SelectedTrajectoryDisplayName,
+                _ => w < 640 ? "Ready · No recorded events" : "3D Geant4 Particle Display • Ready (No trajectories yet)"
+            };
 
             DrawText(context, status, new Point(14, 14), 12.5, isLight ? PaletteBrush(Color.Parse("#0F172A")) : Brushes.White, true);
 
@@ -1031,7 +1012,9 @@ namespace GammaSandbox.Views
             if (yawDeg < 0) yawDeg += 360;
             int pitchDeg = (int)Math.Round(_pitch * 180.0 / Math.PI);
             string projLabel = IsOrthographic ? "Orthographic (CAD Parallel)" : "3D Perspective";
-            string camText = $"Orbit: {yawDeg}° Azimuth, {pitchDeg}° Elevation • Mode: {projLabel} • Distance: {_cameraDistance:F0} mm";
+            string camText = w < 680
+                ? $"Orbit: {yawDeg}° / {pitchDeg}° · {(IsOrthographic ? "Orthographic" : "Perspective")} · {_cameraDistance:F0} mm"
+                : $"Orbit: {yawDeg}° Azimuth, {pitchDeg}° Elevation • Mode: {projLabel} • Distance: {_cameraDistance:F0} mm";
             DrawText(context, camText, new Point(14, 32), 10.5, isLight ? PaletteBrush(Color.Parse("#334155")) : Brushes.DarkGray);
 
             if (vm != null)
@@ -1039,9 +1022,10 @@ namespace GammaSandbox.Views
                 if (vm.EnvironmentPresetId != "bare")
                 {
                     bool isEnclosureVisible = (vm.ShowShieldEnclosure && ShowShieldEnclosure);
-                    string envBadge = $"Environment: {vm.SelectedEnvironmentPreset.Name}" +
-                                      (isEnclosureVisible ? " (Enclosure Visible)" : " (Enclosure Hidden)") +
-                                      $" • Medium: {vm.AtmosphereDisplayName}";
+                    string visibility = isEnclosureVisible ? "Visible" : "Hidden";
+                    string envBadge = w < 780
+                        ? $"Environment: {visibility} • Medium: {vm.AtmosphereDisplayName}"
+                        : $"Environment: {vm.SelectedEnvironmentPreset.Name} (Enclosure {visibility}) • Medium: {vm.AtmosphereDisplayName}";
                     DrawText(context, envBadge, new Point(14, 49), 10.5, isLight ? PaletteBrush(Color.Parse("#6D28D9")) : PaletteBrush(Color.Parse("#A78BFA")));
                 }
                 else
@@ -1085,7 +1069,7 @@ namespace GammaSandbox.Views
             var guideLine2 = CreateFormattedText("Wheel: Zoom · 2×Click: Reset", 10.5, guideBrush);
             double rightEdge = w - 14.0;
             double maxGuideW = Math.Max(guideLine1.Width, guideLine2.Width);
-            double line2Y = h - 14.0 - guideLine2.Height;
+            double line2Y = h - (w < 850 ? 66.0 : 14.0) - guideLine2.Height;
             double line1Y = line2Y - 3.0 - guideLine1.Height;
 
             if (rightEdge - maxGuideW >= 14.0 && line1Y >= 14.0)

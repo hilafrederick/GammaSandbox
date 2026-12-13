@@ -83,19 +83,21 @@ public partial class MainViewModel
     public bool IsBuiltinMaterialSelected => _selectedBuiltinMaterial != null;
     public bool IsCustomMaterialSelected => SelectedCustomMaterial != null;
     public string MaterialLibrarySummary => $"{CustomMaterials.Count} custom · {BuiltinMaterials.Count} built-in · search by name, ID or formula";
+    public bool IsMaterialSelectionHidden => SelectedMaterialLibraryEntry is { } entry && !entry.Matches(MaterialSearchText.Trim());
     public string MaterialCompositionStatus => SelectedCustomMaterial is not { } material ? "" : !material.CanNormalize
-        ? "Enter finite, nonnegative mass amounts with a positive total."
-        : material.IsNormalized ? "Effective total: 100%. Entered amounts are already normalized."
-        : $"Total entered: {material.TotalFractionPercent:G8}. Values will be scaled proportionally to 100% when saved.";
+        ? "Enter finite, nonnegative amounts with a positive total."
+        : $"Total entered  {material.TotalFractionPercent:G8}  ·  " +
+            (material.IsNormalized ? "Already normalized" : "On Save, scaled proportionally to 100%");
 
     private void RefreshMaterialLibrary()
     {
         OnPropertyChanged(nameof(FilteredMaterialLibrary));
         OnPropertyChanged(nameof(HasNoMaterialMatches));
+        OnPropertyChanged(nameof(IsMaterialSelectionHidden));
         OnPropertyChanged(nameof(MaterialLibrarySummary));
     }
     private void NotifyMaterialLibrarySelection()
     {
-        foreach (string name in new[] { nameof(SelectedMaterialLibraryEntry), nameof(SelectedBuiltinMaterial), nameof(IsBuiltinMaterialSelected), nameof(IsCustomMaterialSelected), nameof(MaterialLibrarySummary), nameof(MaterialCompositionStatus) }) OnPropertyChanged(name);
+        foreach (string name in new[] { nameof(SelectedMaterialLibraryEntry), nameof(SelectedBuiltinMaterial), nameof(IsBuiltinMaterialSelected), nameof(IsCustomMaterialSelected), nameof(IsMaterialSelectionHidden), nameof(MaterialLibrarySummary), nameof(MaterialCompositionStatus) }) OnPropertyChanged(name);
     }
 }

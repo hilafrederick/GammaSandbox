@@ -47,6 +47,12 @@ var old = Synthetic(defaults);
 Reject(() => old.Accumulate(Synthetic(defaults with { GammaCutMm = .2 })), "Mixed physics accumulated");
 typeof(MainViewModel).GetProperty(nameof(vm.CurrentSpectrum))!.SetValue(vm, old);
 var original = old.Metadata.Physics;
+var proposed = vm.CreateConfigurationWorkingCopy();
+proposed.Physics = defaults with { Constructor = EmConstructor.Penelope };
+Require(vm.PreviewDirectPhysicsChange(proposed.Physics) is { MarksSpectrumStale: true, ClearsSpectrum: false } &&
+    vm.PrepareConfiguration(proposed).Impact is { ClearsSpectrum: true, MarksSpectrumStale: false } &&
+    ReferenceEquals(vm.CurrentSpectrum, old) && old.Metadata.Physics == original,
+    "Preview must distinguish direct physics invalidation from a transactional clear and preserve applied provenance");
 vm.Physics = defaults with { Constructor = EmConstructor.Penelope };
 Require(ReferenceEquals(old, vm.CurrentSpectrum) && vm.IsSpectrumStale && !vm.CanContinue && old.Metadata.Physics == original, "Physics edit changed old spectrum or allowed continuation");
 Require(vm.GenerateSpectrumCsv().Contains("Standard EM Option 4"), "Export used GUI physics instead of spectrum provenance");

@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Media.Imaging;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
@@ -183,6 +184,7 @@ internal static class Program
         {
             try
             {
+                Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "config"));
                 AppBuilder.Configure<GammaSandbox.App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
                 CheckFirstUseMessages();
                 foreach (string mode in new[] { "IsRunning", "IsTracingTrajectories", "IsContinuousAcquiring" })
@@ -215,22 +217,28 @@ internal static class Program
                 var windowVm = (MainViewModel)window.DataContext!;
                 var runButton = window.FindControl<Button>("RunButton")!;
                 var continuousButton = window.FindControl<Button>("ContinuousButton")!;
+                var summary = window.FindControl<TextBlock>("AcquisitionSummary")!;
+                Require(summary.Text == windowVm.AcquisitionSummary && summary.Text.Contains("Run +"),
+                    "Fresh MCA destination is missing");
                 var stopButton = window.FindControl<Button>("StopButton")!;
                 Require(runButton.IsVisible && continuousButton.IsVisible && !stopButton.IsVisible,
                     "Idle action bar must show Run and Continuous only");
                 var plot = window.FindControl<ScottPlot.Avalonia.AvaPlot>("PlotControl")!;
                 Require(plot.Plot.Axes.Rules.Count == 2, "Chart is missing its axis boundary rules");
                 var chartOverlay = (Grid)plot.Parent!;
-                var navigation = chartOverlay.Children.OfType<Border>().Single();
+                var navigation = window.FindControl<Border>("McaPlotToolbar")!;
+                var chartButtons = ((StackPanel)navigation.Child!).Children;
+                chartOverlay.Measure(new Size(1200, 400));
                 Require(navigation.HorizontalAlignment == Avalonia.Layout.HorizontalAlignment.Right &&
                     navigation.VerticalAlignment == Avalonia.Layout.VerticalAlignment.Top &&
-                    ((StackPanel)navigation.Child!).Children.Count == 4,
-                    "Chart navigation is not a four-control top-right overlay");
-                var chartButtons = ((StackPanel)navigation.Child!).Children;
-                Require(navigation.CornerRadius.TopLeft == 16 &&
-                    chartButtons.OfType<Button>().All(button => button.Height == 24),
+                    navigation.Parent == chartOverlay &&
+                    chartButtons is [Button { Content: "⟲ Fit" }, Button { Content: "+" }, Button { Content: "−" },
+                        ToggleButton, Border, Button { Name: "BtnSpectrumThemeColors" }],
+                    "Expected Fit, zoom in/out, scale, divider and theme picker in the top-right plot toolbar");
+                Require(navigation.CornerRadius.TopLeft == 17 &&
+                    chartButtons.OfType<Button>().All(button => button.Height == 25),
                     "Chart overlay lost its compact pill styling");
-                Invoke(window, "OnWindowKeyDown", null!, new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.L });
+                Invoke(window, "OnWindowKeyDown", null!, new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.L, Source = plot });
                 Require(windowVm.IsLogScale && windowVm.LogScaleButtonText == "Log", "L did not toggle logarithmic counts");
                 windowVm.IsLogScale = false;
                 plot.Plot.Axes.SetLimits(600, 750, -10, 60);
@@ -284,15 +292,16 @@ internal static class Program
 
                 int initialCh = windowVm.MarkerChannel;
                 // Nudge right +1
-                Invoke(window, "OnWindowKeyDown", null!, new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.Right });
+                Invoke(window, "OnWindowKeyDown", null!, new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.Right, Source = plot });
                 Require(windowVm.MarkerChannel == initialCh + 1, "Right arrow must nudge channel by +1");
 
                 // Nudge left -1
-                Invoke(window, "OnWindowKeyDown", null!, new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.Left });
+                Invoke(window, "OnWindowKeyDown", null!, new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.Left, Source = plot });
                 Require(windowVm.MarkerChannel == initialCh, "Left arrow must nudge channel by -1");
 
                 // Nudge with Shift +10
                 Invoke(window, "OnWindowKeyDown", null!, new Avalonia.Input.KeyEventArgs {
+                    Source = plot,
                     Key = Avalonia.Input.Key.Right,
                     KeyModifiers = Avalonia.Input.KeyModifiers.Shift
                 });
@@ -317,7 +326,7 @@ internal static class Program
                 windowVm.ShowInteractiveMarker = false;
                 Require(!windowVm.IsMarkerReadoutVisible, "Toggling off Interactive Marker must hide readout badge");
                 int lockedCh = windowVm.MarkerChannel;
-                Invoke(window, "OnWindowKeyDown", null!, new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.Right });
+                Invoke(window, "OnWindowKeyDown", null!, new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.Right, Source = plot });
                 Require(windowVm.MarkerChannel == lockedCh, "Nudge must be inactive when marker is toggled off");
                 windowVm.ShowInteractiveMarker = true;
 
@@ -339,7 +348,9 @@ internal static class Program
                 Require(!bar.IsVisible && !bar.IsIndeterminate && label.Text!.Contains("completed"),
                     "Actual window did not show successful warm-up");
                 Invoke(windowVm, "OnWarmupStatusChanged", new EngineWarmupStatus(EngineWarmupState.Failed, "Expected data-table error"));
-                Require(!bar.IsVisible && label.Text!.Contains("failed") && windowVm.LogOutput.Contains("Expected data-table error"),
+                Dispatcher.UIThread.RunJobs();
+                Require(!bar.IsVisible && label.Text!.Contains("failed") && windowVm.WorkerLog.Records.Any(r =>
+                    r.Severity == WorkerLogSeverity.Error && r.Text.Contains("Expected data-table error")),
                     "Actual window did not show warm-up failure or its diagnostic log");
                 windowVm.IsTracingTrajectories = true;
                 Invoke(windowVm, "OnEngineInitializationChanged", true);
@@ -355,7 +366,8 @@ internal static class Program
                 Require(bar.IsVisible && !bar.IsIndeterminate, "Actual progress bar did not switch to determinate mode");
                 windowVm.IsTracingTrajectories = false;
                 typeof(MainViewModel).GetProperty("IsRunning")!.SetValue(windowVm, true);
-                Require(!runButton.IsVisible && !continuousButton.IsVisible && stopButton.IsVisible && stopButton.IsEnabled,
+                Require(!runButton.IsVisible && !continuousButton.IsVisible && stopButton.IsVisible && stopButton.IsEnabled &&
+                    summary.Text!.Contains("current chunk") && ToolTip.GetTip(stopButton)!.ToString()!.Contains("zero"),
                     "Batch acquisition must replace Run and Continuous with Stop");
                 typeof(MainViewModel).GetProperty("IsRunning")!.SetValue(windowVm, false);
                 Require(runButton.IsVisible && continuousButton.IsVisible && !stopButton.IsVisible,
@@ -372,15 +384,41 @@ internal static class Program
                     "Stopped acquisition did not restore idle action buttons");
 
                 var mainTabs = window.FindControl<TabControl>("MainTabControl")!;
+                // Use the existing preview state to exercise the toggle without a worker.
+                foreach (int workspace in new[] { 1, 2, 3, 0 })
+                {
+                    mainTabs.SelectedIndex = workspace;
+                    windowVm.IsContinuousAcquiring = true;
+                    var globalStop = window.FindControl<Button>("GlobalStopButton")!;
+                    var menuStop = window.FindControl<MenuItem>("AcquisitionMenu")!.Items.OfType<MenuItem>()
+                        .Single(item => item.InputGesture?.Key == Avalonia.Input.Key.Escape);
+                    Require(globalStop.IsVisible && globalStop.IsEnabled && menuStop.IsEffectivelyEnabled &&
+                            !window.FindControl<Button>("SetupButton")!.IsEnabled,
+                        $"Stop or Setup lock lost on workspace {workspace}");
+                    var toggle = new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.F6, Source = mainTabs };
+                    Invoke(window, "OnWindowKeyDown", mainTabs, toggle);
+                    Require(toggle.Handled == (workspace == 0) && windowVm.IsContinuousAcquiring == (workspace != 0),
+                        $"F6 affected the wrong workspace {workspace}");
+                    if (workspace != 0)
+                    {
+                        var stop = new Avalonia.Input.KeyEventArgs { Key = Avalonia.Input.Key.Escape, Source = new TextBox() };
+                        Invoke(window, "OnWindowKeyDown", null!, stop);
+                        Require(stop.Handled && !windowVm.IsContinuousAcquiring, $"Global Stop failed on {workspace}");
+                    }
+                }
+                Require(!window.FindControl<Button>("GlobalStopButton")!.IsVisible &&
+                    window.FindControl<Button>("SetupButton")!.IsEnabled, "Stop remained after the job ended");
                 var traceButton = window.FindControl<Button>("TraceButton")!;
                 var appendTracksButton = window.FindControl<Button>("AppendTracksButton")!;
                 var stopTrajectoryButton = window.FindControl<Button>("StopTrajectoryButton")!;
                 var trajectoryBadge = window.FindControl<Border>("TrajectoryStatusBadge")!;
                 var eventDisplay3D = window.FindControl<GammaSandbox.Views.EventDisplay3DControl>("EventDisplay3D")!;
 
-                Require(traceButton.Content?.ToString()?.Contains("Trace 3D Histories (F5)") == true &&
-                    ToolTip.GetTip(traceButton)?.ToString()?.Contains("Trace 3D Histories (F5)") == true,
-                    "Trace button label and tooltip must indicate 'Trace 3D Histories (F5)'");
+                Require(traceButton.Content?.ToString() == "Trace new (F5)" &&
+                    ToolTip.GetTip(traceButton)?.ToString()?.Contains("Trace new (F5) replaces") == true &&
+                    appendTracksButton.Content?.ToString() == "Append" &&
+                    window.FindControl<TextBlock>("TraceEffect")!.Text == "Independent of MCA",
+                    "Trace must explain independent replacement, Append must stay separate");
                 Require(trajectoryBadge.Classes.Contains("HeaderBadge"),
                     "3D trajectory status must use Border.HeaderBadge styling");
                 Require(traceButton.IsVisible && appendTracksButton.IsVisible && !stopTrajectoryButton.IsVisible,
@@ -417,21 +455,21 @@ internal static class Program
                 Require(traceInput.Value == 25, "3D numeric input did not receive the bound history count");
                 view3dTabContent.Measure(new Size(1400, 840));
                 view3dTabContent.Arrange(new Rect(0, 0, 1400, 840));
-                // The 3D workspace intentionally has a dedicated camera band below
-                // event navigation. Verify it fits above the canvas at the minimum
-                // supported width instead of requiring MCA's two-row layout.
-                Require(mcaCanvasTop > 0 && view3dCanvasTop > mcaCanvasTop && eventDisplay3D.Bounds.Height >= 600,
+                // The camera controls float over the canvas in the dock's own name scope.
+                // MCA now has its own acquisition readout. Check the actual space for both canvases independently.
+                Require(mcaCanvasTop is > 0 and < 150 && chartOverlay.Bounds.Height >= 300 &&
+                    summary.Bounds.Width > 0 && summary.Bounds.Height > 0, $"MCA readout displaced the plot (top={mcaCanvasTop})");
+                Require(view3dCanvasTop is > 0 and < 150 && eventDisplay3D.Bounds.Height >= 600,
                     $"3D toolbar bands must leave at least 600 px for geometry at 1400×840 (top={view3dCanvasTop})");
                 view3dTabContent.Measure(new Size(1200, 840));
                 view3dTabContent.Arrange(new Rect(0, 0, 1200, 840));
-                var cameraToolbar = window.FindControl<Border>("GeometryCameraToolbar")!;
-                var projectionButton = window.FindControl<Button>("BtnProjectionToggle")!;
-                var cameraOrigin = cameraToolbar.TranslatePoint(new Point(), view3dTabContent)!.Value;
-                var projectionOrigin = projectionButton.TranslatePoint(new Point(), cameraToolbar)!.Value;
-                double compactCanvasTop = eventDisplay3D.TranslatePoint(new Point(), view3dTabContent)!.Value.Y;
-                Require(cameraOrigin.Y + cameraToolbar.Bounds.Height <= compactCanvasTop &&
-                    projectionOrigin.X >= 0 && projectionOrigin.X + projectionButton.Bounds.Width <= cameraToolbar.Bounds.Width,
-                    "Camera controls must fit above the viewport without clipping at the minimum width");
+                var dock = window.FindControl<GammaSandbox.Views.ViewportHudDock>("ViewportDock3D")!;
+                var projectionButton = dock.FindControl<Button>("BtnProjectionToggle")!;
+                var projectionOrigin = projectionButton.TranslatePoint(new Point(), dock)!.Value;
+                Require(dock.ShowCameraControls && dock.Parent == eventDisplay3D.Parent &&
+                    eventDisplay3D.Bounds.Contains(dock.Bounds) && projectionButton.Bounds.Width > 0 &&
+                    new Rect(dock.Bounds.Size).Contains(new Rect(projectionOrigin, projectionButton.Bounds.Size)),
+                    "Camera dock and projection button must fit inside the 3D viewport at the minimum width");
                 view3dTabContent.Measure(new Size(1400, 840));
                 view3dTabContent.Arrange(new Rect(0, 0, 1400, 840));
 
@@ -456,8 +494,9 @@ internal static class Program
 
                 var setupVm = new MainViewModel { SelectedEmissionMode = SourceEmissionMode.DiscreteLines,
                     EffectiveEmissionRate = 10000, BatchLiveTimeSeconds = 1.5 };
-                var timeInput = window.FindControl<NumericUpDown>("BatchIncrementInput")!;
-                var modeSelector = window.FindControl<ComboBox>("BatchIncrementModeSelector")!;
+                var increment = window.FindControl<GammaSandbox.Views.IncrementEditor>("LiveIncrement")!;
+                var timeInput = increment.FindControl<NumericUpDown>("BatchIncrementInput")!;
+                var modeSelector = increment.FindControl<ComboBox>("BatchIncrementModeSelector")!;
                 Require(timeInput.Width >= 180, "Batch increment input leaves too little room beside the spinner arrows");
                 modeSelector.SelectedIndex = 1;
                 Dispatcher.UIThread.RunJobs();
@@ -475,13 +514,14 @@ internal static class Program
                 Require(Math.Abs((double)timeInput.Value! - windowVm.BatchLiveTimeSeconds) < 1e-9,
                     "Switching units did not preserve the equivalent batch increment");
                 int logUpdates = 0;
-                windowVm.PropertyChanged += (_, e) => { if (e.PropertyName == "LogOutput") logUpdates++; };
-                for (int i = 0; i < 1000; i++) Invoke(windowVm, "OnLogReceived", $"Worker burst {i}");
+                windowVm.WorkerLog.Changed += _ => logUpdates++;
+                for (int i = 0; i < 1000; i++) windowVm.WorkerLog.Receive($"Worker burst {i}");
                 bool inputHandledFirst = false;
                 Dispatcher.UIThread.Post(() => inputHandledFirst = logUpdates == 0, DispatcherPriority.Input);
                 Dispatcher.UIThread.RunJobs();
-                Require(inputHandledFirst && logUpdates <= 5 && windowVm.LogOutput.Contains("Worker burst 999"),
-                    "Worker logging starved input or updated the text box once per log line");
+                Require(inputHandledFirst && logUpdates == 5 && windowVm.WorkerLog.Records.Last().Text == "Worker burst 999",
+                    "Worker logging starved input or failed to deliver five batches of 200");
+                Console.WriteLine($"Input handled first, 1,000 records delivered in {logUpdates} updates.");
                 var setup = new GammaSandbox.Views.ExperimentSetupDialog(setupVm, 4);
                 var setupTabs = setup.FindControl<TabControl>("SetupTabControl")!;
                 var setupContent = (Control)((TabItem)setupTabs.Items[4]!).Content!;
@@ -536,7 +576,8 @@ internal static class Program
         var checkpoint = (string)typeof(MainViewModel).GetField("_sharedEngineStatusPath", PrivateInstance)!.GetValue(vm)!;
         byte[]? previous = File.Exists(checkpoint) ? await File.ReadAllBytesAsync(checkpoint) : null;
         var sentinel = new byte[] { 7, 42, 19 };
-        string originalStatus = vm.StatusText, originalLog = vm.LogOutput;
+        string originalStatus = vm.StatusText;
+        long originalLog = vm.WorkerLog.LastSequence;
         int progress = 0, logs = 0, initialization = 0;
         service.ProgressChanged += (_, _) => Interlocked.Increment(ref progress);
         service.LogReceived += _ => Interlocked.Increment(ref logs);
@@ -548,7 +589,7 @@ internal static class Program
             var timer = Stopwatch.StartNew();
             await ((Task)Invoke(service, "WarmUpCoreAsync", CancellationToken.None)!).WaitAsync(TimeSpan.FromSeconds(60));
             Require(vm.CurrentSpectrum == null && vm.RawTrajectories.Count == 0 &&
-                vm.StatusText == originalStatus && vm.LogOutput == originalLog,
+                vm.StatusText == originalStatus && vm.WorkerLog.LastSequence == originalLog,
                 "Warm-up modified user state");
             Require(progress == 0 && logs == 0 && initialization == 0, "Warm-up emitted foreground notifications");
             Require((await File.ReadAllBytesAsync(checkpoint)).SequenceEqual(sentinel), "Warm-up modified user checkpoint");

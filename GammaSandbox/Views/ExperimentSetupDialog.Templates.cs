@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -16,29 +18,26 @@ namespace GammaSandbox.Views;
 
 public partial class ExperimentSetupDialog
 {
-    private sealed record UserTemplateOption(SetupTemplateSummary Summary, string? DisambiguatingPath)
-    {
-        public override string ToString()
-        {
-            string scope = TemplatePromptDialogs.FormatScopeLabel(Summary.Scope);
-            string materials = Summary.CustomMaterialCount > 0
-                ? $" · {Summary.CustomMaterialCount} custom mat"
-                : string.Empty;
-            string path = DisambiguatingPath == null ? string.Empty : $" ({DisambiguatingPath})";
-            return $"{Summary.Name} [{scope}]{materials}{path}";
-        }
-    }
-
     private readonly SetupTemplateService _templateService = new();
-    private IReadOnlyList<SetupTemplateLibraryIssue> _userTemplateLibraryIssues = Array.Empty<SetupTemplateLibraryIssue>();
+    internal IReadOnlyList<TemplateLibraryEntry> LibraryEntries { get; private set; } = [];
+    internal IReadOnlyList<SetupTemplateLibraryIssue> LibraryIssues { get; private set; } = [];
+    internal string LibraryIssueLabel => $"{LibraryIssues.Count} library {(LibraryIssues.Count == 1 ? "issue" : "issues")}";
+    private TemplateManagerDialog? _manager;
+    private int _libraryRevision;
+    internal bool ScanningLibrary { get; private set; }
+    private bool _compactTemplates;
+    private ExperimentSetupSnapshot? _templateOrigin;
+    private string? _originLabel;
+    private PreparedConfiguration? _originComparedWith;
+    private bool _originModified;
     private bool _templateSupportInitialized;
     private bool _isRefreshingUserTemplates;
     private string? _templateActionStatus;
 
     internal string? TemplatesDirectoryOverride { get; set; }
-    private string TemplatesDirectory => TemplatesDirectoryOverride ?? SetupTemplateService.GetDefaultTemplatesDirectory();
+    internal string TemplatesDirectory => TemplatesDirectoryOverride ?? SetupTemplateService.GetDefaultTemplatesDirectory();
 
-    private bool CanEditTemplates =>
+    internal bool CanEditTemplates => !_presentationClosed &&
         _workingViewModel.CanEditParameters && (_liveViewModel?.CanEditParameters ?? true);
 
     private void InitializeTemplateSupport()
@@ -57,10 +56,10 @@ public partial class ExperimentSetupDialog
 
         Opened += OnTemplateSupportOpened;
         Closed += OnTemplateSupportClosed;
-        RefreshUserTemplates();
+        FilterUserTemplates();
     }
 
-    private void OnTemplateSupportOpened(object? sender, EventArgs e) => RefreshUserTemplates();
+    private async void OnTemplateSupportOpened(object? sender, EventArgs e) => await ScanLibraryAsync();
 
     private void OnTemplateSupportClosed(object? sender, EventArgs e)
     {
@@ -120,86 +119,97 @@ public partial class ExperimentSetupDialog
 
     internal IReadOnlyList<SetupTemplateSummary> RefreshUserTemplates(string? selectFilePath = null)
     {
-        SetupTemplateScope activeScope = GetActiveTabScope();
-        if (UserTemplatesScopeText != null)
-        {
-            UserTemplatesScopeText.Text = $"(Full Setup + {TemplatePromptDialogs.FormatScopeLabel(activeScope)})";
-        }
+        // A completed write takes precedence over any scan started before it.
+        ++_libraryRevision;
+        ScanningLibrary = false;
+        return SetLibrary(_templateService.ScanLibrary(TemplatesDirectory), selectFilePath);
+    }
 
-        string? previousPath = selectFilePath ?? GetSelectedUserTemplate()?.FilePath;
-        var listing = _templateService.ScanLibrary(TemplatesDirectory);
-        _userTemplateLibraryIssues = listing.Issues;
-        int issueCount = _userTemplateLibraryIssues.Count;
-        UserTemplateLibraryIssuesButton.IsVisible = issueCount > 0;
-        UserTemplateLibraryIssuesButton.Content = $"{issueCount} library {(issueCount == 1 ? "issue" : "issues")}";
-
-        var matching = listing.Templates
-            .Where(t => t.Scope == SetupTemplateScope.FullSetup || t.Scope == activeScope)
-            .ToArray();
-        var duplicateIds = listing.Templates.GroupBy(t => t.Id, StringComparer.OrdinalIgnoreCase)
-            .Where(group => group.Count() > 1)
-            .Select(group => group.Key)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        if (UserTemplatesComboBox != null)
-        {
-            _isRefreshingUserTemplates = true;
-            try
-            {
-                var items = matching.Select(t => new UserTemplateOption(t, duplicateIds.Contains(t.Id)
-                    ? Path.GetRelativePath(TemplatesDirectory, t.FilePath)
-                    : null)).ToArray();
-                UserTemplatesComboBox.ItemsSource = items;
-                UserTemplatesComboBox.SelectedItem = items.FirstOrDefault(o =>
-                    SetupTemplateService.LibraryPathComparer.Equals(o.Summary.FilePath, previousPath)) ?? items.FirstOrDefault();
-            }
-            finally
-            {
-                _isRefreshingUserTemplates = false;
-            }
-        }
-
+    internal async Task ScanLibraryAsync()
+    {
+        string root = TemplatesDirectory;
+        int revision = ++_libraryRevision;
+        ScanningLibrary = true;
         UpdateUserTemplateActionStates();
-        return matching;
+        SetupTemplateLibraryListing listing;
+        try
+        {
+            listing = await Task.Run(() => _templateService.ScanLibrary(root));
+        }
+        catch (Exception ex)
+        {
+            listing = new([], [new(root, ex.Message)]);
+        }
+        if (revision != _libraryRevision || _presentationClosed) return;
+        ScanningLibrary = false;
+        SetLibrary(listing);
+        _manager?.ReloadLibrary();
+    }
+
+    private IReadOnlyList<SetupTemplateSummary> SetLibrary(SetupTemplateLibraryListing listing, string? selectFilePath = null)
+    {
+        LibraryIssues = listing.Issues;
+        var duplicates = listing.Templates.GroupBy(t => t.Id, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        LibraryEntries = listing.Templates.OrderByDescending(t => t.Scope == SetupTemplateScope.FullSetup)
+            .Select(t => new TemplateLibraryEntry(t, Path.GetRelativePath(TemplatesDirectory, t.FilePath),
+                duplicates.Contains(t.Id))).ToArray();
+        return FilterUserTemplates(selectFilePath);
+    }
+
+    private IReadOnlyList<SetupTemplateSummary> FilterUserTemplates(string? selectFilePath = null)
+    {
+        var scope = GetActiveTabScope();
+        string? previous = selectFilePath ?? GetSelectedUserTemplate()?.FilePath;
+        var items = LibraryEntries.Where(item => item.Summary.Scope == SetupTemplateScope.FullSetup ||
+            item.Summary.Scope == scope).ToArray();
+        _isRefreshingUserTemplates = true;
+        try
+        {
+            UserTemplatesComboBox.ItemsSource = items;
+            UserTemplatesComboBox.SelectedItem = items.FirstOrDefault(o =>
+                SetupTemplateService.LibraryPathComparer.Equals(o.Summary.FilePath, previous)) ?? items.FirstOrDefault();
+        }
+        finally { _isRefreshingUserTemplates = false; }
+        UpdateUserTemplateActionStates();
+        return items.Select(item => item.Summary).ToArray();
     }
 
     internal SetupTemplateApplyResult ApplyTemplateToWorkingCopy(
-        SetupTemplateDocument template,
-        SetupTemplateApplyOptions? options = null)
+        SetupTemplateDocument template, SetupTemplateApplyOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(template);
-
-        if (!CanEditTemplates)
-        {
-            return new SetupTemplateApplyResult
-            {
-                Succeeded = false,
-                ErrorMessage = "Cannot apply a setup template while a simulation or acquisition is running."
-            };
-        }
-
-        var workingOptions = options == null
-            ? new SetupTemplateApplyOptions { CommitChanges = false }
-            : new SetupTemplateApplyOptions
-            {
-                MaterialMergeMode = options.MaterialMergeMode,
-                ConflictResolution = options.ConflictResolution,
-                PerMaterialResolutions = new Dictionary<string, MaterialConflictResolution>(
-                    options.PerMaterialResolutions,
-                    StringComparer.OrdinalIgnoreCase),
-                ConflictResolver = options.ConflictResolver,
-                AutoNormalizeMaterials = options.AutoNormalizeMaterials,
-                ValidateResult = options.ValidateResult,
-                CommitChanges = false
-            };
-
-        SetupTemplateApplyResult result = _workingViewModel.ApplySetupTemplate(template, workingOptions);
-        if (result.Succeeded)
-        {
-            SyncAfterTemplateApplied();
-        }
-
+        if (!CanEditTemplates) return new() { ErrorMessage = "Wait for the active operation to finish." };
+        var review = TemplateReview.Prepare(_workingViewModel.CreateConfigurationWorkingCopy(), _workingViewModel,
+            _liveViewModel ?? _workingViewModel, template, options ?? new(), out var result);
+        if (review != null) UseInDraft(template, review);
         return result;
+    }
+
+    private void UseInDraft(SetupTemplateDocument document, TemplateReview review)
+    {
+        var prior = _workingViewModel.CreateConfigurationSnapshot();
+        _workingViewModel.ApplyConfigurationSnapshot(review.Draft);
+        if (review.Draft.HasGeometryChanges(prior)) _workingViewModel.NotifyGeometryChanged();
+        _templateOrigin = _workingViewModel.CreateConfigurationSnapshot();
+        _originLabel = $"Based on {TemplatePromptDialogs.FormatScopeLabel(document.Scope)}  ·  {document.Name}";
+        _originComparedWith = null;
+        _originModified = false;
+        _reviewNotice = null;
+        InvalidatePreview();
+        SyncAfterTemplateApplied();
+        ReportTemplateAction("Draft updated. Save applies it to the experiment. Cancel discards it.");
+    }
+
+    private void RefreshTemplateOrigin()
+    {
+        if (_templateOrigin == null) return;
+        if (_preparedConfiguration != null && !ReferenceEquals(_originComparedWith, _preparedConfiguration))
+        {
+            _originComparedWith = _preparedConfiguration;
+            _originModified = _templateOrigin.HasAnyChanges(_workingViewModel.CreateConfigurationSnapshot());
+        }
+        TemplateOrigin.IsVisible = true;
+        TemplateOrigin.Text = (_originModified || _settingsIssues.Count != 0 ? "Modified  ·  " : "") + _originLabel;
     }
 
     internal void SyncAfterTemplateApplied()
@@ -252,7 +262,12 @@ public partial class ExperimentSetupDialog
     }
 
     internal SetupTemplateDocument LoadLibraryTemplate(SetupTemplateSummary selected)
-        => _templateService.LoadLibraryFile(selected.FilePath, TemplatesDirectory);
+    {
+        var document = _templateService.LoadLibraryFile(selected.FilePath, TemplatesDirectory);
+        if (document.Scope != selected.Scope || document.Id != selected.Id || document.Name != selected.Name)
+            throw new InvalidDataException("The file changed. Select its current entry and review it again.");
+        return document;
+    }
 
     internal string ExportLibraryTemplate(SetupTemplateSummary selected)
         => _templateService.Serialize(LoadLibraryTemplate(selected));
@@ -265,82 +280,81 @@ public partial class ExperimentSetupDialog
     }
 
     internal SetupTemplateSummary? GetSelectedUserTemplate() =>
-        (UserTemplatesComboBox?.SelectedItem as UserTemplateOption)?.Summary;
+        (UserTemplatesComboBox.SelectedItem as TemplateLibraryEntry)?.Summary;
+
+    private void OnTemplateBarSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        _compactTemplates = e.NewSize.Width < 1120;
+        if (_templateSupportInitialized) UpdateUserTemplateActionStates();
+    }
 
     private void UpdateUserTemplateActionStates()
     {
         bool canEdit = CanEditTemplates;
-        var selected = GetSelectedUserTemplate();
-        bool hasSelection = selected != null;
-
-        if (UserTemplatesBar != null) UserTemplatesBar.IsEnabled = canEdit;
-        if (UserTemplatesComboBox != null)
+        var selected = UserTemplatesComboBox.SelectedItem as TemplateLibraryEntry;
+        bool available = selected != null;
+        UserTemplatesBar.IsEnabled = canEdit;
+        UserTemplatesTitle.Text = _compactTemplates ? "Templates" : "User Templates";
+        UserTemplatesScopeText.Text = "Full Setup + " + TemplatePromptDialogs.FormatScopeLabel(GetActiveTabScope());
+        UserTemplatesScopeText.IsVisible = !_compactTemplates && available;
+        UserTemplatesComboBox.IsVisible = ApplyUserTemplateButton.IsVisible = available;
+        ApplyUserTemplateButton.IsEnabled = canEdit && available;
+        ToolTip.SetTip(UserTemplatesComboBox, selected == null ? null : new TextBlock
         {
-            ToolTip.SetTip(UserTemplatesComboBox, selected == null ? null : new TextBlock
-            {
-                MaxWidth = 460,
-                TextWrapping = TextWrapping.Wrap,
-                Text = FormatTemplateDetails(selected)
-            });
-        }
-        if (SaveUserTemplateButton != null) SaveUserTemplateButton.IsEnabled = canEdit;
-        if (ApplyUserTemplateButton != null) ApplyUserTemplateButton.IsEnabled = canEdit && hasSelection;
-        if (RenameUserTemplateButton != null) RenameUserTemplateButton.IsEnabled = canEdit && hasSelection;
-        if (DeleteUserTemplateButton != null) DeleteUserTemplateButton.IsEnabled = canEdit && hasSelection;
-        if (ExportUserTemplateButton != null) ExportUserTemplateButton.IsEnabled = canEdit && hasSelection;
-        SaveButton.IsEnabled = canEdit && _settingsIssues.Count == 0;
-    }
-
-    private string FormatTemplateDetails(SetupTemplateSummary selected)
-    {
-        var details = new List<string> { Path.GetRelativePath(TemplatesDirectory, selected.FilePath) };
-        if (!string.IsNullOrWhiteSpace(selected.Author))
-            details.Add($"Author: {selected.Author}");
-        if (!string.IsNullOrWhiteSpace(selected.Description))
-            details.Add(selected.Description);
-        if (selected.Tags.Count > 0)
-            details.Add($"Tags: {string.Join(", ", selected.Tags)}");
-        details.Add(selected.CustomMaterialCount > 0
-            ? $"Bundled materials: {string.Join(", ", selected.CustomMaterialNames)}"
-            : "Bundled materials: none");
-        return string.Join(Environment.NewLine, details);
+            MaxWidth = 460, TextWrapping = TextWrapping.Wrap, Text = $"{selected}\n{selected.Details}"
+        });
+        EmptyTemplates.IsVisible = !available;
+        EmptyTemplates.Text = ScanningLibrary ? "Reading template library…" : LibraryEntries.Count == 0
+            ? LibraryIssues.Count == 0 ? "Your library is empty" : "No readable templates"
+            : $"No matching templates for {TemplatePromptDialogs.FormatScopeLabel(GetActiveTabScope())} or Full Setup";
+        UserTemplateLibraryIssuesButton.IsVisible = LibraryIssues.Count > 0;
+        UserTemplateLibraryIssuesButton.Content = LibraryIssueLabel;
+        SaveUserTemplateButton.IsEnabled = canEdit;
+        SaveUserTemplateButton.IsVisible = ManageUserTemplatesButton.IsVisible = !_compactTemplates;
+        ImportUserTemplateButton.IsVisible = !_compactTemplates && !available;
+        TemplateFilesButton.Content = _compactTemplates ? "More…" : "Files…";
+        MoreSaveTemplate.IsVisible = MoreManageTemplates.IsVisible = MoreImportTemplate.IsVisible = _compactTemplates;
+        _manager?.UpdateActions();
+        SaveButton.IsEnabled = !_reviewing && canEdit && _settingsIssues.Count == 0;
     }
 
     private void OnSetupTabSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (!ReferenceEquals(e.Source, SetupTabControl) || !_templateSupportInitialized) return;
-        RefreshUserTemplates();
+        if (ReferenceEquals(e.Source, SetupTabControl) && _templateSupportInitialized) FilterUserTemplates();
     }
 
     private void OnUserTemplateSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_isRefreshingUserTemplates) return;
-        UpdateUserTemplateActionStates();
+        if (!_isRefreshingUserTemplates && _templateSupportInitialized) UpdateUserTemplateActionStates();
     }
 
-    private void OnRefreshUserTemplatesClicked(object? sender, RoutedEventArgs e) => RefreshUserTemplates();
-
-    private async void OnShowUserTemplateLibraryIssuesClicked(object? sender, RoutedEventArgs e)
+    private async void OnManageUserTemplatesClicked(object? sender, RoutedEventArgs e)
     {
-        string details = string.Join(Environment.NewLine + Environment.NewLine,
-            _userTemplateLibraryIssues.Select(issue => $"{issue.FilePath}{Environment.NewLine}{issue.Reason}"));
-        await TemplatePromptDialogs.ShowMessageDialogAsync(
-            this, "User Template Library Issues", "Some library entries could not be loaded", details);
+        if (!CanEditTemplates || _manager != null) return;
+        _manager = new TemplateManagerDialog(this);
+        TemplateChoice? choice;
+        try { choice = await _manager.ShowDialog<TemplateChoice?>(this); }
+        finally { _manager = null; }
+        if (!CanEditTemplates) return;
+        switch (choice)
+        {
+            case { Action: TemplateAction.OpenFile }: await OpenDraftFileAsync(); break;
+            case { Action: TemplateAction.SaveFile }: await SaveDraftAsync(library: false); break;
+            case { Action: TemplateAction.Review, Entry: { } selected }:
+                await ReviewLibraryEntryAsync(selected);
+                break;
+        }
     }
 
-    private async void OnOpenUserTemplatesFolderClicked(object? sender, RoutedEventArgs e)
+    private async void OnShowUserTemplateLibraryIssuesClicked(object? sender, RoutedEventArgs e) =>
+        await ShowLibraryIssuesAsync(this);
+
+    internal Task ShowLibraryIssuesAsync(Window owner)
     {
-        try
-        {
-            var folder = Directory.CreateDirectory(TemplatesDirectory);
-            if (!await Launcher.LaunchDirectoryInfoAsync(folder))
-                throw new IOException($"Could not open '{folder.FullName}'.");
-        }
-        catch (Exception ex)
-        {
-            await TemplatePromptDialogs.ShowMessageDialogAsync(
-                this, "Open Folder Failed", "Could not open the template library folder", ex.Message, isError: true);
-        }
+        string details = string.Join("\n\n", LibraryIssues.Select(issue =>
+            $"{Path.GetRelativePath(TemplatesDirectory, issue.FilePath)}\n{issue.Reason}"));
+        return TemplatePromptDialogs.ShowMessageDialogAsync(
+            owner, "User Template Library Issues", "Some library entries could not be loaded", details);
     }
 
     private string BuildSuggestedTemplateName(SetupTemplateScope scope) => scope switch
@@ -349,230 +363,156 @@ public partial class ExperimentSetupDialog
         SetupTemplateScope.Detector => $"{_workingViewModel.DetectorSummaryBadge} Detector",
         SetupTemplateScope.Environment => $"{_workingViewModel.ShieldingSummaryBadge} Environment",
         SetupTemplateScope.Materials => "Custom Materials",
+        SetupTemplateScope.Acquisition => $"MCA · {_workingViewModel.Channels} channels",
+        SetupTemplateScope.Physics => _workingViewModel.EmConstructorNames[_workingViewModel.EmConstructorIndex],
         _ => $"{_workingViewModel.SourceSummaryBadge} + {_workingViewModel.DetectorSummaryBadge}"
     };
 
-    private void UpdateValidationBannerAfterTemplateAction(string actionText)
+    internal string? TemplateNotice => _templateActionStatus;
+
+    internal void ReportTemplateAction(string actionText)
     {
-        if (_settingsIssues.Count == 0 && ValidationStatus != null)
+        _templateActionStatus = actionText;
+        _reviewNotice = null;
+        if (_settingsIssues.Count == 0)
         {
-            _templateActionStatus = actionText;
-            ValidationStatus.Text = _templateActionStatus;
+            ValidationStatus.Text = actionText;
             App.BindDynamicResource(ValidationStatus, TextBlock.ForegroundProperty, "AppTextMuted");
         }
     }
 
     private async void OnApplyUserTemplateClicked(object? sender, RoutedEventArgs e)
     {
-        if (!CanEditTemplates) return;
-        if (GetSelectedUserTemplate() is not { } selected) return;
+        if (GetSelectedUserTemplate() is { } selected) await ReviewLibraryEntryAsync(selected);
+    }
 
+    private async Task ReviewLibraryEntryAsync(SetupTemplateSummary selected)
+    {
+        if (!CanEditTemplates) return;
         try
         {
-            SetupTemplateDocument doc = LoadLibraryTemplate(selected);
-            await ApplyTemplateInteractivelyToWorkingCopyAsync(doc);
+            var document = LoadLibraryTemplate(selected);
+            var original = _templateService.Serialize(document);
+            await ReviewDraftTemplateAsync(document, () =>
+                Task.FromResult(original == _templateService.Serialize(LoadLibraryTemplate(selected))));
         }
         catch (Exception ex)
         {
             RefreshUserTemplates();
-            await TemplatePromptDialogs.ShowMessageDialogAsync(
-                this,
-                "Apply User Template Failed",
-                $"Could not apply \"{selected.Name}\"",
-                ex.Message,
-                isError: true);
+            await TemplatePromptDialogs.ShowMessageDialogAsync(this, "Apply User Template Failed",
+                $"Could not apply “{selected.Name}”", ex.Message, isError: true);
         }
     }
 
-    private async void OnImportUserTemplateClicked(object? sender, RoutedEventArgs e)
+    internal virtual async Task<IStorageFile?> PickTemplateInputAsync(Window owner, string title)
     {
-        if (!CanEditTemplates) return;
-        IStorageFile? file = null;
+        var files = await owner.StorageProvider.OpenFilePickerAsync(TemplatePromptDialogs.BuildOpenTemplatePickerOptions(title));
+        return files.FirstOrDefault();
+    }
+
+    internal virtual Task<IStorageFile?> PickTemplateOutputAsync(Window owner, FilePickerSaveOptions options) =>
+        owner.StorageProvider.SaveFilePickerAsync(options);
+
+    private async void OnImportUserTemplateClicked(object? sender, RoutedEventArgs e) => await ImportTemplateAsync(this);
+
+    internal async Task<string?> ImportTemplateAsync(Window owner)
+    {
+        if (!CanEditTemplates) return null;
         try
         {
-            var files = await StorageProvider.OpenFilePickerAsync(
-                TemplatePromptDialogs.BuildOpenTemplatePickerOptions("Import Template to Library"));
-            if (files.Count == 0 || !CanEditTemplates) return;
-            file = files[0];
+            var file = await PickTemplateInputAsync(owner, "Import to library on disk");
+            if (file == null || !CanEditTemplates) return null;
             string json = await TemplatePromptDialogs.ReadStorageFileUtf8Async(file);
-            if (!CanEditTemplates) return;
-            var (saved, _) = ImportLibraryTemplate(json);
-            string scope = TemplatePromptDialogs.FormatScopeLabel(saved.Scope);
-            UpdateValidationBannerAfterTemplateAction($"Imported {scope} template \"{saved.Name}\" to User Templates.");
+            if (!CanEditTemplates) return null;
+            var (saved, path) = ImportLibraryTemplate(json);
+            ReportTemplateAction($"Imported {TemplatePromptDialogs.FormatScopeLabel(saved.Scope)} “{saved.Name}” to disk. Cancel keeps this file.");
+            return path;
         }
         catch (Exception ex)
         {
-            await TemplatePromptDialogs.ShowMessageDialogAsync(
-                this, "Import Template Failed", $"Could not import \"{file?.Name ?? "template"}\"", ex.Message, isError: true);
+            await TemplatePromptDialogs.ShowMessageDialogAsync(owner, "Import Template Failed",
+                "Could not import the template", ex.Message, isError: true);
+            return null;
         }
     }
 
-    private async void OnExportUserTemplateClicked(object? sender, RoutedEventArgs e)
+    private bool CheckDraftEditors()
     {
-        if (!CanEditTemplates || GetSelectedUserTemplate() is not { } selected) return;
+        if (!CanEditTemplates) return false;
+        RefreshValidation();
+        if (_settingsIssues.Count == 0) return true;
+        ShowSettingsIssue(_settingsIssues[0]);
+        return false;
+    }
 
+    private async void OnSaveCurrentAsTemplateClicked(object? sender, RoutedEventArgs e) => await SaveDraftAsync(library: true);
+    private async void OnSaveDraftFileClicked(object? sender, RoutedEventArgs e) => await SaveDraftAsync(library: false);
+
+    private async Task SaveDraftAsync(bool library)
+    {
+        if (!CheckDraftEditors()) return;
+        var scope = GetActiveTabScope();
+        var metadata = await TemplatePromptDialogs.ShowSaveTemplateMetadataDialogAsync(this, scope, allowScopeSelection: true,
+            title: library ? "Save draft to library" : "Save draft to file", initialName: BuildSuggestedTemplateName(scope));
+        if (metadata == null || !CheckDraftEditors()) return;
         try
         {
-            string json = ExportLibraryTemplate(selected);
-            var file = await StorageProvider.SaveFilePickerAsync(
-                TemplatePromptDialogs.BuildSaveTemplatePickerOptions("Export Selected Template", selected.Name));
-            if (file == null) return;
+            if (library)
+            {
+                var (saved, _) = SaveCurrentWorkingTemplateToLibrary(metadata.Scope, metadata.Name, metadata.Description,
+                    metadata.Author, metadata.Tags);
+                ReportTemplateAction($"Saved {TemplatePromptDialogs.FormatScopeLabel(saved.Scope)} “{saved.Name}” to the library. Cancel keeps this file.");
+                return;
+            }
 
+            var document = _workingViewModel.ExportSetupTemplate(metadata.Scope, metadata.Name, metadata.Description,
+                metadata.Author, metadata.Tags);
+            string json = _templateService.Serialize(document);
+            var file = await PickTemplateOutputAsync(this, TemplatePromptDialogs.BuildSaveTemplatePickerOptions(
+                $"Save {TemplatePromptDialogs.FormatScopeLabel(metadata.Scope)} template", metadata.Name));
+            if (file == null || !CanEditTemplates) return;
             await TemplatePromptDialogs.WriteStorageFileUtf8Async(file, json);
-            UpdateValidationBannerAfterTemplateAction($"Exported template \"{selected.Name}\" to {file.Name}.");
+            ReportTemplateAction($"Saved “{document.Name}” to {file.Name}. Cancel keeps this file.");
         }
         catch (Exception ex)
         {
-            RefreshUserTemplates();
-            await TemplatePromptDialogs.ShowMessageDialogAsync(
-                this, "Export Template Failed", $"Could not export \"{selected.Name}\"", ex.Message, isError: true);
+            await TemplatePromptDialogs.ShowMessageDialogAsync(this, "Save Template Failed",
+                "Could not save the draft template", ex.Message, isError: true);
         }
     }
 
-    private async void OnSaveCurrentAsTemplateClicked(object? sender, RoutedEventArgs e)
+    private async void OnOpenDraftFileClicked(object? sender, RoutedEventArgs e) => await OpenDraftFileAsync();
+
+    private async Task OpenDraftFileAsync(bool legacyDetector = false)
     {
-        if (!CanEditTemplates) return;
-
-        SetupTemplateScope defaultScope = GetActiveTabScope();
-        var metadata = await TemplatePromptDialogs.ShowSaveTemplateMetadataDialogAsync(
-            this,
-            defaultScope: defaultScope,
-            allowScopeSelection: true,
-            title: "Save Current as Template",
-            initialName: BuildSuggestedTemplateName(defaultScope));
-        if (metadata == null || !CanEditTemplates) return;
-
+        if (!CheckDraftEditors()) return;
+        var expectedScope = legacyDetector ? SetupTemplateScope.Detector :
+            await TemplatePromptDialogs.ChooseFileScopeAsync(this, GetActiveTabScope());
+        if (expectedScope == null || !CanEditTemplates) return;
         try
         {
-            var (savedDoc, _) = SaveCurrentWorkingTemplateToLibrary(
-                metadata.Scope,
-                metadata.Name,
-                metadata.Description,
-                metadata.Author,
-                metadata.Tags);
-            UpdateValidationBannerAfterTemplateAction(
-                $"Saved {TemplatePromptDialogs.FormatScopeLabel(savedDoc.Scope)} template \"{savedDoc.Name}\" to User Templates.");
+            var file = await PickTemplateInputAsync(this, legacyDetector ? "Open legacy detector JSON" :
+                $"Open {TemplatePromptDialogs.FormatScopeLabel(expectedScope.Value)} into draft");
+            if (file == null || !CanEditTemplates) return;
+            if (!legacyDetector)
+            {
+                await OpenScopedTemplateFileAsync(file, sharedOnly: false, expectedScope);
+                return;
+            }
+
+            string json = await TemplatePromptDialogs.ReadStorageFileUtf8Async(file);
+            using var parsed = JsonDocument.Parse(json);
+            if (parsed.RootElement.ValueKind != JsonValueKind.Object ||
+                !SetupTemplateService.LooksLikeLegacyDetectorConfig(parsed.RootElement))
+                throw new InvalidDataException("Expected legacy detector JSON. Use Open file into draft for a scoped template.");
+            var document = _templateService.ImportLegacyDetectorConfiguration(json);
+            await ReviewDraftTemplateAsync(document, async () =>
+                json == await TemplatePromptDialogs.ReadStorageFileUtf8Async(file), json);
         }
         catch (Exception ex)
         {
-            await TemplatePromptDialogs.ShowMessageDialogAsync(
-                this,
-                "Save Template Failed",
-                "Could not save template to local library",
-                ex.Message,
-                isError: true);
-        }
-    }
-
-    private async void OnRenameUserTemplateClicked(object? sender, RoutedEventArgs e)
-    {
-        if (!CanEditTemplates) return;
-        if (GetSelectedUserTemplate() is not { } selected) return;
-
-        var metadata = await TemplatePromptDialogs.ShowRenameTemplateDialogAsync(this, selected);
-        if (metadata == null || !CanEditTemplates) return;
-
-        try
-        {
-            var updated = RenameLibraryTemplate(selected, metadata.Name, metadata.Description, metadata.Author, metadata.Tags);
-            UpdateValidationBannerAfterTemplateAction($"Renamed template to \"{updated.Name}\".");
-        }
-        catch (Exception ex)
-        {
-            RefreshUserTemplates();
-            await TemplatePromptDialogs.ShowMessageDialogAsync(
-                this,
-                "Rename Template Failed",
-                $"Could not rename \"{selected.Name}\"",
-                ex.Message,
-                isError: true);
-        }
-    }
-
-    private async void OnDeleteUserTemplateClicked(object? sender, RoutedEventArgs e)
-    {
-        if (!CanEditTemplates) return;
-        if (GetSelectedUserTemplate() is not { } selected) return;
-
-        bool confirmed = await TemplatePromptDialogs.ShowConfirmDeleteDialogAsync(this, selected);
-        if (!confirmed || !CanEditTemplates) return;
-
-        try
-        {
-            DeleteLibraryTemplate(selected);
-            UpdateValidationBannerAfterTemplateAction($"Deleted user template \"{selected.Name}\".");
-        }
-        catch (Exception ex)
-        {
-            RefreshUserTemplates();
-            await TemplatePromptDialogs.ShowMessageDialogAsync(
-                this,
-                "Delete Template Failed",
-                $"Could not delete \"{selected.Name}\"",
-                ex.Message,
-                isError: true);
-        }
-    }
-
-    private async Task SaveScopedTemplateFileAsync(SetupTemplateScope scope)
-    {
-        string scopeLabel = TemplatePromptDialogs.FormatScopeLabel(scope);
-        var metadata = await TemplatePromptDialogs.ShowSaveTemplateMetadataDialogAsync(
-            this,
-            defaultScope: scope,
-            allowScopeSelection: false,
-            title: $"Save {scopeLabel} Template",
-            initialName: BuildSuggestedTemplateName(scope));
-        if (metadata == null) return;
-
-        try
-        {
-            SetupTemplateDocument doc = _workingViewModel.ExportSetupTemplate(
-                scope,
-                metadata.Name,
-                metadata.Description,
-                metadata.Author,
-                metadata.Tags);
-            string json = _templateService.Serialize(doc);
-
-            var file = await StorageProvider.SaveFilePickerAsync(
-                TemplatePromptDialogs.BuildSaveTemplatePickerOptions($"Save {scopeLabel} Template", metadata.Name));
-            if (file == null) return;
-
-            await TemplatePromptDialogs.WriteStorageFileUtf8Async(file, json);
-            UpdateValidationBannerAfterTemplateAction($"Saved {scopeLabel} template \"{doc.Name}\" to: {file.Name}");
-        }
-        catch (Exception ex)
-        {
-            await TemplatePromptDialogs.ShowMessageDialogAsync(
-                this,
-                $"Save {scopeLabel} Template Failed",
-                $"Could not save {scopeLabel.ToLowerInvariant()} template",
-                ex.Message,
-                isError: true);
-        }
-    }
-
-    private async Task LoadScopedTemplateFileAsync(SetupTemplateScope expectedScope)
-    {
-        if (!CanEditTemplates) return;
-        string scopeLabel = TemplatePromptDialogs.FormatScopeLabel(expectedScope);
-
-        try
-        {
-            var files = await StorageProvider.OpenFilePickerAsync(
-                TemplatePromptDialogs.BuildOpenTemplatePickerOptions($"Load {scopeLabel} Template"));
-            if (files.Count > 0)
-                await OpenScopedTemplateFileAsync(files[0], sharedOnly: false, expectedScope);
-        }
-        catch (Exception ex)
-        {
-            await TemplatePromptDialogs.ShowMessageDialogAsync(
-                this,
-                $"Load {scopeLabel} Template Failed",
-                $"Could not load {scopeLabel.ToLowerInvariant()} template",
-                ex.Message,
-                isError: true);
+            await TemplatePromptDialogs.ShowMessageDialogAsync(this, "Open Setup Template Failed",
+                "Could not open the template", ex.Message, isError: true);
         }
     }
 
@@ -580,7 +520,37 @@ public partial class ExperimentSetupDialog
         => TemplatePromptDialogs.OpenTemplateFileInteractivelyAsync(
             this, _templateService, TemplatePromptDialogs.GetTemplateFileLabel(file),
             () => TemplatePromptDialogs.ReadStorageFileUtf8Async(file),
-            ApplyTemplateInteractivelyToWorkingCopyAsync, sharedOnly, expectedScope);
+            (document, unchanged) => ReviewDraftTemplateAsync(document, unchanged), sharedOnly, expectedScope);
+
+    private async Task ReviewDraftTemplateAsync(SetupTemplateDocument document, Func<Task<bool>> fileUnchanged,
+        string? legacyDetectorJson = null)
+    {
+        if (_reviewing || !CheckDraftEditors()) return;
+        var draftUnchanged = _workingViewModel.CaptureReviewGuard();
+        var liveUnchanged = _liveViewModel?.CaptureReviewGuard();
+        bool Current() => CanEditTemplates && draftUnchanged() && (liveUnchanged?.Invoke() ?? true);
+        _reviewing = true;
+        try
+        {
+            var review = await TemplateReview.PrepareAsync(this, _workingViewModel, _liveViewModel ?? _workingViewModel,
+                document, legacyDetectorJson);
+            if (review == null || !Current() || !await ResultReviewDialog.ReviewAsync(this, review.Prompt)) return;
+            bool sameFile = await fileUnchanged();
+            if (!CheckDraftEditors()) return;
+            if (!sameFile || !Current())
+            {
+                if (!sameFile) RefreshUserTemplates();
+                ReportTemplateAction("The file, draft or experiment changed. Review the current version again.");
+                return;
+            }
+            UseInDraft(document, review);
+        }
+        finally
+        {
+            _reviewing = false;
+            if (!_presentationClosed) RefreshValidation();
+        }
+    }
 
     private async void OnEnvironmentPresetSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
@@ -609,69 +579,18 @@ public partial class ExperimentSetupDialog
         int index = EnvironmentAccessoryComboBox.SelectedIndex;
         if (index < 0 || index == _workingViewModel.SelectedEnvironmentAccessoryIndex) return;
         var option = _workingViewModel.EnvironmentAccessories[index];
-        await CompleteEnvironmentSelectionAsync(option.Name, _workingViewModel.ApplyEnvironmentAccessorySelection(index), isAccessory: true);
+        await CompleteEnvironmentSelectionAsync(option.Name, vm => vm.ApplyEnvironmentAccessorySelection(index), isAccessory: true);
     }
 
     private async void OnNarrowBeamApertureClicked(object? sender, RoutedEventArgs e)
     {
         if (!CanEditTemplates) return;
-        bool enabled = NarrowBeamApertureCheckBox.IsChecked == true;
-        string name = enabled ? "Narrow-Beam Aperture" : "Attenuation Plate without Aperture";
-        await CompleteEnvironmentSelectionAsync(name, _workingViewModel.ApplyNarrowBeamAperture(enabled), isAccessory: true);
+        await ReviewApertureAsync(NarrowBeamApertureCheckBox.IsChecked == true);
     }
 
     private async Task ApplyEnvironmentPresetAsync(int index, bool reset = false)
     {
         var preset = _workingViewModel.EnvironmentPresets[index];
-        await CompleteEnvironmentSelectionAsync(preset.Name, _workingViewModel.ApplyEnvironmentPresetSelection(index, reset));
+        await CompleteEnvironmentSelectionAsync(preset.Name, vm => vm.ApplyEnvironmentPresetSelection(index, reset));
     }
-
-    private async Task CompleteEnvironmentSelectionAsync(string name, SetupTemplateApplyResult result, bool isAccessory = false)
-    {
-        if (result.Succeeded)
-            SyncAfterTemplateApplied();
-        else
-        {
-            EnvironmentPresetComboBox.SetCurrentValue(ComboBox.SelectedIndexProperty, _workingViewModel.SelectedDisplayEnvironmentPresetIndex);
-            EnvironmentAccessoryComboBox.SetCurrentValue(ComboBox.SelectedIndexProperty, _workingViewModel.SelectedEnvironmentAccessoryIndex);
-            NarrowBeamApertureCheckBox.SetCurrentValue(CheckBox.IsCheckedProperty, _workingViewModel.NarrowBeamApertureEnabled);
-        }
-
-        string? status = await TemplatePromptDialogs.ReportEnvironmentSelectionAsync(this, name, result, isWorkingCopy: true, isAccessory);
-        if (status != null) UpdateValidationBannerAfterTemplateAction(status);
-    }
-
-    private async Task ApplyTemplateInteractivelyToWorkingCopyAsync(SetupTemplateDocument document)
-    {
-        var outcome = await TemplatePromptDialogs.ApplyTemplateInteractivelyAsync(
-            this, _workingViewModel, document, applyExecutor: ApplyTemplateToWorkingCopy, commitChanges: false);
-        UpdateTemplateApplyStatus(document, outcome);
-    }
-
-    private void UpdateTemplateApplyStatus(SetupTemplateDocument document, TemplateApplyWorkflowOutcome outcome)
-    {
-        if (outcome.Succeeded && outcome.ApplyResult != null)
-        {
-            UpdateValidationBannerAfterTemplateAction(
-                TemplatePromptDialogs.SummarizeApplyStatus(document, outcome.ApplyResult, isWorkingCopy: true));
-        }
-    }
-
-    private async void OnSaveSourceTemplateClicked(object? sender, RoutedEventArgs e)
-        => await SaveScopedTemplateFileAsync(SetupTemplateScope.Source);
-
-    private async void OnLoadSourceTemplateClicked(object? sender, RoutedEventArgs e)
-        => await LoadScopedTemplateFileAsync(SetupTemplateScope.Source);
-
-    private async void OnSaveDetectorTemplateClicked(object? sender, RoutedEventArgs e)
-        => await SaveScopedTemplateFileAsync(SetupTemplateScope.Detector);
-
-    private async void OnLoadDetectorTemplateClicked(object? sender, RoutedEventArgs e)
-        => await LoadScopedTemplateFileAsync(SetupTemplateScope.Detector);
-
-    private async void OnSaveEnvironmentTemplateClicked(object? sender, RoutedEventArgs e)
-        => await SaveScopedTemplateFileAsync(SetupTemplateScope.Environment);
-
-    private async void OnLoadEnvironmentTemplateClicked(object? sender, RoutedEventArgs e)
-        => await LoadScopedTemplateFileAsync(SetupTemplateScope.Environment);
 }

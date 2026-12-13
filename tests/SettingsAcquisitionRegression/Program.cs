@@ -46,12 +46,25 @@ material.Elements[0].MassFractionPercent = double.NaN;
 Require(!material.IsNormalized && material.ValidationErrors().Any(), "NaN composition accepted");
 Console.WriteLine("PASS default settings and material validation.");
 // Use the real desktop controls and bindings; no screenshots or native worker are required here.
+Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "config"));
 AppBuilder.Configure<GammaSandbox.App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
 var environmentDialog = new ExperimentSetupDialog(new MainViewModel { Threads = 1, TotalEvents = 37_000, Seed = 9863, MaxEnergyKeV = 3400 }, SetupSection.Environment);
 var enclosurePicker = environmentDialog.FindControl<ComboBox>("EnvironmentPresetComboBox")!;
 var accessoryPicker = environmentDialog.FindControl<ComboBox>("EnvironmentAccessoryComboBox")!;
-enclosurePicker.SelectedIndex = 1;
-accessoryPicker.SelectedIndex = 2;
+environmentDialog.WindowStartupLocation = WindowStartupLocation.Manual;
+environmentDialog.Position = new PixelPoint(-20_000, -20_000);
+environmentDialog.ShowActivated = environmentDialog.ShowInTaskbar = false;
+environmentDialog.Show();
+void SelectFit(ComboBox selector, int index)
+{
+    selector.SelectedIndex = index;
+    Dispatcher.UIThread.RunJobs();
+    var fit = environmentDialog.OwnedWindows.OfType<ResultReviewDialog>().Single();
+    fit.FindControl<Button>("ConfirmButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+    Dispatcher.UIThread.RunJobs();
+}
+SelectFit(enclosurePicker, 1);
+SelectFit(accessoryPicker, 2);
 var environmentVm = environmentDialog.WorkingViewModel;
 Require(environmentVm.IsCountingRoom && environmentVm.SelectedEnvironmentAccessory.Id == "low-energy-filter"
         && environmentVm.DetectorTiltThetaDeg == 90
@@ -59,7 +72,7 @@ Require(environmentVm.IsCountingRoom && environmentVm.SelectedEnvironmentAccesso
     "The independent settings controls must combine the room horizontally and its filter without overlaps");
 Require(environmentVm.Threads == 1 && environmentVm.TotalEvents == 37_000 && environmentVm.Seed == 9863 && environmentVm.MaxEnergyKeV == 3400,
     "Applying either environment control must preserve acquisition settings");
-environmentDialog.Close();
+environmentDialog.FindControl<Button>("CancelButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
 var dialog = new ExperimentSetupDialog(new MainViewModel(), SetupSection.Physics);
 Require(dialog.SelectedSection == SetupSection.Physics, "Physics route selects wrong tab");
 foreach (var section in Enum.GetValues<SetupSection>())
@@ -74,6 +87,10 @@ var input = dialog.GetLogicalDescendants().OfType<TextBox>().First(t => t.Tag as
 input.Text = "";
 dialog.RefreshValidation();
 Require(!dialog.FindControl<Button>("SaveButton")!.IsEnabled, "Empty numeric input saved its old value");
+Require(dialog.PendingImpact == null, "Empty numeric input previewed the previous bound value");
+Require(!dialog.FindControl<TextBlock>("ImpactStatus")!.IsVisible &&
+        !dialog.FindControl<Button>("ReviewChangesButton")!.IsVisible,
+    "Invalid text left a reassuring impact or allowed review");
 Require(!dialog.FindControl<Button>("SaveDetectorButton")!.IsEnabled, "Detector export ignored an invalid editor");
 foreach (var panel in dialog.GetLogicalDescendants().OfType<Expander>()) panel.IsExpanded = false;
 dialog.RefreshValidation();
@@ -82,6 +99,7 @@ input.Text = "38.1";
 Dispatcher.UIThread.RunJobs();
 dialog.RefreshValidation();
 Require(dialog.FindControl<Button>("SaveButton")!.IsEnabled, "Corrected numeric input remains invalid: " + dialog.FindControl<TextBlock>("ValidationStatus")!.Text);
+Require(dialog.PendingImpact != null, "Correcting numeric text did not restore the normalized preview");
 dialog.WorkingViewModel.DetectorRadiusMm = -1;
 dialog.RefreshValidation();
 Require(!dialog.FindControl<Button>("SaveButton")!.IsEnabled && DataValidationErrors.GetHasErrors(input), "Physical range error missing from its field");
@@ -106,6 +124,8 @@ if (args.Contains("--render"))
     Directory.CreateDirectory(directory);
     dialog.Close();
     dialog = new ExperimentSetupDialog(new MainViewModel(), SetupSection.Detector);
+    dialog.Width = 1140;
+    dialog.Height = 740;
     dialog.ShowActivated = false;
     dialog.ShowInTaskbar = false;
     dialog.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -196,10 +216,21 @@ source.SpectrumUpdated += s =>
 await source.RunSimulationAsync();
 Require(source.CurrentSpectrum?.TotalSimulatedHistories == 20_000, "Stop discarded or overcommitted completed chunks: " + source.StatusText);
 Require(source.RunButtonText.Contains("Resume"), "Interrupted request does not offer Resume");
+Require(source.AcquisitionSummary.Contains($"{80_000:N0} remaining") &&
+    source.AcquisitionSummary.Contains($"{20_000:N0} retained"), "Interrupted command did not explain retained progress");
+source.TotalEvents = 7_000;
+Require(source.AcquisitionState is { RetainedHistories: 20_000, PendingTargetHistories: 100_000,
+    RemainingHistories: 80_000, NextAction: AcquisitionAction.Resume, IncrementHistories: 7_000 },
+    "Interrupted native request used the edited increment");
 Require(source.GenerateSpectrumCsv().Contains("20000"), "Partial results cannot be exported");
 await source.RunTrajectorySimulationAsync();
 await source.RunSimulationAsync();
 Equal(whole, source.CurrentSpectrum!, "actual F5 Stop + 3D + Resume to original 100k target");
+Require(source.AcquisitionState is { NextAction: AcquisitionAction.Add, NextTargetHistories: 107_000,
+    PendingTargetHistories: null }, "Completed request did not expose the edited increment");
+Require(source.RunButtonText.Contains("Add") && source.AcquisitionSummary.Contains($"{107_000:N0} total"),
+    "Run button or next destination did not follow completion");
+source.TotalEvents = 100_000;
 source.ClearSpectrum();
 Require(!source.RunButtonText.Contains("Resume"), "Clear retained an interrupted target");
 await source.RunSimulationAsync();

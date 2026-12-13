@@ -122,7 +122,7 @@ internal static class EfficiencyReportingRegression
         spectrum.EvaluateRoiFepe(apparent);
         vm.UpdateExpectedEmissionLineCounts();
         Require(apparent.EfficiencyPercent == null && cs.EfficiencyPercent == null && cs.EmittedPhotons == 0 &&
-            cs.HasAcquisition && cs.EfficiencyStatusDisplay.Contains("No emitted photons"),
+            cs.HasAcquisition && cs.PhotonTallyDisplay == "0" && cs.EfficiencyStatusDisplay.Contains("No emitted photons"),
             "Explicit zero photon histories must remain unavailable, distinct from no acquisition");
         metadata.PrimaryNuclideHistories[csName] = metadata.PrimaryNuclideHistories[coName] = 10000;
         spectrum.EvaluateRoiFepe(apparent);
@@ -184,6 +184,7 @@ internal static class EfficiencyReportingRegression
                 if (index == 0) CheckPeakTools(vm);
                 var realizedRows = pane.GetVisualDescendants().OfType<Grid>()
                     .Where(g => g.Classes.Contains("spectrum-table-row")).ToArray();
+                Require(header.ColumnDefinitions.Any(c => c.Width.Value == 0), "Compact must hide secondary fields");
                 Require(realizedRows.Length > 0 && realizedRows.All(g => g.ColumnDefinitions.Count == header.ColumnDefinitions.Count &&
                     Enumerable.Range(0, g.ColumnDefinitions.Count).All(i => g.ColumnDefinitions[i].Width == header.ColumnDefinitions[i].Width)),
                     "Headers and table rows must retain matching column widths");
@@ -205,11 +206,17 @@ internal static class EfficiencyReportingRegression
                     Dispatcher.UIThread.RunJobs();
                 }
                 Require(pane.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Apparent"), "Apparent badge must remain reachable in both tables");
+                window.SetColumns(true);
                 Render(1100, null);
                 var scroll = window.FindControl<ScrollViewer>(index == 0 ? "RoiResultsScroll" : "ExpectedResultsScroll")!;
                 Require(scroll.Extent.Width > scroll.Viewport.Width, "Narrow tables must allow shared header/row horizontal scrolling");
                 scroll.Offset = new Vector(scroll.Extent.Width - scroll.Viewport.Width, 0);
                 Render(1100, $"efficiency-table-{index}-status.png");
+                Require(header.ColumnDefinitions.All(c => c.Width.Value > 0) &&
+                    pane.GetVisualDescendants().OfType<Grid>().Where(g => g.Classes.Contains("spectrum-table-row"))
+                    .All(g => g.ColumnDefinitions.Select(c => c.Width).SequenceEqual(header.ColumnDefinitions.Select(c => c.Width))),
+                    "Analysis must restore every column on headers and virtualized rows");
+                window.SetColumns(false);
             }
 
             tabs.SelectedIndex = 0;
@@ -229,18 +236,20 @@ internal static class EfficiencyReportingRegression
         }
 
         void CheckPeakTools(MainViewModel viewModel) => CheckMenu(peakTools,
-            ("Analyze Expected Lines", viewModel.HasExpectedLines), ("Find Peaks in Spectrum", viewModel.HasSpectrum));
+            ("Analyze expected lines", viewModel.HasExpectedLines), ("Find peaks in spectrum", viewModel.HasSpectrum),
+            ("Clear ROIs…", viewModel.HasRois));
 
         void CheckExportMenu(MainViewModel viewModel) => CheckMenu(export,
             ("Spectrum CSV", viewModel.HasSpectrum), ("Spectrum JSON", viewModel.HasSpectrum), ("Plot PNG", viewModel.HasSpectrum),
-            ("ROI Report CSV", viewModel.HasRois), ("Expected Lines CSV", viewModel.HasExpectedLines));
+            ("ROI Report CSV", viewModel.HasSpectrum && viewModel.HasRois), ("Expected Lines CSV", viewModel.HasExpectedLines));
 
         static void CheckMenu(Button button, params (string Header, bool IsEnabled)[] expected)
         {
             var menu = (MenuFlyout)button.Flyout!;
             menu.ShowAt(button);
             Dispatcher.UIThread.RunJobs();
-            var actual = menu.Items.OfType<MenuItem>().Select(item => ((string)item.Header!, item.IsEnabled));
+            var actual = menu.Items.OfType<MenuItem>().Select(item =>
+                (((string)item.Header!).Split(" · ")[0], item.IsEnabled));
             Require(menu.IsOpen && actual.SequenceEqual(expected), $"{button.Content} menu items or enabled states are incorrect");
             menu.Hide();
         }

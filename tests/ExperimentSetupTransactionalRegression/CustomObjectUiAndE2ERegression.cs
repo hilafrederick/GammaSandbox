@@ -77,12 +77,11 @@ internal static class CustomObjectUiAndE2ERegression
         var emptyText = dlg.FindControl<TextBlock>("EmptyCustomObjectsText");
         var list = dlg.FindControl<ListBox>("CustomObjectsList");
         var inspector = dlg.FindControl<Border>("CustomObjectInspector");
-        var addCyl = dlg.FindControl<Button>("AddCylinderButton");
-        var addTube = dlg.FindControl<Button>("AddTubeButton");
-        var addCone = dlg.FindControl<Button>("AddConeButton");
-        var addSphere = dlg.FindControl<Button>("AddSphereButton");
-        var addBox = dlg.FindControl<Button>("AddBoxButton");
-        var addHBox = dlg.FindControl<Button>("AddHollowBoxButton");
+        var add = dlg.FindControl<Button>("AddObjectButton");
+        var shapes = ((MenuFlyout)add!.Flyout!).Items.OfType<MenuItem>().ToArray();
+        Require(shapes.Select(m => m.Tag as string).SequenceEqual(EnvironmentObjectShapes.All),
+            "One Add object menu must offer the six shape IDs in order");
+        void AddShape(string shape) => shapes.Single(m => Equals(m.Tag, shape)).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         var dupBtn = dlg.FindControl<Button>("DuplicateCustomObjectButton");
         var delBtn = dlg.FindControl<Button>("DeleteCustomObjectButton");
         var banner = dlg.FindControl<Border>("CustomObjectsValidationBanner");
@@ -92,8 +91,6 @@ internal static class CustomObjectUiAndE2ERegression
         var showErrorsBtn = dlg.FindControl<Button>("ShowErrorsButton");
 
         Require(emptyText != null && list != null && inspector != null &&
-                addCyl != null && addTube != null && addCone != null &&
-                addSphere != null && addBox != null && addHBox != null &&
                 dupBtn != null && delBtn != null && banner != null &&
                 bannerText != null && unresolvedBanner != null && saveBtn != null && showErrorsBtn != null,
             "All Stage 6 Custom 3D Objects UI controls must exist in ExperimentSetupDialog");
@@ -105,32 +102,32 @@ internal static class CustomObjectUiAndE2ERegression
         Require(!dupBtn!.IsEnabled && !delBtn!.IsEnabled,
             "Duplicate and Delete buttons must be disabled when no custom object is selected");
 
-        // 2. Add each primitive via UI button clicks, verify selection & shape visibility flags
-        ClickButton(addCyl!);
+        // 2. Add each primitive via the Add object menu, verify selection & shape visibility flags
+        AddShape(EnvironmentObjectShapes.Cylinder);
         Require(wvm.EnvironmentCustomObjects.Count == 1 && wvm.SelectedCustomObject != null,
-            "AddCylinderButton must add and select object #1");
+            "Add Cylinder must add and select object #1");
         Require(wvm.IsCustomCylinderSelected && wvm.IsCustomPhiSectorSupported && !wvm.IsCustomHollowBoxOpenEnds,
             "Cylinder selection must activate only Cylinder + Phi sector flags");
 
-        ClickButton(addTube!);
+        AddShape(EnvironmentObjectShapes.Tube);
         Require(wvm.EnvironmentCustomObjects.Count == 2 && wvm.IsCustomTubeSelected && wvm.IsCustomPhiSectorSupported,
-            "AddTubeButton must add and select tube");
+            "Add Tube must add and select tube");
 
-        ClickButton(addCone!);
+        AddShape(EnvironmentObjectShapes.Cone);
         Require(wvm.EnvironmentCustomObjects.Count == 3 && wvm.IsCustomConeSelected && wvm.IsCustomPhiSectorSupported,
-            "AddConeButton must add and select cone");
+            "Add Cone must add and select cone");
 
-        ClickButton(addSphere!);
+        AddShape(EnvironmentObjectShapes.Sphere);
         Require(wvm.EnvironmentCustomObjects.Count == 4 && wvm.IsCustomSphereSelected && wvm.IsCustomPhiSectorSupported,
-            "AddSphereButton must add and select sphere");
+            "Add Sphere must add and select sphere");
 
-        ClickButton(addBox!);
+        AddShape(EnvironmentObjectShapes.Box);
         Require(wvm.EnvironmentCustomObjects.Count == 5 && wvm.IsCustomBoxSelected && !wvm.IsCustomPhiSectorSupported,
-            "AddBoxButton must add and select box without Phi sector");
+            "Add Box must add and select box without Phi sector");
 
-        ClickButton(addHBox!);
+        AddShape(EnvironmentObjectShapes.HollowBox);
         Require(wvm.EnvironmentCustomObjects.Count == 6 && wvm.IsCustomHollowBoxSelected && wvm.IsCustomHollowBoxOpenEnds && !wvm.IsCustomPhiSectorSupported,
-            "AddHollowBoxButton must add and select hollow_box with OpenEnds");
+            "Add HollowBox must add and select hollow_box with OpenEnds");
 
         Require(wvm.SelectedCustomObject!.ValidateParameters(null).Count == 0,
             "Newly added hollow_box must have valid positive default dimensions");
@@ -191,9 +188,11 @@ internal static class CustomObjectUiAndE2ERegression
                 wvm.SelectedCustomObjectMaterialItem?.Name == "W-Cu Renamed Alloy",
             "Renaming CustomMaterial must automatically update custom object material picker");
 
-        // Deleting referenced custom material must NOT coerce back to Lead; must flag unresolved!
+        // Guard ordinary deletion, then simulate an unresolved external reference.
         wvm.SelectedCustomMaterial = customMat;
         wvm.DeleteCustomMaterial();
+        Require(wvm.CustomMaterials.Contains(customMat), "Referenced custom material was removed");
+        wvm.CustomMaterials.Remove(customMat);
         dlg.RefreshValidation();
         Require(wvm.SelectedCustomObjectMaterialItem == null && wvm.HasUnresolvedCustomObjectMaterial,
             "Deleting referenced CustomMaterial must leave SelectedCustomObjectMaterialItem null and HasUnresolvedCustomObjectMaterial true");

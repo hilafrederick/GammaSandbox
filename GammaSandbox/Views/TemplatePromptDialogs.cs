@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -20,19 +21,17 @@ namespace GammaSandbox.Views;
 internal sealed record TemplateMetadataPromptResult(
     string Name, string Description, SetupTemplateScope Scope, string Author, IReadOnlyList<string> Tags);
 
-internal sealed record TemplateApplyWorkflowOutcome(bool Cancelled, bool Succeeded, SetupTemplateApplyResult? ApplyResult);
-
 /// <summary>
 /// Shared modal prompts, file-picker definitions, and interactive conflict-resolution workflows for setup templates.
 /// </summary>
 internal static class TemplatePromptDialogs
 {
-    private sealed record ScopeOption(SetupTemplateScope Scope, string Label)
+    internal sealed record ScopeOption(SetupTemplateScope Scope, string Label)
     {
         public override string ToString() => Label;
     }
 
-    private static readonly ScopeOption[] AllScopeOptions =
+    internal static readonly ScopeOption[] AllScopeOptions =
     {
         new(SetupTemplateScope.FullSetup, "Full Setup (All Sections)"),
         new(SetupTemplateScope.Source, "Source"),
@@ -179,7 +178,7 @@ internal static class TemplatePromptDialogs
         SetupTemplateService service,
         string fileName,
         Func<Task<string>> readFile,
-        Func<SetupTemplateDocument, Task> applyTemplate,
+        Func<SetupTemplateDocument, Func<Task<bool>>, Task> applyTemplate,
         bool sharedOnly = false,
         SetupTemplateScope? expectedScope = null)
     {
@@ -193,16 +192,52 @@ internal static class TemplatePromptDialogs
             {
                 throw new InvalidDataException(
                     $"Expected a {FormatScopeLabel(scope)} template. \"{document.Name}\" has scope {FormatScopeLabel(document.Scope)}. " +
-                    "Use File > Load Setup Template… to open it.");
+                    "Choose its scope in Open file into draft, or use File > Open setup file… to open it.");
             }
 
-            await applyTemplate(document);
+            await applyTemplate(document, async () => string.Equals(json, await readFile(), StringComparison.Ordinal));
         }
         catch (Exception ex)
         {
             await ShowMessageDialogAsync(
                 owner, "Open Setup Template Failed", $"Could not open \"{fileName}\"", ex.Message, isError: true);
         }
+    }
+
+    internal static async Task<SetupTemplateScope?> ChooseFileScopeAsync(Window owner, SetupTemplateScope current)
+    {
+        var dialog = new Window
+        {
+            Title = "Open file into draft", Width = 400, SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, ShowInTaskbar = false
+        };
+        var scope = new ComboBox
+        {
+            ItemsSource = AllScopeOptions, SelectedItem = AllScopeOptions.Single(o => o.Scope == current),
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        AutomationProperties.SetName(scope, "Expected file scope");
+        var cancel = new Button { Content = "Cancel", IsCancel = true };
+        var open = new Button { Content = "Choose file…", IsDefault = true };
+        cancel.Click += (_, _) => dialog.Close();
+        open.Click += (_, _) => dialog.Close(((ScopeOption)scope.SelectedItem!).Scope);
+        dialog.Content = DialogSurface(new StackPanel
+        {
+            Margin = new Thickness(16), Spacing = 12,
+            Children =
+            {
+                new TextBlock { Text = "Expected file scope", FontWeight = FontWeight.SemiBold },
+                scope,
+                new TextBlock
+                {
+                    Text = "Choose Detector for legacy JSON. Review the file before using it in the draft.",
+                    TextWrapping = TextWrapping.Wrap, FontSize = 13
+                },
+                new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+                    Spacing = 8, Children = { cancel, open } }
+            }
+        });
+        return await dialog.ShowDialog<SetupTemplateScope?>(owner);
     }
 
     public static Task<TemplateMetadataPromptResult?> ShowSaveTemplateMetadataDialogAsync(
@@ -215,9 +250,7 @@ internal static class TemplatePromptDialogs
         => ShowMetadataEditorDialogAsync(
             owner,
             title: title,
-            header: allowScopeSelection
-                ? "Save Setup Template Metadata"
-                : $"Save {FormatScopeLabel(defaultScope)} Template",
+            header: title,
             confirmButtonText: "Save",
             defaultScope: defaultScope,
             allowScopeSelection: allowScopeSelection,
@@ -240,6 +273,13 @@ internal static class TemplatePromptDialogs
             initialDescription: existing.Description,
             initialAuthor: existing.Author,
             initialTags: existing.Tags);
+
+    private static Border DialogSurface(Control content)
+    {
+        var surface = new Border { Child = content };
+        App.BindDynamicResource(surface, Border.BackgroundProperty, "AppDialogBackground");
+        return surface;
+    }
 
     private static async Task<TemplateMetadataPromptResult?> ShowMetadataEditorDialogAsync(
         Window owner,
@@ -290,11 +330,21 @@ internal static class TemplatePromptDialogs
 
         var errorText = new TextBlock
         {
-            FontSize = 11.5,
+            FontSize = 12,
+            Margin = new Thickness(18, 0, 18, 10),
             TextWrapping = TextWrapping.Wrap,
             IsVisible = false
         };
+        AutomationProperties.SetName(nameBox, "Template name (required)");
+        AutomationProperties.SetName(descriptionBox, "Description");
+        AutomationProperties.SetName(authorBox, "Author");
+        AutomationProperties.SetName(tagsBox, "Tags, separated by commas");
+        AutomationProperties.SetName(scopeCombo, "Template scope");
         App.BindDynamicResource(errorText, TextBlock.ForegroundProperty, "AppDangerTextBrush");
+        nameBox.TextChanged += (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(nameBox.Text)) errorText.IsVisible = false;
+        };
 
         TemplateMetadataPromptResult? outcome = null;
 
@@ -355,6 +405,7 @@ internal static class TemplatePromptDialogs
                 new TextBlock
                 {
                     Text = header,
+                    TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis,
                     FontSize = 14.5,
                     FontWeight = FontWeight.Bold
                 },
@@ -384,17 +435,29 @@ internal static class TemplatePromptDialogs
             });
         }
 
-        formStack.Children.Add(errorText);
-        formStack.Children.Add(new StackPanel
+        if (owner is not MainWindow)
+            formStack.Children.Add(new TextBlock
+            {
+                Text = "This writes to disk. Cancelling Setup keeps your file changes.",
+                FontSize = 12, TextWrapping = TextWrapping.Wrap
+            });
+        var actions = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right,
             Spacing = 8,
-            Margin = new Thickness(0, 6, 0, 0),
+            Margin = new Thickness(18, 0, 18, 18),
             Children = { cancelBtn, confirmBtn }
-        });
+        };
 
-        dialog.Content = formStack;
+        // Keep the decision visible even when the metadata form needs to scroll.
+        DockPanel.SetDock(actions, Dock.Bottom);
+        DockPanel.SetDock(errorText, Dock.Bottom);
+        dialog.Content = DialogSurface(new DockPanel
+        {
+            Children = { actions, errorText, new ScrollViewer { Content = formStack } }
+        });
+        WindowSettingsService.TrackWorkingArea(dialog);
         dialog.Opened += (_, _) =>
         {
             nameBox.Focus();
@@ -417,6 +480,7 @@ internal static class TemplatePromptDialogs
         };
 
         bool confirmed = false;
+        WindowSettingsService.TrackWorkingArea(dialog);
 
         var deleteBtn = new Button
         {
@@ -438,7 +502,7 @@ internal static class TemplatePromptDialogs
         };
         cancelBtn.Click += (_, _) => dialog.Close();
 
-        dialog.Content = new StackPanel
+        var deletePrompt = new StackPanel
         {
             Margin = new Thickness(18),
             Spacing = 12,
@@ -453,7 +517,7 @@ internal static class TemplatePromptDialogs
                 },
                 new TextBlock
                 {
-                    Text = $"Scope: {FormatScopeLabel(template.Scope)}\nThis permanently deletes the following file:\n{template.FilePath}",
+                    Text = $"Scope: {FormatScopeLabel(template.Scope)}\nThis permanently deletes the following file, even if you cancel Setup.\n{template.FilePath}",
                     FontSize = 12,
                     TextWrapping = TextWrapping.Wrap,
                     LineHeight = 17
@@ -467,6 +531,7 @@ internal static class TemplatePromptDialogs
                 }
             }
         };
+        dialog.Content = DialogSurface(new ScrollViewer { Content = deletePrompt });
 
         await dialog.ShowDialog(owner);
         return confirmed;
@@ -480,6 +545,7 @@ internal static class TemplatePromptDialogs
         var dialog = new Window
         {
             Title = "Resolve Custom Material Conflicts",
+            RequestedThemeVariant = owner.ActualThemeVariant,
             Width = 600,
             Height = 440,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
@@ -488,6 +554,7 @@ internal static class TemplatePromptDialogs
             MinHeight = 320
         };
 
+        WindowSettingsService.TrackWorkingArea(dialog);
         MaterialConflictResolution? choice = null;
 
         var detailsBuilder = new StringBuilder();
@@ -530,7 +597,8 @@ internal static class TemplatePromptDialogs
 
         var headerBlock = new TextBlock
         {
-            Text = $"{analysis.Conflicts.Count} custom material conflict(s) in \"{template.Name}\"",
+            Text = $"{FormatScopeLabel(template.Scope)}  ·  {analysis.Conflicts.Count} material conflict(s) in “{template.Name}”",
+            MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis,
             FontSize = 15,
             FontWeight = FontWeight.Bold,
             TextWrapping = TextWrapping.Wrap
@@ -567,7 +635,7 @@ internal static class TemplatePromptDialogs
 
         var legendBlock = new TextBlock
         {
-            Text = "Keep Existing: keeps current material definitions.  Overwrite: replaces workspace definitions with template materials.  Import Copy: adds incoming materials under new IDs and updates imported section references.",
+            Text = "Keep Existing uses local definitions. Overwrite replaces them. Import Copy creates new IDs and updates the incoming references. Review the result before applying.",
             FontSize = 11,
             Opacity = 0.8,
             TextWrapping = TextWrapping.Wrap
@@ -596,7 +664,7 @@ internal static class TemplatePromptDialogs
         grid.Children.Add(legendBlock);
         grid.Children.Add(buttonBar);
 
-        dialog.Content = grid;
+        dialog.Content = DialogSurface(grid);
         await dialog.ShowDialog(owner);
         return choice;
     }
@@ -618,6 +686,7 @@ internal static class TemplatePromptDialogs
             CanResize = false
         };
 
+        WindowSettingsService.TrackWorkingArea(dialog);
         var okBtn = new Button
         {
             Content = "OK",
@@ -638,6 +707,7 @@ internal static class TemplatePromptDialogs
         var headerBlock = new TextBlock
         {
             Text = header,
+            MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis,
             FontSize = 14.5,
             FontWeight = FontWeight.Bold,
             TextWrapping = TextWrapping.Wrap
@@ -665,68 +735,8 @@ internal static class TemplatePromptDialogs
         grid.Children.Add(sv);
         grid.Children.Add(okBtn);
 
-        dialog.Content = grid;
+        dialog.Content = DialogSurface(grid);
         await dialog.ShowDialog(owner);
-    }
-
-    public static async Task<TemplateApplyWorkflowOutcome> ApplyTemplateInteractivelyAsync(
-        Window owner,
-        MainViewModel targetViewModel,
-        SetupTemplateDocument template,
-        Func<SetupTemplateDocument, SetupTemplateApplyOptions, SetupTemplateApplyResult>? applyExecutor = null,
-        bool? commitChanges = null)
-    {
-        if (!targetViewModel.CanEditParameters)
-        {
-            await ShowMessageDialogAsync(
-                owner,
-                "Template Cannot Be Applied",
-                "Simulation is currently running",
-                "Stop or finish the active simulation/acquisition before loading or applying a setup template.",
-                isError: true);
-            return new TemplateApplyWorkflowOutcome(Cancelled: false, Succeeded: false, ApplyResult: null);
-        }
-
-        var options = new SetupTemplateApplyOptions
-        {
-            AutoNormalizeMaterials = true,
-            ValidateResult = true,
-            CommitChanges = commitChanges ?? !targetViewModel.IsWorkingCopy
-        };
-
-        var conflictAnalysis = targetViewModel.AnalyzeTemplateMaterialConflicts(template);
-        if (conflictAnalysis.HasConflicts)
-        {
-            var resolution = await ShowMaterialConflictDialogAsync(owner, template, conflictAnalysis);
-            if (resolution == null)
-                return new TemplateApplyWorkflowOutcome(Cancelled: true, Succeeded: false, ApplyResult: null);
-
-            options.ConflictResolution = resolution.Value;
-            options.MaterialMergeMode = TemplateMaterialMergeMode.MergeWithWorkspace;
-        }
-
-        SetupTemplateApplyResult result = applyExecutor != null
-            ? applyExecutor(template, options)
-            : targetViewModel.ApplySetupTemplate(template, options);
-
-        if (!result.Succeeded)
-        {
-            string details = !string.IsNullOrWhiteSpace(result.ErrorMessage)
-                ? result.ErrorMessage!
-                : result.ValidationErrors.Count > 0
-                    ? string.Join(Environment.NewLine, result.ValidationErrors)
-                    : "The template could not be applied to the current experiment setup.";
-
-            await ShowMessageDialogAsync(
-                owner,
-                "Template Apply Failed",
-                $"Could not apply \"{template.Name}\"",
-                details,
-                isError: true);
-            return new TemplateApplyWorkflowOutcome(Cancelled: false, Succeeded: false, ApplyResult: result);
-        }
-
-        return new TemplateApplyWorkflowOutcome(Cancelled: false, Succeeded: true, ApplyResult: result);
     }
 
     public static string SummarizeApplyStatus(SetupTemplateDocument template, SetupTemplateApplyResult result, bool isWorkingCopy)

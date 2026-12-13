@@ -165,7 +165,8 @@ internal static class PresetCatalogRegression
                 ReferenceEquals(containers.First(p => p.Geometry == vm.SourceGeometry), vm.ContainerPresets[0]),
             "View model must use the same effective catalogs read before construction.");
         foreach (var issue in diagnostics)
-            Require(vm.LogOutput.Contains(issue.FilePath, StringComparison.Ordinal), "Catalog diagnostic is missing from the worker log.");
+            Require(vm.WorkerLog.Records.Any(r => r.Text.Contains(issue.FilePath, StringComparison.Ordinal)),
+                "Catalog diagnostic is missing from the worker log.");
 
         var configurations = new Dictionary<string, SimulationConfig[]>();
         configurations["Defaults"] = [Snapshot(vm)];

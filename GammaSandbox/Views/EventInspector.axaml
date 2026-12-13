@@ -1,0 +1,94 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:GammaSandbox.ViewModels" xmlns:models="using:GammaSandbox.Models"
+             xmlns:views="using:GammaSandbox.Views"
+             x:Class="GammaSandbox.Views.EventInspector" x:DataType="vm:MainViewModel">
+    <UserControl.Styles>
+        <Style Selector="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="LineHeight" Value="18"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="Grid.columns TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppTextSecondary}"/>
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="MinHeight" Value="28"/>
+        </Style>
+    </UserControl.Styles>
+    <Border Background="{DynamicResource DialogSectionBackground}" BorderBrush="{DynamicResource CardBorderBrush}"
+            BorderThickness="1" CornerRadius="6" Padding="12">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="Heading" Text="{Binding EventHeading}" FontSize="16" LineHeight="22" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="Deposit" Text="{Binding EventDeposit}" IsVisible="{Binding IsSingleEvent}"
+                               Foreground="{DynamicResource AppAccentTextBrush}"/>
+                </StackPanel>
+                <Button Grid.Column="1" Content="Close" Click="OnClose" AutomationProperties.Name="Close event details" FontSize="12"/>
+            </Grid>
+
+            <StackPanel Grid.Row="1" Spacing="12" IsVisible="{Binding !IsSingleEvent}">
+                <TextBlock x:Name="Aggregate" Text="{Binding AggregateDetails}" LineHeight="22"/>
+                <Button x:Name="FirstEvent" Content="Inspect first event" IsVisible="{Binding CanNavigateEvents}"
+                        Click="OnFirstEvent" ToolTip.Tip="Select the first matching event to inspect its tracks and steps."/>
+            </StackPanel>
+
+            <Grid Grid.Row="1" RowDefinitions="Auto,Auto,2*,Auto,Auto,3*" RowSpacing="4" IsVisible="{Binding IsSingleEvent}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding TrackHeading}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Content="All events" FontSize="12" Padding="8,2" Click="OnAllEvents"/>
+                </Grid>
+                <Grid Grid.Row="1" Classes="columns" ColumnDefinitions="*,48,50,100" ColumnSpacing="6" Margin="8,0,20,0">
+                    <TextBlock Text="Particle"/>
+                    <TextBlock Grid.Column="1" Text="Track" TextAlignment="Right"/>
+                    <TextBlock Grid.Column="2" Text="Parent" TextAlignment="Right"/>
+                    <TextBlock Grid.Column="3" Text="Initial (keV)" TextAlignment="Right"/>
+                </Grid>
+                <ListBox x:Name="Tracks" Grid.Row="2" ItemsSource="{Binding SelectedTrajectoryEvent.Tracks}"
+                         SelectedItem="{Binding SelectedTrack, Mode=TwoWay}" AutomationProperties.Name="Recorded tracks"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:TrackTrajectory">
+                            <Grid ColumnDefinitions="*,48,50,100" ColumnSpacing="6" Margin="0,0,12,0">
+                                <TextBlock Text="{Binding Particle, Converter={x:Static views:EventInspector.RecordedText}}"/>
+                                <TextBlock Grid.Column="1" Text="{Binding TrackId}" TextAlignment="Right"/>
+                                <TextBlock Grid.Column="2" Text="{Binding ParentId}" TextAlignment="Right"/>
+                                <TextBlock Grid.Column="3" Text="{Binding InitialEnergyKeV}" TextAlignment="Right"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel Grid.Row="3" Margin="0,4,0,0">
+                    <TextBlock x:Name="StepsTitle" Text="{Binding StepHeading}" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="TrackState" Text="{Binding TrackNotice}" IsVisible="{Binding HasSelectedTrack}"
+                               Foreground="{DynamicResource AppAccentTextBrush}"/>
+                </StackPanel>
+                <Grid Grid.Row="4" Classes="columns" ColumnDefinitions="*,1.15*,88" ColumnSpacing="8" Margin="8,0,20,0"
+                      IsVisible="{Binding HasSelectedTrack}">
+                    <TextBlock Text="Process"/>
+                    <TextBlock Grid.Column="1" Text="Volume"/>
+                    <TextBlock Grid.Column="2" Text="Deposit (keV)" TextAlignment="Right"/>
+                </Grid>
+                <ListBox Grid.Row="5" x:Name="Steps" ItemsSource="{Binding SelectedTrack.Steps}"
+                         IsVisible="{Binding HasSelectedTrack}" AutomationProperties.Name="Recorded steps in order"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:TrajectoryStep">
+                            <Grid ColumnDefinitions="*,1.15*,88" ColumnSpacing="8" Margin="0,0,12,0">
+                                <TextBlock Text="{Binding Process, Converter={x:Static views:EventInspector.RecordedText}}"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Volume, Converter={x:Static views:EventInspector.RecordedText}}"/>
+                                <TextBlock Grid.Column="2" Text="{Binding EdepKeV}" TextAlignment="Right"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+            <TextBlock Grid.Row="2" Foreground="{DynamicResource AppTextSecondary}" FontSize="12" LineHeight="16"
+                       Text="Traces run independently of MCA histories. Step deposits can include energy outside the detector."/>
+        </Grid>
+    </Border>
+</UserControl>
