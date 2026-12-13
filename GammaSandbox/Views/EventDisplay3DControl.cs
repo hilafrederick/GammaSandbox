@@ -1002,7 +1002,7 @@ namespace GammaSandbox.Views
                     "Particle filters hide all paths in this view",
                 { ShowAllTrajectories: true } => $"Overlay · {vm.OverlaySummary}",
                 { IsSingleEvent: true } => vm.SelectedTrajectoryDisplayName,
-                _ => w < 640 ? "Ready · No recorded events" : "3D Geant4 Particle Display • Ready (No trajectories yet)"
+                _ => w < 640 ? "No recorded events" : "3D Geant4 Particle Display • No recorded events"
             };
 
             DrawText(context, status, new Point(14, 14), 12.5, isLight ? PaletteBrush(Color.Parse("#0F172A")) : Brushes.White, true);

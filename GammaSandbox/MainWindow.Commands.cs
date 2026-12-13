@@ -149,7 +149,7 @@ public partial class MainWindow
                 if (!_viewModel.EventDetailsOpen && EventDetails.IsKeyboardFocusWithin)
                     EventDetailsButton.Focus();
             }
-            if (e.PropertyName is nameof(MainViewModel.IsSimulationBusy) or nameof(MainViewModel.IsEngineInitializing)
+            if (e.PropertyName is nameof(MainViewModel.IsSimulationBusy) or nameof(MainViewModel.IsStopping) or nameof(MainViewModel.IsEngineInitializing)
                 or nameof(MainViewModel.IsEngineWarmingUp) or nameof(MainViewModel.CumulativeAcquisitionText))
                 RefreshStatus();
             if (_viewModel.IsSimulationBusy && e.PropertyName != nameof(MainViewModel.IsSimulationBusy)) return;
@@ -258,7 +258,7 @@ public partial class MainWindow
 
     private void RefreshStatus()
     {
-        EngineState.Text = _viewModel.IsEngineInitializing ? "Initializing" : _viewModel.IsEngineWarmingUp ? "Warming up" :
+        EngineState.Text = _viewModel.IsStopping ? "Stopping" : _viewModel.IsEngineInitializing ? "Initializing" : _viewModel.IsEngineWarmingUp ? "Warming up" :
             _viewModel.IsTracingTrajectories ? "Tracing" : _viewModel.IsContinuousAcquiring ? "Streaming" :
             _viewModel.IsRunning ? "Acquiring" : "Idle";
         var spectrum = _viewModel.CurrentSpectrum;

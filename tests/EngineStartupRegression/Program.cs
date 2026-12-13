@@ -17,7 +17,7 @@ using GammaSandbox.Models;
 using GammaSandbox.Services;
 using GammaSandbox.ViewModels;
 
-internal static class Program
+internal static partial class Program
 {
     private const BindingFlags PrivateInstance = BindingFlags.NonPublic | BindingFlags.Instance;
     private static readonly Type WarmupType = typeof(Geant4SimulationService).Assembly.GetType("GammaSandbox.Services.EngineWarmup")!;
@@ -29,7 +29,7 @@ internal static class Program
             await CheckCoordination();
             CheckTrajectorySelection();
             await CheckStopResponsiveness();
-            if (!args.Contains("--native-only")) CheckUiState();
+            if (!args.Contains("--native-only")) CheckUiState(args is ["--gui-stage7-1", var output] ? output : null);
             if (args.Contains("--native") || args.Contains("--native-only")) await CheckNativeWorker();
             Console.WriteLine("Engine startup regression checks passed.");
             return 0;
@@ -177,7 +177,7 @@ internal static class Program
         Console.WriteLine("Passed non-blocking start, duplicate Loaded, cancellation ordering, early foreground, and warm-up failure checks.");
     }
 
-    private static void CheckUiState()
+    private static void CheckUiState(string? output)
     {
         Exception? failure = null;
         var thread = new Thread(() =>
@@ -186,6 +186,7 @@ internal static class Program
             {
                 Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "config"));
                 AppBuilder.Configure<GammaSandbox.App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
+                if (output != null) CaptureReadiness(output);
                 CheckFirstUseMessages();
                 foreach (string mode in new[] { "IsRunning", "IsTracingTrajectories", "IsContinuousAcquiring" })
                 {
@@ -333,8 +334,11 @@ internal static class Program
                 windowVm.ClearSpectrum();
                 var bar = window.FindControl<ProgressBar>("EngineStatusProgress")!;
                 var label = window.FindControl<TextBlock>("EngineStatusText")!;
+                var title = window.FindControl<TextBlock>("PlotNoticeTitle")!;
+                var spinner = window.FindControl<Avalonia.Controls.Shapes.Path>("PlotEngineSpinner")!;
                 Invoke(windowVm, "OnWarmupStatusChanged", new EngineWarmupStatus(EngineWarmupState.Warming));
-                Require(bar.IsVisible && bar.IsIndeterminate && label.Text!.Contains("Warming up"),
+                Require(bar.IsVisible && bar.IsIndeterminate && label.Text!.Contains("Warming up") &&
+                    spinner.IsVisible && title.Text == "Preparing Geant4 engine…" && runButton.IsEnabled,
                     "Actual window does not show background warm-up");
                 var content = (Control)window.Content!;
                 content.Measure(new Size(1400, 840));
@@ -345,11 +349,16 @@ internal static class Program
                     warmupImage.Save(Path.Combine(AppContext.BaseDirectory, "warming-up.png"));
                 }
                 Invoke(windowVm, "OnWarmupStatusChanged", new EngineWarmupStatus(EngineWarmupState.Ready));
-                Require(!bar.IsVisible && !bar.IsIndeterminate && label.Text!.Contains("completed"),
+                Require(!bar.IsVisible && !bar.IsIndeterminate && label.Text!.Contains("completed") &&
+                    !spinner.IsVisible && title.Text == "Ready to acquire",
                     "Actual window did not show successful warm-up");
+                Invoke(windowVm, "OnWarmupStatusChanged", new EngineWarmupStatus(EngineWarmupState.Cancelled));
+                Require(!spinner.IsVisible && title.Text!.Contains("cancelled") && windowVm.CanRun && windowVm.CanTraceTrajectories,
+                    "Cancelled warm-up claimed readiness or disabled requests");
                 Invoke(windowVm, "OnWarmupStatusChanged", new EngineWarmupStatus(EngineWarmupState.Failed, "Expected data-table error"));
                 Dispatcher.UIThread.RunJobs();
-                Require(!bar.IsVisible && label.Text!.Contains("failed") && windowVm.WorkerLog.Records.Any(r =>
+                Require(!bar.IsVisible && !spinner.IsVisible && title.Text!.Contains("failed") &&
+                    label.Text!.Contains("failed") && windowVm.WorkerLog.Records.Any(r =>
                     r.Severity == WorkerLogSeverity.Error && r.Text.Contains("Expected data-table error")),
                     "Actual window did not show warm-up failure or its diagnostic log");
                 windowVm.IsTracingTrajectories = true;

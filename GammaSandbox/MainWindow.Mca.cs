@@ -11,6 +11,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using GammaSandbox.Models;
+using GammaSandbox.Services;
 using GammaSandbox.ViewModels;
 using GammaSandbox.Views;
 
@@ -64,7 +65,10 @@ public partial class MainWindow
                     else _wallTimer.Stop();
                     break;
                 case nameof(MainViewModel.AcquisitionState):
-                    RefreshPlotNotice();
+                case nameof(MainViewModel.WarmupState):
+                case nameof(MainViewModel.IsEngineInitializing):
+                case nameof(MainViewModel.IsStopping):
+                    RefreshWorkspaceFeedback();
                     break;
                 case nameof(MainViewModel.ShowExpectedLines):
                 case nameof(MainViewModel.ShowGaussianFits):
@@ -84,7 +88,7 @@ public partial class MainWindow
         RoiResultsScroll.SizeChanged += (_, _) => SizeTables();
         ExpectedResultsScroll.SizeChanged += (_, _) => SizeTables();
         UpdateOverlayCount();
-        RefreshPlotNotice();
+        RefreshWorkspaceFeedback();
         PlotControl.SizeChanged += (_, _) =>
         {
             if (!_closed && _plotStructureValid)
@@ -105,12 +109,44 @@ public partial class MainWindow
         CompactDisplayButton.Content = $"Overlays ({count}) ▾";
     }
 
-    private void RefreshPlotNotice()
+    private static (string? Title, string? Hint, string? Trace) EngineFeedback(MainViewModel vm)
+    {
+        if (vm.IsStopping)
+        {
+            string stopping = vm.IsTracingTrajectories ? "Stopping trace…" : "Stopping acquisition…";
+            return (stopping, null, stopping);
+        }
+        if (vm.IsEngineInitializing)
+            return ("Initializing Geant4 engine…",
+                vm.IsTracingTrajectories ? "Your trace will start automatically." : "Your acquisition will start automatically.",
+                vm.IsTracingTrajectories ? "Initializing trace…" : "Initializing MCA…");
+        return vm.WarmupState switch
+        {
+            EngineWarmupState.Warming => ("Preparing Geant4 engine…",
+                "You can request a simulation now. It will start when the engine is ready.", "Preparing Geant4…"),
+            EngineWarmupState.Ready => ("Ready to acquire", null, "Geant4 ready"),
+            EngineWarmupState.Failed => ("Engine warm-up failed",
+                "Select Run to try again. See Worker Logs for details.", "Warm-up failed · See Worker Logs"),
+            EngineWarmupState.Cancelled => ("Engine warm-up cancelled",
+                "Geant4 will initialize on your next request.", "Warm-up cancelled"),
+            _ => (null, null, null)
+        };
+    }
+
+    private void RefreshWorkspaceFeedback()
     {
         var vm = _viewModel;
+        var (title, hint, trace) = EngineFeedback(vm);
+        bool preparing = vm.IsStatusIndeterminate && !vm.IsStopping;
+        TraceEngineSpinner.IsVisible = preparing;
+        TraceEngineText.Text = trace;
+        TraceEngineText.IsVisible = trace != null;
+        TraceActionStatus.IsVisible = vm.IsTracingTrajectories && trace == null;
+
         var state = vm.AcquisitionState;
         bool blocked = state.NextAction == AcquisitionAction.Blocked;
         PlotNotice.IsVisible = !vm.HasSpectrum || blocked;
+        PlotEngineSpinner.IsVisible = !vm.HasSpectrum && !blocked && preparing;
         if (!PlotNotice.IsVisible) return;
 
         // Keep retained data inspectable even if the next request is blocked.
@@ -119,9 +155,11 @@ public partial class MainWindow
         PlotNotice.Padding = vm.HasSpectrum ? new Thickness(4, 0) : new Thickness(16, 12);
         PlotNotice.Margin = vm.HasSpectrum ? new Thickness(8, 4) : new Thickness(8, 32, 8, 8);
         PlotNoticeTitle.IsVisible = !vm.HasSpectrum;
-        PlotNoticeTitle.Text = state.BlockedReason ?? (vm.IsRunning ? "Waiting for the first committed chunk"
+        PlotNoticeTitle.Text = state.BlockedReason ?? title ?? (vm.IsRunning ? "Waiting for the first committed chunk"
             : vm.IsContinuousAcquiring ? "Waiting for the first playback batch"
             : vm.IsTracingTrajectories ? "Tracing events" : "Ready to acquire");
+        PlotEngineHint.Text = hint;
+        PlotEngineHint.IsVisible = !vm.HasSpectrum && !blocked && hint != null;
         PlotSetupNames.IsVisible = !vm.HasSpectrum;
         PlotAction.IsVisible = !vm.IsSimulationBusy;
         PlotAction.Content = blocked ? "Review settings…" : vm.RunButtonText;

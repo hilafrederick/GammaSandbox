@@ -4548,24 +4548,29 @@ namespace GammaSandbox.ViewModels
             }
         }
 
-        private bool _isEngineWarmingUp;
+        private EngineWarmupState? _warmupState;
         private bool _warmupFeedbackSuppressed;
-        public bool IsEngineWarmingUp
+        internal EngineWarmupState? WarmupState
         {
-            get => _isEngineWarmingUp;
+            get => _warmupState;
             private set
             {
-                if (SetField(ref _isEngineWarmingUp, value))
+                bool wasWarming = IsEngineWarmingUp;
+                if (SetField(ref _warmupState, value) && wasWarming != IsEngineWarmingUp)
                 {
+                    OnPropertyChanged(nameof(IsEngineWarmingUp));
                     OnPropertyChanged(nameof(IsStatusBusy));
                     OnPropertyChanged(nameof(IsStatusIndeterminate));
                 }
             }
         }
 
+        public bool IsEngineWarmingUp => WarmupState == EngineWarmupState.Warming;
         public bool IsStatusBusy => IsSimulationBusy || IsEngineWarmingUp;
         public bool IsStatusIndeterminate => IsEngineInitializing || IsEngineWarmingUp;
         public bool IsSimulationBusy => IsRunning || IsContinuousAcquiring || IsTracingTrajectories;
+        internal bool IsStopping => IsSimulationBusy && (_cts?.IsCancellationRequested == true ||
+            _continuousCts?.IsCancellationRequested == true || _trajectoryCts?.IsCancellationRequested == true);
 
         private void NotifySimulationBusyChanged()
         {
@@ -4575,7 +4580,7 @@ namespace GammaSandbox.ViewModels
                 // Queued warm-up notifications must never overwrite a user's run,
                 // including its final status after it has already completed.
                 _warmupFeedbackSuppressed = true;
-                IsEngineWarmingUp = false;
+                WarmupState = null;
             }
             OnPropertyChanged(nameof(IsSimulationBusy));
             NotifyAcquisitionState();
@@ -5138,6 +5143,7 @@ namespace GammaSandbox.ViewModels
             if (_trajectoryCts.IsCancellationRequested) return;
             StatusText = "Stopping 3D trajectory simulation...";
             _trajectoryCancellationTask = _trajectoryCts.CancelAsync();
+            OnPropertyChanged(nameof(IsStopping));
         }
 
         public SimulationConfig CreateSimulationConfig(
@@ -6020,6 +6026,7 @@ namespace GammaSandbox.ViewModels
             // CancelAsync marks the token immediately, but runs process-kill callbacks
             // off the UI thread. Do not wait for the consumer's spectrum lock here.
             _continuousCancellationTask = _continuousCts.CancelAsync();
+            OnPropertyChanged(nameof(IsStopping));
             IsContinuousInitializing = false;
             // The acquisition stays busy until both loops and finalization complete.
         }
@@ -6034,7 +6041,10 @@ namespace GammaSandbox.ViewModels
             {
                 StatusText = "Stopping simulation...";
                 if (!_cts.IsCancellationRequested)
+                {
                     _batchCancellationTask = _cts.CancelAsync();
+                    OnPropertyChanged(nameof(IsStopping));
+                }
             }
             if (IsTracingTrajectories)
             {
@@ -7159,13 +7169,13 @@ namespace GammaSandbox.ViewModels
                 }
                 if (_warmupFeedbackSuppressed) return;
 
-                IsEngineWarmingUp = status.State == EngineWarmupState.Warming;
+                WarmupState = status.State;
                 StatusText = status.State switch
                 {
                     EngineWarmupState.Warming => "Warming up Geant4 engine & physics tables in the background... You can start a simulation at any time.",
                     EngineWarmupState.Ready => "Engine warm-up completed. Ready to simulate.",
-                    EngineWarmupState.Cancelled => "Engine warm-up cancelled. Ready to simulate.",
-                    _ => "Engine warm-up failed. You can still try a simulation; see Worker Logs."
+                    EngineWarmupState.Cancelled => "Engine warm-up cancelled. Geant4 will initialize on the next request.",
+                    _ => "Engine warm-up failed. You can still try a simulation. See Worker Logs for details."
                 };
             }
             if (Dispatcher.UIThread.CheckAccess()) Apply();
@@ -7176,7 +7186,7 @@ namespace GammaSandbox.ViewModels
         {
             void Apply()
             {
-                if (!IsSimulationBusy || (IsContinuousAcquiring && !IsContinuousInitializing)) return;
+                if (!IsSimulationBusy || (initializing && IsStopping) || (IsContinuousAcquiring && !IsContinuousInitializing)) return;
                 IsEngineInitializing = initializing;
                 if (initializing) StatusText = EngineInitializationStatus;
             }
@@ -7188,8 +7198,7 @@ namespace GammaSandbox.ViewModels
         {
             Dispatcher.UIThread.Post(() =>
             {
-                if (!IsSimulationBusy || _cts?.IsCancellationRequested == true ||
-                    _continuousCts?.IsCancellationRequested == true || _trajectoryCts?.IsCancellationRequested == true) return;
+                if (!IsSimulationBusy || IsStopping) return;
                 IsEngineInitializing = false;
                 ProgressValue = IsRunning && _activeChunkHistories > 0
                     ? 100.0 * (_completedRequestHistories + _activeChunkHistories * percent / 100.0) / Math.Max(1, _requestedRunHistories)

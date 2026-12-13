@@ -176,10 +176,9 @@ public partial class MainWindow
         RoiNote.Text = compact ? "σstat covers counting only." : "σstat covers counting only. Press Enter for normalization and overlap details.";
         TraceActionStatus.MaxWidth = compact ? 160 : 360;
         Grid.SetColumnSpan(TraceCommands, wrap ? 3 : 1);
-        Grid.SetRow(TraceActionStatus, wrap ? 1 : 0);
-        Grid.SetColumn(TraceActionStatus, wrap ? 0 : 1);
-        Grid.SetRow(TrajectoryGeometryWarningBadge, wrap ? 1 : 0);
-        Grid.SetColumn(TrajectoryGeometryWarningBadge, wrap ? 0 : 1);
+        Grid.SetRow(TraceFeedback, wrap ? 1 : 0);
+        Grid.SetColumn(TraceFeedback, wrap ? 0 : 1);
+        Grid.SetColumnSpan(TraceFeedback, wrap ? 2 : 1);
         Grid.SetRow(TrajectoryStatusBadge, wrap ? 1 : 0);
         WorkspaceHost.Width = narrow ? minimumWidth : double.NaN;
         WorkspaceHost.Height = shortArea ? minimumHeight : double.NaN;

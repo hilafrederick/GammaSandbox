@@ -18,6 +18,26 @@
         WindowStartupLocation="CenterScreen">
 
     <Window.Styles>
+        <Style Selector="Path.engine-spinner">
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="Data" Value="M 8,1.5 A 6.5,6.5 0 1 1 1.5,8"/>
+            <Setter Property="Stroke" Value="{DynamicResource AppAccentTextBrush}"/>
+            <Setter Property="StrokeThickness" Value="2"/>
+            <Setter Property="StrokeLineCap" Value="Round"/>
+            <Setter Property="RenderTransform" Value="rotate(0deg)"/>
+        </Style>
+        <Style Selector="Path.engine-spinner[IsVisible=True]">
+            <Style.Animations>
+                <Animation Duration="0:0:1.2" IterationCount="INFINITE">
+                    <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0"/></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360"/></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
         <!-- Read-Only Input Styling -->
         <Style Selector="TextBox[IsReadOnly=True], TextBox:read-only">
             <Setter Property="Opacity" Value="1.0"/>
@@ -528,7 +548,13 @@
                                         BorderThickness="1" CornerRadius="8" Padding="16,12">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                                         <StackPanel Spacing="4" VerticalAlignment="Center">
-                                            <TextBlock x:Name="PlotNoticeTitle" Text="Ready to acquire" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <Grid ColumnDefinitions="Auto,*">
+                                                <Path x:Name="PlotEngineSpinner" Classes="engine-spinner" IsVisible="False"/>
+                                                <TextBlock x:Name="PlotNoticeTitle" Grid.Column="1" AutomationProperties.LiveSetting="Polite"
+                                                           FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            </Grid>
+                                            <TextBlock x:Name="PlotEngineHint" FontSize="13" Foreground="{DynamicResource AppTextSecondary}"
+                                                       TextWrapping="Wrap" IsVisible="False"/>
                                             <StackPanel x:Name="PlotSetupNames" Orientation="Horizontal" Spacing="12">
                                                 <TextBlock Text="{Binding SourceSummaryBadge}" MaxWidth="220" TextWrapping="Wrap" FontSize="13"/>
                                                 <TextBlock Text="{Binding DetectorSummaryBadge}" MaxWidth="290" TextWrapping="Wrap" FontSize="13"/>
@@ -1120,15 +1146,21 @@
                                         IsVisible="{Binding CanClearTracks}"
                                         ToolTip.Tip="Clear recorded events and keep the geometry and MCA results."/>
                             </StackPanel>
-                            <TextBlock x:Name="TraceActionStatus" Grid.Column="1" Text="{Binding StatusText}"
-                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}"
-                                       IsVisible="{Binding IsTracingTrajectories}" VerticalAlignment="Center"
-                                       HorizontalAlignment="Left" FontSize="13" Foreground="{DynamicResource AppAccentTextBrush}"/>
-                            <Button x:Name="TrajectoryGeometryWarningBadge" Grid.Column="1" Classes="warning-pill"
-                                    HorizontalAlignment="Right" IsVisible="{Binding HasGeometryWarning}"
-                                    Click="OnGeometryWarningBadgeClicked" ToolTip.Tip="{Binding GeometryWarningBannerText}">
-                                <TextBlock Text="Geometry clash" TextTrimming="CharacterEllipsis"/>
-                            </Button>
+                            <Grid x:Name="TraceFeedback" Grid.Column="1" ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                                <Path x:Name="TraceEngineSpinner" Classes="engine-spinner" IsVisible="False"/>
+                                <TextBlock x:Name="TraceEngineText" Grid.Column="1" IsVisible="False"
+                                           AutomationProperties.LiveSetting="Polite" FontSize="13" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource AppAccentTextBrush}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TraceActionStatus" Grid.Column="1" Text="{Binding StatusText}"
+                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}"
+                                           IsVisible="False" VerticalAlignment="Center"
+                                           HorizontalAlignment="Left" FontSize="13" Foreground="{DynamicResource AppAccentTextBrush}"/>
+                                <Button x:Name="TrajectoryGeometryWarningBadge" Grid.Column="2" Classes="warning-pill"
+                                        HorizontalAlignment="Right" IsVisible="{Binding HasGeometryWarning}"
+                                        Click="OnGeometryWarningBadgeClicked" ToolTip.Tip="{Binding GeometryWarningBannerText}">
+                                    <TextBlock Text="Geometry clash" TextTrimming="CharacterEllipsis"/>
+                                </Button>
+                            </Grid>
                             <Border x:Name="TrajectoryStatusBadge" Grid.Column="2" Classes="HeaderBadge status-badge" HorizontalAlignment="Right">
                                 <TextBlock x:Name="RecordedEvents" Text="{Binding TrajectorySummaryText}" FontSize="13"/>
                             </Border>
