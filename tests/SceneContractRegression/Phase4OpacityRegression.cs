@@ -160,7 +160,10 @@ internal static class Phase4OpacityRegression
         string prefsDir = Path.GetDirectoryName(prefsPath)!;
         Directory.CreateDirectory(prefsDir);
 
-        // Old schema v1 file without opacity fields defaults cleanly to 100/100 with no warning.
+        Require(ViewportPreferencesService.Load() is { ParticleTrackOpacityPercent: 75, SurfaceFillOpacityPercent: 100 },
+            "A fresh profile must start at 75% track opacity and 100% surface opacity");
+
+        // Old schema v1 files without opacity fields get the current defaults.
         File.WriteAllText(prefsPath, """
             {
               "schemaVersion": 1,
@@ -173,7 +176,7 @@ internal static class Phase4OpacityRegression
         Require(legacy.ThreeDBackend == Preferred3DBackend.Auto &&
                 legacy.TwoDBackend == Preferred2DBackend.Vector &&
                 legacy.PreferredAdapter == "Intel" &&
-                legacy.ParticleTrackOpacityPercent == 100 &&
+                legacy.ParticleTrackOpacityPercent == 75 &&
                 legacy.SurfaceFillOpacityPercent == 100 &&
                 ViewportPreferencesService.LastLoadWarning is null,
             $"Legacy preferences migration failed: {legacy}, warning={ViewportPreferencesService.LastLoadWarning}");
@@ -188,6 +191,10 @@ internal static class Phase4OpacityRegression
         Require(rawSaved.Contains("\"particleTrackOpacityPercent\": 37", StringComparison.Ordinal) &&
                 rawSaved.Contains("\"surfaceFillOpacityPercent\": 64", StringComparison.Ordinal),
             $"Serialized JSON missing expected opacity keys: {rawSaved}");
+
+        var fullOpacity = roundTrip with { ParticleTrackOpacityPercent = 100 };
+        Require(ViewportPreferencesService.Save(fullOpacity, out err) && ViewportPreferencesService.Load() == fullOpacity,
+            "An explicitly saved 100% must survive the default change");
 
         // Boundary 0/0 round-trip.
         var zero = roundTrip with { ParticleTrackOpacityPercent = 0, SurfaceFillOpacityPercent = 0 };
@@ -212,7 +219,7 @@ internal static class Phase4OpacityRegression
                 ViewportPreferencesService.LastLoadWarning is { Length: > 0 },
             $"Out-of-range clamping failed: {clamped}, warning={ViewportPreferencesService.LastLoadWarning}");
 
-        // Non-numeric / invalid values default to 100 with warning.
+        // Non-numeric values use the current defaults and warn.
         File.WriteAllText(prefsPath, """
             {
               "schemaVersion": 1,
@@ -224,7 +231,7 @@ internal static class Phase4OpacityRegression
             }
             """);
         var invalid = ViewportPreferencesService.Load();
-        Require(invalid.ParticleTrackOpacityPercent == 100 &&
+        Require(invalid.ParticleTrackOpacityPercent == 75 &&
                 invalid.SurfaceFillOpacityPercent == 100 &&
                 ViewportPreferencesService.LastLoadWarning is { Length: > 0 },
             $"Invalid opacity fallback failed: {invalid}, warning={ViewportPreferencesService.LastLoadWarning}");
@@ -272,7 +279,9 @@ internal static class Phase4OpacityRegression
         var p99 = solid99.Paint(dummyCrystal, NativeDisplayPart.Crystal)!.Value;
         var p50 = solid50.Paint(dummyCrystal, NativeDisplayPart.Crystal)!.Value;
         var p0 = solid0.Paint(dummyCrystal, NativeDisplayPart.Crystal)!.Value;
-        Require(p100.Fill.A == 255 && p99.Fill.A == 252 && p50.Fill.A == 128 && p0.Fill.A == 0,
+        var crystalTranslucentAlpha = Math.Min(palette.CrystalFillOpacity, (byte)128);
+        Require(p100.Fill.A == 255 && p99.Fill.A == (byte)Math.Round(crystalTranslucentAlpha * 0.99) &&
+                p50.Fill.A == (byte)Math.Round(crystalTranslucentAlpha * 0.50) && p0.Fill.A == 0,
             $"Unexpected SolidShaded crystal fill alphas: 100={p100.Fill.A}, 99={p99.Fill.A}, 50={p50.Fill.A}, 0={p0.Fill.A}");
         Require(p0.Edge == p100.Edge && p0.Edge.A == 225,
             $"Surface fill opacity altered contour edge: 100={p100.Edge}, 0={p0.Edge}");
@@ -544,7 +553,7 @@ internal static class Phase4OpacityRegression
             CaptureFrame(surfDir, "light-solid-fill-0");
             vm.ColorSettings.ApplyPreset(DisplayThemePreset.Geant4Classic);
 
-            // Explicit front/behind track occlusion test (solid crystal/housing occludes at 100%, exposes at 99% single-wall / 50% / 25% / 0%).
+            // Check an interior track through the crystal and its surrounding parts, starting at the first step below 100%.
             var crystalPlacement = vialScene.Placements.Single(p => p.PartId == "crystal");
             var origin = crystalPlacement.WorldBounds.CenterMm;
             var frontSeg = new Vec3D(origin.X + 120, origin.Y, origin.Z);
@@ -558,7 +567,7 @@ internal static class Phase4OpacityRegression
             vm.ShowSourcePoints = false;
             view.SetFrontView();
             view.SetGeometryStyle(NativeGeometryStyle.SolidShaded);
-            view.SetParticleTrackOpacityPercent(100);
+            view.SetParticleTrackOpacityPercent(ViewportPreferencesService.DefaultParticleTrackOpacityPercent);
             view.SetSurfaceFillOpacityPercent(100);
             var occ100 = CaptureFrame(surfDir, "occlusion-solid-fill-100");
             view.SetSurfaceFillOpacityPercent(99);
@@ -572,6 +581,8 @@ internal static class Phase4OpacityRegression
             view.SetParticleTrackOpacityPercent(0);
             view.SetSurfaceFillOpacityPercent(100);
             var base100 = CaptureFrame(surfDir, "occlusion-base-fill-100");
+            view.SetSurfaceFillOpacityPercent(99);
+            var base99 = CaptureFrame(surfDir, "occlusion-base-fill-99");
             view.SetSurfaceFillOpacityPercent(50);
             var base50 = CaptureFrame(surfDir, "occlusion-base-fill-50");
             view.SetSurfaceFillOpacityPercent(25);
@@ -583,12 +594,13 @@ internal static class Phase4OpacityRegression
             var mask = BuildInteriorTrackMask(occ0, base0);
             Require(mask.Count > 20, $"Expected interior track mask pixels > 20, got {mask.Count}");
             double maskedDiff100 = MeanAbsDiffOnMask(occ100, base100, mask);
+            double maskedDiff99 = MeanAbsDiffOnMask(occ99, base99, mask);
             double maskedDiff50 = MeanAbsDiffOnMask(occ50, base50, mask);
             double maskedDiff25 = MeanAbsDiffOnMask(occ25, base25, mask);
             double maskedDiff0 = MeanAbsDiffOnMask(occ0, base0, mask);
             Require(maskedDiff100 < 0.5, $"Opaque Solid shaded (100%) leaked occluded interior track (mask diff={maskedDiff100:F2})");
-            Require(maskedDiff50 > 2.0 && maskedDiff25 > maskedDiff50 && maskedDiff0 > maskedDiff25,
-                $"Reducing fill opacity failed to progressively expose occluded track (100%={maskedDiff100:F2}, 50%={maskedDiff50:F2}, 25%={maskedDiff25:F2}, 0%={maskedDiff0:F2})");
+            Require(maskedDiff99 > 8.0 && maskedDiff50 > maskedDiff99 && maskedDiff25 > maskedDiff50 && maskedDiff0 > maskedDiff25,
+                $"Reducing fill opacity failed to progressively expose occluded track (100%={maskedDiff100:F2}, 99%={maskedDiff99:F2}, 50%={maskedDiff50:F2}, 25%={maskedDiff25:F2}, 0%={maskedDiff0:F2})");
 
             // Also confirm the single-wall 100% -> 99% opaque-to-translucent transition directly (one crystal front wall, no housing).
             view.ShowHousing = false;
@@ -607,7 +619,7 @@ internal static class Phase4OpacityRegression
             Require(single100 < 0.5 && single99 > 0.5,
                 $"Single-wall 100%->99% transition did not switch from opaque to translucent (100%={single100:F2}, 99%={single99:F2})");
             view.ShowHousing = true;
-            Console.WriteLine($"  [occlusion] mask px={mask.Count}; multi-wall 100/50/25/0={maskedDiff100:F2}/{maskedDiff50:F2}/{maskedDiff25:F2}/{maskedDiff0:F2}; single-wall 100/99={single100:F2}/{single99:F2}");
+            Console.WriteLine($"  [occlusion] mask px={mask.Count}; multi-wall 100/99/50/25/0={maskedDiff100:F2}/{maskedDiff99:F2}/{maskedDiff50:F2}/{maskedDiff25:F2}/{maskedDiff0:F2}; single-wall 100/99={single100:F2}/{single99:F2}");
 
             // Restore real Co-60 batch for mismatched-batch test.
             // ------------------------------------------------------------------
@@ -785,6 +797,7 @@ internal static class Phase4OpacityRegression
 
             Until(() => view.IsNativeGpuVisible, "UI test GPU ready");
             Pump(100);
+            Require(view.ParticleTrackOpacityPercent == 75, "Main viewport did not load the fresh-profile track opacity");
 
             // Capture in Dark and Light application themes + verify contrast / visibility.
             foreach (var (appMode, preset, slug) in new[]
@@ -797,7 +810,7 @@ internal static class Phase4OpacityRegression
                 vm.ColorSettings.ApplyPreset(preset);
                 view.SetGeometryStyle(NativeGeometryStyle.SolidShaded);
                 view.SetSurfaceFillOpacityPercent(100);
-                view.SetParticleTrackOpacityPercent(100);
+                view.SetParticleTrackOpacityPercent(75);
                 themeFlyout.ShowAt(themeBtn);
                 tabs.SelectedIndex = 0; // Geometry
                 Pump(120);
@@ -820,9 +833,9 @@ internal static class Phase4OpacityRegression
                 // Particles tab capture.
                 tabs.SelectedIndex = 1; // Particles
                 Pump(100);
-                Require(trackRow.IsVisible && trackSlider.IsEnabled && !trackReset.IsEnabled && trackValue.Text == "100%",
+                Require(trackRow.IsVisible && trackSlider.IsEnabled && !trackReset.IsEnabled && trackValue.Text == "75%",
                     $"{slug}: Particles tab track opacity initial state wrong");
-                CapturePopup(picker, output, $"main-{slug}-particles-100.png");
+                CapturePopup(picker, output, $"main-{slug}-particles-75.png");
                 themeFlyout.Hide();
                 Pump(60);
             }
@@ -859,8 +872,12 @@ internal static class Phase4OpacityRegression
                 $"Left key failed on track slider: pct={view.ParticleTrackOpacityPercent}");
             SendKey(trackSlider, Key.End);
             Pump(40);
-            Require(view.ParticleTrackOpacityPercent == 100 && trackValue.Text == "100%" && !trackReset.IsEnabled,
+            Require(view.ParticleTrackOpacityPercent == 100 && trackValue.Text == "100%" && trackReset.IsEnabled,
                 $"End key failed on track slider: pct={view.ParticleTrackOpacityPercent}");
+            trackReset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump(40);
+            Require(view.ParticleTrackOpacityPercent == 75 && trackValue.Text == "75%" && !trackReset.IsEnabled,
+                "Reset did not restore the default 75% track opacity");
 
             // Set to 42%, switch to Geometry tab, set fill to 58%, verify Preset unchanged & idle behavior.
             trackSlider.Value = 42;
@@ -974,8 +991,8 @@ internal static class Phase4OpacityRegression
                 setup.FindControl<RadioButton>("Preview3DButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Until(() => preview3D.IsNativeGpuVisible, "Setup 3D preview GPU ready");
                 Pump(100);
-                Require(preview3D.SurfaceFillOpacityPercent == 100 && preview3D.ParticleTrackOpacityPercent == 100,
-                    "Setup 3D preview must start at 100% opacity independently of Main");
+                Require(preview3D.SurfaceFillOpacityPercent == 100,
+                    "Setup 3D preview must start at 100% surface opacity independently of Main");
                 previewFlyout.ShowAt(previewBtn);
                 Pump(100);
                 Require(previewPicker.FindControl<StackPanel>("SurfaceFillOpacityRow")!.IsVisible &&

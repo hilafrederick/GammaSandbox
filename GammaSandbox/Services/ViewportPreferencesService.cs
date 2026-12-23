@@ -35,7 +35,7 @@ public sealed record ViewportPreferences(
     Preferred3DBackend ThreeDBackend = Preferred3DBackend.Auto,
     Preferred2DBackend TwoDBackend = Preferred2DBackend.Vector,
     string PreferredAdapter = "",
-    int ParticleTrackOpacityPercent = 100,
+    int ParticleTrackOpacityPercent = ViewportPreferencesService.DefaultParticleTrackOpacityPercent,
     int SurfaceFillOpacityPercent = 100);
 
 /// <summary>
@@ -45,6 +45,7 @@ public sealed record ViewportPreferences(
 public static class ViewportPreferencesService
 {
     public const string EnvPreferencesPath = "GS_PREFERENCES_PATH";
+    internal const int DefaultParticleTrackOpacityPercent = 75;
     private const int CurrentSchemaVersion = 1;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private static readonly ViewportPreferences LaunchDefaults = new();
@@ -155,8 +156,8 @@ public static class ViewportPreferencesService
                     warnings.Add("Invalid preferredAdapter value; defaulted to System default.");
             }
 
-            int particleTrackOpacity = ReadOpacityPercent(root, "particleTrackOpacityPercent", warnings);
-            int surfaceFillOpacity = ReadOpacityPercent(root, "surfaceFillOpacityPercent", warnings);
+            int particleTrackOpacity = ReadOpacityPercent(root, "particleTrackOpacityPercent", LaunchDefaults.ParticleTrackOpacityPercent, warnings);
+            int surfaceFillOpacity = ReadOpacityPercent(root, "surfaceFillOpacityPercent", LaunchDefaults.SurfaceFillOpacityPercent, warnings);
 
             if (warnings.Count > 0)
                 LastLoadWarning = string.Join(" ", warnings);
@@ -332,10 +333,10 @@ public static class ViewportPreferencesService
         return false;
     }
 
-    private static int ReadOpacityPercent(JsonElement root, string name, List<string> warnings)
+    private static int ReadOpacityPercent(JsonElement root, string name, int defaultPercent, List<string> warnings)
     {
         if (!TryGetPropertyIgnoreCase(root, name, out var prop))
-            return 100;
+            return defaultPercent;
         if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out double raw) && double.IsFinite(raw))
         {
             int rounded = (int)Math.Round(raw);
@@ -346,8 +347,8 @@ public static class ViewportPreferencesService
             }
             return rounded;
         }
-        warnings.Add($"Invalid {name} '{DescribeElement(prop)}'; defaulted to 100%.");
-        return 100;
+        warnings.Add($"Invalid {name} '{DescribeElement(prop)}'; defaulted to {defaultPercent}%.");
+        return defaultPercent;
     }
 
     private static string DescribeElement(JsonElement element) => element.ValueKind switch

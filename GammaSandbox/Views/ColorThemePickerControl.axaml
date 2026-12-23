@@ -157,16 +157,15 @@
                                 <Grid ColumnDefinitions="*,Auto,Auto">
                                     <TextBlock Text="Particle track opacity" FontWeight="SemiBold" VerticalAlignment="Center" FontSize="12"/>
                                     <TextBlock x:Name="ParticleTrackOpacityValue" Grid.Column="1" Width="40" TextAlignment="Right"
-                                               VerticalAlignment="Center" FontSize="12" Text="100%"/>
+                                               VerticalAlignment="Center" FontSize="12"/>
                                     <Button x:Name="ParticleTrackOpacityResetButton" Grid.Column="2" Content="Reset"
                                             Padding="8,2" FontSize="11" Margin="8,0,0,0"
                                             Click="OnResetParticleTrackOpacityClicked"
-                                            AutomationProperties.Name="Reset particle track opacity"
-                                            ToolTip.Tip="Reset particle track opacity to 100%"/>
+                                            AutomationProperties.Name="Reset particle track opacity"/>
                                 </Grid>
                                 <Slider x:Name="ParticleTrackOpacitySlider" Minimum="0" Maximum="100"
                                         SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True"
-                                        Value="100" ValueChanged="OnParticleTrackOpacitySliderChanged"
+                                        ValueChanged="OnParticleTrackOpacitySliderChanged"
                                         AutomationProperties.Name="Particle track opacity"
                                         ToolTip.Tip="Scale opacity of particle track lines and selected-track outline (0%–100%)"/>
                                 <TextBlock Text="Applies to track strokes and the selected-track outline. Hit markers and emission points keep their own options."

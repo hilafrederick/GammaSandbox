@@ -9,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using GammaSandbox.Models;
 using GammaSandbox.Scene;
+using GammaSandbox.Services;
 using GammaSandbox.ViewModels;
 
 namespace GammaSandbox.Views;
@@ -36,7 +37,7 @@ public partial class EventDisplay3DControl
     private NativeGeometryGlSurface? _gpuSurface;
     private GpuOverlay? _gpuOverlay;
     private NativeGeometryStyle _geometryStyle = NativeGeometryStyle.Lit;
-    private int _particleTrackOpacityPercent = 100;
+    private int _particleTrackOpacityPercent = ViewportPreferencesService.DefaultParticleTrackOpacityPercent;
     private int _surfaceFillOpacityPercent = 100;
     private NativeGeometryScene? _gpuScene;
     private SceneAvailabilityStatus? _geometryStatus;

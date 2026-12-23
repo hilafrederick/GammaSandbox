@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using GammaSandbox.Models;
+using GammaSandbox.Services;
 using GammaSandbox.ViewModels;
 
 namespace GammaSandbox.Views;
@@ -14,6 +15,7 @@ public partial class ColorThemePickerControl : UserControl
     public ColorThemePickerControl()
     {
         InitializeComponent();
+        ToolTip.SetTip(ParticleTrackOpacityResetButton, $"Reset particle track opacity to {ViewportPreferencesService.DefaultParticleTrackOpacityPercent}%");
         foreach (var option in NativeGeometryStyles.Supported)
             GeometryStyleSelector.Items.Add(new ComboBoxItem { Content = option.Label, Tag = option.Style });
         AddSection("Dark themes");
@@ -76,6 +78,8 @@ public partial class ColorThemePickerControl : UserControl
 
     private const string SurfaceFillDefaultHint =
         "Scales surface fills while keeping outlines, selection cues, and warning edges legible.";
+    private const string SurfaceFillSolidHint =
+        "Below 100%, solid parts become translucent. Lower values reveal more of the tracks and geometry inside.";
     private const string SurfaceFillWireframeHint =
         "No fill to adjust in Wireframe mode. Switch to Lit, Scientific, or Solid shaded to change surface fill opacity.";
 
@@ -94,7 +98,7 @@ public partial class ColorThemePickerControl : UserControl
                 int trackPercent = _geometryViewport!.ParticleTrackOpacityPercent;
                 ParticleTrackOpacitySlider.Value = trackPercent;
                 ParticleTrackOpacityValue.Text = $"{trackPercent}%";
-                ParticleTrackOpacityResetButton.IsEnabled = trackPercent != 100;
+                ParticleTrackOpacityResetButton.IsEnabled = trackPercent != ViewportPreferencesService.DefaultParticleTrackOpacityPercent;
             }
             if (showSurfaceOpacity)
             {
@@ -104,7 +108,12 @@ public partial class ColorThemePickerControl : UserControl
                 SurfaceFillOpacityValue.Text = $"{fillPercent}%";
                 SurfaceFillOpacitySlider.IsEnabled = !wireframe;
                 SurfaceFillOpacityResetButton.IsEnabled = !wireframe && fillPercent != 100;
-                SurfaceFillOpacityHint.Text = wireframe ? SurfaceFillWireframeHint : SurfaceFillDefaultHint;
+                SurfaceFillOpacityHint.Text = _geometryViewport.GeometryStyle switch
+                {
+                    NativeGeometryStyle.Wireframe => SurfaceFillWireframeHint,
+                    NativeGeometryStyle.SolidShaded => SurfaceFillSolidHint,
+                    _ => SurfaceFillDefaultHint
+                };
                 string sliderTip = wireframe
                     ? SurfaceFillWireframeHint
                     : "Scale surface fill opacity for the selected 3D style (0%–100%)";
@@ -120,13 +129,13 @@ public partial class ColorThemePickerControl : UserControl
         if (_synchronizingOpacity || _geometryViewport is null) return;
         int percent = Math.Clamp((int)Math.Round(e.NewValue), 0, 100);
         ParticleTrackOpacityValue.Text = $"{percent}%";
-        ParticleTrackOpacityResetButton.IsEnabled = percent != 100;
+        ParticleTrackOpacityResetButton.IsEnabled = percent != ViewportPreferencesService.DefaultParticleTrackOpacityPercent;
         _geometryViewport.SetParticleTrackOpacityPercent(percent);
     }
 
     private void OnResetParticleTrackOpacityClicked(object? sender, RoutedEventArgs e)
     {
-        _geometryViewport?.SetParticleTrackOpacityPercent(100);
+        _geometryViewport?.SetParticleTrackOpacityPercent(ViewportPreferencesService.DefaultParticleTrackOpacityPercent);
     }
 
     private void OnSurfaceFillOpacitySliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)

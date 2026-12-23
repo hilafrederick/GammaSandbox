@@ -1,6 +1,6 @@
 # Rendering Release, Packaging & Recovery Guide
 
-This document covers the rendering pipeline, packaging, and recovery for GammaSandbox `1.0.0-alpha.7`.
+This document covers the rendering pipeline, packaging, and recovery for GammaSandbox `1.0.0-alpha.8`.
 
 ## Current Alpha Status
 
@@ -42,7 +42,7 @@ $env:GS_PREFERENCES_PATH = "$env:TEMP\GammaSandbox-RenderingPreview\viewport_pre
 
 For a fresh profile, just open the application. If a profile already saves **Compatibility** or **Classic**, open **View → Appearance → Renderer preferences**, choose **Auto** and **Vector**, save, and restart. The archived portable copy has its own `config` folder. The installer uses the current Windows user's preferences and excludes the staged `config` folder. The **2D Schematic** tab also has a per-view **Vector schematic** toggle.
 
-In **3D Events & Geometry**, click **Trace new (F5)** to record particles. A loaded native scene initially shows **Geometry only**. A successful trace with matching geometry shows **Matched to run**. **Lit**, **Scientific**, **Wireframe**, and **Solid shaded** are available in **Theme & colors → Geometry style**, **View → 3D → Geometry style**, and **Experiment Setup → Appearance** when 3D is active. **Theme & colors** also provides track and surface fill opacity. Compatibility mode keeps recorded events available in **Event details**.
+In **3D Events & Geometry**, click **Trace new (F5)** to record particles. A loaded native scene initially shows **Geometry only**. A successful trace with matching geometry shows **Matched to run**. **Lit**, **Scientific**, **Wireframe**, and **Solid shaded** are available in **Theme & colors → Geometry style**, **View → 3D → Geometry style**, and **Experiment Setup → Appearance** when 3D is active. In **Solid shaded**, reducing surface fill opacity below 100% makes solid parts translucent. Particle track opacity defaults to 75% in **Theme & colors → Particles**, and saved values take precedence. Hit markers and emission points have separate options. Compatibility mode keeps recorded events available in **Event details**.
 
 | Switch | Values | Effect |
 | --- | --- | --- |
@@ -64,9 +64,9 @@ Build-script overrides (for local packaging only):
 
 - **Product / installer identity (unchanged):**
   - `AppName`: `GammaSandbox`
-  - `AppVersion`: `1.0.0-alpha.7` (from `GammaSandbox/GammaSandbox.csproj`)
+  - `AppVersion`: `1.0.0-alpha.8` (from `GammaSandbox/GammaSandbox.csproj`)
   - `AppId`: `{{8B3F2A41-7C6B-4819-A350-FD7B2D270FE1}}`
-  - Output: `dist\GammaSandbox-v1.0.0-alpha.7-Setup.exe`
+  - Output: `dist\GammaSandbox-v1.0.0-alpha.8-Setup.exe`
 - **App payload (self-contained `win-x64` .NET 10 + Avalonia 11.3.12 + ScottPlot 5.0.47):**
   - `GammaSandbox.exe`, `GammaSandbox.dll` (verified compiled Avalonia XAML), .NET/Avalonia/SkiaSharp/ANGLE (`av_libglesv2.dll`, `SkiaSharp.dll`) libraries, English-only satellite resources.
   - `data\radionuclides.json`, `data\examples\*`, `data\presets\*`.
@@ -106,7 +106,7 @@ Build-script overrides (for local packaging only):
 
 ## Local Rollback Procedures
 
-### Pre-retirement state (current `1.0.0-alpha.7` candidate)
+### Pre-retirement state (current `1.0.0-alpha.8` candidate)
 
 1. **Switch back to Compatibility 3D (restart required) or Classic 2D (no restart):** open **View → Appearance → Renderer preferences…**, choose **Compatibility (Classic reference)** under **3D Events & Geometry**, click **Save preferences**, and restart GammaSandbox. Turn **Vector schematic** off in Main or Setup (no restart needed).
 2. **Session override:** launch with `GS_3D_BACKEND=classic` and `GS_2D_BACKEND=classic` (and optionally `GS_SCENE_PROVIDER_2D=0`, `GS_SCENE_PROVIDER_3D=0`).
