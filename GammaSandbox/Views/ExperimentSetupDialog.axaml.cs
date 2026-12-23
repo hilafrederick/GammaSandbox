@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using GammaSandbox.Models;
+using GammaSandbox.Scene;
 using GammaSandbox.ViewModels;
 using Avalonia.Platform.Storage;
 using System;
@@ -14,6 +15,9 @@ namespace GammaSandbox.Views
         private readonly MainViewModel? _liveViewModel;
         private readonly MainViewModel _workingViewModel;
         private bool _isCommitted;
+        private ViewportSceneSubscription? _draftScene2D;
+        private ViewportSceneSubscription? _draftScene3D;
+        internal SchematicMeshOverlayController DraftMeshOverlay2D { get; } = new();
 
         public bool IsCommitted => _isCommitted;
         public MainViewModel WorkingViewModel => _workingViewModel;
@@ -27,6 +31,7 @@ namespace GammaSandbox.Views
             InitializeSettingsPresentation();
             InitializeTemplateSupport();
             InitializeCustomObjectSupport();
+            InitializeScenePreview();
         }
 
         public ExperimentSetupDialog(MainViewModel viewModel, int initialTabIndex = 0)
@@ -43,11 +48,50 @@ namespace GammaSandbox.Views
             InitializeSettingsPresentation();
             InitializeTemplateSupport();
             InitializeCustomObjectSupport();
+            InitializeScenePreview();
         }
 
         public ExperimentSetupDialog(MainViewModel viewModel, SetupSection section) : this(viewModel)
         {
             SelectedSection = section;
+        }
+
+        private void InitializeScenePreview()
+        {
+            DraftSchematicMeshOverlay2D.Connect(DialogSchematicPreview, DraftMeshOverlay2D);
+            DialogSchematicPreview.ConnectVectorControls(DraftVectorSchematicToggle, DraftMeshOverlay2D);
+            DraftCompareMesh2DToggle.IsCheckedChanged += (_, _) =>
+                DraftMeshOverlay2D.SetEnabled(DraftCompareMesh2DToggle.IsChecked == true);
+            if (DraftCompareMesh2DPlaneButton.Flyout is Flyout planeFlyout)
+            {
+                planeFlyout.Opening += (_, _) =>
+                    planeFlyout.Content = SchematicMeshOverlayController.BuildPlaneEditorPanel(DraftMeshOverlay2D, planeFlyout.Hide);
+            }
+            DraftMeshOverlay2D.StateChanged += state =>
+            {
+                DraftCompareMesh2DToggle.IsChecked = state.IsEnabled;
+                string tip = !state.IsEnabled
+                    ? "Overlay off · cached native Geant4 mesh only (never launches the worker)"
+                    : state.ErrorMessage is not null
+                        ? $"Plane error: {state.ErrorMessage}"
+                        : state.SceneStatusDetail ?? state.SceneStatusLabel;
+                ToolTip.SetTip(DraftCompareMesh2DToggle, tip);
+            };
+            Closed += (_, _) =>
+            {
+                DraftSchematicMeshOverlay2D.Detach();
+                DraftMeshOverlay2D.Dispose();
+            };
+
+            _draftScene2D = ViewportSceneSubscription.Connect(this, DialogSchematicPreview, DraftScene2DBadge,
+                DraftScene2DText, _workingViewModel, SceneScopeId.ForDraft(), threeDimensional: false,
+                onUpdate: update =>
+                {
+                    DialogSchematicPreview.SetSchematicScene(update);
+                    DraftMeshOverlay2D.SetSceneUpdate(update);
+                });
+            _draftScene3D = ViewportSceneSubscription.Connect(this, Dialog3DPreview, DraftScene3DBadge,
+                DraftScene3DText, _workingViewModel, SceneScopeId.ForDraft(), threeDimensional: true);
         }
 
         public SetupSection SelectedSection

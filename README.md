@@ -184,6 +184,7 @@ Bare, the cylindrical castle, and the brick cave start at 0° detector tilt. Cou
     - **Alpha ($\alpha$)**: Amber (`#F59E0B`)
     - **Energy Deposition Hits**: Glowing interaction markers scaled by $\sqrt{E_{\text{dep}}}$.
   - **Event Scrubbing**: Overlay all recorded events or step through individual primary histories (`◀ Prev`, `Next ▶`) with optional filtering for detector-interacting events.
+- **Opt-in Vector 2D, OpenGL ES / ANGLE 3D & Native Software 3D**: See [rendering release, packaging, compatibility switches, failure matrix, and recovery](docs/rendering-release-and-recovery.md). Defaults remain Classic/Compatibility while clean-machine installer qualification and UI guard migration are pending.
 - **Live Worker Diagnostics & Logs Viewport (`Worker Logs` Tab)**:
   - Filter by operation, stream, known severity or text. The bounded view reports omissions. Clear view leaves the latest failure and saved reports intact. Check exported logs for local paths and experiment details before sharing.
 
@@ -264,7 +265,7 @@ build\build-release.bat
 ```
 The script reads the project version by default. It builds the native worker and a self-contained Windows x64 desktop app, checks compiled Avalonia XAML, stages Geant4 data, examples and presets, and creates `dist\GammaSandbox-v<version>-Setup.exe`. It removes the staging directory after compilation.
 
-The release script passes the selected CMake executable and generator to the native build. It uses MSVC `dumpbin` to stage the worker's transitive DLL imports, including required Geant4 and C++ runtimes, without bundling unused visualization plugins. Windows system DLLs remain supplied by Windows. `dotnet publish` stages the canonical radionuclide catalog.
+The release script passes the selected CMake executable and generator to the native build. It stages both `g4_worker_nai.exe` and `g4_geometry_export.exe`, uses MSVC `dumpbin` to stage their transitive DLL imports (including required Geant4 and C++ runtimes) without bundling Qt or visualization plugins, and verifies no GUI/vis DLLs leaked into `engine\`. Windows system DLLs remain supplied by Windows. `dotnet publish` stages the canonical radionuclide catalog. Set `GS_NATIVE_BUILD_DIR` to use an alternate CMake build folder, or `KEEP_STAGING=1` to retain `dist\staging` for verification. See [docs/rendering-release-and-recovery.md](docs/rendering-release-and-recovery.md).
 
 ### Keyboard Shortcuts
 | Shortcut | Action |

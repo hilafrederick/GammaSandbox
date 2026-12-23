@@ -61,7 +61,7 @@ internal static class EventInspectionRegression
             {
                 GuiBaselineCapture.ShowOffscreen(window, size);
                 Exercise(window, vm, output);
-                Console.WriteLine($"PASS events {mode} {size} · keyboard, filtered overlay, track cache, steps, cancel, MCA");
+                Console.WriteLine($"PASS events {mode} {size} · keyboard, hidden unverified overlay, raw steps, cancel, MCA");
             }
             finally
             {
@@ -207,18 +207,19 @@ internal static class EventInspectionRegression
         Check(vm.SelectedTrack == null && tracks.ItemCount == 3 && vm.EventDeposit.Contains("20.875"), "Same IDs leaked state");
         var plain = Canvas();
         object? scene = Field(view, "_cachedScene"), paths = Field(view, "_cachedTrajectories");
-        Check(scene != null && paths != null, "No rendered geometry or trajectories");
+        Check(scene != null && paths == null && vm.EventGeometryStatus.Contains("identity"),
+            "Unverified trace overlay was not suppressed");
         tracks.SelectedIndex = 0;
         var highlighted = Canvas();
-        Check(!plain.SequenceEqual(highlighted) && vm.SelectedTrack == photon, "No visible track emphasis");
+        Check(plain.SequenceEqual(highlighted) && vm.SelectedTrack == photon, "Raw selection drew an unverified track");
         Capture("photon");
         var text = steps.GetVisualDescendants().OfType<TextBlock>().Select(b => b.Text).ToList();
         Check(text.Contains("compt") && text.Contains("Crystal") && text.Contains("12.75") && text.Contains("—"),
             "Missing step data " + string.Join("/", text));
         Check(tracks.ContainerFromIndex(0)!.Focus(), "Cannot focus track");
         Press(window, Key.Down);
-        Check(vm.SelectedTrack == electron && steps.ItemCount == 4 && vm.TrackNotice == "Highlighted" &&
-            !Canvas().SequenceEqual(highlighted), "Keyboard track switch");
+        Check(vm.SelectedTrack == electron && steps.ItemCount == 4 && vm.TrackNotice == "Selected for inspection" &&
+            Canvas().SequenceEqual(highlighted), "Keyboard track switch rendered an unverified track");
         Capture("electron");
         Check(particles.Focus(), "Cannot focus particle filters");
         Press(window, Key.Space);
@@ -238,7 +239,7 @@ internal static class EventInspectionRegression
             "Selection or particles rebuilt caches or changed event counts");
         Click(Command("Reset filters"));
         Check(!vm.AllParticlesHidden && vm.ShowElectrons && vm.ShowHits && vm.ShowSourcePoints &&
-            vm.TrackNotice == "Highlighted" && !vm.ShowShieldEnclosure, "Lost selection or wrong reset scope");
+            vm.TrackNotice == "Selected for inspection" && !vm.ShowShieldEnclosure, "Lost selection or wrong reset scope");
         typeof(EventDisplay3DControl).GetMethod("ToggleFilter", BindingFlags.NonPublic | BindingFlags.Instance)!
             .Invoke(view, [1]);
         Check(!vm.ShowElectrons && vm.TrackNotice.Contains("Hidden"), "Clickable legend failed to update track visibility");
@@ -377,6 +378,13 @@ internal static class EventInspectionRegression
                 vm.RawTrajectories.Select(e => e.EventId).Distinct().Count() == 16 && vm.SelectedTrack == track, "Native append");
             var appended = vm.RawTrajectories.ToArray();
             vm.HistoriesToTrace = 2_000;
+            var completedBatches = vm.RecordedEvents;
+            Click(window.FindControl<Button>("AppendTracksButton")!);
+            Check(vm.IsTracingTrajectories, "Append did not start");
+            Click(window.FindControl<Button>("StopTrajectoryButton")!);
+            Finish("cancel append");
+            Check(ReferenceEquals(completedBatches, vm.RecordedEvents) && vm.SelectedTrack == track &&
+                vm.StatusText.Contains("stopped"), "Stop during Append lost the completed snapshot or selection");
             Click(trace);
             Respond(window, true);
             Check(vm.IsTracingTrajectories, "Replacement did not start");
@@ -404,7 +412,7 @@ internal static class EventInspectionRegression
                 vm.AcquisitionState.NextTargetHistories == target + 7_000,
                 "Resume lost the target or recorded events");
             Capture("finished");
-            Console.WriteLine($"PASS native routed F5, 8 events + 8 appended, cancelled replacement, 5 fresh, MCA bins and checkpoint unchanged at 10,000, resumed to {target:N0}.");
+            Console.WriteLine($"PASS native routed F5, 8 events + 8 appended, cancelled append and replacement, 5 fresh, MCA bins and checkpoint unchanged at 10,000, resumed to {target:N0}.");
         }
         finally { window.Close(); }
 

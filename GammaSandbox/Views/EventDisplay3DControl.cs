@@ -84,11 +84,13 @@ namespace GammaSandbox.Views
                 _viewModel.TrajectoriesChanged += OnViewModelTrajectoriesChanged;
             }
             _geometryDirty = true;
-            InvalidateVisual();
+            InvalidateViewportFrame();
+            AttachGpuViewport();
         }
 
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
         {
+            DetachGpuViewport();
             base.OnDetachedFromVisualTree(e);
             if (_viewModel != null)
             {
@@ -115,8 +117,10 @@ namespace GammaSandbox.Views
             }
             _geometryDirty = true;
             _cachedTrajectories = null;
+            _gpuTrajectories = null;
+            RefreshEventViewportStatus();
             if(_viewModel != null) { _framedPresetId=_viewModel.SelectedDetectorPresetId; if(_viewModel.SelectedDetectorPresetId is not ("nai-3x3" or "hpge-bulletized")) ResetView(); }
-            InvalidateVisual();
+            InvalidateViewportFrame();
         }
 
         private void OnViewModelGeometryChanged()
@@ -127,16 +131,19 @@ namespace GammaSandbox.Views
                 if(_viewModel != null && _framedPresetId != _viewModel.SelectedDetectorPresetId) {
                     _framedPresetId=_viewModel.SelectedDetectorPresetId; ResetView();
                 }
-                InvalidateVisual();
+                InvalidateViewportFrame();
             });
         }
 
         private void OnViewModelTrajectoriesChanged()
         {
-            // EnsureTrajectoryScene checks the data snapshot when drawing. A
-            // visibility or highlight change only needs new frame options.
-            if (Dispatcher.UIThread.CheckAccess()) InvalidateVisual();
-            else Dispatcher.UIThread.Post(InvalidateVisual);
+            void Update()
+            {
+                if (_viewModel?.RecordedEvents.CacheKey != _gpuTrajectories?.EventKey) _gpuTrajectories = null;
+                if (!IsPureGeometryPreview) InvalidateViewportFrame();
+            }
+            if (Dispatcher.UIThread.CheckAccess()) Update();
+            else Dispatcher.UIThread.Post(Update);
         }
 
         #region Camera Navigation Presets
@@ -150,7 +157,7 @@ namespace GammaSandbox.Views
         public void ToggleProjection()
         {
             IsOrthographic = !IsOrthographic;
-            InvalidateVisual();
+            InvalidateViewportFrame();
         }
 
         public void ResetView()
@@ -184,7 +191,7 @@ namespace GammaSandbox.Views
                 }
             }
             _panOffset = Vector3.Zero;
-            InvalidateVisual();
+            InvalidateViewportFrame();
         }
 
         public void SetTopView()
@@ -192,7 +199,7 @@ namespace GammaSandbox.Views
             _pitch = MathF.PI / 2;
             _yaw = (float)Math.PI;
             _panOffset = Vector3.Zero;
-            InvalidateVisual();
+            InvalidateViewportFrame();
         }
 
         public void SetBottomView()
@@ -200,7 +207,7 @@ namespace GammaSandbox.Views
             _pitch = -MathF.PI / 2;
             _yaw = MathF.PI;
             _panOffset = Vector3.Zero;
-            InvalidateVisual();
+            InvalidateViewportFrame();
         }
 
         public void SetSideView()
@@ -208,7 +215,7 @@ namespace GammaSandbox.Views
             _pitch = 0.0f;
             _yaw = (float)(0.5 * Math.PI);
             _panOffset = Vector3.Zero;
-            InvalidateVisual();
+            InvalidateViewportFrame();
         }
 
         public void SetFrontView()
@@ -216,7 +223,7 @@ namespace GammaSandbox.Views
             _pitch = 0.0f;
             _yaw = (float)Math.PI;
             _panOffset = Vector3.Zero;
-            InvalidateVisual();
+            InvalidateViewportFrame();
         }
 
         #endregion
@@ -226,6 +233,9 @@ namespace GammaSandbox.Views
         protected override void OnPointerPressed(PointerPressedEventArgs e)
         {
             base.OnPointerPressed(e);
+            // A child control needs its own release to finish a click.
+            if (!ReferenceEquals(e.Source, this)) return;
+
             var prop = e.GetCurrentPoint(this).Properties;
             _lastPointerPos = e.GetPosition(this);
 
@@ -266,12 +276,12 @@ namespace GammaSandbox.Views
             {
                 _yaw += (float)(dx * 0.012);
                 _pitch = MathF.IEEERemainder(_pitch + (float)(dy * 0.012), 2 * MathF.PI);
-                InvalidateVisual();
+                InvalidateViewportFrame();
             }
             else if (_isPanning)
             {
                 PanCamera(dx, dy, Bounds.Height);
-                InvalidateVisual();
+                InvalidateViewportFrame();
             }
             else
             {
@@ -289,6 +299,8 @@ namespace GammaSandbox.Views
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
         {
             base.OnPointerReleased(e);
+            if (!ReferenceEquals(e.Pointer.Captured, this)) return;
+
             _isOrbiting = false;
             _isPanning = false;
             e.Pointer.Capture(null);
@@ -308,38 +320,22 @@ namespace GammaSandbox.Views
         public void ZoomByWheelSteps(double deltaY)
         {
             if (!double.IsFinite(deltaY) || Math.Abs(deltaY) < 1e-6) return;
-            float zoomFactor = deltaY > 0
-                ? MathF.Pow(0.88f, (float)deltaY)
-                : MathF.Pow(1.14f, (float)(-deltaY));
-            _cameraDistance = Math.Clamp(_cameraDistance * zoomFactor, 30.0f, GetMaxCameraDistance());
-            InvalidateVisual();
+            _cameraDistance = ViewportCamera.Zoom(_cameraDistance, deltaY, GetMaxCameraDistance());
+            InvalidateViewportFrame();
         }
 
         protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
         {
             base.OnPointerWheelChanged(e);
-            ZoomByWheelSteps(e.Delta.Y);
-        }
+            if (!ReferenceEquals(e.Source, this)) return;
 
-        // Analytic orthonormal frame stays defined at both poles and through full
-        // orbits. Crossing the look direction with world Z is singular at a pole.
-        private (Vector3 Back, Vector3 Right, Vector3 Up) GetCameraBasis()
-        {
-            float sy = MathF.Sin(_yaw), cy = MathF.Cos(_yaw);
-            float sp = MathF.Sin(_pitch), cp = MathF.Cos(_pitch);
-            if (MathF.Abs(cp) < 1e-6f) cp = 0; // Exact axial presets.
-            return (new Vector3(cp * sy, cp * cy, sp),
-                new Vector3(-cy, sy, 0), new Vector3(-sp * sy, -sp * cy, cp));
+            ZoomByWheelSteps(e.Delta.Y);
         }
 
         private void PanCamera(double dx, double dy, double viewportHeight)
         {
-            var basis = GetCameraBasis();
-            float mmPerPixel = 2 * _cameraDistance * MathF.Tan(22 * MathF.PI / 180)
-                / (float)Math.Max(1, viewportHeight);
             // Moving the target opposite the drag moves geometry with the pointer.
-            _panOffset += basis.Right * (float)(-dx * mmPerPixel)
-                + basis.Up * (float)(dy * mmPerPixel);
+            _panOffset += ViewportCamera.Pan(_yaw, _pitch, _cameraDistance, dx, dy, viewportHeight);
         }
 
         protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
@@ -354,7 +350,7 @@ namespace GammaSandbox.Views
             double cardWidth = 225;
             double cardHeight = 176;
             double cardX = width - cardWidth - 14;
-            double cardY = 14;
+            double cardY = ParticleLegendTop;
 
             if (cardX < 260) return null; // Card is hidden on very narrow viewport
 
@@ -529,33 +525,14 @@ namespace GammaSandbox.Views
         private CameraProjection BuildCameraForScene(double width, double height, float zCenter, float farPlane)
         {
             Vector3 target = new Vector3(0.0f, 0.0f, zCenter) + _panOffset;
-
-            var basis = GetCameraBasis();
-            Vector3 cameraPos = target + basis.Back * _cameraDistance;
-            var viewMatrix = Matrix4x4.CreateLookAt(cameraPos, target, basis.Up);
-            float fov = (float)(44.0 * Math.PI / 180.0);
-            float aspect = (float)(width / Math.Max(1.0, height));
-            float nearPlane = Math.Max(1.0f, _cameraDistance * 0.002f);
-            Matrix4x4 projMatrix;
-            if (IsOrthographic)
-            {
-                // Orthographic elevation / CAD parallel projection matching visible field of view at target distance
-                float orthoHeight = (float)(2.0 * Math.Tan(fov / 2.0) * _cameraDistance);
-                float orthoWidth = orthoHeight * aspect;
-                projMatrix = Matrix4x4.CreateOrthographic(orthoWidth, orthoHeight, nearPlane, farPlane);
-            }
-            else
-            {
-                projMatrix = Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, nearPlane, farPlane);
-            }
-
+            var camera = ViewportCamera.Build(_yaw, _pitch, target, _cameraDistance, IsOrthographic, width, height, farPlane);
             return new CameraProjection
             {
-                ViewProj = viewMatrix * projMatrix,
-                ViewMatrix = viewMatrix,
+                ViewProj = camera.ViewProjection,
+                ViewMatrix = camera.View,
                 Width = width,
                 Height = height,
-                CameraPos = cameraPos,
+                CameraPos = camera.Eye,
                 CameraTarget = target
             };
         }
@@ -583,10 +560,12 @@ namespace GammaSandbox.Views
             // 1. Canvas background
             var bgBrush = PaletteBrush(vm?.ColorSettings?.BackgroundColor ?? Color.Parse(EventDisplayColorSettings.DefaultBackgroundHex));
             context.FillRectangle(bgBrush, new Rect(0, 0, w, h));
+            if (RenderGpuViewport()) return;
+            if (RenderNativeSoftware3D(context, w, h)) return;
 
             // 2. Ensure cached static world-space geometry, trajectories & build camera projection
             var scene = EnsureStaticScene(vm);
-            var trajScene = IsPureGeometryPreview ? null : EnsureTrajectoryScene(vm);
+            var trajScene = vm?.ClassicOverlay.CanRenderAnyEvents == true ? EnsureTrajectoryScene(vm) : null;
             float farPlane = GetEffectiveFarPlaneDistanceForRadius(scene.EffectiveSceneRadiusMm);
             var cam = BuildCameraForScene(w, h, scene.ZCenter, farPlane);
 
@@ -607,202 +586,19 @@ namespace GammaSandbox.Views
         #region Custom Environment Objects (Stage 5)
 
         internal static bool HasEnabledCustomObjects(MainViewModel? vm)
-            => vm?.EnvironmentCustomObjects != null && vm.EnvironmentCustomObjects.Any(o => o != null && o.IsEnabled);
+            => Scene.CustomObjectGeometry.HasEnabledObjects(vm?.EnvironmentCustomObjects);
 
         /// <summary>
-        /// Single shared local-to-world matrix helper matching Stage 3/4 canonical transform:
-        /// intrinsic Euler Z-Y-X rotation R = Rz(RotZDeg) * Ry(RotYDeg) * Rx(RotXDeg), then translation (XMm, YMm, ZMm).
+        /// Thin forwarding helper to Scene.CustomObjectGeometry.BuildTransformMatrix while callers and tests migrate.
         /// </summary>
         internal static Matrix4x4 BuildCustomObjectTransformMatrix(EnvironmentCustomObject obj)
-        {
-            var r = EnvironmentObjectGeometry.Mat3.FromIntrinsicZYXDeg(obj.RotXDeg, obj.RotYDeg, obj.RotZDeg);
-            return new Matrix4x4(
-                (float)r.M00, (float)r.M10, (float)r.M20, 0.0f,
-                (float)r.M01, (float)r.M11, (float)r.M21, 0.0f,
-                (float)r.M02, (float)r.M12, (float)r.M22, 0.0f,
-                (float)obj.XMm, (float)obj.YMm, (float)obj.ZMm, 1.0f);
-        }
+            => Scene.CustomObjectGeometry.BuildTransformMatrix(obj);
 
         internal static bool HasRenderableShape(EnvironmentCustomObject? obj, out string normalizedShape)
-        {
-            normalizedShape = string.Empty;
-            if (obj == null) return false;
-            if (!double.IsFinite(obj.XMm) || !double.IsFinite(obj.YMm) || !double.IsFinite(obj.ZMm) ||
-                !double.IsFinite(obj.RotXDeg) || !double.IsFinite(obj.RotYDeg) || !double.IsFinite(obj.RotZDeg) ||
-                !double.IsFinite(obj.StartPhiDeg) || !double.IsFinite(obj.DeltaPhiDeg) ||
-                obj.DeltaPhiDeg <= 0.0 || obj.DeltaPhiDeg > 360.0)
-            {
-                return false;
-            }
-
-            normalizedShape = EnvironmentObjectShapes.Normalize(obj.Shape);
-            switch (normalizedShape)
-            {
-                case EnvironmentObjectShapes.Cylinder:
-                    return double.IsFinite(obj.RadiusMm) && obj.RadiusMm > 0.0 &&
-                           double.IsFinite(obj.HeightMm) && obj.HeightMm > 0.0;
-                case EnvironmentObjectShapes.Tube:
-                    return double.IsFinite(obj.InnerRadiusMm) && obj.InnerRadiusMm >= 0.0 &&
-                           double.IsFinite(obj.OuterRadiusMm) && obj.OuterRadiusMm > obj.InnerRadiusMm &&
-                           double.IsFinite(obj.HeightMm) && obj.HeightMm > 0.0;
-                case EnvironmentObjectShapes.Cone:
-                    return double.IsFinite(obj.InnerRadiusBottomMm) && obj.InnerRadiusBottomMm >= 0.0 &&
-                           double.IsFinite(obj.OuterRadiusBottomMm) && obj.OuterRadiusBottomMm >= 0.0 &&
-                           double.IsFinite(obj.InnerRadiusTopMm) && obj.InnerRadiusTopMm >= 0.0 &&
-                           double.IsFinite(obj.OuterRadiusTopMm) && obj.OuterRadiusTopMm >= 0.0 &&
-                           double.IsFinite(obj.HeightMm) && obj.HeightMm > 0.0 &&
-                           (obj.OuterRadiusBottomMm > 0.0 || obj.OuterRadiusTopMm > 0.0) &&
-                           (obj.OuterRadiusBottomMm == 0.0 ? obj.InnerRadiusBottomMm == 0.0 : obj.InnerRadiusBottomMm < obj.OuterRadiusBottomMm) &&
-                           (obj.OuterRadiusTopMm == 0.0 ? obj.InnerRadiusTopMm == 0.0 : obj.InnerRadiusTopMm < obj.OuterRadiusTopMm);
-                case EnvironmentObjectShapes.Sphere:
-                    var (sIn, sOut) = obj.ResolveEffectiveSphereRadii();
-                    return double.IsFinite(sIn) && sIn >= 0.0 && double.IsFinite(sOut) && sOut > sIn;
-                case EnvironmentObjectShapes.Box:
-                    return double.IsFinite(obj.SizeXMm) && obj.SizeXMm > 0.0 &&
-                           double.IsFinite(obj.SizeYMm) && obj.SizeYMm > 0.0 &&
-                           double.IsFinite(obj.SizeZMm) && obj.SizeZMm > 0.0;
-                case EnvironmentObjectShapes.HollowBox:
-                    double minHalf = 0.5 * Math.Min(obj.OuterSizeXMm, Math.Min(obj.OuterSizeYMm, obj.OuterSizeZMm));
-                    return double.IsFinite(obj.OuterSizeXMm) && obj.OuterSizeXMm > 0.0 &&
-                           double.IsFinite(obj.OuterSizeYMm) && obj.OuterSizeYMm > 0.0 &&
-                           double.IsFinite(obj.OuterSizeZMm) && obj.OuterSizeZMm > 0.0 &&
-                           double.IsFinite(obj.WallThicknessMm) && obj.WallThicknessMm > 0.0 &&
-                           obj.WallThicknessMm < minHalf &&
-                           EnvironmentObjectOpenEnds.IsKnown(obj.OpenEnds);
-                default:
-                    return false;
-            }
-        }
-
-        private static (double MinP, double MaxP) ComputePhiArcProjectionRange(double ax, double ay, double startPhiDeg, double deltaPhiDeg)
-        {
-            double rho = Math.Sqrt(ax * ax + ay * ay);
-            if (rho <= 1e-12) return (0.0, 0.0);
-            if (deltaPhiDeg >= 360.0 - 1e-6) return (-rho, rho);
-
-            const double DegToRad = Math.PI / 180.0;
-            const double TwoPi = 2.0 * Math.PI;
-            double s = startPhiDeg * DegToRad;
-            double d = deltaPhiDeg * DegToRad;
-            double e = s + d;
-
-            double Eval(double phi) => ax * Math.Cos(phi) + ay * Math.Sin(phi);
-            double minVal = Math.Min(Eval(s), Eval(e));
-            double maxVal = Math.Max(Eval(s), Eval(e));
-
-            void CheckCritical(double phiCrit)
-            {
-                double k = Math.Ceiling((s - phiCrit) / TwoPi);
-                double cand = phiCrit + k * TwoPi;
-                if (cand >= s - 1e-12 && cand <= e + 1e-12)
-                {
-                    double v = Eval(cand);
-                    if (v < minVal) minVal = v;
-                    if (v > maxVal) maxVal = v;
-                }
-            }
-
-            double phiPos = Math.Atan2(ay, ax);
-            CheckCritical(phiPos);
-            CheckCritical(phiPos + Math.PI);
-            return (minVal, maxVal);
-        }
-
-        private static (double MinV, double MaxV) ComputeAnnularDiskAxisRange(
-            double ax, double ay, double rIn, double rOut, double startPhiDeg, double deltaPhiDeg)
-        {
-            var (minP, maxP) = ComputePhiArcProjectionRange(ax, ay, startPhiDeg, deltaPhiDeg);
-            double v0 = rIn * minP;
-            double v1 = rIn * maxP;
-            double v2 = rOut * minP;
-            double v3 = rOut * maxP;
-            return (Math.Min(Math.Min(v0, v1), Math.Min(v2, v3)),
-                    Math.Max(Math.Max(v0, v1), Math.Max(v2, v3)));
-        }
-
-        private static (double MinV, double MaxV) ComputeConicalSectorAxisRange(
-            double ax, double ay, double az,
-            double rInBot, double rOutBot, double rInTop, double rOutTop,
-            double halfH, double startPhiDeg, double deltaPhiDeg)
-        {
-            var (bMin, bMax) = ComputeAnnularDiskAxisRange(ax, ay, rInBot, rOutBot, startPhiDeg, deltaPhiDeg);
-            var (tMin, tMax) = ComputeAnnularDiskAxisRange(ax, ay, rInTop, rOutTop, startPhiDeg, deltaPhiDeg);
-            double zBotOff = -halfH * az;
-            double zTopOff = +halfH * az;
-            return (Math.Min(bMin + zBotOff, tMin + zTopOff),
-                    Math.Max(bMax + zBotOff, tMax + zTopOff));
-        }
-
-        private static (double MinV, double MaxV) ComputeSphereSectorAxisRange(
-            double ax, double ay, double az,
-            double rIn, double rOut, double startPhiDeg, double deltaPhiDeg)
-        {
-            if (deltaPhiDeg >= 360.0 - 1e-6)
-                return (-rOut, rOut);
-
-            var (minP, maxP) = ComputePhiArcProjectionRange(ax, ay, startPhiDeg, deltaPhiDeg);
-            double absAz = Math.Abs(az);
-            double qMax = maxP >= 0.0 ? Math.Sqrt(maxP * maxP + az * az) : absAz;
-            double qMin = minP <= 0.0 ? -Math.Sqrt(minP * minP + az * az) : -absAz;
-            double v0 = rIn * qMin;
-            double v1 = rIn * qMax;
-            double v2 = rOut * qMin;
-            double v3 = rOut * qMax;
-            return (Math.Min(Math.Min(v0, v1), Math.Min(v2, v3)),
-                    Math.Max(Math.Max(v0, v1), Math.Max(v2, v3)));
-        }
+            => Scene.CustomObjectGeometry.HasRenderableShape(obj, out normalizedShape);
 
         internal static bool TryComputeCustomObjectWorldAabb(EnvironmentCustomObject? obj, out Vector3 min, out Vector3 max)
-        {
-            min = Vector3.Zero;
-            max = Vector3.Zero;
-            if (!HasRenderableShape(obj, out string shape)) return false;
-
-            var r = EnvironmentObjectGeometry.Mat3.FromIntrinsicZYXDeg(obj!.RotXDeg, obj.RotYDeg, obj.RotZDeg);
-
-            (double MinV, double MaxV) AxisRange(double ax, double ay, double az)
-            {
-                switch (shape)
-                {
-                    case EnvironmentObjectShapes.Cylinder:
-                        return ComputeConicalSectorAxisRange(ax, ay, az,
-                            0.0, obj.RadiusMm, 0.0, obj.RadiusMm,
-                            0.5 * obj.HeightMm, obj.StartPhiDeg, obj.DeltaPhiDeg);
-                    case EnvironmentObjectShapes.Tube:
-                        return ComputeConicalSectorAxisRange(ax, ay, az,
-                            obj.InnerRadiusMm, obj.OuterRadiusMm, obj.InnerRadiusMm, obj.OuterRadiusMm,
-                            0.5 * obj.HeightMm, obj.StartPhiDeg, obj.DeltaPhiDeg);
-                    case EnvironmentObjectShapes.Cone:
-                        return ComputeConicalSectorAxisRange(ax, ay, az,
-                            obj.InnerRadiusBottomMm, obj.OuterRadiusBottomMm,
-                            obj.InnerRadiusTopMm, obj.OuterRadiusTopMm,
-                            0.5 * obj.HeightMm, obj.StartPhiDeg, obj.DeltaPhiDeg);
-                    case EnvironmentObjectShapes.Sphere:
-                        var (sIn, sOut) = obj.ResolveEffectiveSphereRadii();
-                        return ComputeSphereSectorAxisRange(ax, ay, az, sIn, sOut, obj.StartPhiDeg, obj.DeltaPhiDeg);
-                    case EnvironmentObjectShapes.Box:
-                    {
-                        double delta = 0.5 * (Math.Abs(ax) * obj.SizeXMm + Math.Abs(ay) * obj.SizeYMm + Math.Abs(az) * obj.SizeZMm);
-                        return (-delta, delta);
-                    }
-                    case EnvironmentObjectShapes.HollowBox:
-                    {
-                        double delta = 0.5 * (Math.Abs(ax) * obj.OuterSizeXMm + Math.Abs(ay) * obj.OuterSizeYMm + Math.Abs(az) * obj.OuterSizeZMm);
-                        return (-delta, delta);
-                    }
-                    default:
-                        return (0.0, 0.0);
-                }
-            }
-
-            var (rxMin, rxMax) = AxisRange(r.M00, r.M01, r.M02);
-            var (ryMin, ryMax) = AxisRange(r.M10, r.M11, r.M12);
-            var (rzMin, rzMax) = AxisRange(r.M20, r.M21, r.M22);
-
-            min = new Vector3((float)(obj.XMm + rxMin), (float)(obj.YMm + ryMin), (float)(obj.ZMm + rzMin));
-            max = new Vector3((float)(obj.XMm + rxMax), (float)(obj.YMm + ryMax), (float)(obj.ZMm + rzMax));
-            return true;
-        }
+            => Scene.CustomObjectGeometry.TryComputeWorldAabb(obj, out min, out max);
 
         internal static Color ResolveCustomObjectBaseColor(EnvironmentCustomObject obj)
         {
@@ -811,19 +607,8 @@ namespace GammaSandbox.Views
                 return parsed;
             }
 
-            string mat = (obj.MaterialId ?? string.Empty).ToUpperInvariant();
-            if (mat.Contains("CU") || mat.Contains("COPPER")) return Color.Parse("#D97706");
-            if (mat.Contains("SN") || mat.Contains("TIN")) return Color.Parse("#CBD5E1");
-            if (mat.Contains("PB") || mat.Contains("LEAD") || mat.Contains("BI")) return Color.Parse("#475569");
-            if (mat.Contains("W") || mat.Contains("TUNGSTEN")) return Color.Parse("#52525B");
-            if (mat.Contains("AL") || mat.Contains("ALUMIN")) return Color.Parse("#94A3B8");
-            if (mat.Contains("STEEL") || mat.Contains("FE") || mat.Contains("IRON")) return Color.Parse("#64748B");
-            if (mat.Contains("AU") || mat.Contains("GOLD") || mat.Contains("BRASS")) return Color.Parse("#CA8A04");
-            if (mat.Contains("POLY") || mat.Contains("PLEXI") || mat.Contains("ACRYL") || mat.Contains("TEFLON") ||
-                mat.Contains("WATER") || mat.Contains("MYLAR") || mat.Contains("KAPTON"))
-                return Color.Parse("#38BDF8");
-            if (mat.Contains("CONCRETE")) return Color.Parse("#78716C");
-            return Color.Parse("#64748B");
+            var argb = Scene.CustomObjectGeometry.ResolveBaseColorArgb(obj.ColorHex, obj.MaterialId);
+            return Color.FromArgb(argb.A, argb.R, argb.G, argb.B);
         }
 
         #endregion
@@ -997,15 +782,17 @@ namespace GammaSandbox.Views
             string status = vm switch
             {
                 { HasTrajectories: true, CanNavigateEvents: false } => "No matching events · Reset filters to show all",
+                { HasTrajectories: true, EventViewportSelectionEligible: false } => "Tracks hidden · geometry unverified",
                 { HasTrajectories: true, AllParticlesHidden: true } => "All particle types hidden · Reset filters",
-                { HasTrajectories: true } when _cachedTrajectories?.PathsHidden(vm) == true =>
+                { HasTrajectories: true } when !(_gpuVisible || _software3DVisible) && _cachedTrajectories?.PathsHidden(vm) == true =>
                     "Particle filters hide all paths in this view",
                 { ShowAllTrajectories: true } => $"Overlay · {vm.OverlaySummary}",
                 { IsSingleEvent: true } => vm.SelectedTrajectoryDisplayName,
                 _ => w < 640 ? "No recorded events" : "3D Geant4 Particle Display • No recorded events"
             };
 
-            DrawText(context, status, new Point(14, 14), 12.5, isLight ? PaletteBrush(Color.Parse("#0F172A")) : Brushes.White, true);
+            double statusOffset = (_gpuVisible || _software3DVisible) ? 26 : 0;
+            DrawText(context, status, new Point(14, 14 + statusOffset), 12.5, isLight ? PaletteBrush(Color.Parse("#0F172A")) : Brushes.White, true);
 
             // Camera View Readout
             int yawDeg = (int)Math.Round(_yaw * 180.0 / Math.PI) % 360;
@@ -1015,7 +802,7 @@ namespace GammaSandbox.Views
             string camText = w < 680
                 ? $"Orbit: {yawDeg}° / {pitchDeg}° · {(IsOrthographic ? "Orthographic" : "Perspective")} · {_cameraDistance:F0} mm"
                 : $"Orbit: {yawDeg}° Azimuth, {pitchDeg}° Elevation • Mode: {projLabel} • Distance: {_cameraDistance:F0} mm";
-            DrawText(context, camText, new Point(14, 32), 10.5, isLight ? PaletteBrush(Color.Parse("#334155")) : Brushes.DarkGray);
+            DrawText(context, camText, new Point(14, 32 + statusOffset), 10.5, isLight ? PaletteBrush(Color.Parse("#334155")) : Brushes.DarkGray);
 
             if (vm != null)
             {
@@ -1026,16 +813,16 @@ namespace GammaSandbox.Views
                     string envBadge = w < 780
                         ? $"Environment: {visibility} • Medium: {vm.AtmosphereDisplayName}"
                         : $"Environment: {vm.SelectedEnvironmentPreset.Name} (Enclosure {visibility}) • Medium: {vm.AtmosphereDisplayName}";
-                    DrawText(context, envBadge, new Point(14, 49), 10.5, isLight ? PaletteBrush(Color.Parse("#6D28D9")) : PaletteBrush(Color.Parse("#A78BFA")));
+                    DrawText(context, envBadge, new Point(14, 49 + statusOffset), 10.5, isLight ? PaletteBrush(Color.Parse("#6D28D9")) : PaletteBrush(Color.Parse("#A78BFA")));
                 }
                 else
                 {
                     string envBadge = $"Environment: Bare • Medium: {vm.AtmosphereDisplayName}";
-                    DrawText(context, envBadge, new Point(14, 49), 10.5, isLight ? PaletteBrush(Color.Parse("#475569")) : PaletteBrush(Color.Parse("#94A3B8")));
+                    DrawText(context, envBadge, new Point(14, 49 + statusOffset), 10.5, isLight ? PaletteBrush(Color.Parse("#475569")) : PaletteBrush(Color.Parse("#94A3B8")));
                 }
             }
 
-            double nextHudY = 67.0;
+            double nextHudY = 67.0 + statusOffset;
             if (vm != null && vm.SelectedDetectorPresetId is not ("nai-3x3" or "hpge-bulletized"))
             {
                 DrawText(context, $"{GammaSandbox.Models.DetectorLibrary.GetMaterial(vm.DetectorMaterial).Label} · {vm.CrystalShape} · {vm.BrowserDetectorPreset?.DimensionsLabel}", new Point(14, nextHudY), 10.5, isLight ? PaletteBrush(Color.Parse("#0369A1")) : (GetCachedPen(GetCrystalThemeColors(vm).contourPenKey).Brush ?? Brushes.SlateGray));
@@ -1084,6 +871,8 @@ namespace GammaSandbox.Views
             }
         }
 
+        private double ParticleLegendTop => _gpuStylePicker?.IsVisible == true ? 48 : 14;
+
         private void RenderParticleLegendCard(DrawingContext context, double w, MainViewModel? vm, bool isLight = false)
         {
             if (IsPureGeometryPreview) return;
@@ -1091,7 +880,7 @@ namespace GammaSandbox.Views
             double cardWidth = 225;
             double cardHeight = 176;
             double cardX = w - cardWidth - 14;
-            double cardY = 14;
+            double cardY = ParticleLegendTop;
 
             if (cardX < 260) return; // Hide on very narrow viewport to prevent overlapping status badge
 

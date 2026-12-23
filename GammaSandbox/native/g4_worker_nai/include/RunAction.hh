@@ -20,5 +20,6 @@ private:
     void WriteStreamOutput(const Run* masterRun, double elapsedSeconds);
 
     SimConfig fConfig;
+    std::string fGeometryIdentity;
     std::chrono::steady_clock::time_point fStartTime;
 };

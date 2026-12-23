@@ -27,6 +27,7 @@
                     <TextBlock x:Name="Heading" Text="{Binding EventHeading}" FontSize="16" LineHeight="22" FontWeight="SemiBold"/>
                     <TextBlock x:Name="Deposit" Text="{Binding EventDeposit}" IsVisible="{Binding IsSingleEvent}"
                                Foreground="{DynamicResource AppAccentTextBrush}"/>
+                    <TextBlock Text="{Binding EventGeometryStatus}" IsVisible="{Binding HasTrajectories}"/>
                 </StackPanel>
                 <Button Grid.Column="1" Content="Close" Click="OnClose" AutomationProperties.Name="Close event details" FontSize="12"/>
             </Grid>

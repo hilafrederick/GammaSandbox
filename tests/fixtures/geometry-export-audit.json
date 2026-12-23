@@ -1,0 +1,266 @@
+{
+  "detector": {
+    "topology": "solid_cylinder",
+    "material": "G4_SODIUM_IODIDE",
+    "density_g_cm3": 3.67,
+    "radius_mm": 38.1,
+    "length_mm": 76.2,
+    "reflector_thickness_mm": 0.5,
+    "casing_thickness_mm": 0.8,
+    "window_thickness_mm": 0.8,
+    "window_material": "G4_Al",
+    "light_guide_thickness_mm": 3,
+    "x_mm": 0,
+    "y_mm": 50,
+    "z_mm": 0,
+    "theta_deg": 0,
+    "phi_deg": 0,
+    "well": {
+      "radius_mm": 8.5,
+      "depth_mm": 39,
+      "liner_thickness_mm": 0.5,
+      "liner_material": "G4_Al"
+    },
+    "coaxial": {
+      "core_radius_mm": 5,
+      "core_depth_mm": 50,
+      "outer_dead_layer_mm": 0.7,
+      "inner_dead_layer_mm": 0.3,
+      "bullet_radius_mm": 8,
+      "bore_tip_radius_mm": 5,
+      "contact_pin_radius_mm": 1.2,
+      "contact_pin_length_mm": 20,
+      "copper_cup_thickness_mm": 0.8,
+      "copper_cup_length_mm": 105,
+      "copper_cup_bottom_mm": 3
+    },
+    "scintillator": {
+      "optical_window_thickness_mm": 3,
+      "optical_window_material": "G4_Pyrex_Glass",
+      "enable_pmt_backscatter": true,
+      "pmt_length_mm": 20,
+      "pmt_density_g_cm3": 0.6
+    }
+  },
+  "source": {
+    "geometry": "cylinder_vial",
+    "in_well": false,
+    "disk_radius_mm": 2.5,
+    "standoff_distance_mm": 10,
+    "x_mm": 0,
+    "y_mm": 0,
+    "z_mm": 0,
+    "theta_deg": 0,
+    "phi_deg": 0,
+    "matrix": {
+      "material": "G4_WATER",
+      "density_g_cm3": 1,
+      "fill_height_mm": 0.7,
+      "container_wall_mm": 1,
+      "container_wall_material": "G4_POLYETHYLENE"
+    },
+    "encapsulation": {
+      "enabled": false,
+      "preset": "bare",
+      "inverted": false,
+      "body_material": "G4_PLEXIGLASS",
+      "body_diameter_mm": 25.4,
+      "body_thickness_mm": 3.18,
+      "well_diameter_mm": 6.35,
+      "window_thickness_mm": 0.38,
+      "window_material": "G4_PLEXIGLASS",
+      "plug_material": "Epoxy",
+      "active_diameter_mm": 5,
+      "active_thickness_mm": 0.1,
+      "backing_material": "G4_PLEXIGLASS",
+      "backing_thickness_mm": 0,
+      "foil_layers": [],
+      "active_plane_from_front_mm": 0
+    },
+    "vial": {
+      "outer_radius_mm": 11,
+      "height_mm": 50
+    },
+    "marinelli": {
+      "outer_radius_mm": 65,
+      "total_height_mm": 100,
+      "well_depth_mm": 65,
+      "annular_gap_mm": 2
+    }
+  },
+  "environment": {
+    "preset": "bare",
+    "shield_enclosure": "none",
+    "surroundings": "open_atmosphere",
+    "atmosphere": "air",
+    "shield_material": "G4_Pb",
+    "tin_liner_material": "G4_Sn",
+    "copper_liner_material": "G4_Cu",
+    "table_material": "G4_Al",
+    "wall_material": "G4_CONCRETE",
+    "lead_thickness_mm": 0,
+    "tin_thickness_mm": 0,
+    "copper_thickness_mm": 0,
+    "cavity_radius_mm": 100,
+    "cavity_height_mm": 350,
+    "table_thickness_mm": 25,
+    "table_width_mm": 800,
+    "table_height_mm": 750,
+    "room_distance_m": 1.8,
+    "ceiling_height_m": 3.6,
+    "wall_thickness_mm": 150,
+    "custom_objects": []
+  },
+  "custom_materials": [
+    {
+      "id": "Custom_StainlessSteel_304",
+      "name": "Stainless Steel 304",
+      "density_g_cm3": 8,
+      "category": "Shielding",
+      "elements": [
+        {
+          "symbol": "Fe",
+          "mass_fraction_percent": 70,
+          "mass_fraction": 0.7
+        },
+        {
+          "symbol": "Cr",
+          "mass_fraction_percent": 19,
+          "mass_fraction": 0.19
+        },
+        {
+          "symbol": "Ni",
+          "mass_fraction_percent": 9,
+          "mass_fraction": 0.09
+        },
+        {
+          "symbol": "Mn",
+          "mass_fraction_percent": 2,
+          "mass_fraction": 0.02
+        }
+      ]
+    },
+    {
+      "id": "Custom_Borated_PE_5pct",
+      "name": "Borated Polyethylene (5% B)",
+      "density_g_cm3": 0.95,
+      "category": "Shielding",
+      "elements": [
+        {
+          "symbol": "C",
+          "mass_fraction_percent": 76.5,
+          "mass_fraction": 0.765
+        },
+        {
+          "symbol": "H",
+          "mass_fraction_percent": 18.5,
+          "mass_fraction": 0.185
+        },
+        {
+          "symbol": "B",
+          "mass_fraction_percent": 5,
+          "mass_fraction": 0.05
+        }
+      ]
+    },
+    {
+      "id": "Custom_LeadGlass_SF6",
+      "name": "Heavy Lead Glass (SF-6)",
+      "density_g_cm3": 5.18,
+      "category": "Shielding",
+      "elements": [
+        {
+          "symbol": "Pb",
+          "mass_fraction_percent": 65,
+          "mass_fraction": 0.65
+        },
+        {
+          "symbol": "O",
+          "mass_fraction_percent": 18,
+          "mass_fraction": 0.18
+        },
+        {
+          "symbol": "Si",
+          "mass_fraction_percent": 13,
+          "mass_fraction": 0.13
+        },
+        {
+          "symbol": "K",
+          "mass_fraction_percent": 4,
+          "mass_fraction": 0.04
+        }
+      ]
+    },
+    {
+      "id": "Custom_Pyrex_Glass",
+      "name": "Pyrex Borosilicate Glass",
+      "density_g_cm3": 2.23,
+      "category": "General",
+      "elements": [
+        {
+          "symbol": "O",
+          "mass_fraction_percent": 54,
+          "mass_fraction": 0.54
+        },
+        {
+          "symbol": "Si",
+          "mass_fraction_percent": 38,
+          "mass_fraction": 0.38
+        },
+        {
+          "symbol": "B",
+          "mass_fraction_percent": 4,
+          "mass_fraction": 0.04
+        },
+        {
+          "symbol": "Na",
+          "mass_fraction_percent": 3,
+          "mass_fraction": 0.03
+        },
+        {
+          "symbol": "Al",
+          "mass_fraction_percent": 1,
+          "mass_fraction": 0.01
+        }
+      ]
+    },
+    {
+      "id": "Custom_Soil_Sediment",
+      "name": "Environmental Soil / Sediment",
+      "density_g_cm3": 1.52,
+      "category": "Sample Matrix",
+      "elements": [
+        {
+          "symbol": "O",
+          "mass_fraction_percent": 51,
+          "mass_fraction": 0.51
+        },
+        {
+          "symbol": "Si",
+          "mass_fraction_percent": 33,
+          "mass_fraction": 0.33
+        },
+        {
+          "symbol": "Al",
+          "mass_fraction_percent": 7,
+          "mass_fraction": 0.07
+        },
+        {
+          "symbol": "Fe",
+          "mass_fraction_percent": 4,
+          "mass_fraction": 0.04
+        },
+        {
+          "symbol": "Ca",
+          "mass_fraction_percent": 3,
+          "mass_fraction": 0.03
+        },
+        {
+          "symbol": "K",
+          "mass_fraction_percent": 2,
+          "mass_fraction": 0.02
+        }
+      ]
+    }
+  ]
+}

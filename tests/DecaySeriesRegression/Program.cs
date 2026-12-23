@@ -166,7 +166,8 @@ static async Task RejectNative(Geant4SimulationService service, string configura
         var start = new ProcessStartInfo(engine.WorkerExePath) { UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = engine.EngineDir };
         start.ArgumentList.Add("--config"); start.ArgumentList.Add(path);
-        typeof(Geant4SimulationService).GetMethod("ConfigureGeant4Environment", BindingFlags.Static | BindingFlags.NonPublic)!
+        typeof(Geant4SimulationService).GetMethod("ConfigureGeant4Environment", BindingFlags.Static | BindingFlags.NonPublic,
+                null, new[] { typeof(System.Collections.Generic.IDictionary<string, string?>), typeof(EngineEnvironment) }, null)!
             .Invoke(null, new object[] { start.Environment, engine });
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();

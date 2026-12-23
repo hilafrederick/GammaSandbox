@@ -1,0 +1,107 @@
+# Rendering Release, Packaging & Recovery Guide
+
+This document covers the opt-in rendering pipeline, packaging, and recovery for GammaSandbox `1.0.0-alpha.5`.
+
+## Current Release Status (Opt-In, Partial Retirement)
+
+- **Saved defaults remain unchanged (`Compatibility` 3D, `Classic` 2D)** until clean-machine Windows install/upgrade/uninstall testing, native-resolution (`2560 × 1600`) GPU callback/presentation telemetry, and explicit review of the UI-only source guard migration are complete.
+- **Opt-in paths packaged for local evaluation:**
+  - **2D Vector schematic** (Main and Experiment Setup, independent per-host toggle plus local default).
+  - **3D OpenGL ES / ANGLE** (`Lit`, `Scientific`, `Wireframe`, Main and geometry-only Setup) on verified Intel UHD and NVIDIA GeForce RTX 4070 Laptop adapters.
+  - **Native Software 3D** (CPU Z-buffered renderer sharing the exact `NativeGeometryScene` and matched event buffers as GPU).
+  - **Standalone geometry helper** (`engine\g4_geometry_export.exe`) sharing construction code and read-only descriptors with `engine\g4_worker_nai.exe`.
+- **Source guards and Classic implementations remain intact:** neither protected UI range in `GammaSandbox/Views/DetectorSchematicControl.cs` nor any native, scoring, or spectrum guard was modified or retired. See the Stage 11 guard migration review in the planning pack (`progress/11/guard-migration-review.md`).
+- **Optional stages skipped:** presentation styles (`V`) and the optional standalone Geant4 Qt inspector (`Q`) are excluded. Qt is not bundled or required.
+
+## Architecture Notes
+
+All four viewport hosts (`MainWindow` `EventDisplay3D` and `DetectorSchematic`; `ExperimentSetupDialog` `Dialog3DPreview` with `IsPureGeometryPreview` and `DialogSchematicPreview`) share one immutable scene contract under `GammaSandbox/Scene/` and isolate local preferences outside experiment files (`.gsx.json`, templates, detector configs):
+
+- `GeometryExporterProcess` launches `engine\g4_geometry_export.exe` in a temporary workspace per request and validates version, digest, and buffer bounds via `GeometryPackageReader`. A preview never sends `CONFIG` or mesh requests to the resident acquisition worker.
+- `GeometrySceneService` caches immutable geometry packages and isolates Main vs Setup draft scopes/generations so late responses after **Cancel** are discarded.
+- `NativeGeometryGlSurface` embeds GLSL ES 300 surface and edge-contour shaders as C# string constants (no loose shader files required on disk).
+- `NativeGeometrySoftwareRenderer` consumes the same immutable meshes, edge flags, emission markers, and matched trajectory spans on CPU when OpenGL is unavailable or fails.
+- `ViewportPreferencesService` stores `viewport_preferences.json` and the startup-safe crash sentinel `gpu_startup_pending.json` in `%APPDATA%\GammaSandbox\` (or portable `<app>\config\` if present, or `GS_PREFERENCES_PATH`).
+
+## Compatibility & Diagnostic Switches
+
+| Switch | Values | Effect |
+| --- | --- | --- |
+| `GS_3D_BACKEND` | `classic` / `compatibility`, `auto`, `angle` / `gpu`, `software` | Session override for app-wide 3D renderer. `software-watchdog` simulates the no-frame watchdog into `Auto` fallback. Unknown values force safe `Software`. |
+| `GS_3D_ADAPTER` | Substring (e.g. `Intel`, `NVIDIA`) | Session override for `Win32PlatformOptions.GraphicsAdapterSelectionCallback` in `Auto`/`Gpu` modes. Absent or ambiguous matches fall back automatically. |
+| `GS_2D_BACKEND` | `classic`, `vector` | Session override for initial 2D schematic renderer in both hosts. |
+| `GS_SCENE_PROVIDER_2D` | `0` | Disables native scene export subscription for 2D hosts (forces local analytical preview / Classic). |
+| `GS_SCENE_PROVIDER_3D` | `0` | Disables native scene export subscription for 3D hosts. |
+| `GS_PREFERENCES_PATH` | File path | Redirects `viewport_preferences.json` and `gpu_startup_pending.json` directory (used for isolated profiles and tests). |
+| `GS_3D_TEST_FAIL_SHADER` | `1` | Test-only seam forcing an OpenGL shader initialization failure inside `OnOpenGlInit`. |
+| `GS_3D_TEST_NO_FRAME` | `1` | Test-only seam activating the no-frame GL watchdog fallback. |
+
+Build-script overrides (for local packaging only):
+
+- `GS_NATIVE_BUILD_DIR`: overrides the native CMake build directory used by `GammaSandbox\native\g4_worker_nai\build.bat` and `build\build-release.bat` (defaults to `GammaSandbox\native\g4_worker_nai\build`).
+- `KEEP_STAGING=1`: preserves `dist\staging` after `build\build-release.bat` completes for clean-directory verification.
+
+## Packaging Inventory & Installer Identity
+
+- **Product / installer identity (unchanged):**
+  - `AppName`: `GammaSandbox`
+  - `AppVersion`: `1.0.0-alpha.5` (from `GammaSandbox/GammaSandbox.csproj`)
+  - `AppId`: `{{8B3F2A41-7C6B-4819-A350-FD7B2D270FE1}}`
+  - Output: `dist\GammaSandbox-v1.0.0-alpha.5-Setup.exe`
+- **App payload (self-contained `win-x64` .NET 10 + Avalonia 11.3.12 + ScottPlot 5.0.47):**
+  - `GammaSandbox.exe`, `GammaSandbox.dll` (verified compiled Avalonia XAML), .NET/Avalonia/SkiaSharp/ANGLE (`av_libglesv2.dll`, `SkiaSharp.dll`) libraries, English-only satellite resources.
+  - `data\radionuclides.json`, `data\examples\*`, `data\presets\*`.
+  - `README.md`, `LICENSE`, and `THIRD-PARTY-NOTICES.txt`. The installer shows `build/InstallerLicenses.txt` and includes both notice files through explicit Inno Setup entries.
+- **Native engine payload (`engine\`):**
+  - `g4_worker_nai.exe` (headless MT Geant4 transport worker with `GS_RUN_GEOMETRY_IDENTITY` enabled, `GS_TEST_RUN_GEOMETRY_DIAGNOSTICS` off).
+  - `g4_geometry_export.exe` (standalone read-only geometry exporter, no transport/scoring/Qt).
+  - Exact transitive runtime DLL closure staged via `dumpbin /dependents` (`build\stage-native-runtime.ps1`) for **both** executables: 21 DLLs (18 Geant4 core/geometry/materials/run/physics DLLs + `MSVCP140.dll`, `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`). Zero Qt, OpenGL, ToolsSG, or Geant4 visualization plugin DLLs. `build-release.bat` enforces this check at staging time.
+  - `engine\data\`: minimal Geant4 datasets (`G4EMLOW8.8` subset, `G4ENSDFSTATE3.0`, `PhotonEvaporation6.1.2`, `RadioactiveDecay6.1.2`).
+- **Shaders:** embedded directly in `GammaSandbox/Views/NativeGeometryGlSurface.cs` (GLSL ES 300); no external shader asset files exist.
+- **Optional viewer:** Qt inspector (`Q`) is not built or bundled.
+- **Uninstall behavior:** removes `{app}\engine`, `{app}\data`, `{app}\*.log`, `{app}\*.tmp`, and `{app}\*.json`; preserves `%APPDATA%\GammaSandbox\` and user-saved `.gsx.json` files elsewhere.
+
+## Failure Matrix
+
+| Failure condition | Runtime behavior | Acquisition & data impact |
+| --- | --- | --- |
+| Missing `engine\g4_geometry_export.exe` | `GeometryExporterProcess.Locate()` returns `null`. Vector 2D falls back to a labeled local analytical preview; 3D uses Classic/local preview. | Unaffected; worker discovery is independent. |
+| Missing `engine\G4global.dll` (or corrupt runtime) | `GeometryExporterProcess.Locate()` returns `null`; exporter is never invoked. | Worker reports missing runtime if acquisition is started. |
+| Corrupt/oversized export package or non-zero exit | `GeometryPackageReader` rejects the package; temp workspace is deleted; UI displays unavailable/failed status without poisoning the cache. | Unaffected. |
+| GL init error or shader compile failure | Diagnostics recorded once; resources released; falls back cleanly to **Native software 3D** (when native geometry is loaded) or Classic preview. 2D remains usable. | Unaffected. |
+| Context loss or no-frame GL watchdog | Sticky `_gpuFailure` switches to **Native software 3D** without blocking UI or retrying endlessly in the same session. | Unaffected. |
+| Prior GPU crash / aborted startup | `gpu_startup_pending.json` forces **Software 3D** on next launch with a recovery banner while preserving the saved preference for retry/reset. | Unaffected. |
+| Corrupt `viewport_preferences.json` or unknown enum/adapter | Logs `LastLoadWarning` and falls back to safe defaults (`Compatibility` 3D, `Classic` 2D, system default adapter). | Unaffected. |
+| Missing, partial, or mismatched run geometry identity | Tracks are excluded from 3D overlay with an explicit reason (mixed batch counts shown); raw event inspection stays available. | Unaffected; spectra and checkpoints remain valid. |
+| Invalid draft or late response after Cancel | Scope + generation reject stale responses; invalid drafts suppress mesh contours while keeping editing usable. | Committed setup unchanged. |
+| Offline start (no network) | Uses bundled `data\`, `engine\`, and `engine\data\` exclusively; zero network calls required. | Unaffected. |
+| Optional Qt inspector absent | No Qt dependency exists in the base package. | Unaffected. |
+
+## Troubleshooting
+
+1. **Check live diagnostics:** open **Help → Diagnostics → Renderer diagnostics…** (or **View → Appearance → Renderer preferences…**) and use **Copy diagnostics** to inspect the active 3D mode, requested vs actual adapter, GL/GLSL version, preferences path, and any recovery/load warning.
+2. **Stuck in Software 3D after a crash:** read the amber recovery banner in Renderer preferences. Click **Reset to safe defaults** or explicitly save `Auto` / `Gpu` / `Compatibility` and restart. You can also delete `gpu_startup_pending.json` in `%APPDATA%\GammaSandbox\`.
+3. **Exporter unavailable / "Local preview" badge:** confirm `engine\g4_geometry_export.exe` and `engine\G4global.dll` exist beside `GammaSandbox.exe` (or check that `GS_SCENE_PROVIDER_2D` / `GS_SCENE_PROVIDER_3D` is not set to `0`).
+4. **Slow software 3D orbit on dense traces:** CPU software rendering is a correctness/recovery path, not a dense-orbit target. Reduce visible track count or switch back to `Compatibility` (`GS_3D_BACKEND=classic`) on hardware where OpenGL ES / ANGLE is unavailable.
+5. **Wrong adapter selected on hybrid GPU laptops:** set **Preferred graphics adapter** in Renderer preferences (or `GS_3D_ADAPTER=Intel` / `GS_3D_ADAPTER=NVIDIA`) and restart.
+
+## Local Rollback Procedures
+
+### Pre-retirement state (current `1.0.0-alpha.5` candidate)
+
+1. **Per-host live switch (no restart):** switch **View → 3D → Geometry style** to **Classic reference**; turn **Vector schematic** off in Main or Setup.
+2. **Session override:** launch with `GS_3D_BACKEND=classic` and `GS_2D_BACKEND=classic` (and optionally `GS_SCENE_PROVIDER_2D=0`, `GS_SCENE_PROVIDER_3D=0`).
+3. **Reset saved preferences:** open **View → Appearance → Renderer preferences…** → **Reset to safe defaults** → **Save preferences**, or remove `%APPDATA%\GammaSandbox\viewport_preferences.json` and `gpu_startup_pending.json`, then restart.
+4. **Full revision rollback:** `skia-baseline-816e316e` points to `816e316e2865f242a91c3de334990ad9a62012aa`. From the primary checkout, create an independent checkout with `git worktree add --detach <recovery-path> skia-baseline-816e316e`. Build x64 Release with the recorded .NET, Visual Studio, Windows SDK and Geant4 versions. The archive at `D:\archives\GammaSandbox\Recovery` includes the rebuilt portable app, the original recovery files, and the build recipe. The older `alpha.5` installer is archived as a separate build with unverified provenance against the tag.
+
+### Post-retirement state (future, after guard migration & duplicate removal)
+
+1. **Driver or GL failure:** launch with `GS_3D_BACKEND=software` (shared Native Software 3D using the same `NativeGeometryScene`, dimensions, and matched run-identity rules) and keep Vector 2D enabled.
+2. **Missing/failing geometry helper:** rely on the retained local analytical preview for 2D/3D geometry inspection; acquisition continues through `g4_worker_nai.exe`.
+3. **Broader renderer regression:** launch the archived Skia portable app or rebuild from `skia-baseline-816e316e`.
+
+## Development Records
+
+The active checkout is `D:\dev-hub\avalonia\GammaSandbox`. The archive index at `D:\archives\GammaSandbox\README.md` points to the Astra plan, stage prompts, comparison audit, snapshots, and verification logs. Use the active checkout for future Stage V and Q work. The archived reports record their original execution paths.
+
+Before public distribution, review the exact packaged components and datasets against `THIRD-PARTY-NOTICES.txt`, including G4EMLOW 8.8 and CLHEP, and complete the outstanding Stage 11 qualification checks.

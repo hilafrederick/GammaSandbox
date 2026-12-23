@@ -36,11 +36,13 @@ public partial class DetectorSchematicControl
     private bool _refreshPending;
     internal bool Interactive { get; set; }
     internal event Action? InspectionChanged;
-    internal SchematicParts? Parts => _parts ??= _viewModel is { } vm
-        ? new(vm, SchematicParts.SourceDimensions(vm), vm.ComputeEnvironmentGeometryBounds()) : null;
+    internal SchematicParts? Parts => UseVectorRenderer ? VectorParts :
+        _parts ??= _viewModel is { } vm
+            ? new(vm, SchematicParts.SourceDimensions(vm), vm.ComputeEnvironmentGeometryBounds()) : null;
     internal SchematicPart? SelectedPart => _partId == null ? null : Parts?.Find(_partId);
     internal string? FitUnavailable => SelectedPart is not { } p ? "select a part" :
-        !p.Enabled ? "unavailable geometry" : !Visible(p) ? "outline hidden" : null;
+        !p.Enabled ? "unavailable geometry" : !Visible(p) ? "outline hidden" :
+        UseVectorRenderer && !VectorCanDrawPart(p.Id) ? "outside the active section" : null;
     internal bool Shows(SchematicLayer layer) => (_layers & layer) != 0;
     internal bool Visible(SchematicPart part) => part.Enabled && (part.Section != SetupSection.Environment ||
         Shows(SchematicLayer.Environment) && (part.ObjectId == null ||
@@ -49,6 +51,11 @@ public partial class DetectorSchematicControl
     internal void ToggleLayer(SchematicLayer layer)
     {
         _layers ^= layer;
+        OnOutlineVisibilityChanged();
+    }
+
+    private void OnOutlineVisibilityChanged()
+    {
         InspectionChanged?.Invoke();
         InvalidateVisual();
     }
@@ -63,7 +70,7 @@ public partial class DetectorSchematicControl
 
     internal void Fit(SchematicFit target)
     {
-        if (target == SchematicFit.Selected && (SelectedPart is not { } part || !Visible(part))) return;
+        if (target == SchematicFit.Selected && FitUnavailable is not null) return;
         _pendingFit = target;
         InvalidateVisual();
     }

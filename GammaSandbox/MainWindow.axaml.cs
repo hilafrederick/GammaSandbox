@@ -13,6 +13,7 @@ using Avalonia.VisualTree;
 using Avalonia.Threading;
 using GammaSandbox.Models;
 using GammaSandbox.Services;
+using GammaSandbox.Scene;
 using GammaSandbox.ViewModels;
 using GammaSandbox.Views;
 using ScottPlot;
@@ -163,6 +164,7 @@ namespace GammaSandbox
         // Refresh rate throttling
         private long _lastRefreshTicks = 0;
         private int _isRefreshing = 0;
+        internal SchematicMeshOverlayController MeshOverlay2D { get; } = new();
 
         public MainWindow()
         {
@@ -171,13 +173,39 @@ namespace GammaSandbox
             _viewModel = new MainViewModel();
             DataContext = _viewModel;
             InitializeShell();
+            ViewportSceneSubscription.Connect(this, EventDisplay3D, Scene3DBadge, Scene3DText, _viewModel,
+                SceneScopeId.ForMain(Guid.NewGuid().ToString("N")), threeDimensional: true);
+            InitializeMeshOverlay2D();
+            ViewportSceneSubscription.Connect(this, DetectorSchematic, Scene2DBadge, Scene2DText, _viewModel,
+                SceneScopeId.ForMain(Guid.NewGuid().ToString("N")), threeDimensional: false,
+                onUpdate: update =>
+                {
+                    DetectorSchematic.SetSchematicScene(update);
+                    MeshOverlay2D.SetSceneUpdate(update);
+                });
             Views.TemplatePromptDialogs.RegisterTemplateDropTarget(
                 this, () => CanStartAction, file => OpenSetupTemplateAsync(file, sharedOnly: true));
 
-            Loaded += (_, _) => _viewModel.StartEngineWarmup();
+            Loaded += (_, _) =>
+            {
+                _viewModel.StartEngineWarmup();
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_closed) return;
+                    GpuViewportPreference.MarkStartupSucceeded();
+                    if (GpuViewportPreference.StartupRecoveryMessage is { } notice &&
+                        !_viewModel.IsSimulationBusy)
+                    {
+                        _viewModel.StatusText = notice;
+                    }
+                }, DispatcherPriority.Background);
+            };
             Closed += async (_, _) =>
             {
                 _closed = true;
+                GpuViewportPreference.MarkStartupSucceeded();
+                SchematicMeshOverlay2D.Detach();
+                MeshOverlay2D.Dispose();
                 await _viewModel.StopEngineWarmupAsync();
                 _viewModel.DisposeSimulationService();
             };
@@ -2132,6 +2160,67 @@ namespace GammaSandbox
             {
                 ViewportDock3D.IsOrthographic = EventDisplay3D.IsOrthographic;
             }
+        }
+
+        private void InitializeMeshOverlay2D()
+        {
+            SchematicMeshOverlay2D.Connect(DetectorSchematic, MeshOverlay2D);
+            DetectorSchematic.ConnectVectorControls(VectorSchematicToggle, MeshOverlay2D);
+            CompareMesh2DToggle.IsCheckedChanged += (_, _) =>
+                MeshOverlay2D.SetEnabled(CompareMesh2DToggle.IsChecked == true);
+            if (CompareMesh2DPlaneButton.Flyout is Flyout planeFlyout)
+            {
+                planeFlyout.Opening += (_, _) =>
+                    planeFlyout.Content = SchematicMeshOverlayController.BuildPlaneEditorPanel(MeshOverlay2D, planeFlyout.Hide);
+            }
+            MeshOverlay2D.StateChanged += state =>
+            {
+                CompareMesh2DToggle.IsChecked = state.IsEnabled;
+                CompareMesh2DStatus.Text = !state.IsEnabled
+                    ? "Overlay off"
+                    : state.ErrorMessage is not null
+                        ? "Plane error"
+                        : state.SceneStatusLabel;
+                ToolTip.SetTip(CompareMesh2DStatus, state.ErrorMessage ?? state.SceneStatusDetail ?? state.SceneStatusLabel);
+            };
+        }
+
+        internal string BuildRendererDiagnostics()
+        {
+            var exporter = new GeometryExporterProcess().Locate();
+            var metrics = GeometrySceneService.Shared.Metrics;
+            string overlay2D = !MeshOverlay2D.IsEnabled
+                ? "Off"
+                : MeshOverlay2D.CurrentState.ErrorMessage is { } err
+                    ? $"Error: {err}"
+                    : $"{MeshOverlay2D.CurrentState.SceneStatusLabel} · {MeshOverlay2D.CurrentState.PlaneSpec.Mode} d={MeshOverlay2D.CurrentState.PlaneSpec.SignedOffsetMm:G6} mm";
+            string main3D = EventDisplay3D is null
+                ? "Unavailable"
+                : EventDisplay3D.Active3DBackendLabel +
+                  (EventDisplay3D.GpuFallbackReason is { } f ? $" (fallback: {f})" : "");
+            string main2D = DetectorSchematic?.UseVectorRenderer == true ? "Vector schematic" : "Classic schematic";
+            string draft = _setupDialog is null
+                ? "Closed"
+                : $"3D={_setupDialog.Dialog3DPreview.Active3DBackendLabel}, 2D={(_setupDialog.DialogSchematicPreview.UseVectorRenderer ? "Vector" : "Classic")}, Overlay={(_setupDialog.DraftMeshOverlay2D.IsEnabled ? _setupDialog.DraftMeshOverlay2D.CurrentState.SceneStatusLabel : "Off")}";
+            return GpuViewportPreference.BuildDiagnosticsReport() + Environment.NewLine +
+                $"Main 3D host       {main3D}" + Environment.NewLine +
+                $"Main 2D host       {main2D} · Overlay: {overlay2D}" + Environment.NewLine +
+                $"Setup preview      {draft}" + Environment.NewLine +
+                $"Geometry helper    {(exporter is null ? "Unavailable" : exporter.Executable)}" + Environment.NewLine +
+                $"Scene cache        requests={metrics.Requests}, exports={metrics.Exports}, coalesced={metrics.Coalesced}, hits={metrics.CacheHits}, failures={metrics.Failures}, cached={metrics.CachedScenes} ({metrics.CachedBytes:N0} B)";
+        }
+
+        private Task OpenRendererPreferencesAsync()
+        {
+            var dialog = new RendererPreferencesDialog(BuildRendererDiagnostics, restartRequired =>
+            {
+                if (!restartRequired)
+                {
+                    DetectorSchematic.SetVectorRenderer(GpuViewportPreference.SavedPreferences.TwoDBackend == Preferred2DBackend.Vector);
+                    VectorSchematicToggle.IsChecked = DetectorSchematic.UseVectorRenderer;
+                }
+            });
+            return dialog.ShowDialog(this);
         }
 
         private void On2DResetClicked(object? sender, EventArgs e)

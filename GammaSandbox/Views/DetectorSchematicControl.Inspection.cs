@@ -63,21 +63,32 @@ public partial class DetectorSchematicControl
         // a label if it fits near its own part, clear of the scale, dock and earlier labels.
         void Place(SchematicPart? part)
         {
-            if (part == null || !Visible(part)) return;
+            if (part == null || !Visible(part) || UseVectorRenderer && !VectorCanDrawPart(part.Id)) return;
             var b = Project(part.Region);
             if (b.Right < 0 || b.Left > Bounds.Width || b.Top > Bounds.Height || b.Bottom < 0) return;
             bool primary = part == selected;
             var lines = new List<string>();
-            if (Shows(SchematicLayer.Labels)) lines.Add(part.Name);
+            if (Shows(SchematicLayer.Labels))
+            {
+                var tag = VectorModel?.FindPart(part.Id)?.ProjectionTag;
+                string name = part.Name;
+                if (UseVectorRenderer && part.Id == "source" && !name.Contains(SourceLabel(vm), StringComparison.Ordinal))
+                    name = $"{name} · {SourceLabel(vm)}";
+                lines.Add(tag is null || name.Contains(tag, StringComparison.Ordinal) ? name :
+                    tag.StartsWith(name, StringComparison.Ordinal) ? tag : $"{name} {tag}");
+            }
             if (Shows(SchematicLayer.Dimensions)) lines.Add(part.Dimensions);
             if (Shows(SchematicLayer.Materials) && part.Material.Length > 0) lines.Add(part.Material);
             if (lines.Count == 0) return;
-            var text = CreateFormattedText(string.Join("\n", lines), 12, primary ? accent : ink);
+            FormattedText Format(string label) => UseVectorRenderer && (primary ? accent : ink) is ISolidColorBrush solid
+                ? VectorText(label, 12, solid.Color)
+                : CreateFormattedText(label, 12, primary ? accent : ink);
+            var text = Format(string.Join("\n", lines));
             if (TryPlace(text)) return;
             if (lines.Count > 1 && Shows(SchematicLayer.Dimensions))
             {
                 string brief = part.Id == "standoff" ? $"{part.Name} {part.Dimensions}" : part.Dimensions;
-                TryPlace(CreateFormattedText(brief, 12, primary ? accent : ink));
+                TryPlace(Format(brief));
             }
 
             bool TryPlace(FormattedText text)
@@ -94,7 +105,7 @@ public partial class DetectorSchematicControl
                 foreach (var box in positions)
                 {
                     if (!labelArea.Contains(box) || box.Intersects(LastNavigationHudBounds.Inflate(4)) ||
-                        box.Intersects(LastFoilCardBounds.Inflate(4)) ||
+                        box.Intersects(LastFoilCardBounds.Inflate(4)) || VectorAnnotationIntersectsUi(box) ||
                         objects.Exists(box.Intersects) ||
                         AnnotationBounds.Exists(other => other.Inflate(6).Intersects(box))) continue;
                     // Avoid covering the neighbouring assembly even for a selected part.
@@ -115,5 +126,8 @@ public partial class DetectorSchematicControl
         Place(selected);
         foreach (var id in new[] { "crystal", "source", "standoff", "well", "bore", "shield", "bench", "room" })
             if (selected?.Id != id) Place(parts.Find(id));
+        if (UseVectorRenderer && Shows(SchematicLayer.Labels))
+            foreach (var item in parts.Items)
+                if (item.ObjectId != null && item != selected) Place(item);
     }
 }

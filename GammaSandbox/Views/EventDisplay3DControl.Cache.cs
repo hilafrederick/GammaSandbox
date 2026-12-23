@@ -660,7 +660,7 @@ public partial class EventDisplay3DControl
                 {
                     var trk = tracks[t];
                     if (trk.Steps == null || trk.Steps.Count == 0) continue;
-                    if (IsNeutrino(trk.Particle)) continue;
+                    if (TrajectoryParticles.IsNeutrino(trk.Particle)) continue;
 
                     if (trk.ParentId == 0)
                     {
@@ -709,16 +709,6 @@ public partial class EventDisplay3DControl
             }
         }
 
-        private static bool IsNeutrino(string particle)
-        {
-            return particle == "anti_nu_e" || particle == "nu_e" ||
-                   particle == "anti_nu_mu" || particle == "nu_mu" ||
-                   particle == "anti_nu_tau" || particle == "nu_tau" ||
-                   particle.StartsWith("nu_", StringComparison.Ordinal) ||
-                   particle.StartsWith("anti_nu_", StringComparison.Ordinal) ||
-                   particle.EndsWith("_nu", StringComparison.Ordinal) ||
-                   particle.Contains("neutrino", StringComparison.Ordinal);
-        }
     }
 
     private CachedStaticScene EnsureStaticScene(MainViewModel? vm)
@@ -768,20 +758,7 @@ public partial class EventDisplay3DControl
         bool inWell = vm != null && isWell && vm.SourceInWell;
         double bottomGap = standoff;
         double frontWindowZ = vm != null ? SourceDisplayDimensions.From(vm).FrontWindowZ : lCryst / 2.0 + tRef + tWin;
-        double sourceZ = detZ + frontWindowZ + standoff + (vm?.SourceZMm ?? 0.0);
-        if (inWell)
-        {
-            double zCavBot = detZ + (lCryst / 2.0) - dWell;
-            double zContBase = zCavBot + bottomGap + (vm?.SourceZMm ?? 0.0);
-            double hCont = (vm?.SourceGeometry == "cylinder_vial") ? Math.Max(5.0, vm?.VialHeightMm ?? 20.0) : 2.0;
-            sourceZ = zContBase + hCont / 2.0;
-        }
-        float zCenter = (float)((detZ + sourceZ) / 2.0);
-        if (vm?.UsesExpandedCoaxial == true)
-        {
-            double rear = vm.DetectorLengthMm / 2 + vm.CoaxialOuterDeadLayerMm - 105 - 3 - 25 - vm.CasingThicknessMm;
-            zCenter = (float)((detZ + rear + sourceZ) / 2);
-        }
+        float zCenter = GeometryCameraCenterZ(vm, lCryst, dWell, frontWindowZ, standoff, inWell);
 
         Environment3DBounds env = vm != null ? ComputeEnvironment3DBounds(vm) : default;
         scene.EnvBounds = env;

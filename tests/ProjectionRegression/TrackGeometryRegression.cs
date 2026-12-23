@@ -122,7 +122,10 @@ internal static class TrackGeometryRegression
                     Require(pixels.GetPixel(x, y) == SKColors.White,
                         $"Event display escaped into surrounding UI at angle {i}, pixel {x},{y}");
         }
-        Console.WriteLine("Passed 24 rendered event-display angles with microscopic and escaping tracks.");
+        var trajectoryCache = typeof(EventDisplay3DControl).GetField("_cachedTrajectories", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Require(trajectoryCache.GetValue(display) == null && vm.RawTrajectories.Count == 1,
+            "Classic display rendered the unverified test trace or hid it from raw inspection.");
+        Console.WriteLine("Passed 24 rendered event-display angles with an unverified trace available for inspection.");
     }
 
     private sealed class TrackCanvas : Control

@@ -33,7 +33,11 @@ if(args.Contains("--catalog"))
     }
     File.WriteAllText(Path.Combine(root,"docs/detector-presets.md"),text.ToString()); return;
 }
-if (args.Contains("--render")) { RenderChecks.Run(root, capture); return; }
+if (args.Contains("--render"))
+{
+    RenderChecks.Run(root, capture, args is ["--render", var renderDirectory] ? renderDirectory : null);
+    return;
+}
 foreach (int index in new[] { 0, 3 })
 {
     var vm = new MainViewModel();

@@ -179,6 +179,7 @@ internal static class ViewportHudLayoutRegression
                 vm.IsGradedShieldEnabled = true;
 
                 var schematic = new DetectorSchematicControl { DataContext = vm, ShowOverlays = true };
+                schematic.SetVectorRenderer(false); // This fixture protects the Classic info card and legend.
                 var dock = new ViewportHudDock
                 {
                     DataContext = vm,
@@ -231,6 +232,7 @@ internal static class ViewportHudLayoutRegression
             longVm.ColorSettings.ApplyPreset(DisplayThemePreset.LightPublication);
             longVm.SelectedEnvironmentPresetIndex = 2; // Counting room
             var schematic = new DetectorSchematicControl { DataContext = longVm, ShowOverlays = true };
+            schematic.SetVectorRenderer(false);
             var dock = new ViewportHudDock
             {
                 DataContext = longVm,
@@ -445,6 +447,7 @@ internal static class ViewportHudLayoutRegression
                 vm.ColorSettings.ApplyPreset(preset);
                 var sz2d = new Size(1176, 580);
                 var schematic = new DetectorSchematicControl { DataContext = vm, ShowOverlays = true };
+                schematic.SetVectorRenderer(false);
                 var dock2d = new ViewportHudDock
                 {
                     DataContext = vm,
@@ -462,6 +465,7 @@ internal static class ViewportHudLayoutRegression
                 AssertNoOverlap(schematic.LastWarningBadgeBounds, dock2d.Bounds, $"{preset}: 2D Clash vs Dock");
 
                 var preview2d = new DetectorSchematicControl { DataContext = vm, ShowOverlays = false };
+                preview2d.SetVectorRenderer(false);
                 RenderComposite(preview2d, new Size(460, 320), null);
                 Require(preview2d.LastWarningBadgeBounds == default, "Setup dialog 2D preview must keep HUD warning banner hidden");
 

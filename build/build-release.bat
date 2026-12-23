@@ -30,7 +30,11 @@ set "ENGINE_STAGING_DIR=%STAGING_DIR%\engine"
 set "ENGINE_DATA_STAGING_DIR=%ENGINE_STAGING_DIR%\data"
 if not defined GEANT4_DIR set "GEANT4_DIR=C:\Custom\Geant4"
 set "NATIVE_WORKER_DIR=%ROOT_DIR%\GammaSandbox\native\g4_worker_nai"
-set "NATIVE_WORKER_EXE=%NATIVE_WORKER_DIR%\build\Release\g4_worker_nai.exe"
+set "NATIVE_WORKER_BUILD_DIR=%NATIVE_WORKER_DIR%\build"
+if defined GS_NATIVE_BUILD_DIR set "NATIVE_WORKER_BUILD_DIR=%GS_NATIVE_BUILD_DIR%"
+if "%NATIVE_WORKER_BUILD_DIR:~-1%"=="\" set "NATIVE_WORKER_BUILD_DIR=%NATIVE_WORKER_BUILD_DIR:~0,-1%"
+set "NATIVE_WORKER_EXE=%NATIVE_WORKER_BUILD_DIR%\Release\g4_worker_nai.exe"
+set "NATIVE_EXPORTER_EXE=%NATIVE_WORKER_BUILD_DIR%\Release\g4_geometry_export.exe"
 
 :: Dynamic Versioning: read argument override or extract from GammaSandbox.csproj
 if not "%~1"=="" (
@@ -164,7 +168,12 @@ if not exist "%NATIVE_WORKER_EXE%" (
     echo [ERROR] Worker binary was not generated: %NATIVE_WORKER_EXE%
     exit /b 1
 )
+if not exist "%NATIVE_EXPORTER_EXE%" (
+    echo [ERROR] Geometry exporter binary was not generated: %NATIVE_EXPORTER_EXE%
+    exit /b 1
+)
 echo [SUCCESS] Native worker binary verified at: %NATIVE_WORKER_EXE%
+echo [SUCCESS] Native geometry exporter verified at: %NATIVE_EXPORTER_EXE%
 echo.
 
 :: ----------------------------------------------------------------------------
@@ -234,17 +243,32 @@ for /d %%D in ("%STAGING_DIR%\*") do (
 echo  - Assembling distribution payload into staging...
 if not exist "%ENGINE_STAGING_DIR%" mkdir "%ENGINE_STAGING_DIR%"
 
-:: 4.1 Native engine executable and runtime DLLs
+:: 4.1 Native engine executables and runtime DLLs (Qt stays separate and optional)
 echo    * Copying g4_worker_nai.exe...
 copy /Y "%NATIVE_WORKER_EXE%" "%ENGINE_STAGING_DIR%\" >nul
+if errorlevel 1 exit /b 1
+
+echo    * Copying g4_geometry_export.exe...
+copy /Y "%NATIVE_EXPORTER_EXE%" "%ENGINE_STAGING_DIR%\" >nul
 if errorlevel 1 exit /b 1
 
 echo    * Copying the worker's transitive native runtime DLL dependencies...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%BUILD_DIR%\stage-native-runtime.ps1" -WorkerPath "%NATIVE_WORKER_EXE%" -RuntimeDirectory "%GEANT4_DIR%\install\bin" -Destination "%ENGINE_STAGING_DIR%"
 if errorlevel 1 (
-    echo [ERROR] Failed to stage the native runtime dependency closure!
+    echo [ERROR] Failed to stage the native worker runtime dependency closure!
     exit /b 1
 )
+
+echo    * Copying the geometry exporter's transitive native runtime DLL dependencies...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%BUILD_DIR%\stage-native-runtime.ps1" -WorkerPath "%NATIVE_EXPORTER_EXE%" -RuntimeDirectory "%GEANT4_DIR%\install\bin" -Destination "%ENGINE_STAGING_DIR%"
+if errorlevel 1 (
+    echo [ERROR] Failed to stage the geometry exporter runtime dependency closure!
+    exit /b 1
+)
+
+echo    * Verifying engine\ contains no Qt or Geant4 visualization/OpenGL plugins...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$bad = Get-ChildItem -LiteralPath '%ENGINE_STAGING_DIR%' -Filter '*.dll' | Where-Object { $_.Name -match '^(Qt\d|G4OpenGL|G4ToolsSG|G4vis_|G4FR|G4VRML|G4RayTracer|G4GMocren|G4Tree|G4interfaces|G4modeling|opengl32|libEGL|libGLES)' }; if ($bad) { throw ('Unexpected GUI/vis DLLs staged in engine\: ' + ($bad.Name -join ', ')) }"
+if errorlevel 1 exit /b 1
 
 :: 4.2 Minimal Geant4 Datasets (EMLOW, ENSDFSTATE, PhotonEvaporation, RadioactiveDecay)
 if not exist "%ENGINE_DATA_STAGING_DIR%" mkdir "%ENGINE_DATA_STAGING_DIR%"
@@ -290,10 +314,15 @@ for %%f in (detectors.json environments.json containers.json encapsulations.json
 )
 echo    * Verified published preset catalogs and guide in data\presets.
 
-:: 4.4 Documentation (Inno Setup packages the license files directly.)
+:: 4.4 Documentation and notices for the portable payload
 if exist "%ROOT_DIR%\README.md" (
     echo    * Bundling README.md...
     copy /Y "%ROOT_DIR%\README.md" "%STAGING_DIR%\" >nul
+)
+for %%f in (LICENSE THIRD-PARTY-NOTICES.txt) do (
+    echo    * Bundling %%f...
+    copy /Y "%ROOT_DIR%\%%f" "%STAGING_DIR%\" >nul
+    if errorlevel 1 exit /b 1
 )
 echo [SUCCESS] Staging layout successfully assembled.
 echo.
@@ -314,8 +343,10 @@ if errorlevel 1 (
 )
 echo [SUCCESS] Setup installer generated: %SETUP_EXE%
 
-:: Cleanup staging directory
-if exist "%STAGING_DIR%" (
+:: Cleanup staging directory unless KEEP_STAGING=1 is requested for inspection
+if /i "%KEEP_STAGING%"=="1" (
+    echo  - Keeping staging directory ^(KEEP_STAGING=1^): %STAGING_DIR%
+) else if exist "%STAGING_DIR%" (
     echo  - Cleaning up temporary staging directory...
     rmdir /s /q "%STAGING_DIR%"
 )

@@ -883,7 +883,17 @@ struct SimConfig {
 
     bool LoadFromJsonString(const std::string& content, std::string* outError = nullptr) {
         try {
-            auto root = json::Parser::parse(content);
+            return LoadFromJsonValue(json::Parser::parse(content), outError);
+        } catch (const std::exception& ex) {
+            std::cerr << "[ERROR] Exception parsing config JSON: " << ex.what() << std::endl;
+            if (outError) *outError = ex.what();
+            return false;
+        }
+    }
+
+    bool LoadFromJsonValue(const json::Value& root, std::string* outError = nullptr,
+                           bool updateRunTiming = true) {
+        try {
             if (root.has("profile_transport")) profile_transport = root["profile_transport"].get_bool(false);
             if (root.has("physics")) physics.Load(root["physics"]);
             if (!root.is_object()) {
@@ -1416,7 +1426,8 @@ struct SimConfig {
             ValidateRadioactiveDecayTiming(source);
             detector.Validate();
             environment.ValidateCustomObjects();
-            g_TimeWindowSeconds.store(time_window_seconds, std::memory_order_release);
+            if (updateRunTiming)
+                g_TimeWindowSeconds.store(time_window_seconds, std::memory_order_release);
             return true;
         } catch (const std::exception& ex) {
             std::cerr << "[ERROR] Exception parsing config JSON: " << ex.what() << std::endl;

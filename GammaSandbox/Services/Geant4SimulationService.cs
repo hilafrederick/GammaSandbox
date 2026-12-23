@@ -5,11 +5,13 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 using GammaSandbox.Models;
+using GammaSandbox.Scene;
 
 namespace GammaSandbox.Services
 {
@@ -23,6 +25,8 @@ namespace GammaSandbox.Services
 
     public class Geant4SimulationService : IDisposable
     {
+        private long _traceBatchSequence;
+
         public static string Geant4InstallPath { get; set; } = @"C:\Custom\Geant4\install";
         public static string Geant4DataPath { get; set; } = @"C:\Custom\Geant4\install\share\Geant4\data";
 
@@ -557,7 +561,11 @@ namespace GammaSandbox.Services
 
         internal static object BuildEnvironmentPayload(SimulationConfig config) => EnvironmentPayload(config);
 
-        public async Task<McaSpectrum> RunSimulationAsync(SimulationConfig config, CancellationToken cancellationToken = default)
+        public async Task<McaSpectrum> RunSimulationAsync(SimulationConfig config, CancellationToken cancellationToken = default) =>
+            (await RunSimulationWithEventsAsync(config, cancellationToken).ConfigureAwait(false)).Spectrum;
+
+        internal async Task<(McaSpectrum Spectrum, ImmutableEventBatch? TraceBatch)> RunSimulationWithEventsAsync(
+            SimulationConfig config, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(config);
             if (config.Physics == null) throw new ArgumentException("Physics configuration cannot be null. Omit it to use defaults.", nameof(config));
@@ -577,9 +585,9 @@ namespace GammaSandbox.Services
                     .ConfigureAwait(false);
                 if (!config.RestorePrngAfterRun)
                 {
-                    _lastPhysicsProvenance = result.Metadata.Physics;
+                    _lastPhysicsProvenance = result.Spectrum.Metadata.Physics;
                     if (!string.IsNullOrEmpty(config.SaveEngineStatusPath))
-                        await File.WriteAllTextAsync(config.SaveEngineStatusPath + ".physics.json", JsonSerializer.Serialize(result.Metadata.Physics), cancellationToken).ConfigureAwait(false);
+                        await File.WriteAllTextAsync(config.SaveEngineStatusPath + ".physics.json", JsonSerializer.Serialize(result.Spectrum.Metadata.Physics), cancellationToken).ConfigureAwait(false);
                 }
                 _hasCompletedInitialization = true;
                 return result;
@@ -587,7 +595,8 @@ namespace GammaSandbox.Services
             finally { Interlocked.Exchange(ref _activeAcquisition, 0); InitializationChanged?.Invoke(false); }
         }
 
-        private async Task<McaSpectrum> RunSimulationCoreAsync(SimulationConfig config, CancellationToken cancellationToken)
+        private async Task<(McaSpectrum Spectrum, ImmutableEventBatch? TraceBatch)> RunSimulationCoreAsync(
+            SimulationConfig config, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!string.IsNullOrEmpty(config.RestoreEngineStatusPath) && File.Exists(config.RestoreEngineStatusPath))
@@ -945,6 +954,7 @@ namespace GammaSandbox.Services
                 UseShellExecute = false,
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,
+                StandardOutputEncoding = Encoding.UTF8,
                 RedirectStandardError = true,
                 CreateNoWindow = true,
                 WorkingDirectory = engine.EngineDir
@@ -1240,7 +1250,7 @@ namespace GammaSandbox.Services
             }
         }
 
-        private async Task<McaSpectrum> RunDaemonSimulationCoreAsync(
+        private async Task<(McaSpectrum Spectrum, ImmutableEventBatch? TraceBatch)> RunDaemonSimulationCoreAsync(
             SimulationConfig config,
             EngineEnvironment engine,
             NuclideDefinition? nuclide,
@@ -1313,6 +1323,7 @@ namespace GammaSandbox.Services
                 bool receivedProgress = false;
                 bool cleanlyAbortedByDaemon = false;
                 SpectrumMetadata? metadata = null;
+                ConstructedWorldIdentity? worldIdentity = null;
                 long[]? edepRaw = null;
                 int[][]? pulses = null;
                 List<EventTrajectory>? trajectories = null;
@@ -1365,12 +1376,18 @@ namespace GammaSandbox.Services
 
                         if (line.StartsWith("FRAME_SPECTRUM:", StringComparison.Ordinal))
                         {
+                            if (metadata != null)
+                                throw new InvalidDataException("Duplicate FRAME_SPECTRUM in one run.");
                             diagnostics.SetPhase("spectrum reception");
                             string metaJson = await ReadDaemonLineAsync(chan, cancellationToken).ConfigureAwait(false);
+                            VerifyFrameLength(line, "FRAME_SPECTRUM:", metaJson);
                             string rawB64 = await ReadDaemonLineAsync(chan, cancellationToken).ConfigureAwait(false);
 
-                            metadata = JsonSerializer.Deserialize<SpectrumMetadata>(metaJson, jsonOptions)
+                            using var metaDocument = JsonDocument.Parse(metaJson);
+                            metadata = metaDocument.RootElement.Deserialize<SpectrumMetadata>(jsonOptions)
                                 ?? throw new JsonException("Failed to deserialize FRAME_SPECTRUM metadata.");
+                            if (config.RecordTrajectories)
+                                worldIdentity = RunGeometryIdentity.Read(metaDocument.RootElement);
 
                             byte[] rawBytes = Convert.FromBase64String(rawB64);
                             edepRaw = new long[rawBytes.Length / sizeof(long)];
@@ -1407,8 +1424,12 @@ namespace GammaSandbox.Services
                         if (line.StartsWith("FRAME_TRAJECTORIES:", StringComparison.Ordinal))
                         {
                             diagnostics.SetPhase("trajectory reception");
+                            if (metadata == null || trajectories != null)
+                                throw new InvalidDataException("Unexpected FRAME_TRAJECTORIES order or duplicate in one run.");
                             string trajJson = await ReadDaemonLineAsync(chan, cancellationToken).ConfigureAwait(false);
-                            trajectories = JsonSerializer.Deserialize<List<EventTrajectory>>(trajJson, jsonOptions);
+                            VerifyFrameLength(line, "FRAME_TRAJECTORIES:", trajJson);
+                            trajectories = JsonSerializer.Deserialize<List<EventTrajectory>>(trajJson, jsonOptions)
+                                ?? throw new JsonException("Missing trajectory array.");
                             continue;
                         }
 
@@ -1494,6 +1515,8 @@ namespace GammaSandbox.Services
                 {
                     throw new InvalidOperationException("Geant4 daemon did not return a valid FRAME_SPECTRUM.");
                 }
+                if (config.RecordTrajectories && trajectories == null)
+                    throw new InvalidDataException("Completed trace response is missing FRAME_TRAJECTORIES.");
 
                 var simResult = new SimulationResult
                 {
@@ -1541,8 +1564,17 @@ namespace GammaSandbox.Services
                 spectrum.Metadata.DetectorConfiguration = config.DetectorSnapshot();
                 spectrum.Metadata.PhotonSource = config.PhotonSource;
                 spectrum.Metadata.PhotonEvaluation = config.PhotonSource?.Definition;
+                ImmutableEventBatch? traceBatch = null;
+                if (trajectories is { Count: > 0 } && config.RecordTrajectories)
+                {
+                    var identity = new EventBatchIdentity(Guid.NewGuid().ToString("N"), ++_traceBatchSequence,
+                        config.AcquisitionHistoryOffset, trajectories.Count,
+                        worldIdentity ?? ConstructedWorldIdentity.Unknown(), DateTimeOffset.UtcNow);
+                    traceBatch = EventSnapshotBuilder.CreateBatch(trajectories, identity);
+                }
+                cancellationToken.ThrowIfCancellationRequested();
                 if (!config.RestorePrngAfterRun && !string.IsNullOrEmpty(prngB64)) _lastCommittedPrngB64 = prngB64;
-                return spectrum;
+                return (spectrum, traceBatch);
             }
             catch (OperationCanceledException)
             {
@@ -1565,15 +1597,25 @@ namespace GammaSandbox.Services
             }
         }
 
-        private static void ConfigureGeant4Environment(System.Collections.Generic.IDictionary<string, string?> env, EngineEnvironment engine)
+        private static void VerifyFrameLength(string header, string prefix, string payload)
+        {
+            if (!int.TryParse(header.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out int bytes) ||
+                bytes != Encoding.UTF8.GetByteCount(payload))
+                throw new InvalidDataException($"Invalid byte count for {prefix.TrimEnd(':')}.");
+        }
+
+        private static void ConfigureGeant4Environment(System.Collections.Generic.IDictionary<string, string?> env, EngineEnvironment engine) =>
+            ConfigureGeant4Environment(env, engine.EngineDir, engine.DataDir);
+
+        internal static void ConfigureGeant4Environment(
+            System.Collections.Generic.IDictionary<string, string?> env, string runtimeDirectory, string dataDir)
         {
             string currentPath = env.ContainsKey("PATH") ? (env["PATH"] ?? string.Empty) : Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-            if (!currentPath.Contains(engine.EngineDir, StringComparison.OrdinalIgnoreCase))
+            if (!currentPath.Contains(runtimeDirectory, StringComparison.OrdinalIgnoreCase))
             {
-                env["PATH"] = $"{engine.EngineDir};{currentPath}";
+                env["PATH"] = $"{runtimeDirectory};{currentPath}";
             }
 
-            string dataDir = engine.DataDir;
             env["GEANT4_DATA_DIR"] = dataDir;
 
             SetDataVarIfExists(env, "G4LEDATA", Path.Combine(dataDir, "G4EMLOW8.8"));

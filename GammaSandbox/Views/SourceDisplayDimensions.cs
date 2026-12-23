@@ -1,5 +1,6 @@
 using System;
 using GammaSandbox.ViewModels;
+using GammaSandbox.Scene;
 
 namespace GammaSandbox.Views;
 
@@ -65,7 +66,7 @@ internal sealed record SourceDisplayDimensions
         {
             FrontWindowZ = front, DetectorOuterRadius = outer, DiskRadius = diskRadius, Wall = wall,
             VialRadius = vialRadius, VialHeight = vialHeight,
-            FillHeight = Math.Min(vialHeight - 2 * wall, Math.Max(1, vm.MatrixFillHeightMm)),
+            FillHeight = EffectiveDimensionGuard.ResolveVialFillHeightOnce(vm.MatrixFillHeightMm, vialHeight, wall).ValueMm,
             MarinelliCavityRadius = cavity, MarinelliDepth = depth,
             MarinelliRadius = Math.Max(cavity + 2 * wall + 5, vm.MarinelliOuterRadiusMm),
             MarinelliHeight = Math.Max(depth + 15, vm.MarinelliTotalHeightMm),
