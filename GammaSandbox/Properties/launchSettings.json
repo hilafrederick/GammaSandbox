@@ -1,0 +1,18 @@
+{
+  "profiles": {
+    "GPU and Vector": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "GS_3D_BACKEND": "gpu",
+        "GS_2D_BACKEND": "vector"
+      }
+    },
+    "Classic Compatibility": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "GS_3D_BACKEND": "classic",
+        "GS_2D_BACKEND": "classic"
+      }
+    }
+  }
+}

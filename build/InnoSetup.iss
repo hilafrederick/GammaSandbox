@@ -54,7 +54,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "{#SourceDir}\*"; Excludes: "\LICENSE,\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Keep local portable preferences and session state out of the installer.
+Source: "{#SourceDir}\*"; Excludes: "\LICENSE,\THIRD-PARTY-NOTICES.txt,\config"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 

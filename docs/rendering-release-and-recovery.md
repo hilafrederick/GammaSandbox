@@ -25,6 +25,24 @@ All four viewport hosts (`MainWindow` `EventDisplay3D` and `DetectorSchematic`; 
 
 ## Compatibility & Diagnostic Switches
 
+### Run the opt-in views locally
+
+In Visual Studio, run the `GammaSandbox` project with the **GPU and Vector** launch profile. Choose **Classic Compatibility** to test the reference views. The profiles are also available through `dotnet run --project GammaSandbox --launch-profile "GPU and Vector"` from the checkout root. Packaged releases use the app-wide renderer preferences.
+
+To opt in for one portable session from PowerShell, use the staged executable in the active checkout.
+
+```powershell
+$env:GS_3D_BACKEND = 'gpu'
+$env:GS_2D_BACKEND = 'vector'
+$env:GS_3D_ADAPTER = 'NVIDIA'
+$env:GS_PREFERENCES_PATH = "$env:TEMP\GammaSandbox-RenderingPreview\viewport_preferences.json"
+& 'D:\dev-hub\avalonia\GammaSandbox\dist\staging\GammaSandbox.exe'
+```
+
+For repeated launches by double-click, use **View → Appearance → Renderer preferences** in the portable copy, save **GPU** and **Vector**, then restart. Create a `config` folder next to the staged EXE before saving to keep these settings with the portable copy. A fresh staging build may replace that directory. The installer excludes the staged `config` folder. The **2D Schematic** tab also has a per-view **Vector schematic** toggle.
+
+In **3D Events & Geometry**, click **Trace new (F5)** to record particles. A loaded native scene initially shows **Geometry only**. A successful trace with matching geometry shows **Matched to run**. Classic reference keeps recorded events available in **Event details**. Use a native renderer for the track overlay.
+
 | Switch | Values | Effect |
 | --- | --- | --- |
 | `GS_3D_BACKEND` | `classic` / `compatibility`, `auto`, `angle` / `gpu`, `software` | Session override for app-wide 3D renderer. `software-watchdog` simulates the no-frame watchdog into `Auto` fallback. Unknown values force safe `Software`. |

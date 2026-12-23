@@ -256,6 +256,8 @@ dotnet build
 dotnet run
 ```
 
+The **GPU and Vector** development launch profile enables the replacement viewports on Windows. Choose **Classic Compatibility** to test the reference views. To display particles, open **3D Events & Geometry** and click **Trace new (F5)**. [Portable launch and renderer settings](docs/rendering-release-and-recovery.md#run-the-opt-in-views-locally)
+
 ### 3. Local Windows installer
 
 **Use a fresh copy of the source tree. The script deletes that copy's entire `dist` folder.** Include local source, data, assets and untracked project files. Leave previous distributions and build caches out of the copy. Run the following from the copy's root with Inno Setup 6 and the native build tools available.

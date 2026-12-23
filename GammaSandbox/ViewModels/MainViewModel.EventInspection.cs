@@ -43,7 +43,8 @@ public partial class MainViewModel
     public string AggregateDetails { get; private set; } = NoEventsHint;
     internal string OverlaySummary { get; private set; } = "";
     internal static SceneAvailabilityStatus ClassicEventScene { get; } =
-        SceneAvailabilityStatus.UnknownIdentity(SceneSourceKind.ClassicReference, "Classic geometry has no verified scene identity.");
+        SceneAvailabilityStatus.UnknownIdentity(SceneSourceKind.ClassicReference,
+            "Classic reference has no verified geometry identity. Use GPU or Software 3D to overlay recorded tracks.");
     private SceneAvailabilityStatus _eventViewportScene = ClassicEventScene;
     private EventOverlayTrustEvaluation? _nativeEventOverlay;
     internal EventOverlayTrustEvaluation EventViewportOverlay => _nativeEventOverlay ?? ClassicOverlay;

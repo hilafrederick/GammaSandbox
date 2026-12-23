@@ -1129,7 +1129,7 @@
                                 <Button x:Name="TraceButton" Content="Trace new (F5)" FontSize="13" FontWeight="SemiBold"
                                         Background="#047857" Foreground="White" Click="OnTraceTracksClicked"
                                         IsEnabled="{Binding CanTraceTrajectories}" IsVisible="{Binding !IsTracingTrajectories}"
-                                        ToolTip.Tip="Trace new (F5) replaces recorded events on success. MCA histories and continuation are independent."/>
+                                        ToolTip.Tip="Trace new (F5) replaces recorded events on success. Use it to record particle tracks. MCA histories and continuation are independent."/>
                                 <TextBlock x:Name="TraceEffect" Text="{Binding TraceHint}" VerticalAlignment="Center"
                                            FontSize="12" IsVisible="{Binding !IsTracingTrajectories}"
                                            Foreground="{DynamicResource AppTextSecondary}"/>
