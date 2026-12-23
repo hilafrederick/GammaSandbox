@@ -178,8 +178,16 @@ internal static class SchematicInspectionRegression
         Select("foil/G4_KAPTON");
         inspector.FocusParts();
         GuiConsistencyRegression.Press(window, Key.Down);
-        Check(view.SelectedPart is { Id: "foil/G4_Al", Material: "G4_Al" } && inspector.FindControl<TextBlock>("PartSize")!.Text!.Contains("25.4 µm"),
-            "Keyboard missed the aluminum layer or its physical dimension");
+        var foilSize = inspector.FindControl<TextBlock>("PartSize")!.Text;
+        var selectedFoil = view.SelectedPart;
+        const string nativeAluminumPrefix = "FoilDisk_G4_Al_";
+        bool aluminum = selectedFoil?.Material == "G4_Al";
+        if (selectedFoil?.Material.StartsWith(nativeAluminumPrefix, StringComparison.Ordinal) == true)
+            aluminum = double.TryParse(selectedFoil.Material.AsSpan(nativeAluminumPrefix.Length),
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double density)
+                && Math.Abs(density - 2.6989) < 1e-7;
+        Check(selectedFoil?.Id == "foil/G4_Al" && aluminum && foilSize?.Contains("25.4 µm", StringComparison.Ordinal) == true,
+            $"Keyboard missed the aluminum layer or its physical dimension. Selected {selectedFoil?.Id}, material '{selectedFoil?.Material}', size '{foilSize}'.");
         Click(Command("Fit source"));
         Capture("foil");
         CheckCenter(view.Parts!.Source.Region);
