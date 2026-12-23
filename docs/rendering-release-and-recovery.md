@@ -73,6 +73,7 @@ Build-script overrides (for local packaging only):
   - `GammaSandbox.exe`, `GammaSandbox.dll` (verified compiled Avalonia XAML), .NET/Avalonia/SkiaSharp/ANGLE (`av_libglesv2.dll`, `SkiaSharp.dll`) libraries, English-only satellite resources.
   - `data\radionuclides.json`, `data\examples\*`, `data\presets\*`.
   - `README.md`, `LICENSE`, and `THIRD-PARTY-NOTICES.txt`. The installer shows `build/InstallerLicenses.txt` and includes both notice files through explicit Inno Setup entries.
+  - The executable, window, and installer use `GammaSandbox\Assets\gammasandbox_logo.ico`. The installer gives Start menu and desktop shortcuts their own `GammaSandbox-friendly.ico` path and requests an Explorer refresh after installing.
 - **Native engine payload (`engine\`):**
   - `g4_worker_nai.exe` (headless MT Geant4 transport worker with `GS_RUN_GEOMETRY_IDENTITY` enabled, `GS_TEST_RUN_GEOMETRY_DIAGNOSTICS` off).
   - `g4_geometry_export.exe` (standalone read-only geometry exporter, no transport/scoring/Qt).

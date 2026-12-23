@@ -6,6 +6,8 @@
 #define MyAppName "GammaSandbox"
 #define MyAppPublisher "GammaSandbox Contributors"
 #define MyAppExeName "GammaSandbox.exe"
+#define MyAppIconSource "..\GammaSandbox\Assets\gammasandbox_logo.ico"
+#define MyAppIconName "GammaSandbox-friendly.ico"
 
 #ifndef MyAppVersion
   #define MyAppVersion "1.0.0"
@@ -43,8 +45,10 @@ ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 WizardStyle=modern
 DisableProgramGroupPage=yes
-UninstallDisplayIcon={app}\{#MyAppExeName}
-SetupIconFile=..\assets\gammasandbox_logo.ico
+UninstallDisplayIcon={app}\{#MyAppIconName}
+SetupIconFile={#MyAppIconSource}
+; Refresh Explorer's icon cache after replacing the app and shortcut icons.
+ChangesAssociations=yes
 CloseApplications=yes
 
 [Languages]
@@ -58,11 +62,12 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SourceDir}\*"; Excludes: "\LICENSE,\THIRD-PARTY-NOTICES.txt,\config"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#MyAppIconSource}"; DestDir: "{app}"; DestName: "{#MyAppIconName}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"
+Name: "{autoprograms}\{#MyAppName}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppIconName}"
 Name: "{autoprograms}\{#MyAppName}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon; IconFilename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon; IconFilename: "{app}\{#MyAppIconName}"
 
 [Run]
 Filename: "{app}\engine\g4_worker_nai.exe"; Parameters: "--install-warmup"; WorkingDir: "{app}\engine"; StatusMsg: "Warming up Geant4 engine & physics cache..."; Flags: runhidden waituntilterminated skipifdoesntexist
