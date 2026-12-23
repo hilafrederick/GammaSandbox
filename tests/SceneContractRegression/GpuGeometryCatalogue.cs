@@ -349,8 +349,10 @@ internal static partial class GpuViewportRegression
             var index = scene.Placements.IndexOf(scene.Placements.First(p => p.PartId == "crystal"));
             var unsupported = scene with { Placements = scene.Placements.SetItem(index, scene.Placements[index] with { PartId = "native/Stage05NegativeControl" }) };
             view.SetGpuScene(ready with { NativeScene = unsupported });
-            Require(!view.IsNativeGpuVisible && view.GpuFallbackReason?.Contains("Stage05NegativeControl") == true &&
-                text.Text!.Contains("Classic reference"), "Unsupported part was silently dropped");
+            Require(!view.IsNativeGpuVisible &&
+                view.PresentationState == Viewport3DPresentationState.NativeGeometryUnavailable &&
+                view.GpuFallbackReason?.Contains("Stage05NegativeControl") == true &&
+                text.Text!.Contains("unavailable", StringComparison.OrdinalIgnoreCase), "Unsupported part was silently dropped");
             view.SetGpuScene(ready);
             Until(() => view.IsNativeGpuVisible, "valid scene after unsupported part");
             Console.WriteLine("PASS matched appearance modes, all themes, palette restore without upload, synthetic depth ordering and unsupported-ID fallback.");

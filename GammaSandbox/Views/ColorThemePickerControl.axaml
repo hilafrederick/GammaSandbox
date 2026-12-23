@@ -35,7 +35,7 @@
         <Grid RowDefinitions="Auto,Auto,*">
             <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
                 <TextBlock Text="Viewport appearance" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
-                <Button Grid.Column="1" Content="Reset" Click="OnResetToDefaultsClicked" ToolTip.Tip="Restore Cyber Slate colors and line widths"/>
+                <Button Grid.Column="1" Content="Reset" Click="OnResetToDefaultsClicked" ToolTip.Tip="Restore default viewport colors and line widths"/>
             </Grid>
             <StackPanel Grid.Row="1" Spacing="5" Margin="0,0,0,12">
                 <Grid x:Name="GeometryStyleRow" ColumnDefinitions="Auto,*" ColumnSpacing="12"
@@ -52,6 +52,29 @@
                 <TabItem Header="Geometry">
                     <ScrollViewer MaxHeight="390" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Spacing="12" Margin="0,12,8,8">
+                            <StackPanel x:Name="SurfaceFillOpacityRow" Spacing="4" IsVisible="False">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="Surface fill opacity" FontWeight="SemiBold" VerticalAlignment="Center" FontSize="12"/>
+                                    <TextBlock x:Name="SurfaceFillOpacityValue" Grid.Column="1" Width="40" TextAlignment="Right"
+                                               VerticalAlignment="Center" FontSize="12" Text="100%"/>
+                                    <Button x:Name="SurfaceFillOpacityResetButton" Grid.Column="2" Content="Reset"
+                                            Padding="8,2" FontSize="11" Margin="8,0,0,0"
+                                            Click="OnResetSurfaceFillOpacityClicked"
+                                            ToolTip.ShowOnDisabled="True"
+                                            AutomationProperties.Name="Reset surface fill opacity"
+                                            ToolTip.Tip="Reset surface fill opacity to 100%"/>
+                                </Grid>
+                                <Slider x:Name="SurfaceFillOpacitySlider" Minimum="0" Maximum="100"
+                                        SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True"
+                                        Value="100" ValueChanged="OnSurfaceFillOpacitySliderChanged"
+                                        ToolTip.ShowOnDisabled="True"
+                                        AutomationProperties.Name="Surface fill opacity"
+                                        ToolTip.Tip="Scale surface fill opacity for the selected 3D style (0%–100%)"/>
+                                <TextBlock x:Name="SurfaceFillOpacityHint"
+                                           Text="Scales surface fills while keeping outlines, selection cues, and warning edges legible."
+                                           FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource AppTextMuted}"/>
+                                <Border Height="1" Background="{DynamicResource ViewportToolbarBorder}" Margin="0,6,0,2"/>
+                            </StackPanel>
                             <StackPanel x:Name="CrystalColorHexRow" Spacing="4">
                                 <Grid ColumnDefinitions="*,Auto,Auto">
                                     <TextBlock Text="Detector crystal" VerticalAlignment="Center" FontSize="12"/>
@@ -130,6 +153,26 @@
                 <TabItem Header="Particles">
                     <ScrollViewer MaxHeight="390" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Spacing="12" Margin="0,12,8,8">
+                            <StackPanel x:Name="ParticleTrackOpacityRow" Spacing="4" IsVisible="False">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBlock Text="Particle track opacity" FontWeight="SemiBold" VerticalAlignment="Center" FontSize="12"/>
+                                    <TextBlock x:Name="ParticleTrackOpacityValue" Grid.Column="1" Width="40" TextAlignment="Right"
+                                               VerticalAlignment="Center" FontSize="12" Text="100%"/>
+                                    <Button x:Name="ParticleTrackOpacityResetButton" Grid.Column="2" Content="Reset"
+                                            Padding="8,2" FontSize="11" Margin="8,0,0,0"
+                                            Click="OnResetParticleTrackOpacityClicked"
+                                            AutomationProperties.Name="Reset particle track opacity"
+                                            ToolTip.Tip="Reset particle track opacity to 100%"/>
+                                </Grid>
+                                <Slider x:Name="ParticleTrackOpacitySlider" Minimum="0" Maximum="100"
+                                        SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True"
+                                        Value="100" ValueChanged="OnParticleTrackOpacitySliderChanged"
+                                        AutomationProperties.Name="Particle track opacity"
+                                        ToolTip.Tip="Scale opacity of particle track lines and selected-track outline (0%–100%)"/>
+                                <TextBlock Text="Applies to track strokes and the selected-track outline. Hit markers and emission points keep their own options."
+                                           FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource AppTextMuted}"/>
+                                <Border Height="1" Background="{DynamicResource ViewportToolbarBorder}" Margin="0,6,0,2"/>
+                            </StackPanel>
                             <StackPanel Spacing="4">
                                 <Grid ColumnDefinitions="*,Auto,Auto">
                                     <TextBlock Text="γ  Gamma photons" VerticalAlignment="Center" FontSize="12"/>

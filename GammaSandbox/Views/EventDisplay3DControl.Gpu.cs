@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Text.Json;
@@ -12,15 +13,34 @@ using GammaSandbox.ViewModels;
 
 namespace GammaSandbox.Views;
 
+internal enum Viewport3DPresentationState
+{
+    WaitingForNativeGeometry,
+    WaitingForGpuFrame,
+    GpuReady,
+    NativeSoftwareReady,
+    NativeGeometryUnavailable,
+    Compatibility
+}
+
+internal readonly record struct Viewport3DPresentationStatus(
+    Viewport3DPresentationState State,
+    string Label,
+    string? TooltipExtra);
+
 public partial class EventDisplay3DControl
 {
-    internal static readonly string[] GeometryStyleLabels = ["Lit", "Scientific", "Wireframe", "Classic reference"];
+    private const string CompatibilityRecoveryHint =
+        "To use Compatibility mode, open View → Appearance → Renderer preferences.";
 
     private NativeGeometryGlSurface? _gpuSurface;
     private GpuOverlay? _gpuOverlay;
-    private int _styleSelectionIndex;
+    private NativeGeometryStyle _geometryStyle = NativeGeometryStyle.Lit;
+    private int _particleTrackOpacityPercent = 100;
+    private int _surfaceFillOpacityPercent = 100;
     private NativeGeometryScene? _gpuScene;
     private SceneAvailabilityStatus? _geometryStatus;
+    private SceneRevisionId? _lastSceneRevision;
     private GpuTrajectoryScene? _gpuTrajectories;
     private Vec3D _gpuOrigin;
     private BoundingBox3D _gpuBounds;
@@ -28,53 +48,236 @@ public partial class EventDisplay3DControl
     private double _gpuFloor;
     private IDisposable? _gpuWatchdog;
     private TopLevel? _gpuRoot;
+    private bool _gpuAttached;
     private bool _gpuVisible;
     private bool _gpuFrameQueued;
+    private long _hostGeneration;
+    private long _sceneGeneration;
     private string? _gpuFailure;
     private string? _gpuSceneIssue;
 
     internal NativeGeometryGlSurface? GpuSurface => _gpuSurface;
-    internal bool IsNativeGpuVisible => _gpuVisible;
-    internal bool IsNativeSceneVisible => _gpuVisible || _software3DVisible;
-    internal bool IsClassicReferenceSelected => _styleSelectionIndex == 3;
-    internal bool CanSelectGeometryStyle => GpuViewportPreference.Requested && (_gpuScene is not null || IsClassicReferenceSelected);
+    internal Viewport3DPresentationState PresentationState => ResolvePresentationState();
+    internal Viewport3DPresentationState? LastRenderedState { get; private set; }
+    internal long ClassicDrawCount { get; private set; }
+    internal long NativeSoftwareDrawCount { get; private set; }
+    internal long PlaceholderDrawCount { get; private set; }
+    internal long HostGeneration => _hostGeneration;
+    internal long SceneGeneration => _sceneGeneration;
+    internal bool IsNativeGpuVisible => PresentationState == Viewport3DPresentationState.GpuReady;
+    internal bool IsNativeSceneVisible => PresentationState is
+        Viewport3DPresentationState.GpuReady or Viewport3DPresentationState.NativeSoftwareReady;
+    internal bool CanSelectGeometryStyle => GpuViewportPreference.Requested && _gpuScene is not null;
     internal NativeGeometryScene? ActiveNativeScene => _gpuScene;
     internal int TrajectoryBuildCount { get; private set; }
-    internal string? GpuFallbackReason => _gpuFailure ?? _gpuSceneIssue;
-    internal NativeGeometryStyle GpuStyle
+    internal string? GpuFallbackReason =>
+        PresentationState == Viewport3DPresentationState.NativeGeometryUnavailable
+            ? _gpuSceneIssue ?? _gpuFailure
+            : _gpuFailure ?? _gpuSceneIssue;
+    private bool ShowsViewportScene => PresentationState is
+        Viewport3DPresentationState.GpuReady or
+        Viewport3DPresentationState.NativeSoftwareReady or
+        Viewport3DPresentationState.Compatibility;
+
+    private Viewport3DPresentationState ResolvePresentationState()
     {
-        get => (NativeGeometryStyle)_styleSelectionIndex;
-        set => SetStyleSelectionIndex((int)value);
-    }
-    internal void SetStyleSelectionIndex(int index)
-    {
-        if (!GpuViewportPreference.Requested || index is < 0 or > 3 || index == _styleSelectionIndex) return;
-        _styleSelectionIndex = index;
-        if (IsClassicReferenceSelected)
+        if (!GpuViewportPreference.Requested)
+            return Viewport3DPresentationState.Compatibility;
+
+        if (_gpuScene is not null)
         {
-            SuspendGpuViewport();
-            return;
+            if (_gpuVisible && _gpuFailure is null && GpuViewportPreference.GlAttemptAllowed)
+                return Viewport3DPresentationState.GpuReady;
+            if (ShouldUseNativeSoftware3D())
+                return Viewport3DPresentationState.NativeSoftwareReady;
+            if (GpuViewportPreference.GlAttemptAllowed && _gpuFailure is null && _gpuSurface is not null)
+                return Viewport3DPresentationState.WaitingForGpuFrame;
+            return Viewport3DPresentationState.NativeGeometryUnavailable;
         }
 
-        _software3DVisible = !_gpuVisible && ShouldUseNativeSoftware3D();
-        RefreshEventViewportStatus();
-        InvalidateViewportFrame();
-        GpuStatusChanged?.Invoke();
+        if (_gpuSceneIssue is not null ||
+            _geometryStatus is
+            {
+                State: SceneTrustState.Unavailable or SceneTrustState.Failed or
+                    SceneTrustState.Invalid or SceneTrustState.Partial or SceneTrustState.Unsupported
+            })
+            return Viewport3DPresentationState.NativeGeometryUnavailable;
+
+        return Viewport3DPresentationState.WaitingForNativeGeometry;
     }
-    internal int StyleSelectionIndex => GpuViewportPreference.Requested ? _styleSelectionIndex : 3;
+
+    internal Viewport3DPresentationStatus GetPresentationStatus(
+        bool showRunStatus,
+        bool hasTrajectories,
+        bool isSingleEvent,
+        bool selectionEligible,
+        EventOverlayTrustEvaluation overlay,
+        SceneAvailabilityStatus currentStatus)
+    {
+        var state = PresentationState;
+        switch (state)
+        {
+            case Viewport3DPresentationState.GpuReady:
+            case Viewport3DPresentationState.NativeSoftwareReady:
+            {
+                bool gpu = state == Viewport3DPresentationState.GpuReady;
+                string kind = gpu
+                    ? "Native GPU"
+                    : _gpuContextLost
+                        ? "Native software 3D (recovering GPU)"
+                        : _gpuFailure is not null
+                            ? "Native software 3D (fallback)"
+                            : "Native software 3D";
+                string previewSuffix = gpu ? " preview" : "";
+                string label = !showRunStatus || !hasTrajectories ? $"{kind}{previewSuffix} · Geometry only"
+                    : isSingleEvent && !selectionEligible ? $"{kind} · Selected batch excluded"
+                    : overlay.MatchedBatchCount == 0 ? $"{kind} · Tracks excluded"
+                    : overlay.ExcludedBatchCount > 0 ? $"{kind} · {overlay.MatchedBatchCount} matched, {overlay.ExcludedBatchCount} excluded"
+                    : $"{kind} · Matched to run";
+                string? extra = null;
+                if (_gpuFailure is { } fallbackReason)
+                    extra = $"GPU fallback: {fallbackReason}";
+                else if (_gpuContextLost)
+                    extra = "OpenGL context lost. Rendering Native software 3D while recreating the GPU context.";
+                if (showRunStatus && !overlay.ExclusionReasons.IsEmpty)
+                {
+                    string reasons = string.Join("\n", overlay.ExclusionReasons.Take(5));
+                    extra = extra is null ? reasons : extra + "\n" + reasons;
+                }
+                return new(state, label, extra);
+            }
+
+            case Viewport3DPresentationState.WaitingForGpuFrame:
+                return new(state,
+                    showRunStatus && hasTrajectories
+                        ? "Waiting for first GPU frame · Tracks pending"
+                        : "Waiting for first GPU frame…",
+                    "Native geometry is loaded. Waiting for the first OpenGL ES / ANGLE frame before showing 3D geometry.");
+
+            case Viewport3DPresentationState.WaitingForNativeGeometry:
+                return new(state,
+                    currentStatus.State == SceneTrustState.Stale
+                        ? "Waiting for updated geometry…"
+                        : "Waiting for native geometry…",
+                    showRunStatus && hasTrajectories
+                        ? "Recorded tracks stay unavailable until the native geometry finishes loading."
+                        : "Exporting native Geant4 geometry.");
+
+            case Viewport3DPresentationState.NativeGeometryUnavailable:
+            {
+                string? extra = null;
+                if (_gpuSceneIssue is not null && !string.Equals(_gpuSceneIssue, currentStatus.Reason, StringComparison.Ordinal))
+                    extra = _gpuSceneIssue;
+                if (_gpuFailure is { } gpuReason)
+                    extra = extra is null ? $"GPU fallback: {gpuReason}" : $"{extra}\nGPU fallback: {gpuReason}";
+                extra = extra is null ? CompatibilityRecoveryHint : $"{extra}\n{CompatibilityRecoveryHint}";
+                return new(state, "Native geometry unavailable · Compatibility available", extra);
+            }
+
+            case Viewport3DPresentationState.Compatibility:
+            default:
+                return new(
+                    Viewport3DPresentationState.Compatibility,
+                    string.Empty,
+                    _gpuFailure is { } classicFallback ? $"GPU fallback: {classicFallback}" : null);
+        }
+    }
+
+    internal NativeGeometryStyle GeometryStyle
+    {
+        get => _geometryStyle;
+        set => SetGeometryStyle(value);
+    }
+
+    internal NativeGeometryStyle GpuStyle
+    {
+        get => _geometryStyle;
+        set => SetGeometryStyle(value);
+    }
+
+    internal int ParticleTrackOpacityPercent
+    {
+        get => _particleTrackOpacityPercent;
+        set => SetParticleTrackOpacityPercent(value);
+    }
+
+    internal double ParticleTrackOpacity => _particleTrackOpacityPercent / 100.0;
+
+    internal int SurfaceFillOpacityPercent
+    {
+        get => _surfaceFillOpacityPercent;
+        set => SetSurfaceFillOpacityPercent(value);
+    }
+
+    internal double SurfaceFillOpacity => _surfaceFillOpacityPercent / 100.0;
+
+    internal void SetParticleTrackOpacityPercent(int percent)
+    {
+        int clamped = Math.Clamp(percent, 0, 100);
+        if (clamped == _particleTrackOpacityPercent) return;
+        _particleTrackOpacityPercent = clamped;
+        OpacityChanged?.Invoke();
+        if (_gpuScene is not null) InvalidateViewportFrame();
+    }
+
+    internal void SetSurfaceFillOpacityPercent(int percent)
+    {
+        int clamped = Math.Clamp(percent, 0, 100);
+        if (clamped == _surfaceFillOpacityPercent) return;
+        _surfaceFillOpacityPercent = clamped;
+        OpacityChanged?.Invoke();
+        if (_gpuScene is not null) InvalidateViewportFrame();
+    }
+
+    internal void InitializeOpacityFromPreferences(int particleTrackOpacityPercent, int surfaceFillOpacityPercent)
+    {
+        _particleTrackOpacityPercent = Math.Clamp(particleTrackOpacityPercent, 0, 100);
+        _surfaceFillOpacityPercent = Math.Clamp(surfaceFillOpacityPercent, 0, 100);
+    }
+
+    internal void SetGeometryStyle(NativeGeometryStyle style)
+    {
+        if (!GpuViewportPreference.Requested || !NativeGeometryStyles.IsSupported(style) || style == _geometryStyle)
+            return;
+        _geometryStyle = style;
+        GpuStatusChanged?.Invoke();
+        if (_gpuScene is not null) InvalidateViewportFrame();
+    }
     internal event Action? GpuStatusChanged;
+    internal event Action? OpacityChanged;
 
     internal void SetGpuScene(GeometrySceneUpdate? update)
     {
         if (!GpuViewportPreference.Requested) return;
+        if (update is not null &&
+            _lastSceneRevision is { } last &&
+            update.Revision.Scope == last.Scope &&
+            update.Revision.Generation < last.Generation)
+        {
+            return;
+        }
+        if (update is not null) _lastSceneRevision = update.Revision;
+
+        var previousStatus = _geometryStatus;
         _geometryStatus = update?.Status;
         var scene = update is { Status.State: SceneTrustState.NativePreview, NativeScene: { } candidate } &&
             update.Status.WorldIdentity?.CompareWith(candidate.Status.WorldIdentity).IsMatched == true ? candidate : null;
         string? reason = update?.NativeScene is { } native ? NativeGeometryAppearance.UnsupportedReason(native) : null;
         if (reason is not null) scene = null;
+        if (reason is null && update is { Status.State: SceneTrustState.NativePreview } && scene is null)
+        {
+            reason = update.NativeScene is null
+                ? "Native geometry export did not include a scene payload."
+                : "Native geometry identity did not match the exported scene status.";
+        }
         if (ReferenceEquals(_gpuScene, scene) && _gpuSceneIssue == reason)
         {
             RefreshEventViewportStatus();
+            if (previousStatus != _geometryStatus)
+            {
+                GpuStatusChanged?.Invoke();
+                if (!_gpuVisible) InvalidateVisual();
+            }
             return;
         }
         _gpuSceneIssue = reason;
@@ -115,6 +318,8 @@ public partial class EventDisplay3DControl
     private void AttachGpuViewport()
     {
         if (!GpuViewportPreference.Requested) return;
+        _gpuAttached = true;
+        _hostGeneration++;
         _gpuRoot = TopLevel.GetTopLevel(this);
         if (_gpuRoot is not null)
         {
@@ -127,10 +332,23 @@ public partial class EventDisplay3DControl
     {
         if (_gpuRoot is not null) _gpuRoot.ScalingChanged -= OnGpuScalingChanged;
         _gpuRoot = null;
+        _gpuAttached = false;
+        _hostGeneration++;
         _gpuScene = null;
         _geometryStatus = null;
+        _gpuSceneIssue = null;
         SuspendGpuViewport();
         DisposeNativeSoftware3D();
+    }
+
+    private void OnGpuHostContextChanged()
+    {
+        _hostGeneration++;
+        _sceneGeneration++;
+        if (_gpuVisible || _software3DVisible)
+            SuspendGpuViewport();
+        else
+            RefreshEventViewportStatus();
     }
 
     private void OnGpuScalingChanged(object? sender, EventArgs args) => InvalidateViewportFrame();
@@ -165,7 +383,7 @@ public partial class EventDisplay3DControl
     private bool RenderGpuViewport()
     {
         if (_gpuScene is null || _gpuSurface is null || _gpuFailure is not null ||
-            !GpuViewportPreference.GlAttemptAllowed || IsClassicReferenceSelected || !IsEffectivelyVisible)
+            !GpuViewportPreference.GlAttemptAllowed || !IsEffectivelyVisible)
             return false;
         if (!_gpuFrameQueued)
         {
@@ -174,7 +392,7 @@ public partial class EventDisplay3DControl
             {
                 _gpuFrameQueued = false;
                 if (_gpuScene is null || _gpuFailure is not null || !GpuViewportPreference.GlAttemptAllowed ||
-                    IsClassicReferenceSelected || !IsEffectivelyVisible) return;
+                    !IsEffectivelyVisible) return;
                 if (!_gpuVisible) ArmGpuWatchdog();
                 _gpuSurface.RequestNextFrameRendering();
                 _gpuOverlay?.InvalidateVisual();
@@ -189,7 +407,7 @@ public partial class EventDisplay3DControl
     private NativeGeometryGlFrame? GetGpuFrame()
     {
         var vm = _viewModel ?? DataContext as MainViewModel;
-        if (_gpuScene is null || IsClassicReferenceSelected || !IsEffectivelyVisible ||
+        if (_gpuScene is null || !GpuViewportPreference.Requested || !IsEffectivelyVisible ||
             Bounds.Width < 40 || Bounds.Height < 40 || vm is null)
             return null;
 
@@ -220,9 +438,10 @@ public partial class EventDisplay3DControl
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
         var appearance = new NativeGeometryAppearance(vm.ColorSettings, GpuStyle, ShowCrystal, ShowHousing,
             ShowSource, enclosure, enclosure && ShowCustomEnvironmentObjects, ObjectFilter,
-            objects, vm.GetGeometryWarningSummary());
+            objects, vm.GetGeometryWarningSummary(), SurfaceFillOpacity);
         return new(_gpuScene, _gpuOrigin, camera.ViewProjection, camera.Eye, back, IsOrthographic,
-            grid, gridSpacing, color, appearance, ShowGridFloor, trajectories);
+            grid, gridSpacing, color, appearance, ShowGridFloor, trajectories,
+            new(_gpuScene, _sceneGeneration, _hostGeneration));
     }
 
     private GpuTrajectoryFrame? GetGpuTrajectories(MainViewModel vm, NativeGeometryScene scene)
@@ -238,14 +457,35 @@ public partial class EventDisplay3DControl
         int species = (vm.ShowGammas ? 1 : 0) | (vm.ShowElectrons ? 2 : 0) |
             (vm.ShowPositrons ? 4 : 0) | (vm.ShowAlphas ? 8 : 0);
         return new(_gpuTrajectories, vm.ShowAllTrajectories, vm.SelectedTrajectoryEvent?.EventId,
-            vm.SelectedTrack?.TrackId, vm.FilterInteractingOnly, species, vm.ShowHits, vm.ShowSourcePoints);
+            vm.SelectedTrack?.TrackId, vm.FilterInteractingOnly, species, vm.ShowHits, vm.ShowSourcePoints,
+            ParticleTrackOpacity);
     }
 
     private void RefreshEventViewportStatus()
     {
         if (IsPureGeometryPreview || (_viewModel ?? DataContext as MainViewModel) is not { } vm) return;
-        vm.SetEventViewportScene((_gpuVisible || _software3DVisible) && _gpuScene is not null ? _gpuScene.Status :
-            _geometryStatus is { State: not SceneTrustState.NativePreview } status ? status : MainViewModel.ClassicEventScene);
+        var status = PresentationState switch
+        {
+            Viewport3DPresentationState.GpuReady or Viewport3DPresentationState.NativeSoftwareReady
+                when _gpuScene is not null => _gpuScene.Status,
+            Viewport3DPresentationState.WaitingForGpuFrame => SceneAvailabilityStatus.Pending(
+                SceneSourceKind.NativeExport,
+                "Native geometry is loaded. Waiting for the first OpenGL frame."),
+            Viewport3DPresentationState.WaitingForNativeGeometry =>
+                _geometryStatus is { State: SceneTrustState.Pending or SceneTrustState.Stale } pending
+                    ? pending
+                    : SceneAvailabilityStatus.Pending(
+                        SceneSourceKind.Unavailable,
+                        "Waiting for native Geant4 geometry."),
+            Viewport3DPresentationState.NativeGeometryUnavailable =>
+                _geometryStatus is { State: not SceneTrustState.NativePreview and not SceneTrustState.Pending and not SceneTrustState.Stale } unavailable
+                    ? unavailable
+                    : SceneAvailabilityStatus.Unsupported(
+                        SceneSourceKind.Unavailable,
+                        _gpuSceneIssue ?? "Native geometry is unavailable."),
+            _ => MainViewModel.ClassicEventScene
+        };
+        vm.SetEventViewportScene(status);
     }
 
     private static float GpuCameraCenterZ(MainViewModel vm)
@@ -274,18 +514,26 @@ public partial class EventDisplay3DControl
     private void ArmGpuWatchdog()
     {
         if (_gpuWatchdog is not null) return;
+        long sceneGen = _sceneGeneration;
+        long hostGen = _hostGeneration;
         _gpuWatchdog = DispatcherTimer.RunOnce(() =>
         {
             _gpuWatchdog = null;
-            if (_gpuScene is not null && IsEffectivelyVisible && !_gpuVisible)
+            if (sceneGen != _sceneGeneration || hostGen != _hostGeneration) return;
+            if (_gpuScene is not null && IsEffectivelyVisible && !_gpuVisible &&
+                _gpuFailure is null && GpuViewportPreference.GlAttemptAllowed)
                 OnGpuFailure("No OpenGL frame arrived within three seconds. GPU interop may be unavailable.");
         }, TimeSpan.FromSeconds(3));
     }
 
-    private void ShowGpuFrame()
+    internal void ShowGpuFrame(NativeGeometryFrameToken token)
     {
-        if (_gpuVisible || _gpuScene is null || _gpuFailure is not null || !GpuViewportPreference.GlAttemptAllowed ||
-            IsClassicReferenceSelected || !IsEffectivelyVisible) return;
+        if (_gpuVisible || !_gpuAttached || _gpuScene is null ||
+            token.SceneGeneration != _sceneGeneration ||
+            token.HostGeneration != _hostGeneration ||
+            !ReferenceEquals(token.Scene, _gpuScene) ||
+            _gpuFailure is not null || !GpuViewportPreference.GlAttemptAllowed ||
+            !IsEffectivelyVisible) return;
         _gpuWatchdog?.Dispose();
         _gpuWatchdog = null;
         _gpuContextLost = false;
@@ -309,7 +557,7 @@ public partial class EventDisplay3DControl
     {
         if (_gpuFailure is not null) return;
         _gpuFailure = reason;
-        GpuViewportPreference.Log($"Software 3D / Classic fallback: {reason}");
+        GpuViewportPreference.Log($"GPU rendering failed: {reason}");
         SuspendGpuViewport();
     }
 
@@ -317,6 +565,7 @@ public partial class EventDisplay3DControl
     {
         _gpuWatchdog?.Dispose();
         _gpuWatchdog = null;
+        _sceneGeneration++;
         _gpuVisible = false;
         _software3DVisible = ShouldUseNativeSoftware3D();
         if (_gpuSurface is not null) _gpuSurface.Opacity = 0;
@@ -324,6 +573,110 @@ public partial class EventDisplay3DControl
         RefreshEventViewportStatus();
         GpuStatusChanged?.Invoke();
         InvalidateVisual();
+    }
+
+    private void RenderPresentationPlaceholder(
+        DrawingContext context, MainViewModel? vm, double w, double h, Viewport3DPresentationState state)
+    {
+        var bgColor = vm?.ColorSettings?.BackgroundColor ?? Color.Parse(EventDisplayColorSettings.DefaultBackgroundHex);
+        bool isLight = (bgColor.R * 0.299 + bgColor.G * 0.587 + bgColor.B * 0.114) > 130;
+
+        string title;
+        string detail;
+        string? recovery = null;
+        Color accent;
+        switch (state)
+        {
+            case Viewport3DPresentationState.WaitingForGpuFrame:
+                title = "Waiting for first GPU frame…";
+                detail = "Native geometry is loaded. Preparing OpenGL ES / ANGLE rendering.";
+                accent = isLight ? Color.Parse("#0284C7") : Color.Parse("#38BDF8");
+                break;
+            case Viewport3DPresentationState.NativeGeometryUnavailable:
+                title = "Native 3D geometry unavailable";
+                detail = _gpuSceneIssue ?? _geometryStatus?.Reason ?? "The geometry exporter did not return a usable native scene.";
+                if (_gpuFailure is { } failure)
+                    detail += $" GPU status: {failure}";
+                recovery = CompatibilityRecoveryHint;
+                accent = isLight ? Color.Parse("#B45309") : Color.Parse("#F59E0B");
+                break;
+            default:
+                title = _geometryStatus?.State == SceneTrustState.Stale
+                    ? "Updating native 3D geometry…"
+                    : "Waiting for native 3D geometry…";
+                detail = _geometryStatus?.State == SceneTrustState.Stale
+                    ? "Refreshing Geant4 geometry for the latest edits."
+                    : "Exporting native Geant4 geometry before showing this viewport.";
+                accent = isLight ? Color.Parse("#0284C7") : Color.Parse("#38BDF8");
+                break;
+        }
+
+        double maxCardW = Math.Clamp(w - 28.0, 120.0, 460.0);
+        const double padX = 16.0;
+        const double padY = 12.0;
+        const double dotDiameter = 8.0;
+        const double dotGap = 8.0;
+        double maxTextW = Math.Max(60.0, maxCardW - padX * 2.0);
+        double maxTitleW = Math.Max(40.0, maxTextW - dotDiameter - dotGap);
+
+        var titleColor = vm?.ColorSettings.RenderTextColor(isLight ? Color.Parse("#0F172A") : Color.Parse("#F1F5F9"))
+            ?? (isLight ? Color.Parse("#0F172A") : Color.Parse("#F1F5F9"));
+        var detailColor = vm?.ColorSettings.RenderTextColor(isLight ? Color.Parse("#475569") : Color.Parse("#94A3B8"))
+            ?? (isLight ? Color.Parse("#475569") : Color.Parse("#94A3B8"));
+        var recoveryColor = vm?.ColorSettings.RenderTextColor(isLight ? Color.Parse("#334155") : Color.Parse("#CBD5E1"))
+            ?? (isLight ? Color.Parse("#334155") : Color.Parse("#CBD5E1"));
+
+        var titleFmt = new FormattedText(title, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            s_hudTypefaceBold, 13.0, GetCachedBrush(titleColor))
+        {
+            MaxTextWidth = maxTitleW,
+            MaxLineCount = 2,
+            Trimming = TextTrimming.CharacterEllipsis
+        };
+        var detailFmt = new FormattedText(detail, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            s_hudTypefaceRegular, 11.0, GetCachedBrush(detailColor))
+        {
+            MaxTextWidth = maxTextW,
+            MaxLineCount = 3,
+            Trimming = TextTrimming.CharacterEllipsis
+        };
+        FormattedText? recoveryFmt = recovery is null
+            ? null
+            : new FormattedText(recovery, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                s_hudTypefaceRegular, 10.5, GetCachedBrush(recoveryColor))
+            {
+                MaxTextWidth = maxTextW,
+                MaxLineCount = 2,
+                Trimming = TextTrimming.CharacterEllipsis
+            };
+
+        double contentW = Math.Max(titleFmt.Width + dotDiameter + dotGap, detailFmt.Width);
+        if (recoveryFmt is not null) contentW = Math.Max(contentW, recoveryFmt.Width);
+        double cardW = Math.Min(maxCardW, Math.Max(140.0, contentW + padX * 2.0));
+        double cardH = padY * 2.0 + titleFmt.Height + 5.0 + detailFmt.Height +
+            (recoveryFmt is null ? 0.0 : 6.0 + recoveryFmt.Height);
+        double left = Math.Max(8.0, (w - cardW) * 0.5);
+        double top = Math.Max(42.0, (h - cardH) * 0.5);
+        if (top + cardH > h - 8.0) top = Math.Max(8.0, (h - cardH) * 0.5);
+
+        var cardBg = PaletteBrush(isLight
+            ? Color.FromArgb(232, 248, 250, 252)
+            : Color.FromArgb(232, 15, 23, 42));
+        var cardBorder = GetPalettePen(isLight
+            ? Color.FromArgb(200, 203, 213, 225)
+            : Color.FromArgb(200, 51, 65, 85), 1.0);
+        context.DrawRectangle(cardBg, cardBorder, new Rect(left, top, cardW, cardH), 8, 8);
+
+        double textX = left + padX;
+        double titleY = top + padY;
+        var dotCenter = new Point(textX + dotDiameter * 0.5, titleY + titleFmt.Height * 0.5);
+        context.DrawEllipse(PaletteBrush(accent), null, dotCenter, dotDiameter * 0.5, dotDiameter * 0.5);
+        context.DrawText(titleFmt, new Point(textX + dotDiameter + dotGap, titleY));
+
+        double detailY = titleY + titleFmt.Height + 5.0;
+        context.DrawText(detailFmt, new Point(textX, detailY));
+        if (recoveryFmt is not null)
+            context.DrawText(recoveryFmt, new Point(textX, detailY + detailFmt.Height + 6.0));
     }
 
     private sealed class GpuOverlay(EventDisplay3DControl owner) : Control

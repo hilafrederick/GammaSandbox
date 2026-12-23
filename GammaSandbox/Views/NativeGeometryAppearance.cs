@@ -8,7 +8,39 @@ using GammaSandbox.ViewModels;
 
 namespace GammaSandbox.Views;
 
-internal enum NativeGeometryStyle { Lit, Scientific, Wireframe }
+internal enum NativeGeometryStyle
+{
+    Lit = 0,
+    Scientific = 1,
+    Wireframe = 2,
+    SolidShaded = 3
+}
+
+internal readonly record struct NativeGeometryStyleOption(NativeGeometryStyle Style, string Label);
+
+internal static class NativeGeometryStyles
+{
+    internal static readonly NativeGeometryStyleOption[] Supported =
+    [
+        new(NativeGeometryStyle.Lit, "Lit"),
+        new(NativeGeometryStyle.Scientific, "Scientific"),
+        new(NativeGeometryStyle.Wireframe, "Wireframe"),
+        new(NativeGeometryStyle.SolidShaded, "Solid shaded")
+    ];
+
+    internal static bool IsSupported(NativeGeometryStyle style) =>
+        style is NativeGeometryStyle.Lit or NativeGeometryStyle.Scientific or
+            NativeGeometryStyle.Wireframe or NativeGeometryStyle.SolidShaded;
+
+    internal static string GetLabel(NativeGeometryStyle style) => style switch
+    {
+        NativeGeometryStyle.Lit => "Lit",
+        NativeGeometryStyle.Scientific => "Scientific",
+        NativeGeometryStyle.Wireframe => "Wireframe",
+        NativeGeometryStyle.SolidShaded => "Solid shaded",
+        _ => style.ToString()
+    };
+}
 
 internal enum NativeDisplayPart
 {
@@ -20,7 +52,8 @@ internal readonly record struct NativePartPaint(Color Fill, Color Edge, bool Fla
 
 internal sealed record NativeGeometryAppearance(EventDisplayColorSettings Palette, NativeGeometryStyle Style,
     bool Crystal, bool Housing, bool Source, bool Enclosure, bool Custom, ObjectPreview ObjectFilter,
-    IReadOnlyDictionary<string, EnvironmentCustomObject> Objects, GeometryWarningSummary Warnings)
+    IReadOnlyDictionary<string, EnvironmentCustomObject> Objects, GeometryWarningSummary Warnings,
+    double SurfaceFillOpacity = 1.0)
 {
     internal static NativeDisplayPart Classify(NativeGeometryPlacement placement)
     {
@@ -75,25 +108,48 @@ internal sealed record NativeGeometryAppearance(EventDisplayColorSettings Palett
 
     internal NativePartPaint? Paint(NativeGeometryPlacement placement, NativeDisplayPart part)
     {
+        bool solid = Style == NativeGeometryStyle.SolidShaded;
         var colors = part switch
         {
-            NativeDisplayPart.Crystal when Crystal => Paint(Palette.CrystalColor, Palette.CrystalFillOpacity, Palette.CrystalOutlineColor),
-            NativeDisplayPart.Dead when Housing => Paint(Palette.CrystalColor, 64, Palette.CrystalOutlineColor),
-            NativeDisplayPart.Housing when Housing => Paint(Palette.HousingColor, 46),
-            NativeDisplayPart.Window when Housing => Paint(Palette.CryostatColor, 52),
-            NativeDisplayPart.Reflector when Housing => Paint(Color.FromRgb(219, 228, 240), 34, Palette.HousingColor),
-            NativeDisplayPart.Optical when Housing => Paint(Palette.CryostatColor, 84),
-            NativeDisplayPart.Photomultiplier when Housing => Paint(Palette.HousingColor, 145),
-            NativeDisplayPart.Well when Housing => Paint(Palette.WellCavityColor, 93),
-            NativeDisplayPart.CopperContact when Housing => Paint(Palette.ShieldCopperColor, 190),
-            NativeDisplayPart.Matrix or NativeDisplayPart.Active when Source => Paint(Palette.SourceActiveColor, 255),
-            NativeDisplayPart.Container when Source => Paint(Palette.SourceContainerColor, 50),
+            NativeDisplayPart.Crystal when Crystal => solid
+                ? PaintSolid(Palette.CrystalColor, Palette.CrystalOutlineColor)
+                : Paint(Palette.CrystalColor, Palette.CrystalFillOpacity, Palette.CrystalOutlineColor),
+            NativeDisplayPart.Dead when Housing => solid
+                ? PaintSolid(DimColor(Palette.CrystalColor, 0.72), Palette.CrystalOutlineColor)
+                : Paint(Palette.CrystalColor, 64, Palette.CrystalOutlineColor),
+            NativeDisplayPart.Housing when Housing => solid
+                ? PaintSolid(Palette.HousingColor)
+                : Paint(Palette.HousingColor, 46),
+            NativeDisplayPart.Window when Housing => solid
+                ? PaintSolid(Palette.CryostatColor)
+                : Paint(Palette.CryostatColor, 52),
+            NativeDisplayPart.Reflector when Housing => solid
+                ? PaintSolid(Color.FromRgb(219, 228, 240))
+                : Paint(Color.FromRgb(219, 228, 240), 34, Palette.HousingColor),
+            NativeDisplayPart.Optical when Housing => solid
+                ? PaintSolid(Palette.CryostatColor)
+                : Paint(Palette.CryostatColor, 84),
+            NativeDisplayPart.Photomultiplier when Housing => solid
+                ? PaintSolid(Palette.HousingColor)
+                : Paint(Palette.HousingColor, 145),
+            NativeDisplayPart.Well when Housing => solid
+                ? PaintSolid(Palette.WellCavityColor)
+                : Paint(Palette.WellCavityColor, 93),
+            NativeDisplayPart.CopperContact when Housing => solid
+                ? PaintSolid(Palette.ShieldCopperColor)
+                : Paint(Palette.ShieldCopperColor, 190),
+            NativeDisplayPart.Matrix or NativeDisplayPart.Active when Source => solid
+                ? PaintSolid(Palette.SourceActiveColor)
+                : Paint(Palette.SourceActiveColor, 255),
+            NativeDisplayPart.Container when Source => Paint(Palette.SourceContainerColor, solid ? (byte)68 : (byte)50),
             NativeDisplayPart.Foil when Source => Paint(FoilColor(placement.PartId), 144),
             NativeDisplayPart.Lead when Enclosure => Paint(Palette.ShieldLeadColor, 42),
             NativeDisplayPart.Tin when Enclosure => Paint(Palette.ShieldTinColor, 40),
             NativeDisplayPart.Copper when Enclosure => Paint(Palette.ShieldCopperColor, 44),
             NativeDisplayPart.Room when Enclosure => Paint(Color.FromRgb(149, 139, 130), 19),
-            NativeDisplayPart.Bench when Enclosure => Paint(Palette.HousingColor, 74),
+            NativeDisplayPart.Bench when Enclosure => solid
+                ? PaintSolid(Palette.HousingColor)
+                : Paint(Palette.HousingColor, 74),
             NativeDisplayPart.Custom when Custom => PaintObject(placement.PartId[7..]),
             _ => null
         };
@@ -108,9 +164,40 @@ internal sealed record NativeGeometryAppearance(EventDisplayColorSettings Palett
         if (Warnings.OverlappingCustomObjects.Contains(obj))
             // The shared warning ink commutes across intersecting warning surfaces.
             return Paint(Color.FromRgb(239, 68, 68), 105) with { Flat = true };
-        return Paint(ink, selected ? (byte)105 : (byte)68,
-            selected ? (Palette.BackgroundColor.R > 160 ? Colors.DarkCyan : Colors.Cyan) : ink);
+        var selectionEdge = Palette.BackgroundColor.R > 160 ? Colors.DarkCyan : Colors.Cyan;
+        if (Style == NativeGeometryStyle.SolidShaded)
+            return PaintSolid(ink, selected ? selectionEdge : null);
+        return Paint(ink, selected ? (byte)105 : (byte)68, selected ? selectionEdge : ink);
     }
+
+    internal static System.Numerics.Vector3 ComputeSolidLampWorld(System.Numerics.Vector3 back)
+    {
+        var backDir = back.LengthSquared() > 1e-8f
+            ? System.Numerics.Vector3.Normalize(back)
+            : System.Numerics.Vector3.UnitZ;
+        var right = MathF.Abs(backDir.Z) < 0.99f
+            ? System.Numerics.Vector3.Normalize(System.Numerics.Vector3.Cross(System.Numerics.Vector3.UnitZ, backDir))
+            : System.Numerics.Vector3.UnitX;
+        var up = System.Numerics.Vector3.Normalize(System.Numerics.Vector3.Cross(backDir, right));
+        return System.Numerics.Vector3.Normalize(-0.42f * right + 0.52f * up + 0.74f * backDir);
+    }
+
+    private NativePartPaint PaintSolid(Color fill, Color? edge = null) =>
+        Paint(fill, 255, edge ?? SolidEdgeColor(fill));
+
+    private static Color SolidEdgeColor(Color fill)
+    {
+        double luminance = 0.2126 * fill.R + 0.7152 * fill.G + 0.0722 * fill.B;
+        if (luminance < 95.0)
+            return Color.FromRgb((byte)Math.Min(255, fill.R + 55), (byte)Math.Min(255, fill.G + 55), (byte)Math.Min(255, fill.B + 55));
+        return DimColor(fill, 0.48);
+    }
+
+    private static Color DimColor(Color color, double factor) =>
+        Color.FromRgb(
+            (byte)Math.Clamp((int)Math.Round(color.R * factor), 0, 255),
+            (byte)Math.Clamp((int)Math.Round(color.G * factor), 0, 255),
+            (byte)Math.Clamp((int)Math.Round(color.B * factor), 0, 255));
 
     internal static Color ResolveCustomObjectColor(EnvironmentCustomObject obj)
     {
@@ -123,8 +210,17 @@ internal sealed record NativeGeometryAppearance(EventDisplayColorSettings Palett
     private NativePartPaint Paint(Color fill, byte opacity, Color? edge = null)
     {
         var ink = edge ?? fill;
-        return new(Palette.RenderGeometryColor(Color.FromArgb(opacity, fill.R, fill.G, fill.B)),
+        byte effectiveAlpha = EffectiveFillAlpha(opacity);
+        return new(Palette.RenderGeometryColor(Color.FromArgb(effectiveAlpha, fill.R, fill.G, fill.B)),
             Palette.RenderGeometryColor(Color.FromArgb(225, ink.R, ink.G, ink.B)));
+    }
+
+    private byte EffectiveFillAlpha(byte opacity)
+    {
+        double scale = double.IsFinite(SurfaceFillOpacity) ? Math.Clamp(SurfaceFillOpacity, 0.0, 1.0) : 1.0;
+        if (scale >= 1.0) return opacity;
+        if (scale <= 0.0) return 0;
+        return (byte)Math.Clamp((int)Math.Round(opacity * scale), 0, 255);
     }
 
     private static Color FoilColor(string part) => part[5..].ToLowerInvariant() switch

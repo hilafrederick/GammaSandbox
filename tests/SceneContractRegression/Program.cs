@@ -48,6 +48,46 @@ internal static class Program
             GpuViewportRegression.CheckViewportInput();
             return 0;
         }
+        if (args is ["--phase1-startup", var p1Output])
+        {
+            Phase1StartupRegression.RunAll(p1Output);
+            return 0;
+        }
+        if (args is ["--phase1-case", var p1Case, var p1CaseOutput])
+        {
+            Phase1StartupRegression.RunCase(p1Case, p1CaseOutput);
+            return 0;
+        }
+        if (args is ["--phase2-verify", var p2Output])
+        {
+            Phase2StyleBackendRegression.RunAll(p2Output);
+            return 0;
+        }
+        if (args is ["--phase2-case", var p2Case, var p2CaseOutput])
+        {
+            Phase2StyleBackendRegression.RunCase(p2Case, p2CaseOutput);
+            return 0;
+        }
+        if (args is ["--phase3-verify", var p3Output])
+        {
+            Phase3SolidShadedRegression.RunAll(p3Output);
+            return 0;
+        }
+        if (args is ["--phase3-case", var p3Case, var p3CaseOutput])
+        {
+            Phase3SolidShadedRegression.RunCase(p3Case, p3CaseOutput);
+            return 0;
+        }
+        if (args is ["--phase4-verify", var p4Output])
+        {
+            Phase4OpacityRegression.RunAll(p4Output);
+            return 0;
+        }
+        if (args is ["--phase4-case", var p4Case, var p4CaseOutput])
+        {
+            Phase4OpacityRegression.RunCase(p4Case, p4CaseOutput);
+            return 0;
+        }
         if (args is [var gpuMode, var gpuOutput] &&
             gpuMode is "--gpu-verify" or "--gpu-fallback" or "--gpu-bench" or "--gpu-bench-native" or "--gpu-stress" or "--gpu-catalogue"
                 or "--gpu-traces" or "--gpu-traces-bench" or "--gpu-traces-bench-native")

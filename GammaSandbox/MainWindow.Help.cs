@@ -31,7 +31,7 @@ public partial class MainWindow
                 "Enter or Tab saves one boundary. Esc cancels that edit. View → MCA → Columns switches between Compact and Analysis.\n\n" +
                 "3D inspection\nAppend keeps existing events. Traces are independent of MCA histories. Choose an event, open Event details " +
                 "and use the arrow keys in Tracks to highlight a path and inspect its steps. The Particles menu mirrors the clickable legend. " +
-                "Reset filters restores all event types, particles and markers. View → 3D → Geometry style switches Lit, Scientific, Wireframe and Classic reference.\n\n" +
+                "Reset filters restores all event types, particles and markers. View → 3D → Geometry style and Theme & colors switch native geometry styles (Lit, Scientific and Wireframe). Use View → Appearance → Renderer preferences… to choose Compatibility mode for Classic 3D.\n\n" +
                 "Geometry\nScroll to zoom in 2D Geometry Schematic and 3D Events & Geometry. Use the dock or View to reset the camera. " +
                 "In 2D, drag to pan. Choose View → 2D → Parts and use the arrow keys to inspect a component. " +
                 "Vector schematic and Compare with Geant4 mesh switch independently per host; Plane… selects Detector schematic or World section cuts. " +

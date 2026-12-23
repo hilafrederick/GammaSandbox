@@ -14,9 +14,13 @@ using static Avalonia.OpenGL.GlConsts;
 
 namespace GammaSandbox.Views;
 
+internal readonly record struct NativeGeometryFrameToken(
+    NativeGeometryScene Scene, long SceneGeneration, long HostGeneration);
+
 internal readonly record struct NativeGeometryGlFrame(NativeGeometryScene Scene, Vec3D OriginMm,
     Matrix4x4 ViewProjection, Vector3 Eye, Vector3 Back, bool Orthographic, Vector3 GridCenter,
-    float GridSpacing, Color Background, NativeGeometryAppearance Appearance, bool ShowGrid, GpuTrajectoryFrame? Trajectories);
+    float GridSpacing, Color Background, NativeGeometryAppearance Appearance, bool ShowGrid,
+    GpuTrajectoryFrame? Trajectories, NativeGeometryFrameToken Token = default);
 
 internal readonly record struct NativeGeometryGlFrameInfo(int Width, int Height, double Scale, int DepthBits, int Triangles,
     string Renderer, int ContourEdges, int SubmittedSegments, int HighlightSegments, int HitMarkers, int SourceMarkers,
@@ -25,7 +29,7 @@ internal readonly record struct NativeGeometryGlFrameInfo(int Width, int Height,
 internal readonly record struct NativeGeometryVerificationPath(Vec3D StartMm, Vec3D EndMm, Color Color);
 
 internal sealed unsafe partial class NativeGeometryGlSurface(
-    Func<NativeGeometryGlFrame?> getFrame, Action ready, Action<string> onFailure, Action onLoss) : OpenGlControlBase
+    Func<NativeGeometryGlFrame?> getFrame, Action<NativeGeometryFrameToken> ready, Action<string> onFailure, Action onLoss) : OpenGlControlBase
 {
     private const int DepthBits = 0x0D56;
     private const int ScissorTest = 0x0C11;
@@ -70,7 +74,7 @@ internal sealed unsafe partial class NativeGeometryGlSurface(
     private (NativeGeometryPlacement Placement, NativeDisplayPart Part)[] _displayParts = [];
     private NativeGeometryPlacement? _foilEnvelope;
     private NativeGeometryScene? _uploadedScene;
-    private int _program, _vao, _axes, _grid, _markers, _markerCount, _matrixUniform, _colorUniform, _lightUniform, _modeUniform;
+    private int _program, _vao, _axes, _grid, _markers, _markerCount, _matrixUniform, _colorUniform, _lightUniform, _viewUniform, _modeUniform;
     private int _edgeProgram, _edgeVao, _edgeMatrix, _edgeColor, _edgeView, _edgePixels;
     private bool _failed;
     private SetColor? _setColor;
@@ -91,10 +95,12 @@ internal sealed unsafe partial class NativeGeometryGlSurface(
         layout(location = 1) in vec3 normal;
         uniform mat4 localToClip;
         out vec3 localNormal;
+        out vec3 localPosition;
         out vec2 gridPosition;
         void main() {
             gl_Position = localToClip * vec4(position, 1.0);
             localNormal = normal;
+            localPosition = position;
             gridPosition = position.xy;
         }
         """;
@@ -103,18 +109,36 @@ internal sealed unsafe partial class NativeGeometryGlSurface(
         precision highp float;
         uniform vec4 color;
         uniform vec4 lamp;
+        uniform vec4 localView;
         uniform vec4 mode;
         in vec3 localNormal;
+        in vec3 localPosition;
         in vec2 gridPosition;
         out vec4 fragment;
         void main() {
+            float alpha = color.a;
+            if (mode.y > 0.5) alpha *= 1.0 - smoothstep(4.0, 20.0, length(gridPosition));
+            if (mode.x > 1.5) {
+                vec3 n = normalize(gl_FrontFacing ? localNormal : -localNormal);
+                float ndotl = max(0.0, dot(n, lamp.xyz));
+                vec3 toEye = localView.xyz - localView.w * localPosition;
+                float toEyeLen = length(toEye);
+                vec3 viewDir = toEyeLen > 1e-5 ? toEye / toEyeLen : vec3(0.0, 0.0, 1.0);
+                vec3 halfSum = lamp.xyz + viewDir;
+                float halfLen = length(halfSum);
+                float spec = 0.0;
+                if (ndotl > 0.0 && halfLen > 1e-5) {
+                    spec = 0.12 * pow(max(0.0, dot(n, halfSum / halfLen)), 28.0);
+                }
+                float shade = 0.42 + 0.48 * ndotl + 0.10 * (0.5 + 0.5 * abs(n.z));
+                fragment = vec4(clamp(color.rgb * shade + vec3(spec), 0.0, 1.0), alpha);
+                return;
+            }
             float shade = 1.0;
             if (mode.x > 0.5) {
                 vec3 n = normalize(gl_FrontFacing ? localNormal : -localNormal);
                 shade = 0.64 + 0.31 * max(0.0, dot(n, lamp.xyz)) + 0.11 * abs(n.z);
             }
-            float alpha = color.a;
-            if (mode.y > 0.5) alpha *= 1.0 - smoothstep(4.0, 20.0, length(gridPosition));
             fragment = vec4(color.rgb * shade, alpha);
         }
         """;
@@ -200,6 +224,7 @@ internal sealed unsafe partial class NativeGeometryGlSurface(
             _matrixUniform = gl.GetUniformLocationString(_program, "localToClip");
             _colorUniform = gl.GetUniformLocationString(_program, "color");
             _lightUniform = gl.GetUniformLocationString(_program, "lamp");
+            _viewUniform = gl.GetUniformLocationString(_program, "localView");
             _modeUniform = gl.GetUniformLocationString(_program, "mode");
             _edgeMatrix = gl.GetUniformLocationString(_edgeProgram, "localToClip");
             _edgeColor = gl.GetUniformLocationString(_edgeProgram, "color");
@@ -295,16 +320,21 @@ internal sealed unsafe partial class NativeGeometryGlSurface(
             UploadTrajectoryScene(gl, frame.Trajectories?.Paths);
             if (!wireframe)
             {
-                bool lit = frame.Appearance.Style == NativeGeometryStyle.Lit;
+                int shadingMode = frame.Appearance.Style switch
+                {
+                    NativeGeometryStyle.Lit => 1,
+                    NativeGeometryStyle.SolidShaded => 2,
+                    _ => 0
+                };
                 foreach (var part in _parts)
-                    if (part.Paint.Fill.A == 255) triangles += DrawPartMesh(gl, part, clip, lit);
+                    if (part.Paint.Fill.A == 255) triangles += DrawPartMesh(gl, frame, part, clip, shadingMode);
 
                 gl.Enable(Blend);
                 gl.Enable(CullFace);
                 gl.DepthMask(0);
                 // Render far-facing surfaces first. The space between these passes is
                 // also where the diagnostic paths and the event pass belong.
-                triangles += DrawTransparent(gl, clip, lit, backFaces: true);
+                triangles += DrawTransparent(gl, frame, clip, shadingMode, backFaces: true);
                 if (_verificationPaths is { Length: > 0 } paths)
                 {
                     gl.Disable(CullFace);
@@ -316,7 +346,7 @@ internal sealed unsafe partial class NativeGeometryGlSurface(
                 gl.Enable(CullFace);
                 gl.UseProgram(_program);
                 gl.BindVertexArray(_vao);
-                triangles += DrawTransparent(gl, clip, lit, backFaces: false);
+                triangles += DrawTransparent(gl, frame, clip, shadingMode, backFaces: false);
                 gl.Disable(CullFace);
             }
             else
@@ -359,7 +389,7 @@ internal sealed unsafe partial class NativeGeometryGlSurface(
             }
             FrameCount++;
             FrameRendered?.Invoke(info);
-            ready();
+            ready(frame.Token);
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
         {
@@ -426,7 +456,7 @@ internal sealed unsafe partial class NativeGeometryGlSurface(
         }
     }
 
-    private int DrawTransparent(GlInterface gl, Matrix4x4 clip, bool lit, bool backFaces)
+    private int DrawTransparent(GlInterface gl, NativeGeometryGlFrame frame, Matrix4x4 clip, int shadingMode, bool backFaces)
     {
         _cullFace!(backFaces ? Front : Back);
         _transparent.Sort(backFaces ? CompareBack : CompareFront);
@@ -436,7 +466,7 @@ internal sealed unsafe partial class NativeGeometryGlSurface(
             // The front of each contiguous foil layer accounts for the crossing once.
             // Blending both touching cap faces would double the shared interface.
             if (backFaces && part.Part == NativeDisplayPart.Foil) continue;
-            triangles += DrawPartMesh(gl, part, clip, lit);
+            triangles += DrawPartMesh(gl, frame, part, clip, shadingMode);
         }
         return triangles;
     }
@@ -454,11 +484,34 @@ internal sealed unsafe partial class NativeGeometryGlSurface(
         return result != 0 ? result : StringComparer.Ordinal.Compare(a.Placement.Id, b.Placement.Id);
     }
 
-    private int DrawPartMesh(GlInterface gl, DrawPart part, Matrix4x4 clip, bool lit)
+    private int DrawPartMesh(GlInterface gl, NativeGeometryGlFrame frame, DrawPart part, Matrix4x4 clip, int shadingMode)
     {
-        _setColor!(_modeUniform, lit && !part.Paint.Flat ? 1 : 0, 0, 0, 0);
-        var lamp = Vector3.TransformNormal(Vector3.Normalize(new(-0.35f, -0.48f, 0.8f)), Matrix4x4.Transpose(part.LocalToWorld));
-        _setColor!(_lightUniform, lamp.X, lamp.Y, lamp.Z, 0);
+        int effectiveMode = part.Paint.Flat ? 0 : shadingMode;
+        _setColor!(_modeUniform, effectiveMode, 0, 0, 0);
+        if (effectiveMode > 0)
+        {
+            var worldLamp = effectiveMode == 2
+                ? NativeGeometryAppearance.ComputeSolidLampWorld(frame.Back)
+                : Vector3.Normalize(new(-0.35f, -0.48f, 0.8f));
+            var lamp = Vector3.TransformNormal(worldLamp, Matrix4x4.Transpose(part.LocalToWorld));
+            if (effectiveMode == 2)
+            {
+                float lampLen = lamp.Length();
+                if (lampLen > 1e-6f) lamp /= lampLen;
+                if (Matrix4x4.Invert(part.LocalToWorld, out var inverse))
+                {
+                    var view = frame.Orthographic
+                        ? Vector3.TransformNormal(frame.Back, inverse)
+                        : Vector3.Transform(frame.Eye, inverse);
+                    _setColor!(_viewUniform, view.X, view.Y, view.Z, frame.Orthographic ? 0 : 1);
+                }
+                else
+                {
+                    _setColor!(_viewUniform, lamp.X, lamp.Y, lamp.Z, 0);
+                }
+            }
+            _setColor!(_lightUniform, lamp.X, lamp.Y, lamp.Z, 0);
+        }
         SetDrawColor(part.Paint.Fill);
         var matrix = part.LocalToWorld * clip;
         gl.UniformMatrix4fv(_matrixUniform, 1, false, &matrix);
@@ -474,6 +527,7 @@ internal sealed unsafe partial class NativeGeometryGlSurface(
     private int DrawContours(GlInterface gl, NativeGeometryGlFrame frame, Matrix4x4 clip, int width, int height, double scale)
     {
         int edges = 0;
+        bool showCreases = frame.Appearance.Style is NativeGeometryStyle.Wireframe or NativeGeometryStyle.SolidShaded;
         gl.UseProgram(_edgeProgram);
         gl.BindVertexArray(_edgeVao);
         foreach (var part in _parts)
@@ -487,7 +541,7 @@ internal sealed unsafe partial class NativeGeometryGlSurface(
             var view = frame.Orthographic ? Vector3.TransformNormal(frame.Back, inverse) : Vector3.Transform(frame.Eye, inverse);
             _setColor!(_edgeView, view.X, view.Y, view.Z, frame.Orthographic ? 0 : 1);
             var thickness = part.Part == NativeDisplayPart.Crystal ? frame.Appearance.Palette.CrystalOutlineThickness : 1;
-            _setColor(_edgePixels, width, height, (float)(thickness * scale), frame.Appearance.Style == NativeGeometryStyle.Wireframe ? 1 : 0);
+            _setColor(_edgePixels, width, height, (float)(thickness * scale), showCreases ? 1 : 0);
             gl.BindBuffer(GL_ARRAY_BUFFER, mesh.Edges);
             const int stride = 13 * sizeof(float);
             for (int attribute = 0; attribute < 5; attribute++)

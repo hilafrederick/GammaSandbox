@@ -201,6 +201,22 @@ internal static class GpuViewportPreference
         }
     }
 
+    internal static bool TrySaveOpacityPreferences(int particleTrackOpacityPercent, int surfaceFillOpacityPercent, out string? error)
+    {
+        ViewportPreferences candidate;
+        lock (s_gate)
+        {
+            candidate = s_saved with
+            {
+                ParticleTrackOpacityPercent = Math.Clamp(particleTrackOpacityPercent, 0, 100),
+                SurfaceFillOpacityPercent = Math.Clamp(surfaceFillOpacityPercent, 0, 100)
+            };
+        }
+        if (!ViewportPreferencesService.Save(candidate, out error)) return false;
+        lock (s_gate) s_saved = candidate;
+        return true;
+    }
+
     internal static bool TrySavePreferences(ViewportPreferences candidate, out string? error)
     {
         if (!ViewportPreferencesService.Save(candidate, out error)) return false;

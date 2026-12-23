@@ -191,8 +191,10 @@ internal sealed unsafe partial class NativeGeometryGlSurface
         var segments = single?.Segments ?? new(0, view.Paths.Segments.Length);
         var palette = frame.Appearance.Palette;
         int highlight = 0;
+        float trackOpacity = double.IsFinite(view.TrackOpacity) ? Math.Clamp((float)view.TrackOpacity, 0f, 1f) : 1f;
+        int submittedSegments = 0;
         gl.DepthFunc(LessOrEqual);
-        if (segments.Count > 0 && view.VisibleParticles != 0)
+        if (segments.Count > 0 && view.VisibleParticles != 0 && trackOpacity > 0f)
         {
             gl.UseProgram(_trackProgram);
             gl.BindVertexArray(_trackVao);
@@ -203,14 +205,16 @@ internal sealed unsafe partial class NativeGeometryGlSurface
                 (float)palette.PositronTrackThickness, (float)palette.AlphaTrackThickness);
             int mask = view.VisibleParticles;
             _setColor(_trackVisibility, mask & 1, (mask >> 1) & 1, (mask >> 2) & 1, (mask >> 3) & 1);
-            SetDrawColor(palette.RenderColor(palette.GammaTrackColor), _trackColors[0]);
-            SetDrawColor(palette.RenderColor(palette.ElectronTrackColor), _trackColors[1]);
-            SetDrawColor(palette.RenderColor(palette.PositronTrackColor), _trackColors[2]);
-            SetDrawColor(palette.RenderColor(palette.AlphaTrackColor), _trackColors[3]);
+            SetScaledAlphaColor(palette.RenderColor(palette.GammaTrackColor), trackOpacity, _trackColors[0]);
+            SetScaledAlphaColor(palette.RenderColor(palette.ElectronTrackColor), trackOpacity, _trackColors[1]);
+            SetScaledAlphaColor(palette.RenderColor(palette.PositronTrackColor), trackOpacity, _trackColors[2]);
+            SetScaledAlphaColor(palette.RenderColor(palette.AlphaTrackColor), trackOpacity, _trackColors[3]);
             var bg = palette.BackgroundColor;
-            SetDrawColor(bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114 > 130 ? Colors.Black : Colors.White, _trackOutline);
+            var outlineColor = bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114 > 130 ? Colors.Black : Colors.White;
+            SetScaledAlphaColor(outlineColor, trackOpacity, _trackOutline);
             _setColor(_trackStyle, 0, view.InteractingOnly ? 1 : 0, 0, 0);
             DrawSegmentRange(gl, segments);
+            submittedSegments = segments.Count;
             if (single is not null && view.HighlightTrackId is int track && single.Tracks.TryGetValue(track, out var span) &&
                 (mask & (1 << ((int)view.Paths.Segments[span.Start].ParticleFlags % 4))) != 0)
             {
@@ -223,8 +227,11 @@ internal sealed unsafe partial class NativeGeometryGlSurface
         }
         var markers = DrawTrajectoryMarkers(gl, view, single, palette, clip, width, height, scale);
         gl.DepthFunc(GL_LESS);
-        return new(view.VisibleParticles == 0 ? 0 : segments.Count, highlight, markers.Hits, markers.Sources);
+        return new(submittedSegments, highlight, markers.Hits, markers.Sources);
     }
+
+    private void SetScaledAlphaColor(Color color, float alphaScale, int uniform) =>
+        _setColor!(uniform, color.R / 255f, color.G / 255f, color.B / 255f, (color.A / 255f) * alphaScale);
 
     private void DrawSegmentRange(GlInterface gl, TrajectoryDrawRange range)
     {

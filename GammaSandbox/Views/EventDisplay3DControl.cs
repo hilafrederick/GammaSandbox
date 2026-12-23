@@ -118,7 +118,7 @@ namespace GammaSandbox.Views
             _geometryDirty = true;
             _cachedTrajectories = null;
             _gpuTrajectories = null;
-            RefreshEventViewportStatus();
+            OnGpuHostContextChanged();
             if(_viewModel != null) { _framedPresetId=_viewModel.SelectedDetectorPresetId; if(_viewModel.SelectedDetectorPresetId is not ("nai-3x3" or "hpge-bulletized")) ResetView(); }
             InvalidateViewportFrame();
         }
@@ -346,7 +346,7 @@ namespace GammaSandbox.Views
 
         private int? GetLegendRowAtPoint(Point pt, double width)
         {
-            if (IsPureGeometryPreview) return null;
+            if (IsPureGeometryPreview || !ShowsViewportScene) return null;
             double cardWidth = 225;
             double cardHeight = 176;
             double cardX = width - cardWidth - 14;
@@ -560,8 +560,53 @@ namespace GammaSandbox.Views
             // 1. Canvas background
             var bgBrush = PaletteBrush(vm?.ColorSettings?.BackgroundColor ?? Color.Parse(EventDisplayColorSettings.DefaultBackgroundHex));
             context.FillRectangle(bgBrush, new Rect(0, 0, w, h));
-            if (RenderGpuViewport()) return;
-            if (RenderNativeSoftware3D(context, w, h)) return;
+
+            var state = PresentationState;
+            switch (state)
+            {
+                case Viewport3DPresentationState.GpuReady:
+                    if (RenderGpuViewport())
+                    {
+                        LastRenderedState = Viewport3DPresentationState.GpuReady;
+                        return;
+                    }
+                    PlaceholderDrawCount++;
+                    LastRenderedState = Viewport3DPresentationState.WaitingForGpuFrame;
+                    RenderPresentationPlaceholder(context, vm, w, h, Viewport3DPresentationState.WaitingForGpuFrame);
+                    return;
+
+                case Viewport3DPresentationState.NativeSoftwareReady:
+                    // Keep requesting a fresh GL frame and arming the watchdog while recovering from context loss.
+                    if (_gpuContextLost) _ = RenderGpuViewport();
+                    if (RenderNativeSoftware3D(context, w, h))
+                    {
+                        NativeSoftwareDrawCount++;
+                        LastRenderedState = Viewport3DPresentationState.NativeSoftwareReady;
+                        return;
+                    }
+                    PlaceholderDrawCount++;
+                    LastRenderedState = Viewport3DPresentationState.WaitingForNativeGeometry;
+                    RenderPresentationPlaceholder(context, vm, w, h, Viewport3DPresentationState.WaitingForNativeGeometry);
+                    return;
+
+                case Viewport3DPresentationState.WaitingForGpuFrame:
+                    _ = RenderGpuViewport();
+                    PlaceholderDrawCount++;
+                    LastRenderedState = Viewport3DPresentationState.WaitingForGpuFrame;
+                    RenderPresentationPlaceholder(context, vm, w, h, Viewport3DPresentationState.WaitingForGpuFrame);
+                    return;
+
+                case Viewport3DPresentationState.WaitingForNativeGeometry:
+                case Viewport3DPresentationState.NativeGeometryUnavailable:
+                    PlaceholderDrawCount++;
+                    LastRenderedState = state;
+                    RenderPresentationPlaceholder(context, vm, w, h, state);
+                    return;
+
+                case Viewport3DPresentationState.Compatibility:
+                default:
+                    break;
+            }
 
             // 2. Ensure cached static world-space geometry, trajectories & build camera projection
             var scene = EnsureStaticScene(vm);
@@ -572,6 +617,8 @@ namespace GammaSandbox.Views
             // 3-8. Render Grid Floor, Back Facets, Particle Trajectories/Hits, Front Facets, and Contours
             // directly onto Skia canvas without per-frame StreamGeometry heap/native churn.
             var opts = CaptureFrameSceneOptions(vm, scene);
+            ClassicDrawCount++;
+            LastRenderedState = Viewport3DPresentationState.Compatibility;
             context.Custom(new Scene3DDrawOperation(this, scene, trajScene, cam, w, h, in opts));
 
             // 9. 3D Orientation Gizmo (Corner Compass)

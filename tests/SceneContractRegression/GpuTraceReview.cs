@@ -86,17 +86,31 @@ internal static partial class GpuViewportRegression
             vm.SelectedTrajectoryEvent = evt;
             vm.SelectedTrack = trackRef;
             Pump(200);
-            var picker = view.GetVisualDescendants().OfType<ComboBox>().Single();
-            picker.SelectedIndex = 3;
-            Pump(350);
-            Require(!view.IsNativeGpuVisible && badge.Text == "Classic reference" && ReferenceEquals(vm.RecordedEvents, snapshot) &&
-                vm.SelectedTrack == trackRef && raw == JsonSerializer.Serialize(vm.RawTrajectories) && !vm.EventViewportOverlay.CanRenderAnyEvents,
-                "In-place Classic recovery changed bytes, selection or trust");
-            CaptureUi(main, output, "main-classic-inspector");
-            picker.SelectedIndex = 0;
-            Until(() => view.IsNativeGpuVisible, "return to native GPU with same events");
+            var appearanceFlyout = (Flyout)Find<ViewportHudDock>(main, "ViewportDock3D").FindControl<Button>("BtnThemeColors")!.Flyout!;
+            var picker = ((ColorThemePickerControl)appearanceFlyout.Content!).FindControl<ComboBox>("GeometryStyleSelector")!;
+            ComboBoxItem StyleItem(NativeGeometryStyle style) =>
+                picker.Items.OfType<ComboBoxItem>().Single(i => i.Tag is NativeGeometryStyle s && s == style);
+            Require(picker.Items.Count == NativeGeometryStyles.Supported.Length &&
+                picker.Items.OfType<ComboBoxItem>().All(i => !string.Equals(i.Content?.ToString(), "Classic reference", StringComparison.OrdinalIgnoreCase)),
+                "Native style selector must not include Classic reference");
+            appearanceFlyout.ShowAt(Find<ViewportHudDock>(main, "ViewportDock3D").FindControl<Button>("BtnThemeColors")!);
+            Pump(100);
+            picker.SelectedItem = StyleItem(NativeGeometryStyle.Wireframe);
+            Pump(120);
+            var wire = Capture(surface, output, "main-recorded-wireframe");
+            Require(view.IsNativeGpuVisible && wire.Info.Triangles == 0 &&
+                ReferenceEquals(vm.RecordedEvents, snapshot) && vm.SelectedTrack == trackRef &&
+                raw == JsonSerializer.Serialize(vm.RawTrajectories) && vm.EventViewportOverlay.CanRenderAnyEvents &&
+                surface.TrajectoryUploadCount == uploads && surface.UploadCount == staticUploads &&
+                metrics == GeometrySceneService.Shared.Metrics,
+                "Style switch changed recorded events, selection, trust or triggered uploads/exports");
+            picker.SelectedItem = StyleItem(NativeGeometryStyle.Lit);
+            Pump(120);
+            appearanceFlyout.Hide();
             Require(Capture(surface, output, "main-recorded-restored").Info.HighlightSegments > 0 &&
-                surface.TrajectoryUploadCount == uploads && vm.SelectedTrack == trackRef, "Backend switch lost the selected track or reuploaded its buffer");
+                surface.TrajectoryUploadCount == uploads && surface.UploadCount == staticUploads &&
+                metrics == GeometrySceneService.Shared.Metrics && vm.SelectedTrack == trackRef,
+                "Style switch lost the selected track or reuploaded its buffer");
             CaptureUi(main, output, "main-gpu-inspector-ui");
 
             tabs.SelectedIndex = 0;
@@ -162,7 +176,7 @@ internal static partial class GpuViewportRegression
                 "Clear left geometry-bound paths allocated for drawing");
             tabs.SelectedIndex = 2;
             Until(() => Find<TextBlock>(main, "Scene2DText").Text?.StartsWith("Native geometry ready") == true, "2D remaining available");
-            Console.WriteLine("PASS recorded values, filters, GPU legend, in-place Classic recovery, hidden during MCA, mixed/legacy batches, Setup Cancel, Clear and 2D.");
+            Console.WriteLine("PASS recorded values, filters, GPU legend, style switching, hidden viewport during MCA, mixed/legacy batches, Setup Cancel, Clear and 2D.");
         }
         finally { main.Close(); Pump(200); }
     }
@@ -183,7 +197,7 @@ internal static partial class GpuViewportRegression
     private static void ClickLegend(Window root, EventDisplay3DControl view, int row)
     {
         var pointer = new Avalonia.Input.Pointer(39, Avalonia.Input.PointerType.Mouse, true);
-        var point = new Point(view.Bounds.Width - 225, 48 + 36 + row * 22 + 11);
+        var point = new Point(view.Bounds.Width - 225, 14 + 36 + row * 22 + 11);
         Press(root, view, pointer, point, left: true);
         Release(root, view, pointer, point, left: true);
     }

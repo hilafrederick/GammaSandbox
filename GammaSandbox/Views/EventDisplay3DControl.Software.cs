@@ -15,7 +15,7 @@ public partial class EventDisplay3DControl
     private bool _software3DVisible;
     private bool _gpuContextLost;
 
-    internal bool IsNativeSoftware3DVisible => _software3DVisible;
+    internal bool IsNativeSoftware3DVisible => PresentationState == Viewport3DPresentationState.NativeSoftwareReady;
     internal NativeGeometrySoftwareRenderer? SoftwareRenderer => _softwareRenderer;
 
     /// <summary>
@@ -38,7 +38,7 @@ public partial class EventDisplay3DControl
 
     private bool ShouldUseNativeSoftware3D() =>
         _gpuScene is not null &&
-        !IsClassicReferenceSelected &&
+        GpuViewportPreference.Requested &&
         (GpuViewportPreference.ForceNativeSoftware3D ||
          !GpuViewportPreference.GlAttemptAllowed ||
          _gpuFailure is not null ||
@@ -75,12 +75,19 @@ public partial class EventDisplay3DControl
         _softwareRenderer = null;
     }
 
-    internal string Active3DBackendLabel =>
-        _gpuVisible ? "GPU (ANGLE)" :
-        _software3DVisible ? "Native software 3D" :
-        IsClassicReferenceSelected ? "Classic reference" :
-        _gpuFailure is not null ? "Classic fallback (no native scene)" :
-        "Classic reference";
+    internal string Active3DBackendLabel => PresentationState switch
+    {
+        Viewport3DPresentationState.GpuReady => "GPU (ANGLE)",
+        Viewport3DPresentationState.NativeSoftwareReady =>
+            _gpuContextLost ? "Native software 3D (recovering GPU)" :
+            _gpuFailure is not null ? "Native software 3D (fallback)" :
+            "Native software 3D",
+        Viewport3DPresentationState.WaitingForGpuFrame => "Waiting for first GPU frame",
+        Viewport3DPresentationState.WaitingForNativeGeometry => "Waiting for native geometry",
+        Viewport3DPresentationState.NativeGeometryUnavailable => "Native geometry unavailable",
+        Viewport3DPresentationState.Compatibility => "Classic reference (Compatibility)",
+        _ => "Classic reference"
+    };
 
     private sealed class NativeSoftware3DDrawOperation(
         NativeGeometrySoftwareRenderer renderer,

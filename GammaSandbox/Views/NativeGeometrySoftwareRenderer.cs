@@ -46,7 +46,7 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
         NativeGeometryPlacement Placement, NativeDisplayPart Part, NativePartPaint Paint,
         Matrix4x4 LocalToWorld, double BackDepth, double FrontDepth, double FoilOrder);
 
-    private readonly record struct ClippedVertex(Vector4 Clip, Vector3 Normal);
+    private readonly record struct ClippedVertex(Vector4 Clip, Vector3 Normal, Vector3 LocalPos = default);
 
     private readonly object _lock = new();
     private NativeGeometryScene? _cachedScene;
@@ -102,7 +102,12 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
             PrepareParts(frame);
             var vp = frame.ViewProjection;
             bool wireframe = frame.Appearance.Style == NativeGeometryStyle.Wireframe;
-            bool lit = frame.Appearance.Style == NativeGeometryStyle.Lit;
+            int shadingMode = frame.Appearance.Style switch
+            {
+                NativeGeometryStyle.Lit => 1,
+                NativeGeometryStyle.SolidShaded => 2,
+                _ => 0
+            };
             int triangles = 0;
             int submittedSegments = 0;
             int highlightSegments = 0;
@@ -115,7 +120,7 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
                 foreach (var part in _parts)
                 {
                     if (part.Paint.Fill.A == 255)
-                        triangles += RasterizePart(part, vp, physW, physH, lit, cullMode: 0, depthWrite: true);
+                        triangles += RasterizePart(part, frame, vp, physW, physH, shadingMode, cullMode: 0, depthWrite: true);
                 }
 
                 // 3. Transparent back-faces (depth test <=, depth write OFF; foil layers skip back-face pass).
@@ -123,7 +128,7 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
                 foreach (var part in _transparent)
                 {
                     if (part.Part == NativeDisplayPart.Foil) continue;
-                    triangles += RasterizePart(part, vp, physW, physH, lit, cullMode: 1, depthWrite: false);
+                    triangles += RasterizePart(part, frame, vp, physW, physH, shadingMode, cullMode: 1, depthWrite: false);
                 }
             }
 
@@ -140,7 +145,7 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
                 _transparent.Sort(CompareFront);
                 foreach (var part in _transparent)
                 {
-                    triangles += RasterizePart(part, vp, physW, physH, lit, cullMode: 2, depthWrite: false);
+                    triangles += RasterizePart(part, frame, vp, physW, physH, shadingMode, cullMode: 2, depthWrite: false);
                 }
             }
 
@@ -355,12 +360,37 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
     }
 
     // cullMode: 0 = none, 1 = cull front (keep back), 2 = cull back (keep front)
-    private int RasterizePart(in DrawPart part, Matrix4x4 vp, int width, int height, bool lit, int cullMode, bool depthWrite)
+    private int RasterizePart(in DrawPart part, in NativeGeometryGlFrame frame, Matrix4x4 vp, int width, int height,
+        int shadingMode, int cullMode, bool depthWrite)
     {
         if (part.Placement.MeshId is not int meshId || !_meshes.TryGetValue(meshId, out var mesh)) return 0;
         var localToClip = part.LocalToWorld * vp;
-        bool useLighting = lit && !part.Paint.Flat;
-        var lamp = useLighting ? Vector3.TransformNormal(LampWorld, Matrix4x4.Transpose(part.LocalToWorld)) : Vector3.Zero;
+        int effectiveMode = part.Paint.Flat ? 0 : shadingMode;
+        var lamp = Vector3.Zero;
+        var localView = Vector4.Zero;
+        if (effectiveMode > 0)
+        {
+            var worldLamp = effectiveMode == 2
+                ? NativeGeometryAppearance.ComputeSolidLampWorld(frame.Back)
+                : LampWorld;
+            lamp = Vector3.TransformNormal(worldLamp, Matrix4x4.Transpose(part.LocalToWorld));
+            if (effectiveMode == 2)
+            {
+                float lampLen = lamp.Length();
+                if (lampLen > 1e-6f) lamp /= lampLen;
+                if (Matrix4x4.Invert(part.LocalToWorld, out var inverse))
+                {
+                    var view = frame.Orthographic
+                        ? Vector3.TransformNormal(frame.Back, inverse)
+                        : Vector3.Transform(frame.Eye, inverse);
+                    localView = new Vector4(view, frame.Orthographic ? 0f : 1f);
+                }
+                else
+                {
+                    localView = new Vector4(lamp, 0f);
+                }
+            }
+        }
         var fill = part.Paint.Fill;
         var verts = mesh.Vertices;
         var tris = mesh.Triangles;
@@ -373,9 +403,13 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
             int i1 = tris[t + 1] * stride;
             int i2 = tris[t + 2] * stride;
 
-            var c0 = Vector4.Transform(new Vector4(verts[i0], verts[i0 + 1], verts[i0 + 2], 1f), localToClip);
-            var c1 = Vector4.Transform(new Vector4(verts[i1], verts[i1 + 1], verts[i1 + 2], 1f), localToClip);
-            var c2 = Vector4.Transform(new Vector4(verts[i2], verts[i2 + 1], verts[i2 + 2], 1f), localToClip);
+            var p0 = new Vector3(verts[i0], verts[i0 + 1], verts[i0 + 2]);
+            var p1 = new Vector3(verts[i1], verts[i1 + 1], verts[i1 + 2]);
+            var p2 = new Vector3(verts[i2], verts[i2 + 1], verts[i2 + 2]);
+
+            var c0 = Vector4.Transform(new Vector4(p0, 1f), localToClip);
+            var c1 = Vector4.Transform(new Vector4(p1, 1f), localToClip);
+            var c2 = Vector4.Transform(new Vector4(p2, 1f), localToClip);
 
             // Fast trivial reject for entire triangle outside one clip plane.
             if (c0.W <= 0 && c1.W <= 0 && c2.W <= 0) continue;
@@ -391,14 +425,14 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
             var n2 = new Vector3(verts[i2 + 3], verts[i2 + 4], verts[i2 + 5]);
 
             int count = ClipTriangleNearFar(
-                new(c0, n0), new(c1, n1), new(c2, n2), _clipBufA, _clipBufB);
+                new(c0, n0, p0), new(c1, n1, p1), new(c2, n2, p2), _clipBufA, _clipBufB);
             if (count < 3) continue;
 
             var v0 = _clipBufA[0];
             for (int f = 1; f + 1 < count; f++)
             {
                 RasterizeScreenTriangle(in v0, in _clipBufA[f], in _clipBufA[f + 1], width, height,
-                    fill, useLighting, lamp, cullMode, depthWrite);
+                    fill, effectiveMode, lamp, localView, cullMode, depthWrite);
             }
             drawn++;
         }
@@ -407,7 +441,7 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
 
     private void RasterizeScreenTriangle(
         in ClippedVertex v0, in ClippedVertex v1, in ClippedVertex v2,
-        int width, int height, Color fill, bool useLighting, Vector3 lamp, int cullMode, bool depthWrite)
+        int width, int height, Color fill, int shadingMode, Vector3 lamp, Vector4 localView, int cullMode, bool depthWrite)
     {
         if (v0.Clip.W <= 0 || v1.Clip.W <= 0 || v2.Clip.W <= 0) return;
 
@@ -433,14 +467,15 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
         int maxY = Math.Min(height - 1, (int)MathF.Ceiling(MathF.Max(sy0, MathF.Max(sy1, sy2))));
         if (minX > maxX || minY > maxY) return;
 
-        // Compute flat shade when vertex normals are identical; else interpolate barycentrically per pixel.
-        bool uniformShade = !useLighting ||
-                            (v0.Normal - v1.Normal).LengthSquared() < 1e-6f &&
-                            (v0.Normal - v2.Normal).LengthSquared() < 1e-6f;
+        // Compute flat shade when unlit or vertex normals are identical; Solid shaded evaluates view-dependent highlight per pixel.
+        bool uniformShade = shadingMode == 0 ||
+                            (shadingMode == 1 &&
+                             (v0.Normal - v1.Normal).LengthSquared() < 1e-6f &&
+                             (v0.Normal - v2.Normal).LengthSquared() < 1e-6f);
         int flatPremul = 0;
         if (uniformShade)
         {
-            float shade = useLighting ? ComputeShade(v0.Normal, frontFacing, lamp) : 1f;
+            float shade = shadingMode == 1 ? ComputeShade(v0.Normal, frontFacing, lamp) : 1f;
             flatPremul = ToPremulBgra(fill, shade);
         }
 
@@ -477,8 +512,20 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
                 int src = flatPremul;
                 if (!uniformShade)
                 {
-                    var n = v0.Normal * (w0 * invW0) + v1.Normal * (w1 * invW1) + v2.Normal * (w2 * invW2);
-                    src = ToPremulBgra(fill, ComputeShade(n, frontFacing, lamp));
+                    float p0w = w0 * invW0, p1w = w1 * invW1, p2w = w2 * invW2;
+                    var n = v0.Normal * p0w + v1.Normal * p1w + v2.Normal * p2w;
+                    if (shadingMode == 2)
+                    {
+                        float invWInterp = p0w + p1w + p2w;
+                        var localPos = invWInterp > 1e-12f
+                            ? (v0.LocalPos * p0w + v1.LocalPos * p1w + v2.LocalPos * p2w) / invWInterp
+                            : v0.LocalPos;
+                        src = ToSolidPremulBgra(fill, n, localPos, frontFacing, lamp, localView);
+                    }
+                    else
+                    {
+                        src = ToPremulBgra(fill, ComputeShade(n, frontFacing, lamp));
+                    }
                 }
 
                 if (opaque)
@@ -500,6 +547,32 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
         if (lenSq < 1e-12f) return 0.75f;
         var n = (frontFacing ? localNormal : -localNormal) / MathF.Sqrt(lenSq);
         return 0.64f + 0.31f * MathF.Max(0f, Vector3.Dot(n, lamp)) + 0.11f * MathF.Abs(n.Z);
+    }
+
+    private static int ToSolidPremulBgra(Color c, Vector3 localNormal, Vector3 localPos, bool frontFacing, Vector3 lamp, Vector4 localView)
+    {
+        float lenSq = localNormal.LengthSquared();
+        var n = lenSq < 1e-12f
+            ? Vector3.UnitZ
+            : (frontFacing ? localNormal : -localNormal) / MathF.Sqrt(lenSq);
+        float ndotl = MathF.Max(0f, Vector3.Dot(n, lamp));
+        var toEye = new Vector3(localView.X, localView.Y, localView.Z) - localView.W * localPos;
+        float toEyeLen = toEye.Length();
+        var viewDir = toEyeLen > 1e-5f ? toEye / toEyeLen : Vector3.UnitZ;
+        var halfSum = lamp + viewDir;
+        float halfLen = halfSum.Length();
+        float spec = 0f;
+        if (ndotl > 0f && halfLen > 1e-5f)
+            spec = 0.12f * MathF.Pow(MathF.Max(0f, Vector3.Dot(n, halfSum / halfLen)), 28f);
+        float shade = 0.42f + 0.48f * ndotl + 0.10f * (0.5f + 0.5f * MathF.Abs(n.Z));
+        float a = c.A / 255f;
+        float rf = Math.Clamp((c.R / 255f) * shade + spec, 0f, 1f);
+        float gf = Math.Clamp((c.G / 255f) * shade + spec, 0f, 1f);
+        float bf = Math.Clamp((c.B / 255f) * shade + spec, 0f, 1f);
+        byte r = (byte)Math.Clamp((int)Math.Round(rf * a * 255f), 0, 255);
+        byte g = (byte)Math.Clamp((int)Math.Round(gf * a * 255f), 0, 255);
+        byte b = (byte)Math.Clamp((int)Math.Round(bf * a * 255f), 0, 255);
+        return unchecked((int)(((uint)c.A << 24) | ((uint)r << 16) | ((uint)g << 8) | b));
     }
 
     private static int ClipTriangleNearFar(
@@ -531,7 +604,10 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
             {
                 float t = prevD / (prevD - currD);
                 if (outCount < dst.Length)
-                    dst[outCount++] = new(Vector4.Lerp(prev.Clip, curr.Clip, t), Vector3.Lerp(prev.Normal, curr.Normal, t));
+                    dst[outCount++] = new(
+                        Vector4.Lerp(prev.Clip, curr.Clip, t),
+                        Vector3.Lerp(prev.Normal, curr.Normal, t),
+                        Vector3.Lerp(prev.LocalPos, curr.LocalPos, t));
             }
             if (currIn && outCount < dst.Length)
                 dst[outCount++] = curr;
@@ -552,8 +628,10 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
 
         var segmentsRange = single?.Segments ?? new TrajectoryDrawRange(0, view.Paths.Segments.Length);
         int mask = view.VisibleParticles;
+        float trackOpacity = double.IsFinite(view.TrackOpacity) ? Math.Clamp((float)view.TrackOpacity, 0f, 1f) : 1f;
+        int submittedSegments = 0;
         int highlight = 0;
-        if (segmentsRange.Count > 0 && mask != 0)
+        if (segmentsRange.Count > 0 && mask != 0 && trackOpacity > 0f)
         {
             Span<float> thick =
             [
@@ -578,8 +656,9 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
                 int kind = flags % 4;
                 if ((mask & (1 << kind)) == 0 || (view.InteractingOnly && flags >= 4)) continue;
                 RasterizeCapsuleSegment(seg.Start, seg.End, vp, width, height, thick[kind] * scale, colors[kind],
-                    collapseThreshold: 0.35f * scale, depthBias: 1e-4f);
+                    collapseThreshold: 0.35f * scale, depthBias: 1e-4f, opacity: trackOpacity);
             }
+            submittedSegments = segmentsRange.Count;
 
             if (single is not null && view.HighlightTrackId is int track &&
                 single.Tracks.TryGetValue(track, out var span) &&
@@ -593,7 +672,7 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
                     int kind = flags % 4;
                     if (view.InteractingOnly && flags >= 4) continue;
                     RasterizeCapsuleSegment(seg.Start, seg.End, vp, width, height, (thick[kind] + 5.5f) * scale, outline,
-                        collapseThreshold: 0.35f * scale, depthBias: 1.5e-4f);
+                        collapseThreshold: 0.35f * scale, depthBias: 1.5e-4f, opacity: trackOpacity);
                 }
                 for (int i = 0; i < hSegs.Length; i++)
                 {
@@ -602,14 +681,14 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
                     int kind = flags % 4;
                     if (view.InteractingOnly && flags >= 4) continue;
                     RasterizeCapsuleSegment(seg.Start, seg.End, vp, width, height, (thick[kind] + 2.5f) * scale, colors[kind],
-                        collapseThreshold: 0.35f * scale, depthBias: 2e-4f);
+                        collapseThreshold: 0.35f * scale, depthBias: 2e-4f, opacity: trackOpacity);
                 }
                 highlight = span.Count;
             }
         }
 
         var (hits, sources) = RasterizeMarkers(view, single, palette, vp, width, height, scale);
-        return (mask == 0 ? 0 : segmentsRange.Count, highlight, hits, sources);
+        return (submittedSegments, highlight, hits, sources);
     }
 
     private (int Hits, int Sources) RasterizeMarkers(
@@ -706,7 +785,7 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
     private int RasterizeContours(in NativeGeometryGlFrame frame, Matrix4x4 vp, int width, int height, float scale)
     {
         int edges = 0;
-        bool isWireframe = frame.Appearance.Style == NativeGeometryStyle.Wireframe;
+        bool showCreases = frame.Appearance.Style is NativeGeometryStyle.Wireframe or NativeGeometryStyle.SolidShaded;
         foreach (var part in _parts)
         {
             if (part.Placement.MeshId is not int id || !_meshes.TryGetValue(id, out var mesh) || mesh.Edges.Length == 0)
@@ -729,7 +808,7 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
                 float f1 = Vector3.Dot(towardEye, edge.First);
                 float f2 = Vector3.Dot(towardEye, edge.Second);
                 bool silhouette = (f1 > 0f) != (f2 > 0f);
-                bool crease = edge.Feature > 0.5f && isWireframe && MathF.Max(f1, f2) > 0f;
+                bool crease = edge.Feature > 0.5f && showCreases && MathF.Max(f1, f2) > 0f;
                 if (!silhouette && !crease) continue;
                 RasterizeCapsuleSegment(edge.A, edge.B, localToClip, width, height, thickness, edgeColor,
                     depthBias: 1.2e-4f);
@@ -741,7 +820,7 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
 
     private void RasterizeCapsuleSegment(
         Vector3 a, Vector3 b, Matrix4x4 toClip, int width, int height,
-        float thicknessPx, Color ink, float collapseThreshold = 0f, float depthBias = 0f)
+        float thicknessPx, Color ink, float collapseThreshold = 0f, float depthBias = 0f, float opacity = 1f)
     {
         var ca = Vector4.Transform(new Vector4(a, 1f), toClip);
         var cb = Vector4.Transform(new Vector4(b, 1f), toClip);
@@ -785,9 +864,9 @@ internal sealed class NativeGeometrySoftwareRenderer : IDisposable
                 float z = Math.Clamp(z0 + (z1 - z0) * t - depthBias, 0f, 1f);
                 int idx = row + px;
                 if (z > _depthBuf[idx]) continue;
-                float cov = 1f - SmoothStep(loEdge, hiEdge, dist);
-                if (cov <= 0.001f) continue;
-                _colorBuf[idx] = BlendPremul(ToPremulBgra(ink, 1f, cov), _colorBuf[idx]);
+                float alpha = (1f - SmoothStep(loEdge, hiEdge, dist)) * opacity;
+                if (alpha <= 0.001f) continue;
+                _colorBuf[idx] = BlendPremul(ToPremulBgra(ink, 1f, alpha), _colorBuf[idx]);
             }
         }
     }

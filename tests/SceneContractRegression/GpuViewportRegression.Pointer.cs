@@ -41,7 +41,7 @@ internal static partial class GpuViewportRegression
                 var draft = Find<EventDisplay3DControl>(setup, "Dialog3DPreview");
                 Require(draft.IsPureGeometryPreview, "Setup must remain a geometry-only preview");
                 CheckViewportPointerRouting(setup, draft, Find<Button>(setup, "PreviewColors"), setup.WorkingViewModel);
-                Require(viewport.StyleSelectionIndex == 1, "The draft style changed the main viewport");
+                Require(viewport.GeometryStyle == NativeGeometryStyle.Scientific, "The draft style changed the main viewport");
             }
             finally { setup.Close(); }
         }
@@ -51,7 +51,7 @@ internal static partial class GpuViewportRegression
     private static void CheckViewportPointerRouting(Window root, EventDisplay3DControl view, Button appearance, MainViewModel vm)
     {
         Until(() => view.IsNativeSoftware3DVisible, $"{view.Name} native software preview");
-        view.SetStyleSelectionIndex(3);
+        view.SetGeometryStyle(NativeGeometryStyle.Lit);
         view.ResetView();
         Pump(100);
         var canvas = Position(root, view, new Point(view.Bounds.Width / 2, view.Bounds.Height / 2));
@@ -103,8 +103,12 @@ internal static partial class GpuViewportRegression
         var picker = ((ColorThemePickerControl)flyout.Content!).FindControl<ComboBox>("GeometryStyleSelector")!;
         Until(() => flyout.IsOpen && picker.IsEffectivelyVisible && picker.Bounds.Width > 0 && picker.Bounds.Height > 0,
             "appearance flyout layout");
-        Require(!view.GetVisualChildren().OfType<ComboBox>().Any() && picker.SelectedIndex == 3,
-            $"{view.Name}: style is on the canvas or the flyout missed the current choice");
+        Require(!view.GetVisualChildren().OfType<ComboBox>().Any() &&
+            picker.Items.Count == NativeGeometryStyles.Supported.Length &&
+            picker.Items.OfType<ComboBoxItem>().All(i => !string.Equals(i.Content?.ToString(), "Classic reference", StringComparison.OrdinalIgnoreCase)) &&
+            picker.SelectedItem is ComboBoxItem { Tag: NativeGeometryStyle currentStyle } &&
+            currentStyle == view.GeometryStyle,
+            $"{view.Name}: style is on the canvas, included Classic reference, or the flyout missed the current choice");
         var popup = TopLevel.GetTopLevel(picker)!;
         var pickerLocal = new Point(picker.Bounds.Width / 2, picker.Bounds.Height / 2);
         var pickerPoint = picker.TranslatePoint(pickerLocal, popup)!.Value;
@@ -119,8 +123,9 @@ internal static partial class GpuViewportRegression
         Pump(60);
         Scroll(pickerPoint, popup, picker);
         Require(view.CameraDistance == initialDistance, $"{view.Name}: wheel over style picker zoomed the camera");
-        picker.SelectedIndex = view.IsPureGeometryPreview ? 2 : 1;
-        Require(view.StyleSelectionIndex == picker.SelectedIndex, $"{view.Name}: style selection did not apply");
+        var targetStyle = view.IsPureGeometryPreview ? NativeGeometryStyle.Wireframe : NativeGeometryStyle.Scientific;
+        picker.SelectedItem = picker.Items.OfType<ComboBoxItem>().Single(i => i.Tag is NativeGeometryStyle s && s == targetStyle);
+        Require(view.GeometryStyle == targetStyle, $"{view.Name}: style selection did not apply");
         flyout.Hide();
         Pump(60);
 

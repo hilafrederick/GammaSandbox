@@ -90,4 +90,5 @@ internal sealed class GpuTrajectoryScene
 }
 
 internal readonly record struct GpuTrajectoryFrame(GpuTrajectoryScene Paths, bool AllEvents, long? DisplayEventId,
-    int? HighlightTrackId, bool InteractingOnly, int VisibleParticles, bool ShowHits, bool ShowSourcePoints);
+    int? HighlightTrackId, bool InteractingOnly, int VisibleParticles, bool ShowHits, bool ShowSourcePoints,
+    double TrackOpacity = 1.0);

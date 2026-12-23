@@ -14,8 +14,8 @@ public partial class ColorThemePickerControl : UserControl
     public ColorThemePickerControl()
     {
         InitializeComponent();
-        foreach (string style in EventDisplay3DControl.GeometryStyleLabels)
-            GeometryStyleSelector.Items.Add(new ComboBoxItem { Content = style });
+        foreach (var option in NativeGeometryStyles.Supported)
+            GeometryStyleSelector.Items.Add(new ComboBoxItem { Content = option.Label, Tag = option.Style });
         AddSection("Dark themes");
         foreach (var preset in new[] { DisplayThemePreset.Geant4Classic, DisplayThemePreset.CyberSlate,
             DisplayThemePreset.HighContrastLab, DisplayThemePreset.ColorblindSafe, DisplayThemePreset.SynthwaveNeon,
@@ -33,15 +33,114 @@ public partial class ColorThemePickerControl : UserControl
     private EventDisplayColorSettings? _settings;
     private bool _synchronizingPreset;
     private EventDisplay3DControl? _geometryViewport;
+    private bool _viewportSubscribed;
     private bool _synchronizingGeometryStyle;
+    private bool _synchronizingOpacity;
 
     internal void SetGeometryViewport(EventDisplay3DControl? viewport)
     {
-        if (ReferenceEquals(_geometryViewport, viewport)) return;
-        if (_geometryViewport is not null) _geometryViewport.GpuStatusChanged -= RefreshGeometryStyle;
+        if (ReferenceEquals(_geometryViewport, viewport))
+        {
+            RefreshGeometryStyle();
+            RefreshOpacityControls();
+            return;
+        }
+        UnsubscribeViewport();
         _geometryViewport = viewport;
-        if (viewport is not null) viewport.GpuStatusChanged += RefreshGeometryStyle;
+        SubscribeViewport();
         RefreshGeometryStyle();
+        RefreshOpacityControls();
+    }
+
+    private void SubscribeViewport()
+    {
+        if (_geometryViewport is null || _viewportSubscribed) return;
+        _geometryViewport.GpuStatusChanged += OnViewportStatusChanged;
+        _geometryViewport.OpacityChanged += RefreshOpacityControls;
+        _viewportSubscribed = true;
+    }
+
+    private void UnsubscribeViewport()
+    {
+        if (_geometryViewport is null || !_viewportSubscribed) return;
+        _geometryViewport.GpuStatusChanged -= OnViewportStatusChanged;
+        _geometryViewport.OpacityChanged -= RefreshOpacityControls;
+        _viewportSubscribed = false;
+    }
+
+    private void OnViewportStatusChanged()
+    {
+        RefreshGeometryStyle();
+        RefreshOpacityControls();
+    }
+
+    private const string SurfaceFillDefaultHint =
+        "Scales surface fills while keeping outlines, selection cues, and warning edges legible.";
+    private const string SurfaceFillWireframeHint =
+        "No fill to adjust in Wireframe mode. Switch to Lit, Scientific, or Solid shaded to change surface fill opacity.";
+
+    private void RefreshOpacityControls()
+    {
+        bool showTrackOpacity = _geometryViewport is { IsPureGeometryPreview: false } && GpuViewportPreference.Requested;
+        ParticleTrackOpacityRow.IsVisible = showTrackOpacity;
+        bool showSurfaceOpacity = _geometryViewport?.CanSelectGeometryStyle == true;
+        SurfaceFillOpacityRow.IsVisible = showSurfaceOpacity;
+
+        _synchronizingOpacity = true;
+        try
+        {
+            if (showTrackOpacity)
+            {
+                int trackPercent = _geometryViewport!.ParticleTrackOpacityPercent;
+                ParticleTrackOpacitySlider.Value = trackPercent;
+                ParticleTrackOpacityValue.Text = $"{trackPercent}%";
+                ParticleTrackOpacityResetButton.IsEnabled = trackPercent != 100;
+            }
+            if (showSurfaceOpacity)
+            {
+                int fillPercent = _geometryViewport!.SurfaceFillOpacityPercent;
+                bool wireframe = _geometryViewport.GeometryStyle == NativeGeometryStyle.Wireframe;
+                SurfaceFillOpacitySlider.Value = fillPercent;
+                SurfaceFillOpacityValue.Text = $"{fillPercent}%";
+                SurfaceFillOpacitySlider.IsEnabled = !wireframe;
+                SurfaceFillOpacityResetButton.IsEnabled = !wireframe && fillPercent != 100;
+                SurfaceFillOpacityHint.Text = wireframe ? SurfaceFillWireframeHint : SurfaceFillDefaultHint;
+                string sliderTip = wireframe
+                    ? SurfaceFillWireframeHint
+                    : "Scale surface fill opacity for the selected 3D style (0%–100%)";
+                ToolTip.SetTip(SurfaceFillOpacitySlider, sliderTip);
+                ToolTip.SetTip(SurfaceFillOpacityResetButton, wireframe ? SurfaceFillWireframeHint : "Reset surface fill opacity to 100%");
+            }
+        }
+        finally { _synchronizingOpacity = false; }
+    }
+
+    private void OnParticleTrackOpacitySliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (_synchronizingOpacity || _geometryViewport is null) return;
+        int percent = Math.Clamp((int)Math.Round(e.NewValue), 0, 100);
+        ParticleTrackOpacityValue.Text = $"{percent}%";
+        ParticleTrackOpacityResetButton.IsEnabled = percent != 100;
+        _geometryViewport.SetParticleTrackOpacityPercent(percent);
+    }
+
+    private void OnResetParticleTrackOpacityClicked(object? sender, RoutedEventArgs e)
+    {
+        _geometryViewport?.SetParticleTrackOpacityPercent(100);
+    }
+
+    private void OnSurfaceFillOpacitySliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (_synchronizingOpacity || _geometryViewport is null) return;
+        int percent = Math.Clamp((int)Math.Round(e.NewValue), 0, 100);
+        SurfaceFillOpacityValue.Text = $"{percent}%";
+        SurfaceFillOpacityResetButton.IsEnabled = _geometryViewport.GeometryStyle != NativeGeometryStyle.Wireframe && percent != 100;
+        _geometryViewport.SetSurfaceFillOpacityPercent(percent);
+    }
+
+    private void OnResetSurfaceFillOpacityClicked(object? sender, RoutedEventArgs e)
+    {
+        _geometryViewport?.SetSurfaceFillOpacityPercent(100);
     }
 
     private void RefreshGeometryStyle()
@@ -49,19 +148,27 @@ public partial class ColorThemePickerControl : UserControl
         GeometryStyleRow.IsVisible = _geometryViewport?.CanSelectGeometryStyle == true;
         if (!GeometryStyleRow.IsVisible) return;
 
-        bool hasNativeScene = _geometryViewport!.ActiveNativeScene is not null;
-        for (int i = 0; i < GeometryStyleSelector.Items.Count - 1; i++)
-            ((ComboBoxItem)GeometryStyleSelector.Items[i]!).IsEnabled = hasNativeScene;
+        var currentStyle = _geometryViewport!.GeometryStyle;
+        bool hasNativeScene = _geometryViewport.ActiveNativeScene is not null;
+        ComboBoxItem? match = null;
+        foreach (var rawItem in GeometryStyleSelector.Items)
+        {
+            if (rawItem is not ComboBoxItem item) continue;
+            item.IsEnabled = hasNativeScene;
+            if (item.Tag is NativeGeometryStyle style && style == currentStyle)
+                match = item;
+        }
 
         _synchronizingGeometryStyle = true;
-        try { GeometryStyleSelector.SelectedIndex = _geometryViewport.StyleSelectionIndex; }
+        try { GeometryStyleSelector.SelectedItem = match; }
         finally { _synchronizingGeometryStyle = false; }
     }
 
     private void OnGeometryStyleChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (!_synchronizingGeometryStyle && GeometryStyleSelector.SelectedItem is ComboBoxItem { IsEnabled: true })
-            _geometryViewport?.SetStyleSelectionIndex(GeometryStyleSelector.SelectedIndex);
+        if (!_synchronizingGeometryStyle &&
+            GeometryStyleSelector.SelectedItem is ComboBoxItem { IsEnabled: true, Tag: NativeGeometryStyle style })
+            _geometryViewport?.SetGeometryStyle(style);
     }
 
     private void AddSection(string title)
@@ -78,6 +185,9 @@ public partial class ColorThemePickerControl : UserControl
     {
         base.OnAttachedToVisualTree(e);
         ObserveContext();
+        SubscribeViewport();
+        RefreshGeometryStyle();
+        RefreshOpacityControls();
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -90,6 +200,7 @@ public partial class ColorThemePickerControl : UserControl
     {
         base.OnDetachedFromVisualTree(e);
         Unsubscribe();
+        UnsubscribeViewport();
     }
 
     private void Unsubscribe()

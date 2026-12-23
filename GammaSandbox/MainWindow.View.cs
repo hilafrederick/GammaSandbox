@@ -80,17 +80,30 @@ public partial class MainWindow
         Add(events, new("ResetEventFilters", "Reset filters", Do(vm.ResetEventFilters)));
         Toggle(events, "EventDetails", "Event details", () => vm.EventDetailsOpen, b => vm.EventDetailsOpen = b);
         var style3D = Group(events, "Geometry style");
+        EventDisplay3D.InitializeOpacityFromPreferences(
+            GpuViewportPreference.SavedPreferences.ParticleTrackOpacityPercent,
+            GpuViewportPreference.SavedPreferences.SurfaceFillOpacityPercent);
         ViewportDock3D.ConnectGeometryStyle(EventDisplay3D);
-        var styleLabels = EventDisplay3DControl.GeometryStyleLabels;
-        for (int i = 0; i < styleLabels.Length; i++)
+        foreach (var option in NativeGeometryStyles.Supported)
         {
-            int idx = i;
-            Add(style3D, new("Style3D." + idx, styleLabels[idx],
-                Do(() => EventDisplay3D.SetStyleSelectionIndex(idx)),
-                () => idx == 3 || (GpuViewportPreference.Requested && EventDisplay3D.ActiveNativeScene is not null)
-                    ? null : "native 3D inactive",
-                Selected: () => EventDisplay3D.StyleSelectionIndex == idx));
+            var style = option.Style;
+            Add(style3D, new("Style3D." + style, option.Label,
+                Do(() => EventDisplay3D.SetGeometryStyle(style)),
+                () => !GpuViewportPreference.Requested ? "Compatibility mode"
+                    : EventDisplay3D.PresentationState == Viewport3DPresentationState.WaitingForNativeGeometry ? "waiting for native geometry"
+                    : EventDisplay3D.ActiveNativeScene is null ? "native geometry unavailable"
+                    : null,
+                Selected: () => GpuViewportPreference.Requested && EventDisplay3D.GeometryStyle == style));
         }
+        style3D.SubmenuOpened += (_, _) => RefreshGeometryStyleMenu();
+        EventDisplay3D.GpuStatusChanged += OnEventDisplay3DStatusChanged;
+        EventDisplay3D.OpacityChanged += OnEventDisplay3DOpacityChanged;
+        Closed += (_, _) =>
+        {
+            EventDisplay3D.GpuStatusChanged -= OnEventDisplay3DStatusChanged;
+            EventDisplay3D.OpacityChanged -= OnEventDisplay3DOpacityChanged;
+            FlushOpacityPreferencesSave();
+        };
         events.Items.Add(new Separator());
         Add(events, new("Reset3D", "Reset view", Do(() => On3DResetClicked(this, EventArgs.Empty))));
         SchematicInspector.Connect(DetectorSchematic, vm, target =>
@@ -151,16 +164,73 @@ public partial class MainWindow
                 item.InputGesture = MainTabControl.SelectedIndex == 0 ? command.Gesture : null;
     }
 
+    private void OnEventDisplay3DStatusChanged()
+    {
+        if (!_closed) RefreshGeometryStyleMenu();
+    }
+
+    private Avalonia.Threading.DispatcherTimer? _opacitySaveTimer;
+    private bool _opacitySavePending;
+
+    private void OnEventDisplay3DOpacityChanged()
+    {
+        if (_closed) return;
+        _opacitySavePending = true;
+        if (_opacitySaveTimer is null)
+        {
+            _opacitySaveTimer = new Avalonia.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(200)
+            };
+            _opacitySaveTimer.Tick += (_, _) => FlushOpacityPreferencesSave();
+        }
+        _opacitySaveTimer.Stop();
+        _opacitySaveTimer.Start();
+    }
+
+    private void FlushOpacityPreferencesSave()
+    {
+        _opacitySaveTimer?.Stop();
+        if (!_opacitySavePending) return;
+        _opacitySavePending = false;
+        GpuViewportPreference.TrySaveOpacityPreferences(
+            EventDisplay3D.ParticleTrackOpacityPercent,
+            EventDisplay3D.SurfaceFillOpacityPercent,
+            out _);
+    }
+
+    private void RefreshGeometryStyleMenu()
+    {
+        foreach (var (item, command) in _presenters)
+        {
+            if (!command.Id.StartsWith("Style3D.", StringComparison.Ordinal)) continue;
+            string? reason = command.Unavailable?.Invoke();
+            item.Header = reason == null ? command.Label : $"{command.Label} · {reason}";
+            item.IsEnabled = reason == null;
+            if (command.Selected != null) item.IsChecked = command.Selected();
+        }
+    }
+
     private void ShowPalette(bool spectrum)
     {
         // Reuse the same pickers, including ownership of custom color dialogs, from any tab.
         _palette ??= new Flyout { Placement = PlacementMode.BottomEdgeAlignedRight };
-        _palette.Content = spectrum ? new SpectrumThemePickerControl { DataContext = _viewModel }
-            : new ColorThemePickerControl { DataContext = _viewModel };
+        if (spectrum)
+        {
+            _palette.Content = new SpectrumThemePickerControl { DataContext = _viewModel };
+        }
+        else
+        {
+            _geometryPalettePicker ??= new ColorThemePickerControl();
+            _geometryPalettePicker.DataContext = _viewModel;
+            _geometryPalettePicker.SetGeometryViewport(EventDisplay3D);
+            _palette.Content = _geometryPalettePicker;
+        }
         _palette.ShowAt(SetupButton);
     }
 
     private Flyout? _palette;
+    private ColorThemePickerControl? _geometryPalettePicker;
 
     private void RestoreLayout()
     {

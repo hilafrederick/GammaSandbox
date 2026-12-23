@@ -30,9 +30,44 @@ internal sealed class ViewportSceneSubscription : IDisposable
     {
         if (Environment.GetEnvironmentVariable(threeDimensional ? "GS_SCENE_PROVIDER_3D" : "GS_SCENE_PROVIDER_2D") == "0")
         {
-            onUpdate?.Invoke(new(new SceneRevisionId(scope, 0), null, null,
+            var disabled = new GeometrySceneUpdate(new SceneRevisionId(scope, 0), null, null,
                 new SceneAvailabilityStatus(SceneTrustState.Unavailable, SceneSourceKind.Unavailable,
-                    "Scene provider disabled by environment flag.", [])));
+                    "Scene provider disabled by environment flag.", []));
+            if (threeDimensional && viewport is EventDisplay3DControl disabled3D)
+            {
+                disabled3D.SetGpuScene(disabled);
+                if (GpuViewportPreference.Requested)
+                {
+                    void SyncDisabledBadge()
+                    {
+                        bool visible = disabled3D.IsEffectivelyVisible;
+                        badge.IsVisible = visible;
+                        if (!visible) return;
+                        var presentation = disabled3D.GetPresentationStatus(
+                            showRunStatus: !scope.IsDraft,
+                            hasTrajectories: viewModel.HasTrajectories,
+                            isSingleEvent: viewModel.IsSingleEvent,
+                            selectionEligible: viewModel.EventViewportSelectionEligible,
+                            overlay: viewModel.EventViewportOverlay,
+                            currentStatus: disabled.Status);
+                        text.Text = presentation.Label;
+                        ToolTip.SetTip(badge, presentation.TooltipExtra is null
+                            ? disabled.Status.Reason
+                            : disabled.Status.Reason + "\n" + presentation.TooltipExtra);
+                    }
+                    void OnLayout(object? s, EventArgs e) => SyncDisabledBadge();
+                    void OnStatus() => SyncDisabledBadge();
+                    disabled3D.LayoutUpdated += OnLayout;
+                    disabled3D.GpuStatusChanged += OnStatus;
+                    window.Closed += (_, _) =>
+                    {
+                        disabled3D.LayoutUpdated -= OnLayout;
+                        disabled3D.GpuStatusChanged -= OnStatus;
+                    };
+                    SyncDisabledBadge();
+                }
+            }
+            onUpdate?.Invoke(disabled);
             return null;
         }
         var subscription = new ViewportSceneSubscription(viewport, badge, text, viewModel, scope, threeDimensional, onUpdate);
@@ -150,7 +185,7 @@ internal sealed class ViewportSceneSubscription : IDisposable
             _badge.IsVisible = false;
             return;
         }
-        if (_disposed || Current is not { } current) return;
+        if (_disposed || !_visible || !_viewport.IsEffectivelyVisible || Current is not { } current) return;
         string tooltip = current.Status.Reason;
         string status = current.Status.State switch
         {
@@ -167,34 +202,17 @@ internal sealed class ViewportSceneSubscription : IDisposable
             tooltip += $"\nLocal vial fill {PartDimensionsMetadata.FormatMm(source.EffectiveVialFillHeight.ValueMm)}.";
         if (_viewport is EventDisplay3DControl threeD)
         {
-            if (threeD.IsNativeGpuVisible || threeD.IsNativeSoftware3DVisible)
-            {
-                string kind = threeD.IsNativeGpuVisible
-                    ? "Native GPU"
-                    : threeD.GpuFallbackReason is not null
-                        ? "Native software 3D (fallback)"
-                        : "Native software 3D";
-                string previewSuffix = threeD.IsNativeGpuVisible ? " preview" : "";
-                var overlay = _viewModel.EventViewportOverlay;
-                status = !_showRunStatus || !_viewModel.HasTrajectories ? $"{kind}{previewSuffix} · Geometry only"
-                    : _viewModel.IsSingleEvent && !_viewModel.EventViewportSelectionEligible ? $"{kind} · Selected batch excluded"
-                    : overlay.MatchedBatchCount == 0 ? $"{kind} · Tracks excluded"
-                    : overlay.ExcludedBatchCount > 0 ? $"{kind} · {overlay.MatchedBatchCount} matched, {overlay.ExcludedBatchCount} excluded"
-                    : $"{kind} · Matched to run";
-                if (threeD.GpuFallbackReason is { } fallbackReason)
-                    tooltip += $"\nGPU fallback: {fallbackReason}";
-                if (_showRunStatus && !overlay.ExclusionReasons.IsEmpty)
-                    tooltip += "\n" + string.Join("\n", overlay.ExclusionReasons.Take(5));
-            }
-            else if (threeD.GpuFallbackReason is { } failure)
-            {
-                status = current.Status.State is SceneTrustState.Unavailable or SceneTrustState.Failed && _draft
-                    ? "Offline draft preview · GPU unavailable"
-                    : "Classic reference · GPU unavailable";
-                tooltip += $"\nGPU fallback: {failure}";
-            }
-            else if (threeD.IsClassicReferenceSelected)
-                status = "Classic reference";
+            var presentation = threeD.GetPresentationStatus(
+                _showRunStatus,
+                _viewModel.HasTrajectories,
+                _viewModel.IsSingleEvent,
+                _viewModel.EventViewportSelectionEligible,
+                _viewModel.EventViewportOverlay,
+                current.Status);
+            if (presentation.State != Viewport3DPresentationState.Compatibility)
+                status = presentation.Label;
+            if (!string.IsNullOrWhiteSpace(presentation.TooltipExtra))
+                tooltip += "\n" + presentation.TooltipExtra;
         }
         if (_showRunStatus && _viewModel.HasTrajectories) tooltip += "\n" + _viewModel.EventGeometryStatus;
         _text.Text = status;

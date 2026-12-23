@@ -34,7 +34,9 @@ public sealed record ViewportPreferences(
     int SchemaVersion = 1,
     Preferred3DBackend ThreeDBackend = Preferred3DBackend.Compatibility,
     Preferred2DBackend TwoDBackend = Preferred2DBackend.Classic,
-    string PreferredAdapter = "");
+    string PreferredAdapter = "",
+    int ParticleTrackOpacityPercent = 100,
+    int SurfaceFillOpacityPercent = 100);
 
 /// <summary>
 /// Persists local, app-wide renderer preferences and tracks startup-safe GPU recovery sentinels.
@@ -143,10 +145,13 @@ public static class ViewportPreferencesService
                     warnings.Add("Invalid preferredAdapter value; defaulted to System default.");
             }
 
+            int particleTrackOpacity = ReadOpacityPercent(root, "particleTrackOpacityPercent", warnings);
+            int surfaceFillOpacity = ReadOpacityPercent(root, "surfaceFillOpacityPercent", warnings);
+
             if (warnings.Count > 0)
                 LastLoadWarning = string.Join(" ", warnings);
 
-            return new ViewportPreferences(schema, mode3D, mode2D, adapter);
+            return new ViewportPreferences(schema, mode3D, mode2D, adapter, particleTrackOpacity, surfaceFillOpacity);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -171,7 +176,9 @@ public static class ViewportPreferencesService
                 schemaVersion = CurrentSchemaVersion,
                 threeDBackend = preferences.ThreeDBackend.ToString(),
                 twoDBackend = preferences.TwoDBackend.ToString(),
-                preferredAdapter = (preferences.PreferredAdapter ?? "").Trim()
+                preferredAdapter = (preferences.PreferredAdapter ?? "").Trim(),
+                particleTrackOpacityPercent = Math.Clamp(preferences.ParticleTrackOpacityPercent, 0, 100),
+                surfaceFillOpacityPercent = Math.Clamp(preferences.SurfaceFillOpacityPercent, 0, 100)
             };
             string json = JsonSerializer.Serialize(payload, JsonOptions);
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -313,6 +320,24 @@ public static class ViewportPreferencesService
         }
         value = default;
         return false;
+    }
+
+    private static int ReadOpacityPercent(JsonElement root, string name, List<string> warnings)
+    {
+        if (!TryGetPropertyIgnoreCase(root, name, out var prop))
+            return 100;
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out double raw) && double.IsFinite(raw))
+        {
+            int rounded = (int)Math.Round(raw);
+            if (rounded < 0 || rounded > 100)
+            {
+                warnings.Add($"Out-of-range {name} '{raw}'; clamped to {Math.Clamp(rounded, 0, 100)}%.");
+                return Math.Clamp(rounded, 0, 100);
+            }
+            return rounded;
+        }
+        warnings.Add($"Invalid {name} '{DescribeElement(prop)}'; defaulted to 100%.");
+        return 100;
     }
 
     private static string DescribeElement(JsonElement element) => element.ValueKind switch

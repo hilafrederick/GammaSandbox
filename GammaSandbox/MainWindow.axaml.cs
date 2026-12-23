@@ -2197,7 +2197,11 @@ namespace GammaSandbox
             string main3D = EventDisplay3D is null
                 ? "Unavailable"
                 : EventDisplay3D.Active3DBackendLabel +
-                  (EventDisplay3D.GpuFallbackReason is { } f ? $" (fallback: {f})" : "");
+                  (EventDisplay3D.GpuFallbackReason is { } f
+                      ? EventDisplay3D.PresentationState == Viewport3DPresentationState.NativeGeometryUnavailable
+                          ? $" (reason: {f})"
+                          : $" (fallback: {f})"
+                      : "");
             string main2D = DetectorSchematic?.UseVectorRenderer == true ? "Vector schematic" : "Classic schematic";
             string draft = _setupDialog is null
                 ? "Closed"

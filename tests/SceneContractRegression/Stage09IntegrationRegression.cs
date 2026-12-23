@@ -361,22 +361,24 @@ internal static class Stage09IntegrationRegression
             Require(badge3D.Text == "Native software 3D · 1 matched, 1 excluded",
                 $"Mixed batch status unexpected: '{badge3D.Text}'");
 
-            // Switching to Classic reference suppresses matched label while keeping raw events intact!
-            view3D.SetStyleSelectionIndex(3);
-            Pump(100);
-            RenderControlOffscreen(view3D);
-            Require(!view3D.IsNativeSoftware3DVisible && badge3D.Text == "Classic reference" &&
-                    vm.RawTrajectories.Count > 0 && vm.EventViewportOverlay.CanRenderAnyEvents == false,
-                $"Classic reference did not suppress matched overlay: badge='{badge3D.Text}'");
-            view3D.SetStyleSelectionIndex(0);
-            Pump(100);
-            Until(() => view3D.IsNativeSoftware3DVisible, "Return to Software 3D from Classic");
+            // Switching native geometry styles preserves matched overlay, raw events, camera and export count.
             var snapshotBefore = GeometrySceneService.Shared.Metrics;
+            int eventCountBefore = vm.RawTrajectories.Count;
+            var distBefore = view3D.CameraDistance;
+            view3D.SetGeometryStyle(NativeGeometryStyle.Scientific);
+            view3D.SetGeometryStyle(NativeGeometryStyle.Wireframe);
+            view3D.SetGeometryStyle(NativeGeometryStyle.Lit);
+            Pump(80);
+            RenderControlOffscreen(view3D);
+            Require(view3D.IsNativeSoftware3DVisible && view3D.ClassicDrawCount == 0 &&
+                    badge3D.Text == "Native software 3D · 1 matched, 1 excluded" &&
+                    vm.RawTrajectories.Count == eventCountBefore && view3D.CameraDistance == distBefore,
+                $"Style switching disturbed Software 3D state: badge='{badge3D.Text}', classic={view3D.ClassicDrawCount}");
             view3D.ToggleProjection();
             view3D.SetTopView();
             view3D.ResetView();
-            view3D.SetStyleSelectionIndex(2); // Wireframe
-            view3D.SetStyleSelectionIndex(0); // Lit
+            view3D.SetGeometryStyle(NativeGeometryStyle.Wireframe);
+            view3D.SetGeometryStyle(NativeGeometryStyle.Lit);
             Pump(80);
             RenderControlOffscreen(view3D);
             var snapshotAfter = GeometrySceneService.Shared.Metrics;

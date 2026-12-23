@@ -99,7 +99,8 @@ public partial class RendererPreferencesDialog : Window
         string adapter = AdapterCombo.SelectedIndex >= 0 && AdapterCombo.SelectedIndex < _adapterValues.Count
             ? _adapterValues[AdapterCombo.SelectedIndex]
             : "";
-        return new ViewportPreferences(1, m3, m2, adapter);
+        var saved = GpuViewportPreference.SavedPreferences;
+        return new ViewportPreferences(1, m3, m2, adapter, saved.ParticleTrackOpacityPercent, saved.SurfaceFillOpacityPercent);
     }
 
     private void UpdateSelectionGuidance()
@@ -110,8 +111,8 @@ public partial class RendererPreferencesDialog : Window
         ThreeDBackendHint.Text = selected.ThreeDBackend switch
         {
             Preferred3DBackend.Compatibility => "Uses the existing Classic Skia 3D viewer. Recorded event overlays remain suppressed because Classic has no constructed-world identity.",
-            Preferred3DBackend.Auto => "Tries OpenGL ES / ANGLE with automatic fallback to Native Software 3D (if a valid native export is loaded) or local preview.",
-            Preferred3DBackend.Gpu => "Requests OpenGL ES / ANGLE hardware rendering. Falls back automatically on init, shader, context-loss or watchdog failures.",
+            Preferred3DBackend.Auto => "Tries OpenGL ES / ANGLE. With a valid native export, it can fall back to Native Software 3D. A missing or invalid export shows an unavailable message.",
+            Preferred3DBackend.Gpu => "Requests OpenGL ES / ANGLE hardware rendering. With a valid native export, failures fall back to Native Software 3D.",
             Preferred3DBackend.Software => "Forces Native Software 3D on CPU using the same Geant4 meshes, placements, markers and matched event buffers as GPU.",
             _ => ""
         };
@@ -125,7 +126,10 @@ public partial class RendererPreferencesDialog : Window
 
     private void OnResetDefaultsClicked(object? sender, RoutedEventArgs e)
     {
-        LoadIntoControls(new ViewportPreferences());
+        var saved = GpuViewportPreference.SavedPreferences;
+        LoadIntoControls(new ViewportPreferences(
+            ParticleTrackOpacityPercent: saved.ParticleTrackOpacityPercent,
+            SurfaceFillOpacityPercent: saved.SurfaceFillOpacityPercent));
         UpdateSelectionGuidance();
         SaveStatusText.Text = "Safe defaults loaded (not yet saved).";
         SaveStatusText.IsVisible = true;

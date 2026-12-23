@@ -4,7 +4,7 @@
 
 Retain the separate **3D Event Display & Geometry** and **2D Geometry Schematic** tabs, with shared toolbar styling and appearance settings. The schematic supports dimension inspection; the event display adds event selection, filtering, tracing, projection and camera navigation. A nested tab would add a navigation step to these established workflows. Existing F5 behavior also deliberately distinguishes spectrum and trajectory workspaces.
 
-The 3D workspace separates tracing, event navigation and camera actions. Projection stays directly accessible. Axial and isometric presets live in a camera menu alongside Reset view and Theme & colors. Open Theme & colors to change the geometry style, or use View → 3D → Geometry style.
+The 3D workspace separates tracing, event navigation and camera actions. Projection stays directly accessible. Axial and isometric presets live in a camera menu alongside Reset view and Theme & colors. Open Theme & colors to change the native geometry style (Lit, Scientific, Wireframe), or use View → 3D → Geometry style. To switch the 3D renderer backend to Compatibility (Classic 3D), use View → Appearance → Renderer preferences… and restart.
 
 Experiment Setup groups preview mode, reset and appearance on the first row, with Vector schematic, Compare mesh and Plane on a second row in 2D. Its Appearance pop-out exposes the geometry style in 3D. Setup and the main viewport keep their style choices independently. In the schematic, Parts shows the section name on its own line so the full label fits beside Deselect and Legend.
 
