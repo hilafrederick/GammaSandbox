@@ -127,11 +127,13 @@ public partial class RendererPreferencesDialog : Window
     private void OnResetDefaultsClicked(object? sender, RoutedEventArgs e)
     {
         var saved = GpuViewportPreference.SavedPreferences;
-        LoadIntoControls(new ViewportPreferences(
-            ParticleTrackOpacityPercent: saved.ParticleTrackOpacityPercent,
-            SurfaceFillOpacityPercent: saved.SurfaceFillOpacityPercent));
+        LoadIntoControls(ViewportPreferencesService.CompatibilityDefaults with
+        {
+            ParticleTrackOpacityPercent = saved.ParticleTrackOpacityPercent,
+            SurfaceFillOpacityPercent = saved.SurfaceFillOpacityPercent
+        });
         UpdateSelectionGuidance();
-        SaveStatusText.Text = "Safe defaults loaded (not yet saved).";
+        SaveStatusText.Text = "Compatibility defaults loaded. Click Save preferences to apply them.";
         SaveStatusText.IsVisible = true;
     }
 

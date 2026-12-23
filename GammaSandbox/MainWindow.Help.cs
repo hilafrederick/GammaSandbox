@@ -29,20 +29,20 @@ public partial class MainWindow
                 "Analysis\nWhen both series are visible, cursor counts use Broadened. Select peak lets you click a window or press Enter at the cursor. " +
                 "Choose among overlapping candidates. Use the row menu to zoom and Enter on a row to inspect normalization and counting uncertainty. " +
                 "Enter or Tab saves one boundary. Esc cancels that edit. View → MCA → Columns switches between Compact and Analysis.\n\n" +
-                "3D inspection\nAppend keeps existing events. Traces are independent of MCA histories. Choose an event, open Event details " +
+                "3D inspection\nClick Trace new (F5) to record and display particle tracks. Append keeps existing events. Traces are independent of MCA histories. Choose an event, open Event details " +
                 "and use the arrow keys in Tracks to highlight a path and inspect its steps. The Particles menu mirrors the clickable legend. " +
-                "Reset filters restores all event types, particles and markers. View → 3D → Geometry style and Theme & colors switch native geometry styles (Lit, Scientific and Wireframe). Use View → Appearance → Renderer preferences… to choose Compatibility mode for Classic 3D.\n\n" +
+                "Reset filters restores all event types, particles and markers. View → 3D → Geometry style and Theme & colors switch between Lit, Scientific, Wireframe and Solid shaded. Use Theme & colors to adjust particle track or surface fill opacity.\n\n" +
                 "Geometry\nScroll to zoom in 2D Geometry Schematic and 3D Events & Geometry. Use the dock or View to reset the camera. " +
                 "In 2D, drag to pan. Choose View → 2D → Parts and use the arrow keys to inspect a component. " +
                 "Vector schematic and Compare with Geant4 mesh switch independently per host; Plane… selects Detector schematic or World section cuts. " +
                 "Fit selected shows a central section of thin layers at true scale. Edit in Setup opens the relevant editor. " +
                 "Layers changes the drawing only. Locate frames the affected part when known.\n\n" +
                 "Renderer preferences\nOpen View → Appearance → Renderer preferences… to configure local app-wide 3D mode (Compatibility, Auto, GPU, Software 3D), " +
-                "preferred graphics adapter and 2D default. Changes are never stored in experiment files. Restart applies 3D compositor changes. " +
+                "preferred graphics adapter and 2D default. Fresh profiles use Auto 3D and Vector 2D. Changes are never stored in experiment files. Restart applies 3D compositor changes. " +
                 "For a session override, set GS_3D_BACKEND=classic|auto|angle|software, GS_3D_ADAPTER=<name>, GS_2D_BACKEND=classic|vector, " +
                 "or disable a scene provider with GS_SCENE_PROVIDER_2D=0 / GS_SCENE_PROVIDER_3D=0.\n\n" +
                 "Troubleshooting & recovery\nIf a prior GPU startup did not finish cleanly, GammaSandbox starts in Software 3D recovery mode while preserving your saved preference. " +
-                "Use Reset to safe defaults in Renderer preferences (or delete viewport_preferences.json / gpu_startup_pending.json in %APPDATA%\\GammaSandbox\\) to restore Classic compatibility mode. " +
+                "To restore Classic, use Load Compatibility defaults in Renderer preferences, save and restart. " +
                 "If g4_geometry_export.exe is missing, Vector 2D falls back to a labeled local analytical preview without interrupting acquisition or saved experiments.\n\n" +
                 "Worker Logs\nCtrl+F filters messages. Enter and Shift+Enter move between matching lines. " +
                 "Select a line or scroll back to pause the view while the worker continues. Ctrl+C copies a line or selected text. " +

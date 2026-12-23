@@ -10,8 +10,8 @@ internal static class GpuViewportPreference
 {
     private static readonly object s_gate = new();
     private static ViewportPreferences s_saved = new();
-    private static Preferred3DBackend s_active3D = Preferred3DBackend.Compatibility;
-    private static Preferred2DBackend s_active2D = Preferred2DBackend.Classic;
+    private static Preferred3DBackend s_active3D = s_saved.ThreeDBackend;
+    private static Preferred2DBackend s_active2D = s_saved.TwoDBackend;
     private static string? s_activeAdapter;
     private static string s_active3DSource = "default";
     private static string s_active2DSource = "default";

@@ -74,9 +74,19 @@ internal static class Stage09IntegrationRegression
 
         // Default values.
         var def = ViewportPreferencesService.Load();
-        Require(def.ThreeDBackend == Preferred3DBackend.Compatibility &&
-                def.TwoDBackend == Preferred2DBackend.Classic &&
+        Require(def.ThreeDBackend == Preferred3DBackend.Auto &&
+                def.TwoDBackend == Preferred2DBackend.Vector &&
                 def.PreferredAdapter == "", "Unexpected default preferences");
+
+        File.WriteAllText(prefsPath, """{ "schemaVersion": 1, "particleTrackOpacityPercent": 45 }""");
+        var partial = ViewportPreferencesService.Load();
+        Require(partial.ThreeDBackend == Preferred3DBackend.Auto &&
+                partial.TwoDBackend == Preferred2DBackend.Vector && partial.ParticleTrackOpacityPercent == 45,
+            "Missing renderer preferences must use the native defaults and preserve saved opacity");
+
+        var compatibility = ViewportPreferencesService.CompatibilityDefaults;
+        Require(ViewportPreferencesService.Save(compatibility, out _) && ViewportPreferencesService.Load() == compatibility,
+            "A new launch must preserve explicit Compatibility and Classic preferences");
 
         // Round-trip save/load.
         var saved = new ViewportPreferences(1, Preferred3DBackend.Auto, Preferred2DBackend.Vector, "Intel");
@@ -100,6 +110,7 @@ internal static class Stage09IntegrationRegression
         File.WriteAllText(prefsPath, "{ broken json");
         var corrupt = ViewportPreferencesService.Load();
         Require(corrupt.ThreeDBackend == Preferred3DBackend.Compatibility &&
+                corrupt.TwoDBackend == Preferred2DBackend.Classic &&
                 ViewportPreferencesService.LastLoadWarning is { Length: > 0 },
             "Corrupt preference file did not fall back safely");
 

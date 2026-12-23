@@ -27,7 +27,8 @@ internal static class Phase1StartupRegression
         "explicit-compatibility",
         "startup-sentinel",
         "software-mode",
-        "normal-gpu"
+        "normal-gpu",
+        "fresh-profile"
     ];
 
     internal static void RunAll(string output)
@@ -62,6 +63,8 @@ internal static class Phase1StartupRegression
             psi.Environment.Remove("GS_3D_TEST_NO_FRAME");
             psi.Environment.Remove("GS_3D_TEST_FAIL_SHADER");
             psi.Environment.Remove("GS_3D_ADAPTER");
+            psi.Environment.Remove("GS_3D_BACKEND");
+            psi.Environment.Remove("GS_2D_BACKEND");
 
             switch (name)
             {
@@ -91,6 +94,10 @@ internal static class Phase1StartupRegression
                     break;
                 case "normal-gpu":
                     psi.Environment["GS_3D_BACKEND"] = "gpu";
+                    break;
+                case "fresh-profile":
+                    psi.Environment.Remove("GS_SCENE_PROVIDER_2D");
+                    psi.Environment.Remove("GS_SCENE_PROVIDER_3D");
                     break;
             }
 
@@ -133,6 +140,7 @@ internal static class Phase1StartupRegression
             case "startup-sentinel": RunStartupSentinel(output); break;
             case "software-mode": RunSoftwareMode(output); break;
             case "normal-gpu": RunNormalGpu(output); break;
+            case "fresh-profile": RunNormalGpu(output, freshProfile: true); break;
             default: throw new ArgumentException($"Unknown Phase 1 case '{name}'.", nameof(name));
         }
     }
@@ -512,8 +520,17 @@ internal static class Phase1StartupRegression
         finally { main.Close(); Pump(150); }
     }
 
-    private static void RunNormalGpu(string output)
+    private static void RunNormalGpu(string output, bool freshProfile = false)
     {
+        if (freshProfile)
+        {
+            Require(!File.Exists(ViewportPreferencesService.GetPreferencesFilePath()) &&
+                    GpuViewportPreference.Active3DBackend == Preferred3DBackend.Auto &&
+                    GpuViewportPreference.Active3DSource == "default" &&
+                    GpuViewportPreference.Active2DBackend == Preferred2DBackend.Vector &&
+                    GpuViewportPreference.Active2DSource == "default",
+                "A fresh profile must select Auto 3D and Vector 2D without renderer overrides");
+        }
         var main = new GammaSandbox.MainWindow();
         var vm = (MainViewModel)main.DataContext!;
         SetFixture(vm);
@@ -632,6 +649,15 @@ internal static class Phase1StartupRegression
             finally { if (setup.IsVisible) setup.Close(); }
 
             Console.WriteLine($"PASS normal-gpu: 0 Classic draws during native startup, idle, context loss/recovery, warm tab, return from Classic, and Setup preview.");
+            if (freshProfile)
+            {
+                tabs.SelectedIndex = 2;
+                var schematic = Find<DetectorSchematicControl>(main, "DetectorSchematic");
+                Until(() => schematic.VectorModel?.Provenance == SchematicProvenance.NativeConstructed,
+                    "fresh profile native Vector schematic ready");
+                Require(schematic.UseVectorRenderer, "A fresh profile opened the Classic schematic");
+                Console.WriteLine("PASS fresh profile: default Auto GPU startup and native Vector schematic.");
+            }
         }
         finally { main.Close(); Pump(200); }
     }

@@ -32,8 +32,8 @@ public enum Preferred2DBackend
 /// </summary>
 public sealed record ViewportPreferences(
     int SchemaVersion = 1,
-    Preferred3DBackend ThreeDBackend = Preferred3DBackend.Compatibility,
-    Preferred2DBackend TwoDBackend = Preferred2DBackend.Classic,
+    Preferred3DBackend ThreeDBackend = Preferred3DBackend.Auto,
+    Preferred2DBackend TwoDBackend = Preferred2DBackend.Vector,
     string PreferredAdapter = "",
     int ParticleTrackOpacityPercent = 100,
     int SurfaceFillOpacityPercent = 100);
@@ -47,6 +47,10 @@ public static class ViewportPreferencesService
     public const string EnvPreferencesPath = "GS_PREFERENCES_PATH";
     private const int CurrentSchemaVersion = 1;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly ViewportPreferences LaunchDefaults = new();
+
+    internal static ViewportPreferences CompatibilityDefaults { get; } = new(
+        ThreeDBackend: Preferred3DBackend.Compatibility, TwoDBackend: Preferred2DBackend.Classic);
 
     public static string? LastLoadWarning { get; private set; }
 
@@ -94,17 +98,17 @@ public static class ViewportPreferencesService
         try
         {
             if (!File.Exists(path))
-                return new ViewportPreferences();
+                return LaunchDefaults;
 
             string json = File.ReadAllText(path);
             if (string.IsNullOrWhiteSpace(json))
-                return new ViewportPreferences();
+                return LaunchDefaults;
 
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
             {
-                LastLoadWarning = $"Viewport preferences at '{path}' had an unexpected root format; using defaults.";
-                return new ViewportPreferences();
+                LastLoadWarning = $"Viewport preferences at '{path}' had an unexpected root format; using Compatibility defaults.";
+                return CompatibilityDefaults;
             }
 
             var root = doc.RootElement;
@@ -118,22 +122,28 @@ public static class ViewportPreferencesService
                     warnings.Add("Invalid schemaVersion; treated as 1.");
             }
 
-            Preferred3DBackend mode3D = Preferred3DBackend.Compatibility;
+            Preferred3DBackend mode3D = LaunchDefaults.ThreeDBackend;
             if (TryGetPropertyIgnoreCase(root, "threeDBackend", out var m3Prop))
             {
                 if (m3Prop.ValueKind == JsonValueKind.String && TryParse3DBackend(m3Prop.GetString(), out var parsed3D))
                     mode3D = parsed3D;
                 else
+                {
+                    mode3D = CompatibilityDefaults.ThreeDBackend;
                     warnings.Add($"Unavailable 3D backend '{DescribeElement(m3Prop)}'; defaulted to Compatibility.");
+                }
             }
 
-            Preferred2DBackend mode2D = Preferred2DBackend.Classic;
+            Preferred2DBackend mode2D = LaunchDefaults.TwoDBackend;
             if (TryGetPropertyIgnoreCase(root, "twoDBackend", out var m2Prop))
             {
                 if (m2Prop.ValueKind == JsonValueKind.String && TryParse2DBackend(m2Prop.GetString(), out var parsed2D))
                     mode2D = parsed2D;
                 else
+                {
+                    mode2D = CompatibilityDefaults.TwoDBackend;
                     warnings.Add($"Unavailable 2D backend '{DescribeElement(m2Prop)}'; defaulted to Classic.");
+                }
             }
 
             string adapter = "";
@@ -155,9 +165,9 @@ public static class ViewportPreferencesService
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            LastLoadWarning = $"Could not read viewport preferences ({ex.Message}); using safe defaults.";
+            LastLoadWarning = $"Could not read viewport preferences ({ex.Message}); using Compatibility defaults.";
             Trace.WriteLine(LastLoadWarning, "GammaSandbox Preferences");
-            return new ViewportPreferences();
+            return CompatibilityDefaults;
         }
     }
 

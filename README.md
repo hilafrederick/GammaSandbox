@@ -184,7 +184,7 @@ Bare, the cylindrical castle, and the brick cave start at 0° detector tilt. Cou
     - **Alpha ($\alpha$)**: Amber (`#F59E0B`)
     - **Energy Deposition Hits**: Glowing interaction markers scaled by $\sqrt{E_{\text{dep}}}$.
   - **Event Scrubbing**: Overlay all recorded events or step through individual primary histories (`◀ Prev`, `Next ▶`) with optional filtering for detector-interacting events.
-- **Opt-in Vector 2D, OpenGL ES / ANGLE 3D & Native Software 3D**: See [rendering release, packaging, compatibility switches, failure matrix, and recovery](docs/rendering-release-and-recovery.md). Defaults remain Classic/Compatibility while clean-machine installer qualification and UI guard migration are pending.
+- **Vector 2D, OpenGL ES / ANGLE 3D & Native Software 3D**: Fresh profiles use Auto 3D and Vector 2D. Existing renderer preferences are preserved. See [rendering release, packaging, compatibility switches, and recovery](docs/rendering-release-and-recovery.md).
 - **Live Worker Diagnostics & Logs Viewport (`Worker Logs` Tab)**:
   - Filter by operation, stream, known severity or text. The bounded view reports omissions. Clear view leaves the latest failure and saved reports intact. Check exported logs for local paths and experiment details before sharing.
 
@@ -256,7 +256,7 @@ dotnet build
 dotnet run
 ```
 
-The **GPU and Vector** development launch profile enables the replacement viewports on Windows. Choose **Classic Compatibility** to test the reference views. To display particles, open **3D Events & Geometry** and click **Trace new (F5)**. [Portable launch and renderer settings](docs/rendering-release-and-recovery.md#run-the-opt-in-views-locally)
+The **GPU and Vector** development launch profile explicitly selects the native viewports on Windows. Choose **Classic Compatibility** to test the reference views. To display particles, open **3D Events & Geometry** and click **Trace new (F5)**. [Portable launch and renderer settings](docs/rendering-release-and-recovery.md#run-the-native-views-locally)
 
 ### 3. Local Windows installer
 

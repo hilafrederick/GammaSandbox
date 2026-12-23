@@ -49,6 +49,10 @@ internal static class Program
 
         // Use portable window state and template discovery in the test output.
         Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "config"));
+        // Offscreen bitmap comparisons and classic scene-cache assertions need the
+        // Compatibility viewport. The native frames have separate SceneContract tests.
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GS_3D_BACKEND")))
+            Environment.SetEnvironmentVariable("GS_3D_BACKEND", "classic");
         AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
         if (args is ["--gui-stage7", var displayOutput]) { ReleaseLayoutRegression.Run(displayOutput); return; }
         if (args is ["--gui-stage7-native", var resumeOutput]) { EventInspectionRegression.RunNative(resumeOutput); return; }
