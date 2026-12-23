@@ -14,6 +14,8 @@ public partial class ColorThemePickerControl : UserControl
     public ColorThemePickerControl()
     {
         InitializeComponent();
+        foreach (string style in EventDisplay3DControl.GeometryStyleLabels)
+            GeometryStyleSelector.Items.Add(new ComboBoxItem { Content = style });
         AddSection("Dark themes");
         foreach (var preset in new[] { DisplayThemePreset.Geant4Classic, DisplayThemePreset.CyberSlate,
             DisplayThemePreset.HighContrastLab, DisplayThemePreset.ColorblindSafe, DisplayThemePreset.SynthwaveNeon,
@@ -30,6 +32,37 @@ public partial class ColorThemePickerControl : UserControl
     private MainViewModel? _viewModel;
     private EventDisplayColorSettings? _settings;
     private bool _synchronizingPreset;
+    private EventDisplay3DControl? _geometryViewport;
+    private bool _synchronizingGeometryStyle;
+
+    internal void SetGeometryViewport(EventDisplay3DControl? viewport)
+    {
+        if (ReferenceEquals(_geometryViewport, viewport)) return;
+        if (_geometryViewport is not null) _geometryViewport.GpuStatusChanged -= RefreshGeometryStyle;
+        _geometryViewport = viewport;
+        if (viewport is not null) viewport.GpuStatusChanged += RefreshGeometryStyle;
+        RefreshGeometryStyle();
+    }
+
+    private void RefreshGeometryStyle()
+    {
+        GeometryStyleRow.IsVisible = _geometryViewport?.CanSelectGeometryStyle == true;
+        if (!GeometryStyleRow.IsVisible) return;
+
+        bool hasNativeScene = _geometryViewport!.ActiveNativeScene is not null;
+        for (int i = 0; i < GeometryStyleSelector.Items.Count - 1; i++)
+            ((ComboBoxItem)GeometryStyleSelector.Items[i]!).IsEnabled = hasNativeScene;
+
+        _synchronizingGeometryStyle = true;
+        try { GeometryStyleSelector.SelectedIndex = _geometryViewport.StyleSelectionIndex; }
+        finally { _synchronizingGeometryStyle = false; }
+    }
+
+    private void OnGeometryStyleChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_synchronizingGeometryStyle && GeometryStyleSelector.SelectedItem is ComboBoxItem { IsEnabled: true })
+            _geometryViewport?.SetStyleSelectionIndex(GeometryStyleSelector.SelectedIndex);
+    }
 
     private void AddSection(string title)
     {

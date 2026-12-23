@@ -80,7 +80,8 @@ public partial class MainWindow
         Add(events, new("ResetEventFilters", "Reset filters", Do(vm.ResetEventFilters)));
         Toggle(events, "EventDetails", "Event details", () => vm.EventDetailsOpen, b => vm.EventDetailsOpen = b);
         var style3D = Group(events, "Geometry style");
-        string[] styleLabels = ["Lit", "Scientific", "Wireframe", "Classic reference"];
+        ViewportDock3D.ConnectGeometryStyle(EventDisplay3D);
+        var styleLabels = EventDisplay3DControl.GeometryStyleLabels;
         for (int i = 0; i < styleLabels.Length; i++)
         {
             int idx = i;

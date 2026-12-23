@@ -38,6 +38,13 @@
                 <Button Grid.Column="1" Content="Reset" Click="OnResetToDefaultsClicked" ToolTip.Tip="Restore Cyber Slate colors and line widths"/>
             </Grid>
             <StackPanel Grid.Row="1" Spacing="5" Margin="0,0,0,12">
+                <Grid x:Name="GeometryStyleRow" ColumnDefinitions="Auto,*" ColumnSpacing="12"
+                      Margin="0,0,0,6" IsVisible="False">
+                    <TextBlock Text="Geometry style" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"/>
+                    <ComboBox x:Name="GeometryStyleSelector" Grid.Column="1" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="Geometry style" SelectionChanged="OnGeometryStyleChanged"
+                              ToolTip.Tip="Choose how the 3D geometry is drawn"/>
+                </Grid>
                 <TextBlock Text="Theme preset" FontWeight="SemiBold" FontSize="12"/>
                 <ComboBox x:Name="ThemePresetSelector" HorizontalAlignment="Stretch" SelectionChanged="OnPresetSelectionChanged"/>
             </StackPanel>

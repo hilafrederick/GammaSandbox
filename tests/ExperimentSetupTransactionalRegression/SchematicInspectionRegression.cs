@@ -13,6 +13,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using GammaSandbox;
 using GammaSandbox.Models;
+using GammaSandbox.Scene;
 using GammaSandbox.ViewModels;
 using GammaSandbox.Views;
 
@@ -144,6 +145,21 @@ internal static class SchematicInspectionRegression
         }
 
         Capture("overview");
+        if (view.UseVectorRenderer)
+        {
+            var worldPlane = SectionPlaneSpec.DefaultDetectorXZ with { Mode = SectionFrameMode.WorldSection };
+            Check(window.MeshOverlay2D.TrySetPlane(worldPlane, out var planeError), $"Cannot open World section: {planeError}");
+            Capture("world-parts-heading");
+            var header = inspector.FindControl<StackPanel>("PartsHeader")!;
+            var frame = inspector.FindControl<TextBlock>("PartsFrameName")!;
+            Check(frame.Text == "World section" && frame.TextLayout.Width <= frame.Bounds.Width + 0.5 &&
+                frame.TextLayout.Height <= frame.Bounds.Height + 0.5 &&
+                header.Bounds.Right <= ButtonIn("Deselect").Bounds.Left &&
+                ButtonIn("Deselect").Bounds.Right <= ButtonIn("Legend").Bounds.Left,
+                $"The World section heading or its buttons overlap: {header.Bounds}, text {frame.TextLayout.Width}×{frame.TextLayout.Height}");
+            Check(window.MeshOverlay2D.TrySetPlane(SectionPlaneSpec.DefaultDetectorXZ, out _), "Cannot restore the detector schematic");
+            Pump();
+        }
         var legend = ButtonIn("Legend");
         legend.Flyout!.ShowAt(legend);
         Pump();
@@ -202,6 +218,25 @@ internal static class SchematicInspectionRegression
         Capture("foil-editor", source);
         var preview = source.FindControl<DetectorSchematicControl>("DialogSchematicPreview")!;
         if (window.Width == 1200) Click(source.FindControl<Button>("SwitchPaneButton")!);
+        Capture("preview-toolbar", source);
+        var previewTools = source.FindControl<Border>("DraftSchematicTools")!;
+        var schematicButtons = new[] { "DraftVectorSchematicToggle", "DraftCompareMesh2DToggle", "DraftCompareMesh2DPlaneButton" }
+            .Select(name => source.FindControl<Control>(name)!).ToArray();
+        var rightEdge = 0.0;
+        foreach (var button in schematicButtons)
+        {
+            var position = button.TranslatePoint(default, previewTools)!.Value;
+            Check(button.IsEffectivelyVisible && button.Bounds.Height == schematicButtons[0].Bounds.Height &&
+                position.Y == schematicButtons[0].TranslatePoint(default, previewTools)!.Value.Y &&
+                position.X >= rightEdge && position.X + button.Bounds.Width <= previewTools.Bounds.Width,
+                $"{button.Name} overlaps another 2D preview control or has inconsistent height");
+            rightEdge = position.X + button.Bounds.Width;
+        }
+        Click(source.FindControl<RadioButton>("Preview3DButton")!);
+        Check(!previewTools.IsVisible && source.FindControl<Button>("PreviewColors")!.IsEffectivelyVisible,
+            "3D preview shows 2D tools or hides appearance controls");
+        Click(source.FindControl<RadioButton>("Preview2DButton")!);
+        Check(previewTools.IsEffectivelyVisible, "Returning to 2D did not restore the schematic controls");
         var partsButton = source.FindControl<Button>("PreviewParts")!;
         partsButton.Flyout!.ShowAt(partsButton);
         Pump();

@@ -161,7 +161,7 @@
                     ToolTip.Tip="Customize geometry and event display theme &amp; colors">
                 <Button.Flyout>
                     <Flyout Placement="Top">
-                        <views:ColorThemePickerControl/>
+                        <views:ColorThemePickerControl x:Name="AppearancePicker"/>
                     </Flyout>
                 </Button.Flyout>
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">

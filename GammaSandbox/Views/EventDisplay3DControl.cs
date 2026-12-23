@@ -871,7 +871,7 @@ namespace GammaSandbox.Views
             }
         }
 
-        private double ParticleLegendTop => _gpuStylePicker?.IsVisible == true ? 48 : 14;
+        private const double ParticleLegendTop = 14;
 
         private void RenderParticleLegendCard(DrawingContext context, double w, MainViewModel? vm, bool isLight = false)
         {

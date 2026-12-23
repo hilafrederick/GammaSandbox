@@ -4,7 +4,11 @@
 
 Retain the separate **3D Event Display & Geometry** and **2D Geometry Schematic** tabs, with shared toolbar styling and appearance settings. The schematic supports dimension inspection; the event display adds event selection, filtering, tracing, projection and camera navigation. A nested tab would add a navigation step to these established workflows. Existing F5 behavior also deliberately distinguishes spectrum and trajectory workspaces.
 
-The 3D workspace now separates tracing, event navigation and camera actions. Projection stays directly accessible; axial and isometric presets live in a camera menu, alongside Reset view and Theme & colors. Event navigation and camera actions can wrap instead of competing for a single fixed-width strip. The setup preview uses the same toolbar resources and appearance control.
+The 3D workspace separates tracing, event navigation and camera actions. Projection stays directly accessible. Axial and isometric presets live in a camera menu alongside Reset view and Theme & colors. Open Theme & colors to change the geometry style, or use View → 3D → Geometry style.
+
+Experiment Setup groups preview mode, reset and appearance on the first row, with Vector schematic, Compare mesh and Plane on a second row in 2D. Its Appearance pop-out exposes the geometry style in 3D. Setup and the main viewport keep their style choices independently. In the schematic, Parts shows the section name on its own line so the full label fits beside Deselect and Legend.
+
+Counting Room on Table models a tabletop and the room boundaries in Geant4. Table Height sets the distance from the floor to the top surface. The bench legs in Classic are illustrative. To include a particular support in the transport geometry, model its shape, material and placement as a custom environment object.
 
 A unified workspace with a split mode remains a reasonable future option if simultaneous inspection becomes a frequent workflow. Implement it by hosting the existing renderer instances in a layout container, retaining camera state and shared configuration. Avoid introducing independent geometry or appearance copies for each pane. This change does not add a split view.
 

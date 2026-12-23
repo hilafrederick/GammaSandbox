@@ -67,6 +67,13 @@
     </Window.Resources>
 
     <Window.Styles>
+        <Style Selector="Button.preview-command, ToggleButton.preview-command, RadioButton.preview-command">
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
         <Style Selector="TextBlock.group-title">
             <Setter Property="FontSize" Value="15"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -1313,6 +1320,8 @@
 
                                 <!-- Counting Room Bench Controls -->
                                 <StackPanel Spacing="8" IsVisible="{Binding IsCountingRoom}">
+                                    <TextBlock Classes="secondary"
+                                               Text="Geant4 models the tabletop at the selected height. The legs shown in Classic are illustrative."/>
                                     <Grid ColumnDefinitions="*,*">
                                         <StackPanel Grid.Column="0" Margin="0,0,6,0" Spacing="3">
                                             <TextBlock Text="Bench Top (mm):" FontSize="11" Opacity="0.8"/>
@@ -2076,45 +2085,45 @@
                 BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
                 CornerRadius="8" Padding="10">
             <Grid RowDefinitions="Auto,*,Auto">
-                <!-- Preview Header with 2D / 3D Switch, Reset, and Color Picker -->
                 <Border Grid.Row="0" Classes="viewport-toolbar" Margin="0,0,0,8">
-                <WrapPanel Orientation="Horizontal">
-                        <RadioButton x:Name="Preview2DButton" Content="2D" AutomationProperties.Name="2D schematic"
-                                     IsChecked="True" GroupName="DialogPreviewModeGroup" FontSize="13" Padding="4,2"
-                                     Click="OnPreview2DModeClicked" ToolTip.Tip="Technical 2D cross-section schematic"/>
-                        <RadioButton x:Name="Preview3DButton" Content="3D" AutomationProperties.Name="3D geometry"
-                                     GroupName="DialogPreviewModeGroup" FontSize="13" Padding="4,2"
-                                     Click="OnPreview3DModeClicked" ToolTip.Tip="Interactive 3D geometry perspective"/>
-                        <Button x:Name="ResetPreviewViewButton" Content="Reset view"
-                                FontSize="12" Padding="8,4" Margin="4,0"
-                                VerticalAlignment="Center" VerticalContentAlignment="Center"
-                                Click="OnResetPreviewViewClicked"
-                                ToolTip.Tip="Reset pan and zoom"/>
-                        <Button x:Name="PreviewColors" Content="Colors…" FontSize="12" Padding="8,4"
-                                VerticalAlignment="Center" VerticalContentAlignment="Center"
-                                ToolTip.Tip="Viewport theme and colors">
-                            <Button.Flyout>
-                                <Flyout Placement="BottomEdgeAlignedRight">
-                                    <views:ColorThemePickerControl />
-                                </Flyout>
-                            </Button.Flyout>
-                        </Button>
-                        <ToggleButton x:Name="DraftVectorSchematicToggle" Content="Vector schematic" FontSize="12"
-                                      Padding="6,3" Margin="4,0,2,0" VerticalAlignment="Center"
-                                      ToolTip.Tip="Switch between the analytical vector schematic and Classic"/>
-                        <ToggleButton x:Name="DraftCompareMesh2DToggle" Content="Compare with Geant4 mesh"
-                                      FontSize="12" Padding="6,3" Margin="4,0,2,0"
-                                      VerticalAlignment="Center"
-                                      AutomationProperties.Name="Compare with Geant4 mesh"
-                                      ToolTip.Tip="Overlay dashed contours sliced directly from the cached native Geant4 mesh"/>
-                        <Button x:Name="DraftCompareMesh2DPlaneButton" Content="Plane…" FontSize="12" Padding="6,3"
-                                VerticalAlignment="Center"
-                                ToolTip.Tip="Select Detector schematic or World section cut plane">
-                            <Button.Flyout>
-                                <Flyout Placement="BottomEdgeAlignedRight"/>
-                            </Button.Flyout>
-                        </Button>
-                </WrapPanel>
+                    <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <RadioButton x:Name="Preview2DButton" Classes="preview-command" Content="2D"
+                                             AutomationProperties.Name="2D schematic" IsChecked="True" GroupName="DialogPreviewModeGroup"
+                                             Click="OnPreview2DModeClicked" ToolTip.Tip="Technical 2D cross-section schematic"/>
+                                <RadioButton x:Name="Preview3DButton" Classes="preview-command" Content="3D"
+                                             AutomationProperties.Name="3D geometry" GroupName="DialogPreviewModeGroup"
+                                             Click="OnPreview3DModeClicked" ToolTip.Tip="Interactive 3D geometry perspective"/>
+                            </StackPanel>
+                            <Button Grid.Column="2" x:Name="ResetPreviewViewButton" Classes="preview-command" Content="Reset view"
+                                    Click="OnResetPreviewViewClicked" ToolTip.Tip="Reset pan and zoom"/>
+                            <Button Grid.Column="3" x:Name="PreviewColors" Classes="preview-command" Content="Appearance…"
+                                    ToolTip.Tip="Viewport appearance">
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedRight">
+                                        <views:ColorThemePickerControl x:Name="PreviewAppearancePicker"/>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </Grid>
+                        <Border Grid.Row="1" x:Name="DraftSchematicTools" BorderThickness="0,1,0,0"
+                                BorderBrush="{DynamicResource ViewportToolbarBorder}" Padding="0,6,0,0">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ToggleButton x:Name="DraftVectorSchematicToggle" Classes="preview-command" Content="Vector schematic"
+                                              ToolTip.Tip="Switch between the analytical vector schematic and Classic"/>
+                                <ToggleButton x:Name="DraftCompareMesh2DToggle" Classes="preview-command" Content="Compare mesh"
+                                              AutomationProperties.Name="Compare with Geant4 mesh"
+                                              ToolTip.Tip="Overlay dashed contours sliced from the cached Geant4 mesh"/>
+                                <Button x:Name="DraftCompareMesh2DPlaneButton" Classes="preview-command" Content="Plane…"
+                                        ToolTip.Tip="Select Detector schematic or World section cut plane">
+                                    <Button.Flyout>
+                                        <Flyout Placement="BottomEdgeAlignedLeft"/>
+                                    </Button.Flyout>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                 </Border>
 
                 <!-- Viewport Content Area -->

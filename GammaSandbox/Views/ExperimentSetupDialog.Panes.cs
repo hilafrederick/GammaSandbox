@@ -124,9 +124,9 @@ public partial class ExperimentSetupDialog
     {
         _panes.ThreeDimensional = threeDimensional;
         Preview2DButton.IsChecked = DialogSchematicPreview.IsVisible = DraftSchematicMeshOverlay2D.IsVisible =
-            PreviewNavigation.IsVisible = DraftVectorSchematicToggle.IsVisible =
-            DraftCompareMesh2DToggle.IsVisible = DraftCompareMesh2DPlaneButton.IsVisible = !threeDimensional;
+            PreviewNavigation.IsVisible = DraftSchematicTools.IsVisible = !threeDimensional;
         Preview3DButton.IsChecked = Dialog3DPreview.IsVisible = threeDimensional;
+        PreviewAppearancePicker.SetGeometryViewport(threeDimensional ? Dialog3DPreview : null);
         UpdatePreviewHint();
         if (threeDimensional && !_framed3D)
         {

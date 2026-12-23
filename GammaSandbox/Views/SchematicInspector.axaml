@@ -6,7 +6,11 @@
             BorderThickness="1" CornerRadius="6" Padding="12">
         <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="8">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                <TextBlock x:Name="PartsHeading" Text="Parts · X–Z" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <StackPanel x:Name="PartsHeader" VerticalAlignment="Center">
+                    <TextBlock Text="Parts" FontSize="15" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="PartsFrameName" Text="X–Z" FontSize="12" TextWrapping="Wrap"
+                               Foreground="{DynamicResource AppTextMuted}"/>
+                </StackPanel>
                 <Button Grid.Column="1" x:Name="Deselect" Content="Deselect" FontSize="12" Padding="6,2" Click="OnDeselect"/>
                 <Button Grid.Column="2" x:Name="Legend" Content="Legend" FontSize="12" Padding="6,2">
                     <Button.Flyout>

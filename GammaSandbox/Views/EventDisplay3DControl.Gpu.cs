@@ -3,9 +3,7 @@ using System.Linq;
 using System.Numerics;
 using System.Text.Json;
 using Avalonia;
-using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using GammaSandbox.Models;
@@ -16,9 +14,11 @@ namespace GammaSandbox.Views;
 
 public partial class EventDisplay3DControl
 {
+    internal static readonly string[] GeometryStyleLabels = ["Lit", "Scientific", "Wireframe", "Classic reference"];
+
     private NativeGeometryGlSurface? _gpuSurface;
     private GpuOverlay? _gpuOverlay;
-    private ComboBox? _gpuStylePicker;
+    private int _styleSelectionIndex;
     private NativeGeometryScene? _gpuScene;
     private SceneAvailabilityStatus? _geometryStatus;
     private GpuTrajectoryScene? _gpuTrajectories;
@@ -36,22 +36,32 @@ public partial class EventDisplay3DControl
     internal NativeGeometryGlSurface? GpuSurface => _gpuSurface;
     internal bool IsNativeGpuVisible => _gpuVisible;
     internal bool IsNativeSceneVisible => _gpuVisible || _software3DVisible;
-    internal bool IsClassicReferenceSelected => _gpuStylePicker?.SelectedIndex == 3;
+    internal bool IsClassicReferenceSelected => _styleSelectionIndex == 3;
+    internal bool CanSelectGeometryStyle => GpuViewportPreference.Requested && (_gpuScene is not null || IsClassicReferenceSelected);
     internal NativeGeometryScene? ActiveNativeScene => _gpuScene;
     internal int TrajectoryBuildCount { get; private set; }
     internal string? GpuFallbackReason => _gpuFailure ?? _gpuSceneIssue;
     internal NativeGeometryStyle GpuStyle
     {
-        get => (NativeGeometryStyle)(_gpuStylePicker?.SelectedIndex ?? 0);
-        set { if (_gpuStylePicker is not null) _gpuStylePicker.SelectedIndex = (int)value; }
+        get => (NativeGeometryStyle)_styleSelectionIndex;
+        set => SetStyleSelectionIndex((int)value);
     }
     internal void SetStyleSelectionIndex(int index)
     {
-        if (index is < 0 or > 3) return;
-        if (_gpuStylePicker is null && GpuViewportPreference.Requested) CreateStylePickerOnly();
-        if (_gpuStylePicker is not null) _gpuStylePicker.SelectedIndex = index;
+        if (!GpuViewportPreference.Requested || index is < 0 or > 3 || index == _styleSelectionIndex) return;
+        _styleSelectionIndex = index;
+        if (IsClassicReferenceSelected)
+        {
+            SuspendGpuViewport();
+            return;
+        }
+
+        _software3DVisible = !_gpuVisible && ShouldUseNativeSoftware3D();
+        RefreshEventViewportStatus();
+        InvalidateViewportFrame();
+        GpuStatusChanged?.Invoke();
     }
-    internal int StyleSelectionIndex => _gpuStylePicker?.SelectedIndex ?? (GpuViewportPreference.Requested ? 0 : 3);
+    internal int StyleSelectionIndex => GpuViewportPreference.Requested ? _styleSelectionIndex : 3;
     internal event Action? GpuStatusChanged;
 
     internal void SetGpuScene(GeometrySceneUpdate? update)
@@ -84,40 +94,8 @@ public partial class EventDisplay3DControl
                 .Where(part => NativeGeometryAppearance.Classify(part) is NativeDisplayPart.Crystal or NativeDisplayPart.Optical)
                 .Min(part => part.WorldBounds.MinMm.Z) - 25;
             if (_gpuSurface is null && _gpuFailure is null && GpuViewportPreference.GlAttemptAllowed) CreateGpuViewport();
-            else if (_gpuStylePicker is null) CreateStylePickerOnly();
         }
         SuspendGpuViewport();
-    }
-
-    private void CreateStylePickerOnly()
-    {
-        if (_gpuStylePicker is not null) return;
-        _gpuStylePicker = new ComboBox
-        {
-            ItemsSource = new[] { "Lit", "Scientific", "Wireframe", "Classic reference" }, SelectedIndex = 0, IsVisible = false,
-            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 8, 12, 0), MinWidth = 108, FontSize = 12
-        };
-        AutomationProperties.SetName(_gpuStylePicker, "Geometry appearance");
-        ToolTip.SetTip(_gpuStylePicker, "Geometry appearance");
-        _gpuStylePicker.SelectionChanged += (_, _) =>
-        {
-            if (IsClassicReferenceSelected)
-            {
-                _software3DVisible = false;
-                SuspendGpuViewport();
-            }
-            else
-            {
-                _software3DVisible = !_gpuVisible && ShouldUseNativeSoftware3D();
-                RefreshEventViewportStatus();
-                InvalidateViewportFrame();
-                GpuStatusChanged?.Invoke();
-            }
-        };
-        LogicalChildren.Add(_gpuStylePicker);
-        VisualChildren.Add(_gpuStylePicker);
-        InvalidateMeasure();
     }
 
     private void CreateGpuViewport()
@@ -131,7 +109,6 @@ public partial class EventDisplay3DControl
         LogicalChildren.Add(_gpuOverlay);
         VisualChildren.Add(_gpuSurface);
         VisualChildren.Add(_gpuOverlay);
-        CreateStylePickerOnly();
         InvalidateMeasure();
     }
 
@@ -175,7 +152,6 @@ public partial class EventDisplay3DControl
     {
         _gpuSurface?.Measure(availableSize);
         _gpuOverlay?.Measure(availableSize);
-        _gpuStylePicker?.Measure(availableSize);
         return base.MeasureOverride(availableSize);
     }
 
@@ -183,7 +159,6 @@ public partial class EventDisplay3DControl
     {
         _gpuSurface?.Arrange(new Rect(finalSize));
         _gpuOverlay?.Arrange(new Rect(finalSize));
-        _gpuStylePicker?.Arrange(new Rect(finalSize));
         return base.ArrangeOverride(finalSize);
     }
 
@@ -318,8 +293,6 @@ public partial class EventDisplay3DControl
         _gpuVisible = true;
         _gpuSurface!.Opacity = 1;
         _gpuOverlay!.IsVisible = true;
-        _gpuStylePicker!.IsVisible = true;
-        InvalidateMeasure();
         RefreshEventViewportStatus();
         GpuStatusChanged?.Invoke();
         InvalidateVisual();
@@ -348,8 +321,6 @@ public partial class EventDisplay3DControl
         _software3DVisible = ShouldUseNativeSoftware3D();
         if (_gpuSurface is not null) _gpuSurface.Opacity = 0;
         if (_gpuOverlay is not null) _gpuOverlay.IsVisible = false;
-        if (_gpuStylePicker is not null)
-            _gpuStylePicker.IsVisible = IsClassicReferenceSelected || _software3DVisible;
         RefreshEventViewportStatus();
         GpuStatusChanged?.Invoke();
         InvalidateVisual();

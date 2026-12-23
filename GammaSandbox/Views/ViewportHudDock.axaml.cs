@@ -84,6 +84,12 @@ public partial class ViewportHudDock : UserControl
 
     public void RefreshThemeAppearance() => ApplyThemeForColorSettings(_colorSettings);
 
+    internal void ConnectGeometryStyle(EventDisplay3DControl viewport)
+    {
+        AppearancePicker.SetGeometryViewport(viewport);
+        ToolTip.SetTip(BtnThemeColors, "Geometry style, theme and colors");
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
