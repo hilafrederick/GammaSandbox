@@ -61,7 +61,7 @@ echo.
 :: ----------------------------------------------------------------------------
 :: STEP 1: Prerequisite & Environment Verification
 :: ----------------------------------------------------------------------------
-echo [STEP 1/5] Verifying toolchain prerequisites and loading environment...
+echo [STEP 1/6] Verifying toolchain prerequisites and loading environment...
 
 :: 1.1 Verify and source Geant4 environment
 if not exist "%GEANT4_DIR%\install\bin\geant4.bat" (
@@ -151,7 +151,7 @@ echo.
 :: ----------------------------------------------------------------------------
 :: STEP 2: Compile Native Geant4 Headless Worker
 :: ----------------------------------------------------------------------------
-echo [STEP 2/5] Compiling Native Geant4 Headless Worker (g4_worker_nai)...
+echo [STEP 2/6] Compiling Native Geant4 Headless Worker (g4_worker_nai)...
 if not exist "%NATIVE_WORKER_DIR%\build.bat" (
     echo [ERROR] Native build script not found: %NATIVE_WORKER_DIR%\build.bat
     exit /b 1
@@ -179,7 +179,7 @@ echo.
 :: ----------------------------------------------------------------------------
 :: STEP 3: Clean Slate (Wipe & Recreate dist/ and staging/)
 :: ----------------------------------------------------------------------------
-echo [STEP 3/5] Preparing clean release workspace...
+echo [STEP 3/6] Preparing clean release workspace...
 if exist "%DIST_DIR%" (
     echo  - Wiping previous dist directory...
     rmdir /s /q "%DIST_DIR%" 2>nul
@@ -196,7 +196,7 @@ echo.
 :: ----------------------------------------------------------------------------
 :: STEP 4: Publish C# Avalonia Application & Assemble Staging Layout
 :: ----------------------------------------------------------------------------
-echo [STEP 4/5] Publishing C# Avalonia Application (.NET 10 win-x64)...
+echo [STEP 4/6] Publishing C# Avalonia Application (.NET 10 win-x64)...
 if not exist "%CSPROJ_PATH%" (
     echo [ERROR] Project file not found: %CSPROJ_PATH%
     exit /b 1
@@ -330,7 +330,7 @@ echo.
 :: ----------------------------------------------------------------------------
 :: STEP 5: Compile Inno Setup Windows Installer & Final Cleanup
 :: ----------------------------------------------------------------------------
-echo [STEP 5/5] Generating Windows Installer (%SETUP_EXE%) and finalizing deliverables...
+echo [STEP 5/6] Generating Windows Installer (%SETUP_EXE%) and finalizing deliverables...
 if not exist "%ISS_PATH%" (
     echo [ERROR] Inno Setup script not found at: %ISS_PATH%
     exit /b 1
@@ -349,6 +349,24 @@ if /i "%KEEP_STAGING%"=="1" (
 ) else if exist "%STAGING_DIR%" (
     echo  - Cleaning up temporary staging directory...
     rmdir /s /q "%STAGING_DIR%"
+)
+
+:: ----------------------------------------------------------------------------
+:: STEP 6: Clear & Refresh Windows Icon Cache
+:: ----------------------------------------------------------------------------
+echo.
+echo [STEP 6/6] Refreshing Windows shell icon cache...
+if /i "%SKIP_ICON_CACHE_REFRESH%"=="1" (
+    echo  - Skipping Windows icon cache refresh ^(SKIP_ICON_CACHE_REFRESH=1^).
+) else if exist "%BUILD_DIR%\refresh-icon-cache.ps1" (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%BUILD_DIR%\refresh-icon-cache.ps1"
+    if errorlevel 1 (
+        echo [WARNING] Icon cache refresh reported an issue; release artifacts are unaffected.
+    ) else (
+        echo [SUCCESS] Windows icon cache refreshed.
+    )
+) else (
+    echo [WARNING] Helper script not found: %BUILD_DIR%\refresh-icon-cache.ps1
 )
 
 :: ----------------------------------------------------------------------------
