@@ -43,6 +43,11 @@ internal static class Program
             GpuViewportRegression.QualifySchematicZoom(zoomOutput);
             return 0;
         }
+        if (args is ["--viewport-input"])
+        {
+            GpuViewportRegression.CheckViewportInput();
+            return 0;
+        }
         if (args is [var gpuMode, var gpuOutput] &&
             gpuMode is "--gpu-verify" or "--gpu-fallback" or "--gpu-bench" or "--gpu-bench-native" or "--gpu-stress" or "--gpu-catalogue"
                 or "--gpu-traces" or "--gpu-traces-bench" or "--gpu-traces-bench-native")

@@ -233,6 +233,9 @@ namespace GammaSandbox.Views
         protected override void OnPointerPressed(PointerPressedEventArgs e)
         {
             base.OnPointerPressed(e);
+            // A child control needs its own release to finish a click.
+            if (!ReferenceEquals(e.Source, this)) return;
+
             var prop = e.GetCurrentPoint(this).Properties;
             _lastPointerPos = e.GetPosition(this);
 
@@ -296,6 +299,8 @@ namespace GammaSandbox.Views
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
         {
             base.OnPointerReleased(e);
+            if (!ReferenceEquals(e.Pointer.Captured, this)) return;
+
             _isOrbiting = false;
             _isPanning = false;
             e.Pointer.Capture(null);
@@ -322,6 +327,8 @@ namespace GammaSandbox.Views
         protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
         {
             base.OnPointerWheelChanged(e);
+            if (!ReferenceEquals(e.Source, this)) return;
+
             ZoomByWheelSteps(e.Delta.Y);
         }
 
