@@ -99,8 +99,12 @@ public partial class RendererPreferencesDialog : Window
         string adapter = AdapterCombo.SelectedIndex >= 0 && AdapterCombo.SelectedIndex < _adapterValues.Count
             ? _adapterValues[AdapterCombo.SelectedIndex]
             : "";
-        var saved = GpuViewportPreference.SavedPreferences;
-        return new ViewportPreferences(1, m3, m2, adapter, saved.ParticleTrackOpacityPercent, saved.SurfaceFillOpacityPercent);
+        return GpuViewportPreference.SavedPreferences with
+        {
+            ThreeDBackend = m3,
+            TwoDBackend = m2,
+            PreferredAdapter = adapter
+        };
     }
 
     private void UpdateSelectionGuidance()
@@ -126,12 +130,7 @@ public partial class RendererPreferencesDialog : Window
 
     private void OnResetDefaultsClicked(object? sender, RoutedEventArgs e)
     {
-        var saved = GpuViewportPreference.SavedPreferences;
-        LoadIntoControls(ViewportPreferencesService.CompatibilityDefaults with
-        {
-            ParticleTrackOpacityPercent = saved.ParticleTrackOpacityPercent,
-            SurfaceFillOpacityPercent = saved.SurfaceFillOpacityPercent
-        });
+        LoadIntoControls(ViewportPreferencesService.CompatibilityDefaults);
         UpdateSelectionGuidance();
         SaveStatusText.Text = "Compatibility defaults loaded. Click Save preferences to apply them.";
         SaveStatusText.IsVisible = true;

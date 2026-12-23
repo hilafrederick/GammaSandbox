@@ -201,27 +201,26 @@ internal static class GpuViewportPreference
         }
     }
 
-    internal static bool TrySaveOpacityPreferences(int particleTrackOpacityPercent, int surfaceFillOpacityPercent, out string? error)
+    internal static bool TrySaveOpacityPreferences(int particleTrackOpacityPercent, SurfaceFillOpacities surfaceFill, out string? error)
     {
-        ViewportPreferences candidate;
         lock (s_gate)
         {
-            candidate = s_saved with
+            var candidate = s_saved with
             {
                 ParticleTrackOpacityPercent = Math.Clamp(particleTrackOpacityPercent, 0, 100),
-                SurfaceFillOpacityPercent = Math.Clamp(surfaceFillOpacityPercent, 0, 100)
+                SurfaceFillByStyle = surfaceFill
             };
+            if (!ViewportPreferencesService.Save(candidate, out error)) return false;
+            s_saved = candidate;
         }
-        if (!ViewportPreferencesService.Save(candidate, out error)) return false;
-        lock (s_gate) s_saved = candidate;
         return true;
     }
 
     internal static bool TrySavePreferences(ViewportPreferences candidate, out string? error)
     {
-        if (!ViewportPreferencesService.Save(candidate, out error)) return false;
         lock (s_gate)
         {
+            if (!ViewportPreferencesService.Save(candidate, out error)) return false;
             s_saved = candidate;
             // Clear any startup recovery notice after user saves an explicit choice.
             if (candidate.ThreeDBackend != Preferred3DBackend.Auto &&

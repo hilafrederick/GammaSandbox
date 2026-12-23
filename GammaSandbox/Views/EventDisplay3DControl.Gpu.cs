@@ -38,7 +38,7 @@ public partial class EventDisplay3DControl
     private GpuOverlay? _gpuOverlay;
     private NativeGeometryStyle _geometryStyle = NativeGeometryStyle.Lit;
     private int _particleTrackOpacityPercent = ViewportPreferencesService.DefaultParticleTrackOpacityPercent;
-    private int _surfaceFillOpacityPercent = 100;
+    private SurfaceFillOpacities _surfaceFillByStyle = SurfaceFillOpacities.Defaults;
     private NativeGeometryScene? _gpuScene;
     private SceneAvailabilityStatus? _geometryStatus;
     private SceneRevisionId? _lastSceneRevision;
@@ -206,11 +206,21 @@ public partial class EventDisplay3DControl
 
     internal int SurfaceFillOpacityPercent
     {
-        get => _surfaceFillOpacityPercent;
+        get => GetSurfaceFillOpacity(_surfaceFillByStyle);
         set => SetSurfaceFillOpacityPercent(value);
     }
 
-    internal double SurfaceFillOpacity => _surfaceFillOpacityPercent / 100.0;
+    internal int DefaultSurfaceFillOpacityPercent => GetSurfaceFillOpacity(SurfaceFillOpacities.Defaults);
+    internal SurfaceFillOpacities SurfaceFillByStyle => _surfaceFillByStyle;
+    internal double SurfaceFillOpacity => SurfaceFillOpacityPercent / 100.0;
+
+    private int GetSurfaceFillOpacity(SurfaceFillOpacities values) => _geometryStyle switch
+    {
+        NativeGeometryStyle.Lit => values.Lit,
+        NativeGeometryStyle.Scientific => values.Scientific,
+        NativeGeometryStyle.SolidShaded => values.SolidShaded,
+        _ => 0
+    };
 
     internal void SetParticleTrackOpacityPercent(int percent)
     {
@@ -224,16 +234,22 @@ public partial class EventDisplay3DControl
     internal void SetSurfaceFillOpacityPercent(int percent)
     {
         int clamped = Math.Clamp(percent, 0, 100);
-        if (clamped == _surfaceFillOpacityPercent) return;
-        _surfaceFillOpacityPercent = clamped;
+        if (_geometryStyle == NativeGeometryStyle.Wireframe || clamped == SurfaceFillOpacityPercent) return;
+        _surfaceFillByStyle = _geometryStyle switch
+        {
+            NativeGeometryStyle.Lit => _surfaceFillByStyle with { Lit = clamped },
+            NativeGeometryStyle.Scientific => _surfaceFillByStyle with { Scientific = clamped },
+            NativeGeometryStyle.SolidShaded => _surfaceFillByStyle with { SolidShaded = clamped },
+            _ => _surfaceFillByStyle
+        };
         OpacityChanged?.Invoke();
         if (_gpuScene is not null) InvalidateViewportFrame();
     }
 
-    internal void InitializeOpacityFromPreferences(int particleTrackOpacityPercent, int surfaceFillOpacityPercent)
+    internal void InitializeOpacityFromPreferences(ViewportPreferences preferences)
     {
-        _particleTrackOpacityPercent = Math.Clamp(particleTrackOpacityPercent, 0, 100);
-        _surfaceFillOpacityPercent = Math.Clamp(surfaceFillOpacityPercent, 0, 100);
+        _particleTrackOpacityPercent = preferences.ParticleTrackOpacityPercent;
+        _surfaceFillByStyle = preferences.SurfaceFillByStyle;
     }
 
     internal void SetGeometryStyle(NativeGeometryStyle style)

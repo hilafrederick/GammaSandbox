@@ -80,9 +80,7 @@ public partial class MainWindow
         Add(events, new("ResetEventFilters", "Reset filters", Do(vm.ResetEventFilters)));
         Toggle(events, "EventDetails", "Event details", () => vm.EventDetailsOpen, b => vm.EventDetailsOpen = b);
         var style3D = Group(events, "Geometry style");
-        EventDisplay3D.InitializeOpacityFromPreferences(
-            GpuViewportPreference.SavedPreferences.ParticleTrackOpacityPercent,
-            GpuViewportPreference.SavedPreferences.SurfaceFillOpacityPercent);
+        EventDisplay3D.InitializeOpacityFromPreferences(GpuViewportPreference.SavedPreferences);
         ViewportDock3D.ConnectGeometryStyle(EventDisplay3D);
         foreach (var option in NativeGeometryStyles.Supported)
         {
@@ -195,7 +193,7 @@ public partial class MainWindow
         _opacitySavePending = false;
         GpuViewportPreference.TrySaveOpacityPreferences(
             EventDisplay3D.ParticleTrackOpacityPercent,
-            EventDisplay3D.SurfaceFillOpacityPercent,
+            EventDisplay3D.SurfaceFillByStyle,
             out _);
     }
 

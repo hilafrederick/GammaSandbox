@@ -77,7 +77,7 @@ public partial class ColorThemePickerControl : UserControl
     }
 
     private const string SurfaceFillDefaultHint =
-        "Scales surface fills while keeping outlines, selection cues, and warning edges legible.";
+        "This setting is saved per style. Lower values reveal source points and tracks inside the geometry.";
     private const string SurfaceFillSolidHint =
         "Below 100%, solid parts become translucent. Lower values reveal more of the tracks and geometry inside.";
     private const string SurfaceFillWireframeHint =
@@ -103,11 +103,12 @@ public partial class ColorThemePickerControl : UserControl
             if (showSurfaceOpacity)
             {
                 int fillPercent = _geometryViewport!.SurfaceFillOpacityPercent;
+                int defaultFillPercent = _geometryViewport.DefaultSurfaceFillOpacityPercent;
                 bool wireframe = _geometryViewport.GeometryStyle == NativeGeometryStyle.Wireframe;
                 SurfaceFillOpacitySlider.Value = fillPercent;
-                SurfaceFillOpacityValue.Text = $"{fillPercent}%";
+                SurfaceFillOpacityValue.Text = wireframe ? "—" : $"{fillPercent}%";
                 SurfaceFillOpacitySlider.IsEnabled = !wireframe;
-                SurfaceFillOpacityResetButton.IsEnabled = !wireframe && fillPercent != 100;
+                SurfaceFillOpacityResetButton.IsEnabled = !wireframe && fillPercent != defaultFillPercent;
                 SurfaceFillOpacityHint.Text = _geometryViewport.GeometryStyle switch
                 {
                     NativeGeometryStyle.Wireframe => SurfaceFillWireframeHint,
@@ -118,7 +119,8 @@ public partial class ColorThemePickerControl : UserControl
                     ? SurfaceFillWireframeHint
                     : "Scale surface fill opacity for the selected 3D style (0%–100%)";
                 ToolTip.SetTip(SurfaceFillOpacitySlider, sliderTip);
-                ToolTip.SetTip(SurfaceFillOpacityResetButton, wireframe ? SurfaceFillWireframeHint : "Reset surface fill opacity to 100%");
+                ToolTip.SetTip(SurfaceFillOpacityResetButton, wireframe ? SurfaceFillWireframeHint
+                    : $"Reset {NativeGeometryStyles.GetLabel(_geometryViewport.GeometryStyle)} fill opacity to {defaultFillPercent}%");
             }
         }
         finally { _synchronizingOpacity = false; }
@@ -141,15 +143,13 @@ public partial class ColorThemePickerControl : UserControl
     private void OnSurfaceFillOpacitySliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (_synchronizingOpacity || _geometryViewport is null) return;
-        int percent = Math.Clamp((int)Math.Round(e.NewValue), 0, 100);
-        SurfaceFillOpacityValue.Text = $"{percent}%";
-        SurfaceFillOpacityResetButton.IsEnabled = _geometryViewport.GeometryStyle != NativeGeometryStyle.Wireframe && percent != 100;
-        _geometryViewport.SetSurfaceFillOpacityPercent(percent);
+        _geometryViewport.SetSurfaceFillOpacityPercent((int)Math.Round(e.NewValue));
     }
 
     private void OnResetSurfaceFillOpacityClicked(object? sender, RoutedEventArgs e)
     {
-        _geometryViewport?.SetSurfaceFillOpacityPercent(100);
+        if (_geometryViewport is { } view)
+            view.SetSurfaceFillOpacityPercent(view.DefaultSurfaceFillOpacityPercent);
     }
 
     private void RefreshGeometryStyle()

@@ -56,22 +56,20 @@
                                 <Grid ColumnDefinitions="*,Auto,Auto">
                                     <TextBlock Text="Surface fill opacity" FontWeight="SemiBold" VerticalAlignment="Center" FontSize="12"/>
                                     <TextBlock x:Name="SurfaceFillOpacityValue" Grid.Column="1" Width="40" TextAlignment="Right"
-                                               VerticalAlignment="Center" FontSize="12" Text="100%"/>
+                                               VerticalAlignment="Center" FontSize="12"/>
                                     <Button x:Name="SurfaceFillOpacityResetButton" Grid.Column="2" Content="Reset"
                                             Padding="8,2" FontSize="11" Margin="8,0,0,0"
                                             Click="OnResetSurfaceFillOpacityClicked"
                                             ToolTip.ShowOnDisabled="True"
-                                            AutomationProperties.Name="Reset surface fill opacity"
-                                            ToolTip.Tip="Reset surface fill opacity to 100%"/>
+                                            AutomationProperties.Name="Reset surface fill opacity"/>
                                 </Grid>
                                 <Slider x:Name="SurfaceFillOpacitySlider" Minimum="0" Maximum="100"
                                         SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True"
-                                        Value="100" ValueChanged="OnSurfaceFillOpacitySliderChanged"
+                                        ValueChanged="OnSurfaceFillOpacitySliderChanged"
                                         ToolTip.ShowOnDisabled="True"
                                         AutomationProperties.Name="Surface fill opacity"
                                         ToolTip.Tip="Scale surface fill opacity for the selected 3D style (0%–100%)"/>
                                 <TextBlock x:Name="SurfaceFillOpacityHint"
-                                           Text="Scales surface fills while keeping outlines, selection cues, and warning edges legible."
                                            FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource AppTextMuted}"/>
                                 <Border Height="1" Background="{DynamicResource ViewportToolbarBorder}" Margin="0,6,0,2"/>
                             </StackPanel>

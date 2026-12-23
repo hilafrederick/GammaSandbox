@@ -160,8 +160,10 @@ internal static class Phase4OpacityRegression
         string prefsDir = Path.GetDirectoryName(prefsPath)!;
         Directory.CreateDirectory(prefsDir);
 
-        Require(ViewportPreferencesService.Load() is { ParticleTrackOpacityPercent: 75, SurfaceFillOpacityPercent: 100 },
-            "A fresh profile must start at 75% track opacity and 100% surface opacity");
+        var defaultFill = new SurfaceFillOpacities(30, 30, 100);
+        Require(ViewportPreferencesService.Load() is { ParticleTrackOpacityPercent: 75 } fresh &&
+                fresh.SurfaceFillByStyle == defaultFill,
+            "A fresh profile must start at 75% track opacity and 30/30/100% fill by style");
 
         // Old schema v1 files without opacity fields get the current defaults.
         File.WriteAllText(prefsPath, """
@@ -177,27 +179,40 @@ internal static class Phase4OpacityRegression
                 legacy.TwoDBackend == Preferred2DBackend.Vector &&
                 legacy.PreferredAdapter == "Intel" &&
                 legacy.ParticleTrackOpacityPercent == 75 &&
-                legacy.SurfaceFillOpacityPercent == 100 &&
+                legacy.SurfaceFillByStyle == defaultFill &&
                 ViewportPreferencesService.LastLoadWarning is null,
             $"Legacy preferences migration failed: {legacy}, warning={ViewportPreferencesService.LastLoadWarning}");
 
+        File.WriteAllText(prefsPath, """{"surfaceFillOpacityPercent": 100}""");
+        Require(ViewportPreferencesService.Load().SurfaceFillByStyle == defaultFill,
+            "Alpha.8's default shared opacity must give way to the new style defaults");
+        File.WriteAllText(prefsPath, """{"surfaceFillOpacityPercent": 52}""");
+        Require(ViewportPreferencesService.Load().SurfaceFillByStyle == new SurfaceFillOpacities(52, 30, 100),
+            "A custom shared opacity must carry forward to Lit");
+
         // Round-trip save/load.
-        var roundTrip = new ViewportPreferences(1, Preferred3DBackend.Gpu, Preferred2DBackend.Vector, "NVIDIA", 37, 64);
+        var roundTrip = new ViewportPreferences(1, Preferred3DBackend.Gpu, Preferred2DBackend.Vector, "NVIDIA", 37)
+        {
+            SurfaceFillByStyle = new(64, 51, 90)
+        };
         Require(ViewportPreferencesService.Save(roundTrip, out var err), $"Save failed: {err}");
         var loaded = ViewportPreferencesService.Load();
         Require(loaded == roundTrip && ViewportPreferencesService.LastLoadWarning is null,
             $"Round-trip mismatch: {loaded}, warning={ViewportPreferencesService.LastLoadWarning}");
         string rawSaved = File.ReadAllText(prefsPath);
         Require(rawSaved.Contains("\"particleTrackOpacityPercent\": 37", StringComparison.Ordinal) &&
-                rawSaved.Contains("\"surfaceFillOpacityPercent\": 64", StringComparison.Ordinal),
+                rawSaved.Contains("\"surfaceFillOpacityByStyle\"", StringComparison.Ordinal) &&
+                rawSaved.Contains("\"lit\": 64", StringComparison.Ordinal) &&
+                rawSaved.Contains("\"scientific\": 51", StringComparison.Ordinal) &&
+                rawSaved.Contains("\"solidShaded\": 90", StringComparison.Ordinal),
             $"Serialized JSON missing expected opacity keys: {rawSaved}");
 
-        var fullOpacity = roundTrip with { ParticleTrackOpacityPercent = 100 };
+        var fullOpacity = roundTrip with { ParticleTrackOpacityPercent = 100, SurfaceFillByStyle = new(100, 100, 100) };
         Require(ViewportPreferencesService.Save(fullOpacity, out err) && ViewportPreferencesService.Load() == fullOpacity,
             "An explicitly saved 100% must survive the default change");
 
         // Boundary 0/0 round-trip.
-        var zero = roundTrip with { ParticleTrackOpacityPercent = 0, SurfaceFillOpacityPercent = 0 };
+        var zero = roundTrip with { ParticleTrackOpacityPercent = 0, SurfaceFillByStyle = new(0, 0, 0) };
         Require(ViewportPreferencesService.Save(zero, out err), $"Save zero failed: {err}");
         Require(ViewportPreferencesService.Load() == zero && ViewportPreferencesService.LastLoadWarning is null,
             "Zero opacity round-trip failed");
@@ -210,12 +225,12 @@ internal static class Phase4OpacityRegression
               "twoDBackend": "Classic",
               "preferredAdapter": "",
               "particleTrackOpacityPercent": -15,
-              "surfaceFillOpacityPercent": 142
+              "surfaceFillOpacityByStyle": { "scientific": 142, "solidShaded": -4 }
             }
             """);
         var clamped = ViewportPreferencesService.Load();
         Require(clamped.ParticleTrackOpacityPercent == 0 &&
-                clamped.SurfaceFillOpacityPercent == 100 &&
+                clamped.SurfaceFillByStyle == new SurfaceFillOpacities(30, 100, 0) &&
                 ViewportPreferencesService.LastLoadWarning is { Length: > 0 },
             $"Out-of-range clamping failed: {clamped}, warning={ViewportPreferencesService.LastLoadWarning}");
 
@@ -227,29 +242,31 @@ internal static class Phase4OpacityRegression
               "twoDBackend": "Classic",
               "preferredAdapter": "",
               "particleTrackOpacityPercent": "half",
-              "surfaceFillOpacityPercent": true
+              "surfaceFillOpacityPercent": 42,
+              "surfaceFillOpacityByStyle": { "lit": true, "scientific": 60 }
             }
             """);
         var invalid = ViewportPreferencesService.Load();
         Require(invalid.ParticleTrackOpacityPercent == 75 &&
-                invalid.SurfaceFillOpacityPercent == 100 &&
+                invalid.SurfaceFillByStyle == new SurfaceFillOpacities(30, 60, 100) &&
                 ViewportPreferencesService.LastLoadWarning is { Length: > 0 },
             $"Invalid opacity fallback failed: {invalid}, warning={ViewportPreferencesService.LastLoadWarning}");
 
         // TrySaveOpacityPreferences must NOT overwrite saved backend with session env override and must NOT clear sentinel.
         ViewportPreferencesService.Save(
-            new ViewportPreferences(1, Preferred3DBackend.Compatibility, Preferred2DBackend.Classic, "", 100, 100), out _);
+            new ViewportPreferences(1, Preferred3DBackend.Compatibility, Preferred2DBackend.Classic, "", 100), out _);
         ViewportPreferencesService.WriteGpuStartupSentinel("Auto", "Intel");
         Environment.SetEnvironmentVariable("GS_3D_BACKEND", "gpu");
         Environment.SetEnvironmentVariable("GS_3D_ADAPTER", "NVIDIA");
         GpuViewportPreference.InitializeFromEnvironmentAndPreferences();
-        Require(GpuViewportPreference.TrySaveOpacityPreferences(42, 78, out err), $"TrySaveOpacityPreferences failed: {err}");
+        var savedFill = new SurfaceFillOpacities(50, 78, 90);
+        Require(GpuViewportPreference.TrySaveOpacityPreferences(42, savedFill, out err), $"TrySaveOpacityPreferences failed: {err}");
         var afterOpacitySave = ViewportPreferencesService.Load();
         Require(afterOpacitySave.ThreeDBackend == Preferred3DBackend.Compatibility &&
                 afterOpacitySave.TwoDBackend == Preferred2DBackend.Classic &&
                 afterOpacitySave.PreferredAdapter == "" &&
                 afterOpacitySave.ParticleTrackOpacityPercent == 42 &&
-                afterOpacitySave.SurfaceFillOpacityPercent == 78 &&
+                afterOpacitySave.SurfaceFillByStyle == savedFill &&
                 ViewportPreferencesService.HasPendingGpuStartupSentinel(out _),
             $"TrySaveOpacityPreferences leaked env override or cleared sentinel: {afterOpacitySave}");
         ViewportPreferencesService.ClearGpuStartupSentinel();
@@ -295,6 +312,7 @@ internal static class Phase4OpacityRegression
         var snapJson = JsonSerializer.Serialize(vm.CreateConfigurationSnapshot());
         Require(!snapJson.Contains("particleTrackOpacity", StringComparison.OrdinalIgnoreCase) &&
                 !snapJson.Contains("surfaceFillOpacity", StringComparison.OrdinalIgnoreCase) &&
+                !snapJson.Contains("surfaceFillByStyle", StringComparison.OrdinalIgnoreCase) &&
                 !snapJson.Contains("trackOpacity", StringComparison.OrdinalIgnoreCase),
             "Configuration snapshot leaked opacity preferences");
 
@@ -754,6 +772,46 @@ internal static class Phase4OpacityRegression
                 "Custom overlap 100/50/0 frames not distinct");
             Console.WriteLine($"  [custom-shapes] At 0% fill: tris=0, red warning px={red0}, cyan selected px={cyan0}.");
 
+            prev = sub.Current?.Revision;
+            vm.EnvironmentCustomObjects.Clear();
+            view.ObjectFilter = ObjectPreview.Default;
+            vm.SourceGeometry = "marinelli";
+            vm.StandoffDistanceMm = 2;
+            vm.MarinelliOuterRadiusMm = 70;
+            vm.MarinelliTotalHeightMm = 82;
+            vm.MarinelliWellDepthMm = 47;
+            vm.MarinelliVolumeMl = 400;
+            WaitScene(prev, "marinelli");
+            var (_, marinelliBatch) = RecordCo60TraceRaw(vm);
+            Require(marinelliBatch.Identity.WorldIdentity.CompareWith(sub.Current!.NativeScene!.Identity).IsMatched,
+                "Marinelli source points must come from a trace matched to the displayed geometry");
+            vm.ApplyRecordedTrace(marinelliBatch, append: false);
+            view.ResetView();
+            view.InitializeOpacityFromPreferences(new ViewportPreferences());
+            view.SetParticleTrackOpacityPercent(0);
+            vm.ShowHits = false;
+            vm.ShowAllTrajectories = true;
+            string marinelliDir = Path.Combine(output, "marinelli-source-points");
+            foreach (var style in new[] { NativeGeometryStyle.Lit, NativeGeometryStyle.Scientific })
+            {
+                view.SetGeometryStyle(style);
+                Require(view.SurfaceFillOpacityPercent == 30, $"Marinelli {style} must start at 30% opacity");
+                var slug = StyleSlug(style);
+                vm.ShowSourcePoints = true;
+                var low = CaptureFrame(marinelliDir, $"{slug}-30");
+                vm.ShowSourcePoints = false;
+                var lowWithoutMarkers = CaptureFrame(marinelliDir, $"{slug}-30-no-markers");
+                view.SetSurfaceFillOpacityPercent(100);
+                var highWithoutMarkers = CaptureFrame(marinelliDir, $"{slug}-100-no-markers");
+                vm.ShowSourcePoints = true;
+                var high = CaptureFrame(marinelliDir, $"{slug}-100");
+                double lowContrast = MeanAbsDiff(low.Rgba, lowWithoutMarkers.Rgba);
+                double highContrast = MeanAbsDiff(high.Rgba, highWithoutMarkers.Rgba);
+                Require(low.SourceMarkers > 0 && low.SourceMarkers == high.SourceMarkers && lowContrast > highContrast * 1.25,
+                    $"Marinelli {style} did not improve source-point contrast: 30%={lowContrast:F4}, 100%={highContrast:F4}");
+                Console.WriteLine($"  [marinelli] {style}: {low.SourceMarkers} matched markers, contrast 30/100%={lowContrast:F4}/{highContrast:F4}.");
+            }
+
             File.WriteAllText(Path.Combine(output, "summary.txt"),
                 $"PASS visual matrix ({adapterTag}), Co-60 events={co60Batch.Events.Length}, digest={co60Batch.Identity.WorldIdentity.PhysicalDigest}, red0={red0}, cyan0={cyan0}.\n");
         }
@@ -798,6 +856,8 @@ internal static class Phase4OpacityRegression
             Until(() => view.IsNativeGpuVisible, "UI test GPU ready");
             Pump(100);
             Require(view.ParticleTrackOpacityPercent == 75, "Main viewport did not load the fresh-profile track opacity");
+            Require(view.GeometryStyle == NativeGeometryStyle.Lit && view.SurfaceFillOpacityPercent == 30,
+                "Main viewport must open in Lit at 30% fill opacity");
 
             // Capture in Dark and Light application themes + verify contrast / visibility.
             foreach (var (appMode, preset, slug) in new[]
@@ -892,15 +952,46 @@ internal static class Phase4OpacityRegression
                     vm.ColorSettings.Preset == DisplayThemePreset.Geant4Classic,
                 "Opacity edits altered preset or failed to update readouts");
 
-            // Wireframe preserves stored 58% fill opacity and restores enabled when leaving Wireframe.
+            // Wireframe has no fill, and switching out restores the previous style's fill.
             view.SetGeometryStyle(NativeGeometryStyle.Wireframe);
             Pump(50);
-            Require(!fillSlider.IsEnabled && fillValue.Text == "58%" && view.SurfaceFillOpacityPercent == 58,
-                "Wireframe did not preserve stored fill opacity");
+            Require(!fillSlider.IsEnabled && !fillReset.IsEnabled && fillValue.Text == "—" &&
+                    view.SurfaceFillByStyle.SolidShaded == 58,
+                "Wireframe did not preserve the shaded style's fill opacity");
             view.SetGeometryStyle(NativeGeometryStyle.SolidShaded);
             Pump(50);
             Require(fillSlider.IsEnabled && fillReset.IsEnabled && fillValue.Text == "58%",
                 "Leaving Wireframe did not re-enable fill slider with preserved value");
+
+            void SelectStyle(NativeGeometryStyle style)
+            {
+                styleCombo.SelectedItem = styleCombo.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, style));
+                Pump(40);
+            }
+
+            SelectStyle(NativeGeometryStyle.Lit);
+            Require(fillSlider.Value == 30 && !fillReset.IsEnabled, "Lit did not start at 30%");
+            fillSlider.Value = 50;
+            SelectStyle(NativeGeometryStyle.Scientific);
+            Require(fillSlider.Value == 30 && !fillReset.IsEnabled, "Scientific did not start at 30%");
+            fillSlider.Value = 45;
+            SelectStyle(NativeGeometryStyle.SolidShaded);
+            Require(fillSlider.Value == 58, "Solid shaded lost its separate value");
+            fillSlider.Value = 90;
+            SelectStyle(NativeGeometryStyle.Lit);
+            Require(fillSlider.Value == 50, "Lit did not restore 50% after changing Solid shaded");
+            fillReset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(fillSlider.Value == 30 && !fillReset.IsEnabled, "Lit reset did not restore 30%");
+            fillSlider.Value = 50;
+            SelectStyle(NativeGeometryStyle.Scientific);
+            Require(fillSlider.Value == 45, "Scientific did not restore its independent 45% value");
+            fillReset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(fillSlider.Value == 30 && !fillReset.IsEnabled, "Scientific reset did not restore 30%");
+            fillSlider.Value = 45;
+            SelectStyle(NativeGeometryStyle.SolidShaded);
+            Require(fillSlider.Value == 90 && view.SurfaceFillByStyle == new SurfaceFillOpacities(50, 45, 90),
+                "Resetting Lit or Scientific changed a different style");
+            fillSlider.Value = 58;
 
             // Changing theme preset and clicking palette Reset must preserve opacity.
             vm.ColorSettings.ApplyPreset(DisplayThemePreset.CyberSlate);
@@ -950,11 +1041,12 @@ internal static class Phase4OpacityRegression
                 $"Reopened dock flyout did not sync reset opacity: value={fillSlider.Value}, text={fillValue.Text}");
             themeFlyout.Hide();
 
-            // Set final values (42% track, 67% fill) and verify debounced persistence.
+            // Verify that all three style values are saved together after editing Solid shaded.
             view.SetSurfaceFillOpacityPercent(67);
             Pump(350);
             var persisted = ViewportPreferencesService.Load();
-            Require(persisted.ParticleTrackOpacityPercent == 42 && persisted.SurfaceFillOpacityPercent == 67,
+            var persistedFill = new SurfaceFillOpacities(50, 45, 67);
+            Require(persisted.ParticleTrackOpacityPercent == 42 && persisted.SurfaceFillByStyle == persistedFill,
                 $"Main opacity did not persist: {persisted}");
 
             // Main 2D Theme & colors must hide BOTH 3D opacity rows.
@@ -991,8 +1083,8 @@ internal static class Phase4OpacityRegression
                 setup.FindControl<RadioButton>("Preview3DButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Until(() => preview3D.IsNativeGpuVisible, "Setup 3D preview GPU ready");
                 Pump(100);
-                Require(preview3D.SurfaceFillOpacityPercent == 100,
-                    "Setup 3D preview must start at 100% surface opacity independently of Main");
+                Require(preview3D.SurfaceFillOpacityPercent == 30 && preview3D.SurfaceFillByStyle == new SurfaceFillOpacities(30, 30, 100),
+                    "Setup 3D preview must start with style defaults independently of Main");
                 previewFlyout.ShowAt(previewBtn);
                 Pump(100);
                 Require(previewPicker.FindControl<StackPanel>("SurfaceFillOpacityRow")!.IsVisible &&
@@ -1013,8 +1105,13 @@ internal static class Phase4OpacityRegression
                 Pump(120);
                 Require(preview3D.SurfaceFillOpacityPercent == 25 &&
                         view.SurfaceFillOpacityPercent == 67 &&
-                        ViewportPreferencesService.Load().SurfaceFillOpacityPercent == 67,
+                        ViewportPreferencesService.Load().SurfaceFillByStyle == persistedFill,
                     "Setup preview surface fill edit leaked to Main or persisted preferences");
+                preview3D.SetGeometryStyle(NativeGeometryStyle.SolidShaded);
+                Require(setupFillSlider.Value == 100, "Setup Solid shaded must keep its own default");
+                setupFillSlider.Value = 90;
+                preview3D.SetGeometryStyle(NativeGeometryStyle.Lit);
+                Require(setupFillSlider.Value == 25, "Setup Lit must restore its own preview value");
                 previewFlyout.Hide();
                 setup.FindControl<Button>("CancelButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Pump(100);
@@ -1023,7 +1120,7 @@ internal static class Phase4OpacityRegression
 
             Require(view.SurfaceFillOpacityPercent == 67 &&
                     view.ParticleTrackOpacityPercent == 42 &&
-                    ViewportPreferencesService.Load().SurfaceFillOpacityPercent == 67,
+                    ViewportPreferencesService.Load().SurfaceFillByStyle == persistedFill,
                 "Setup Cancel altered Main opacity or persisted preferences");
 
             // Close and reopen Main to confirm preference round-trip into new window instance.
@@ -1035,7 +1132,7 @@ internal static class Phase4OpacityRegression
                 Show(reopened, 1280, 800, activated: false);
                 var reopenedView = Find<EventDisplay3DControl>(reopened, "EventDisplay3D");
                 Require(reopenedView.ParticleTrackOpacityPercent == 42 &&
-                        reopenedView.SurfaceFillOpacityPercent == 67,
+                        reopenedView.SurfaceFillOpacityPercent == 50 && reopenedView.SurfaceFillByStyle == persistedFill,
                     $"Reopened Main did not restore opacity prefs: track={reopenedView.ParticleTrackOpacityPercent}, fill={reopenedView.SurfaceFillOpacityPercent}");
                 Console.WriteLine("PASS UI themes, keyboard, readouts, Wireframe disabled, sync, Setup isolation/Cancel, idle, and reopen persistence.");
             }

@@ -35,8 +35,15 @@ public sealed record ViewportPreferences(
     Preferred3DBackend ThreeDBackend = Preferred3DBackend.Auto,
     Preferred2DBackend TwoDBackend = Preferred2DBackend.Vector,
     string PreferredAdapter = "",
-    int ParticleTrackOpacityPercent = ViewportPreferencesService.DefaultParticleTrackOpacityPercent,
-    int SurfaceFillOpacityPercent = 100);
+    int ParticleTrackOpacityPercent = ViewportPreferencesService.DefaultParticleTrackOpacityPercent)
+{
+    public SurfaceFillOpacities SurfaceFillByStyle { get; init; } = SurfaceFillOpacities.Defaults;
+}
+
+public sealed record SurfaceFillOpacities(int Lit = 30, int Scientific = 30, int SolidShaded = 100)
+{
+    internal static SurfaceFillOpacities Defaults { get; } = new();
+}
 
 /// <summary>
 /// Persists local, app-wide renderer preferences and tracks startup-safe GPU recovery sentinels.
@@ -157,12 +164,15 @@ public static class ViewportPreferencesService
             }
 
             int particleTrackOpacity = ReadOpacityPercent(root, "particleTrackOpacityPercent", LaunchDefaults.ParticleTrackOpacityPercent, warnings);
-            int surfaceFillOpacity = ReadOpacityPercent(root, "surfaceFillOpacityPercent", LaunchDefaults.SurfaceFillOpacityPercent, warnings);
+            var surfaceFill = ReadSurfaceFillOpacities(root, warnings);
 
             if (warnings.Count > 0)
                 LastLoadWarning = string.Join(" ", warnings);
 
-            return new ViewportPreferences(schema, mode3D, mode2D, adapter, particleTrackOpacity, surfaceFillOpacity);
+            return new ViewportPreferences(schema, mode3D, mode2D, adapter, particleTrackOpacity)
+            {
+                SurfaceFillByStyle = surfaceFill
+            };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -189,7 +199,12 @@ public static class ViewportPreferencesService
                 twoDBackend = preferences.TwoDBackend.ToString(),
                 preferredAdapter = (preferences.PreferredAdapter ?? "").Trim(),
                 particleTrackOpacityPercent = Math.Clamp(preferences.ParticleTrackOpacityPercent, 0, 100),
-                surfaceFillOpacityPercent = Math.Clamp(preferences.SurfaceFillOpacityPercent, 0, 100)
+                surfaceFillOpacityByStyle = new
+                {
+                    lit = Math.Clamp(preferences.SurfaceFillByStyle.Lit, 0, 100),
+                    scientific = Math.Clamp(preferences.SurfaceFillByStyle.Scientific, 0, 100),
+                    solidShaded = Math.Clamp(preferences.SurfaceFillByStyle.SolidShaded, 0, 100)
+                }
             };
             string json = JsonSerializer.Serialize(payload, JsonOptions);
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -333,19 +348,41 @@ public static class ViewportPreferencesService
         return false;
     }
 
+    private static SurfaceFillOpacities ReadSurfaceFillOpacities(JsonElement root, List<string> warnings)
+    {
+        var defaults = SurfaceFillOpacities.Defaults;
+        if (TryGetPropertyIgnoreCase(root, "surfaceFillOpacityByStyle", out var styles))
+        {
+            if (styles.ValueKind == JsonValueKind.Object)
+                return new SurfaceFillOpacities(
+                    ReadOpacityPercent(styles, "lit", defaults.Lit, warnings),
+                    ReadOpacityPercent(styles, "scientific", defaults.Scientific, warnings),
+                    ReadOpacityPercent(styles, "solidShaded", defaults.SolidShaded, warnings));
+
+            warnings.Add("Invalid surfaceFillOpacityByStyle; using style defaults.");
+            return defaults;
+        }
+
+        // The old file wrote 100% even when the user only changed a different preference.
+        // Carry a custom shared value into Lit, the style selected when the viewport opens.
+        const int legacyDefault = 100;
+        int legacy = ReadOpacityPercent(root, "surfaceFillOpacityPercent", legacyDefault, warnings);
+        return legacy == legacyDefault ? defaults : defaults with { Lit = legacy };
+    }
+
     private static int ReadOpacityPercent(JsonElement root, string name, int defaultPercent, List<string> warnings)
     {
         if (!TryGetPropertyIgnoreCase(root, name, out var prop))
             return defaultPercent;
         if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDouble(out double raw) && double.IsFinite(raw))
         {
-            int rounded = (int)Math.Round(raw);
+            double rounded = Math.Round(raw);
             if (rounded < 0 || rounded > 100)
             {
                 warnings.Add($"Out-of-range {name} '{raw}'; clamped to {Math.Clamp(rounded, 0, 100)}%.");
-                return Math.Clamp(rounded, 0, 100);
+                return (int)Math.Clamp(rounded, 0, 100);
             }
-            return rounded;
+            return (int)rounded;
         }
         warnings.Add($"Invalid {name} '{DescribeElement(prop)}'; defaulted to {defaultPercent}%.");
         return defaultPercent;
