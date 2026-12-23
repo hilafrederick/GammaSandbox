@@ -110,7 +110,9 @@ async Task<(int Code, string Error, SimulationResult? Result)> NativeJson(string
     if (configuration != null) { psi.ArgumentList.Add("--config"); psi.ArgumentList.Add(configPath); }
     foreach (string argument in cliArguments) psi.ArgumentList.Add(argument);
     psi.ArgumentList.Add("--output"); psi.ArgumentList.Add(outputPath);
-    typeof(Geant4SimulationService).GetMethod("ConfigureGeant4Environment", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, new object[] { psi.Environment, engine });
+    typeof(Geant4SimulationService).GetMethod("ConfigureGeant4Environment", BindingFlags.Static | BindingFlags.NonPublic,
+        null, new[] { typeof(System.Collections.Generic.IDictionary<string, string?>), typeof(EngineEnvironment) }, null)!
+        .Invoke(null, new object[] { psi.Environment, engine });
     using var process = Process.Start(psi)!;
     var stdout = process.StandardOutput.ReadToEndAsync(); var stderr = process.StandardError.ReadToEndAsync();
     await process.WaitForExitAsync();

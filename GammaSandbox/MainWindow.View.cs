@@ -79,6 +79,17 @@ public partial class MainWindow
         Toggle(events, "Shield", "Show environment", () => vm.ShowShieldEnclosure, b => vm.ShowShieldEnclosure = b);
         Add(events, new("ResetEventFilters", "Reset filters", Do(vm.ResetEventFilters)));
         Toggle(events, "EventDetails", "Event details", () => vm.EventDetailsOpen, b => vm.EventDetailsOpen = b);
+        var style3D = Group(events, "Geometry style");
+        string[] styleLabels = ["Lit", "Scientific", "Wireframe", "Classic reference"];
+        for (int i = 0; i < styleLabels.Length; i++)
+        {
+            int idx = i;
+            Add(style3D, new("Style3D." + idx, styleLabels[idx],
+                Do(() => EventDisplay3D.SetStyleSelectionIndex(idx)),
+                () => idx == 3 || (GpuViewportPreference.Requested && EventDisplay3D.ActiveNativeScene is not null)
+                    ? null : "native 3D inactive",
+                Selected: () => EventDisplay3D.StyleSelectionIndex == idx));
+        }
         events.Items.Add(new Separator());
         Add(events, new("Reset3D", "Reset view", Do(() => On3DResetClicked(this, EventArgs.Empty))));
         SchematicInspector.Connect(DetectorSchematic, vm, target =>
@@ -94,6 +105,13 @@ public partial class MainWindow
         Share(ViewportDock2D.BtnFit, DetectorSchematicControl.FitOptions.Select(o => "Fit2D." + o.Target).ToArray());
         Share(ViewportDock2D.BtnLayers, DetectorSchematicControl.LayerOptions.Select(o => "Layer2D." + o.Layer).ToArray());
         Add(schematic, new("Parts2D", "Parts", Do(SchematicInspector.FocusParts)));
+        schematic.Items.Add(new Separator());
+        Toggle(schematic, "Vector2D", "Vector schematic", () => DetectorSchematic.UseVectorRenderer,
+            b => VectorSchematicToggle.IsChecked = b);
+        Toggle(schematic, "CompareMesh2D", "Compare with Geant4 mesh", () => MeshOverlay2D.IsEnabled,
+            b => CompareMesh2DToggle.IsChecked = b);
+        Add(schematic, new("SectionPlane2D", "Section plane…",
+            Do(() => CompareMesh2DPlaneButton.Flyout?.ShowAt(CompareMesh2DPlaneButton))));
         Add(schematic, new("Reset2D", "Reset view", Do(() => On2DResetClicked(this, EventArgs.Empty))));
 
         Add(logs, new("Find", "Find in logs", Do(() => { LogSearch.Focus(); LogSearch.SelectAll(); }),
@@ -116,6 +134,8 @@ public partial class MainWindow
                 Do(() => vm.AppearanceMode = mode), Selected: () => vm.AppearanceMode == mode));
         Add(appearance, new("SpectrumColors", "Spectrum colors…", Do(() => ShowPalette(true))));
         Add(appearance, new("GeometryColors", "Geometry colors…", Do(() => ShowPalette(false))));
+        appearance.Items.Add(new Separator());
+        Add(appearance, new("RendererPreferences", "Renderer preferences…", OpenRendererPreferencesAsync));
         Add(ViewMenu, new("Layout", "Restore layout", Do(RestoreLayout)));
     }
 

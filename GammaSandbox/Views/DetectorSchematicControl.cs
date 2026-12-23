@@ -27,8 +27,28 @@ namespace GammaSandbox.Views
         private bool _hasProjection;
         public const double MinimumZoom = 0.04;
         public const double MaximumZoom = 5000;
-        internal ObjectPreview ObjectFilter { get; set; } = ObjectPreview.Default;
-        public bool ShowCustomEnvironmentObjects { get; set; } = true;
+        private ObjectPreview _objectFilter = ObjectPreview.Default;
+        private bool _showCustomEnvironmentObjects = true;
+        internal ObjectPreview ObjectFilter
+        {
+            get => _objectFilter;
+            set
+            {
+                if (_objectFilter == value) return;
+                _objectFilter = value;
+                OnOutlineVisibilityChanged();
+            }
+        }
+        public bool ShowCustomEnvironmentObjects
+        {
+            get => _showCustomEnvironmentObjects;
+            set
+            {
+                if (_showCustomEnvironmentObjects == value) return;
+                _showCustomEnvironmentObjects = value;
+                OnOutlineVisibilityChanged();
+            }
+        }
         public double ZoomFactor => _zoomFactor;
         public string ZoomReadout => _zoomFactor > 2.0
             ? $"Zoom: {_zoomFactor.ToString(_zoomFactor < 100 ? "0.0" : "0", CultureInfo.InvariantCulture)}x"
@@ -39,8 +59,9 @@ namespace GammaSandbox.Views
         /// <summary>Computes the minimum zoom factor allowed for the current geometry envelope.</summary>
         public double GetEffectiveMinimumZoom()
         {
+            if (UseVectorRenderer) return GetVectorMinimumZoom();
             var vm = _viewModel ?? DataContext as MainViewModel;
-            bool hasCustom = EventDisplay3DControl.HasEnabledCustomObjects(vm);
+            bool hasCustom = Scene.CustomObjectGeometry.HasEnabledObjects(vm?.EnvironmentCustomObjects);
             if (vm == null || (!vm.IsCountingRoom && !vm.IsShieldEnclosure && !hasCustom))
                 return MinimumZoom;
 
@@ -258,6 +279,7 @@ namespace GammaSandbox.Views
 
             _viewModel = DataContext as MainViewModel;
             _parts = null;
+            InvalidateVectorInputs();
             if (_viewModel != null)
             {
                 _viewModel.GeometryChanged += OnGeometryChanged;
@@ -268,7 +290,9 @@ namespace GammaSandbox.Views
 
         private void OnSourceLabelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(MainViewModel.SourceSummaryBadge)) OnGeometryChanged();
+            if (e.PropertyName != nameof(MainViewModel.SourceSummaryBadge)) return;
+            if (UseVectorRenderer) InvalidateVectorModel();
+            else OnGeometryChanged();
         }
 
         internal static string SourceLabel(MainViewModel vm)
@@ -286,7 +310,14 @@ namespace GammaSandbox.Views
 
         private void OnGeometryChanged()
         {
+            if (!Dispatcher.UIThread.CheckAccess())
+            {
+                Dispatcher.UIThread.Post(OnGeometryChanged);
+                return;
+            }
             _parts = null;
+            if (_viewModel?.IsNotifyingViewportAppearance == true) _vectorText.Clear();
+            else InvalidateVectorInputs();
             if (_refreshPending) return;
             _refreshPending = true;
             Dispatcher.UIThread.Post(() =>
@@ -323,6 +354,12 @@ namespace GammaSandbox.Views
             if (vm == null)
             {
                 DrawText(context, "No Geometry Data Available", new Point(20, 20), 14, isLight ? PaletteBrush(Brushes.DimGray) : PaletteBrush(Brushes.Gray));
+                return;
+            }
+
+            if (UseVectorRenderer)
+            {
+                RenderVector(context, vm, isLight);
                 return;
             }
 
@@ -515,6 +552,7 @@ namespace GammaSandbox.Views
             _lastCy = cy;
             _lastScale = scale;
             _hasProjection = true;
+            RecordOverlayProjection(detTiltRad, vm.DetectorXMm, vm.DetectorZMm);
 
             // Helper lambda: mm (r, z) -> screen Point
             Point ToScreen(double rMm, double zMm) => new Point(cx + rMm * scale, cy - zMm * scale);
@@ -1182,8 +1220,7 @@ namespace GammaSandbox.Views
                 // 2. Matrix Fill
                 double rMatrix = Math.Max(0.5, rVial - containerWall);
                 double zMatBot = zVialBot + containerWall;
-                double hAvail = Math.Max(1.0, vialHeight - 2 * containerWall);
-                double hMat = Math.Min(hAvail, fillHeight);
+                double hMat = dimensions.FillHeight;
                 double zMatTop = zMatBot + hMat;
 
                 var pMatTopLeft = toScreen(-rMatrix, zMatTop);
@@ -1917,6 +1954,7 @@ namespace GammaSandbox.Views
 
         internal List<(string Label, IBrush Fill, IBrush Stroke)> LegendBadges(MainViewModel vm)
         {
+            if (VectorModel is { } model) return VectorLegend(vm, model);
             string topology = vm.Topology;
             var badges = new List<(string Label, IBrush Fill, IBrush Stroke)>();
             static string FormatWindowShort(string? mat) => mat switch
@@ -2391,7 +2429,7 @@ namespace GammaSandbox.Views
             foreach (var obj in vm.EnvironmentCustomObjects)
             {
                 if (obj == null || !obj.IsEnabled) continue;
-                if (!EventDisplay3DControl.TryComputeCustomObjectWorldAabb(obj, out var bMin, out var bMax)) continue;
+                if (!Scene.CustomObjectGeometry.TryComputeWorldAabb(obj, out var bMin, out var bMax)) continue;
                 minX = Math.Min(minX, bMin.X);
                 maxX = Math.Max(maxX, bMax.X);
                 minZ = Math.Min(minZ, bMin.Z);
@@ -2537,7 +2575,7 @@ namespace GammaSandbox.Views
             string? selectedId = Interactive ? SelectedPart?.ObjectId : ObjectFilter.SelectedId;
             foreach (var obj in vm.EnvironmentCustomObjects)
             {
-                if (obj == null || !ObjectFilter.Shows(obj) || !EventDisplay3DControl.HasRenderableShape(obj, out string shape))
+                if (obj == null || !ObjectFilter.Shows(obj) || !Scene.CustomObjectGeometry.HasRenderableShape(obj, out string shape))
                     continue;
 
                 bool isInPlane = IsAlignedInXZPlane(obj, shape, out bool coverRight, out bool coverLeft);
@@ -2547,7 +2585,7 @@ namespace GammaSandbox.Views
                 if (projectedPass != (!isInPlane || selected)) continue;
 
                 bool isOverlap = overlappingObjects.Contains(obj);
-                System.Numerics.Matrix4x4 worldMtx = EventDisplay3DControl.BuildCustomObjectTransformMatrix(obj);
+                System.Numerics.Matrix4x4 worldMtx = Scene.CustomObjectGeometry.BuildTransformMatrix(obj);
                 Point ToWorldScreen(double lx, double ly, double lz)
                 {
                     var wp = System.Numerics.Vector3.Transform(
@@ -2555,7 +2593,7 @@ namespace GammaSandbox.Views
                     return toScreen(wp.X, wp.Z);
                 }
 
-                Color raw = selected && !isOverlap ? (isLight ? Colors.DarkCyan : Colors.Cyan) : EventDisplay3DControl.ResolveCustomObjectBaseColor(obj);
+                Color raw = selected && !isOverlap ? (isLight ? Colors.DarkCyan : Colors.Cyan) : NativeGeometryAppearance.ResolveCustomObjectColor(obj);
                 if (isInPlane)
                 {
                     Color strokeRgb = isOverlap
@@ -2745,7 +2783,7 @@ namespace GammaSandbox.Views
                     }
 
                     if (isOverlap && labelBounds != null &&
-                        EventDisplay3DControl.TryComputeCustomObjectWorldAabb(obj, out var bMin, out var bMax))
+                        Scene.CustomObjectGeometry.TryComputeWorldAabb(obj, out var bMin, out var bMax))
                     {
                         var pTopLeft = toScreen(bMin.X, bMax.Z);
                         var pBotRight = toScreen(bMax.X, bMin.Z);

@@ -6,6 +6,8 @@ echo ======================================================================
 
 set "PROJECT_DIR=%~dp0"
 set "BUILD_DIR=%PROJECT_DIR%build"
+if defined GS_NATIVE_BUILD_DIR set "BUILD_DIR=%GS_NATIVE_BUILD_DIR%"
+if "%BUILD_DIR:~-1%"=="\" set "BUILD_DIR=%BUILD_DIR:~0,-1%"
 :: Honor the caller's toolchain, then try PATH and the installed VS CMake.
 if not defined CMAKE_EXE for /f "delims=" %%I in ('where cmake.exe 2^>nul') do if not defined CMAKE_EXE set "CMAKE_EXE=%%I"
 if not defined CMAKE_EXE if exist "%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" (
@@ -85,4 +87,5 @@ echo.
 echo ======================================================================
 echo   Build completed successfully!
 echo   Executable: %BUILD_DIR%\Release\g4_worker_nai.exe
+if exist "%BUILD_DIR%\Release\g4_geometry_export.exe" echo   Exporter:   %BUILD_DIR%\Release\g4_geometry_export.exe
 echo ======================================================================

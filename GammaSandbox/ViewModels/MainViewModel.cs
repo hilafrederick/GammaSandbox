@@ -5046,14 +5046,22 @@ namespace GammaSandbox.ViewModels
                 _colorSettings = value;
                 _colorSettings.PropertyChanged += OnColorSettingsPropertyChanged;
                 OnPropertyChanged();
-                GeometryChanged?.Invoke();
-                TrajectoriesChanged?.Invoke();
+                NotifyViewportAppearanceChanged();
             }
         }
 
         private void OnColorSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
-            GeometryChanged?.Invoke();
+            NotifyViewportAppearanceChanged();
+        }
+
+        internal bool IsNotifyingViewportAppearance { get; private set; }
+
+        private void NotifyViewportAppearanceChanged()
+        {
+            IsNotifyingViewportAppearance = true;
+            try { GeometryChanged?.Invoke(); }
+            finally { IsNotifyingViewportAppearance = false; }
             TrajectoriesChanged?.Invoke();
         }
 
@@ -5327,17 +5335,17 @@ namespace GammaSandbox.ViewModels
                 StatusText = EngineInitializationStatus;
                 ProgressValue = 0.0;
 
-                var result = await _simulationService.RunSimulationAsync(config, _trajectoryCts.Token);
+                var completed = await _simulationService.RunSimulationWithEventsAsync(config, _trajectoryCts.Token);
                 _trajectoryCts.Token.ThrowIfCancellationRequested();
+                var result = completed.Spectrum;
+                ApplyRecordedTrace(completed.TraceBatch, append);
 
                 if (append)
                 {
-                    AppendTrajectories(result.Trajectories);
                     StatusText = $"Appended {result.Trajectories?.Count ?? 0} trajectories ({HistoriesToTrace} histories traced in {result.Metadata.ElapsedSeconds:F2}s). Total: {_rawTrajectories.Count} events.";
                 }
                 else
                 {
-                    PopulateTrajectories(result.Trajectories);
                     StatusText = $"Traced {HistoriesToTrace} histories ({result.Trajectories?.Count ?? 0} events recorded in {result.Metadata.ElapsedSeconds:F2}s).";
                 }
             }

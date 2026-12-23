@@ -94,6 +94,7 @@ public partial class SchematicInspector : UserControl
         try
         {
             var part = _view.SelectedPart;
+            PartsHeading.Text = _view.IsVectorWorldSection ? "Parts · World section" : "Parts · X–Z";
             if (PartList.ItemsSource != parts.Items) PartList.ItemsSource = parts.Items;
             PartList.SelectedItem = part;
             Deselect.IsEnabled = part != null;

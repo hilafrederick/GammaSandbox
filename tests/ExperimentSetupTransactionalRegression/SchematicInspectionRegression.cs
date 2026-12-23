@@ -313,7 +313,9 @@ internal static class SchematicInspectionRegression
         Click(ButtonIn("Deselect"));
         vm.WindowThicknessMm = -1;
         Pump();
-        Check(view.Parts!.Find("window")?.Region.Height == vm.CasingThicknessMm, "Window fallback exposed the sentinel value");
+        var fallbackWindow = view.Parts!.Find("window");
+        Check(fallbackWindow is not null && Math.Abs(fallbackWindow.Region.Height - vm.CasingThicknessMm) < 1e-6,
+            $"Window fallback was {fallbackWindow?.Region.Height:G17} mm, expected {vm.CasingThicknessMm:G17} mm");
         vm.WindowThicknessMm = -2;
         Pump();
         Check(vm.GetGeometryWarningSummary().PrimaryIssue is { Section: SetupSection.Detector, Property: "" } unknown &&

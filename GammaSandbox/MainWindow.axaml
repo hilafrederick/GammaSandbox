@@ -1205,6 +1205,10 @@
                     <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
                         <Grid ClipToBounds="True">
                             <views:EventDisplay3DControl x:Name="EventDisplay3D"/>
+                            <Border x:Name="Scene3DBadge" IsVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,6,8,0"
+                                    Background="{DynamicResource CardBackground}" CornerRadius="4" Padding="6,3">
+                                <TextBlock x:Name="Scene3DText" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                            </Border>
                             <views:ViewportHudDock x:Name="ViewportDock3D" ShowCameraControls="True"
                                                    HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14"
                                                    ResetViewRequested="On3DResetClicked" ProjectionToggled="On3DProjectionToggleClicked"
@@ -1228,16 +1232,45 @@
                 <Border Background="{DynamicResource ViewportTabBackdropBrush}" CornerRadius="6" Padding="4,6,4,4">
                 <Grid ColumnDefinitions="*,296" ColumnSpacing="8">
                 <views:SchematicInspector Grid.Column="1" x:Name="SchematicInspector"/>
-                <Grid ClipToBounds="True">
-                    <views:DetectorSchematicControl x:Name="DetectorSchematic"
-                                                    HorizontalAlignment="Stretch"
-                                                    VerticalAlignment="Stretch"/>
-                    <views:ViewportHudDock x:Name="ViewportDock2D"
-                                           ShowCameraControls="False"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Bottom"
-                                           Margin="0,0,0,14"
-                                           ResetViewRequested="On2DResetClicked"/>
+                <Grid RowDefinitions="Auto,*" RowSpacing="4">
+                    <Border Grid.Row="0" Classes="viewport-toolbar">
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ToggleButton x:Name="VectorSchematicToggle" Content="Vector schematic"
+                                          FontSize="12" Padding="8,3" Margin="0,0,6,0"
+                                          ToolTip.Tip="Switch between the analytical vector schematic and Classic"/>
+                            <ToggleButton x:Name="CompareMesh2DToggle" Content="Compare with Geant4 mesh"
+                                          FontSize="12" Padding="8,3" Margin="0,0,6,0"
+                                          AutomationProperties.Name="Compare with Geant4 mesh"
+                                          ToolTip.Tip="Overlay dashed contours sliced directly from the cached native Geant4 mesh (never launches the worker)"/>
+                            <Button x:Name="CompareMesh2DPlaneButton" Content="Plane…" FontSize="12" Padding="8,3" Margin="0,0,8,0"
+                                    ToolTip.Tip="Select Detector schematic or World section cut plane">
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedLeft"/>
+                                </Button.Flyout>
+                            </Button>
+                            <TextBlock x:Name="CompareMesh2DStatus" FontSize="11.5" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource AppTextMuted}" Text="Overlay off"/>
+                        </WrapPanel>
+                    </Border>
+                    <Grid Grid.Row="1" ClipToBounds="True">
+                        <views:DetectorSchematicControl x:Name="DetectorSchematic"
+                                                        HorizontalAlignment="Stretch"
+                                                        VerticalAlignment="Stretch"/>
+                        <views:SchematicMeshOverlayControl x:Name="SchematicMeshOverlay2D"
+                                                           HorizontalAlignment="Stretch"
+                                                           VerticalAlignment="Stretch"
+                                                           IsHitTestVisible="False"/>
+                        <Border x:Name="Scene2DBadge" IsVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,6,8,0"
+                                Background="{DynamicResource CardBackground}" CornerRadius="4" Padding="6,3">
+                            <TextBlock x:Name="Scene2DText" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                        </Border>
+                        <views:ViewportHudDock x:Name="ViewportDock2D"
+                                               ShowCameraControls="False"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Bottom"
+                                               Margin="0,0,0,14"
+                                               ResetViewRequested="On2DResetClicked"/>
+                    </Grid>
                 </Grid>
                 </Grid>
                 </Border>

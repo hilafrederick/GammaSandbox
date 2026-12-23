@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using GammaSandbox.Models;
+using GammaSandbox.Scene;
 
 namespace GammaSandbox.ViewModels;
 
@@ -19,6 +21,7 @@ public partial class MainViewModel
         _showAlphas = true, _showHits = true, _showSourcePoints = true;
 
     public IReadOnlyList<EventTrajectory> RawTrajectories => _rawTrajectories;
+    public EventDataSnapshot RecordedEvents { get; private set; } = EventDataSnapshot.Empty;
     public ObservableCollection<EventTrajectory> Trajectories { get; private set; } = [];
     public bool HasTrajectories => _rawTrajectories.Count > 0;
     public int MatchingEventCount => Math.Max(0, Trajectories.Count - 1);
@@ -39,6 +42,52 @@ public partial class MainViewModel
     public string SelectedTrajectoryDisplayName => SelectedTrajectoryEvent?.DisplayName ?? EventPlaceholder;
     public string AggregateDetails { get; private set; } = NoEventsHint;
     internal string OverlaySummary { get; private set; } = "";
+    internal static SceneAvailabilityStatus ClassicEventScene { get; } =
+        SceneAvailabilityStatus.UnknownIdentity(SceneSourceKind.ClassicReference, "Classic geometry has no verified scene identity.");
+    private SceneAvailabilityStatus _eventViewportScene = ClassicEventScene;
+    private EventOverlayTrustEvaluation? _nativeEventOverlay;
+    internal EventOverlayTrustEvaluation EventViewportOverlay => _nativeEventOverlay ?? ClassicOverlay;
+    private ImmutableEventRecord? SelectedRecordedEvent => IsSingleEvent
+        ? RecordedEvents.AllEvents.FirstOrDefault(e => e.DisplayEventId == SelectedTrajectoryEvent!.EventId) : null;
+    internal bool EventViewportSelectionEligible => EventViewportOverlay.CanRenderAnyEvents &&
+        (ShowAllTrajectories || SelectedRecordedEvent is { } evt && EventViewportOverlay.EligibleBatchIds.Contains(evt.BatchId));
+
+    public string EventGeometryStatus
+    {
+        get
+        {
+            if (!HasTrajectories) return "";
+            if (SelectedRecordedEvent is { } selected)
+            {
+                var identity = RecordedEvents.Batches.First(batch => batch.Identity.BatchId == selected.BatchId).Identity;
+                string reason = _eventViewportScene.WorldIdentity is { } world
+                    ? world.CompareWith(identity.WorldIdentity).Reason
+                    : _eventViewportScene.Reason;
+                return $"Native event #{selected.NativeEventId} · batch {identity.SequenceNumber} · {reason}";
+            }
+            var overlay = EventViewportOverlay;
+            if (overlay.CanRenderAnyEvents)
+                return overlay.ExcludedBatchCount > 0
+                    ? $"{overlay.MatchedBatchCount} of {overlay.TotalBatchCount} batches match. {overlay.ExcludedBatchCount} excluded."
+                    : "Recorded batches match the native geometry.";
+            bool native = _eventViewportScene.Source == SceneSourceKind.NativeExport;
+            return $"Tracks hidden. {(native ? overlay.ExclusionReasons.FirstOrDefault() ?? _eventViewportScene.Reason : _eventViewportScene.Reason)}";
+        }
+    }
+
+    internal EventOverlayTrustEvaluation ClassicOverlay { get; private set; } =
+        SceneTrustEvaluator.EvaluateEventOverlay(ClassicEventScene, ImmutableArray<EventBatchIdentity>.Empty);
+
+    internal void SetEventViewportScene(SceneAvailabilityStatus status)
+    {
+        if (_eventViewportScene == status) return;
+        _eventViewportScene = status;
+        EvaluateNativeEventOverlay();
+        OnPropertyChanged(nameof(EventGeometryStatus));
+    }
+
+    private void EvaluateNativeEventOverlay() => _nativeEventOverlay = _eventViewportScene == ClassicEventScene ? null :
+        SceneTrustEvaluator.EvaluateEventOverlay(_eventViewportScene, RecordedEvents.BatchIdentities);
 
     public bool EventDetailsOpen
     {
@@ -88,7 +137,7 @@ public partial class MainViewModel
     public string TrackNotice => SelectedTrack is not { } track ? ""
         : track.Steps is not { Count: >= 2 } ? "Too few points to draw a path"
         : TrajectoryParticles.Classify(track.Particle) is not { } kind ? "No path for this particle type"
-        : !IsVisible(kind) ? "Hidden by particle filters" : "Highlighted";
+        : !IsVisible(kind) ? "Hidden by particle filters" : "Selected for inspection";
     public bool AllParticlesHidden => !ShowGammas && !ShowElectrons && !ShowPositrons && !ShowAlphas;
 
     private void NotifyEventSelection()
@@ -100,26 +149,78 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(EventDeposit));
         OnPropertyChanged(nameof(TrackHeading));
         OnPropertyChanged(nameof(StepHeading));
+        OnPropertyChanged(nameof(EventGeometryStatus));
         TrajectoriesChanged?.Invoke();
     }
 
-    public void PopulateTrajectories(List<EventTrajectory>? trajectories)
+    public void PopulateTrajectories(List<EventTrajectory>? trajectories) =>
+        ApplyLegacyTrajectories(trajectories, append: false);
+
+    public void AppendTrajectories(List<EventTrajectory>? trajectories) =>
+        ApplyLegacyTrajectories(trajectories, append: true);
+
+    private void ApplyLegacyTrajectories(List<EventTrajectory>? trajectories, bool append)
     {
-        _rawTrajectories = trajectories ?? [];
-        UpdateTrajectoryDisplayList();
+        var events = trajectories?.Where(evt => evt is { IsAllEvents: false }).ToList() ?? [];
+        var batch = events.Count == 0 ? null : EventSnapshotBuilder.CreateBatch(events,
+            EventBatchIdentity.CreateUnknown(RecordedEvents.Revision + 1, events.Count, Guid.NewGuid().ToString("N")));
+        PublishTrajectoryBatch(events, batch, append);
     }
 
-    public void AppendTrajectories(List<EventTrajectory>? trajectories)
+    internal void ApplyRecordedTrace(ImmutableEventBatch? batch, bool append)
     {
-        if (trajectories == null || trajectories.Count == 0) return;
-        // Native batches restart at zero. Keep the existing display-ID convention
-        // for appended events and the original track and parent IDs within each.
-        long last = HasTrajectories ? _rawTrajectories.Max(t => t.EventId) : 0;
-        foreach (var evt in trajectories)
-            _rawTrajectories.Add(new EventTrajectory
+        List<EventTrajectory> events = batch?.Events.Select(evt => new EventTrajectory
+        {
+            EventId = evt.NativeEventId,
+            TotalEdepKeV = evt.TotalEdepKeV,
+            Tracks = evt.Tracks.Select(track => new TrackTrajectory
             {
-                EventId = ++last, TotalEdepKeV = evt.TotalEdepKeV, Tracks = evt.Tracks
-            });
+                TrackId = track.TrackId,
+                ParentId = track.ParentId,
+                Particle = track.Particle,
+                Charge = track.Charge,
+                InitialEnergyKeV = track.InitialEnergyKeV,
+                Steps = track.Steps.Select(step => new TrajectoryStep
+                {
+                    X = step.XMm, Y = step.YMm, Z = step.ZMm,
+                    EdepKeV = step.EdepKeV, Process = step.Process, Volume = step.Volume
+                }).ToList()
+            }).ToList()
+        }).ToList() ?? [];
+        PublishTrajectoryBatch(events, batch, append);
+    }
+
+    private void PublishTrajectoryBatch(List<EventTrajectory> events, ImmutableEventBatch? batch, bool append)
+    {
+        if (append && events.Count == 0) return;
+
+        var batches = append ? RecordedEvents.Batches : ImmutableArray<ImmutableEventBatch>.Empty;
+        var raw = append ? new List<EventTrajectory>(_rawTrajectories) : [];
+        if (batch is { Events.IsEmpty: false })
+        {
+            if (batches.Any(existing => existing.Identity.BatchId == batch.Identity.BatchId)) return;
+            if (append)
+            {
+                long last = raw.Count == 0 ? 0 : raw.Max(evt => evt.EventId);
+                var records = ImmutableArray.CreateBuilder<ImmutableEventRecord>(events.Count);
+                for (int i = 0; i < events.Count; ++i)
+                {
+                    var evt = events[i];
+                    raw.Add(new EventTrajectory { EventId = ++last, TotalEdepKeV = evt.TotalEdepKeV, Tracks = evt.Tracks });
+                    records.Add(batch.Events[i] with { DisplayEventId = last });
+                }
+                batch = batch with { Events = records.MoveToImmutable() };
+            }
+            else raw.AddRange(events);
+
+            batches = batches.Add(batch);
+        }
+
+        RecordedEvents = EventSnapshotBuilder.FromBatches(RecordedEvents.Revision + 1, batches);
+        ClassicOverlay = SceneTrustEvaluator.EvaluateEventOverlay(ClassicEventScene, RecordedEvents.BatchIdentities);
+        EvaluateNativeEventOverlay();
+        _rawTrajectories = raw;
+        OnPropertyChanged(nameof(RecordedEvents));
         UpdateTrajectoryDisplayList();
     }
 
@@ -216,6 +317,12 @@ internal enum ParticleKind : byte { Gamma, Electron, Positron, AlphaOrIon }
 
 internal static class TrajectoryParticles
 {
+    internal static bool IsNeutrino(string particle) =>
+        particle.StartsWith("nu_", StringComparison.Ordinal) ||
+        particle.StartsWith("anti_nu_", StringComparison.Ordinal) ||
+        particle.EndsWith("_nu", StringComparison.Ordinal) ||
+        particle.Contains("neutrino", StringComparison.Ordinal);
+
     internal static ParticleKind? Classify(string particle) => particle switch
     {
         "gamma" => ParticleKind.Gamma,

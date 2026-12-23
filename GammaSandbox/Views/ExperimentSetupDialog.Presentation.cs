@@ -453,6 +453,10 @@ public partial class ExperimentSetupDialog
             }
             foreach (var issue in _preparedConfiguration.Issues) AddIssue(issue);
         }
+        var sceneIssue = _settingsIssues.FirstOrDefault(i => i.Issue.Section is SetupSection.Source or
+            SetupSection.Detector or SetupSection.Environment or SetupSection.Materials).Issue;
+        _draftScene2D?.SetValidationIssue(sceneIssue?.Message);
+        _draftScene3D?.SetValidationIssue(sceneIssue?.Message);
         SaveButton.IsEnabled = !_reviewing && CanEditTemplates && _settingsIssues.Count == 0;
         SaveButton.Content = PendingImpact?.LosesResults == true ? "Save…" : "Save";
         ReviewChangesButton.IsEnabled = !_reviewing;

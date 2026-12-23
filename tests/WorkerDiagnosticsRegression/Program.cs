@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using GammaSandbox.Models;
+using GammaSandbox.Scene;
 using GammaSandbox.Services;
 using GammaSandbox.ViewModels;
 
@@ -22,11 +23,20 @@ internal static partial class Program
     private static async Task<int> Main(string[] args)
     {
         if (args.Length > 0 && args[0] == "--daemon")
+        {
+            if (Environment.GetEnvironmentVariable("GS_TEST_TRACE_FRAMES") is { Length: > 0 } fixture)
+                return FakeTraceWorker(fixture);
             return FakeWorker(Path.GetFileName(Environment.ProcessPath) == "g4_worker_nai.exe"
                 ? Environment.GetEnvironmentVariable("GAMMASANDBOX_TEST_BURST") == "1" ? 110 : 106
                 : int.Parse(args[2]));
+        }
         try
         {
+            if (args is ["--trace-identity", var worker, var legacy, var exporter, var evidence])
+            {
+                await CheckTraceIdentity(worker, legacy, exporter, evidence);
+                return 0;
+            }
             if (args is ["--gui-stage6", var output]) { CheckLogWorkspace(output); return 0; }
             CheckLogBuffer();
             if (args is ["--buffer"]) return 0;
@@ -64,9 +74,10 @@ internal static partial class Program
         return config;
     }
 
-    private static Task<McaSpectrum> RunWorker(Geant4SimulationService service, SimulationConfig config, CancellationToken token = default)
-        => ((Task<McaSpectrum>)Run.Invoke(service, new object?[] { config, Engine(), null, config.AcquisitionClock,
-            config.Seed, new { source_mode = "discrete_lines" }, token })!).WaitAsync(TimeSpan.FromSeconds(15));
+    private static async Task<McaSpectrum> RunWorker(Geant4SimulationService service, SimulationConfig config, CancellationToken token = default)
+        => (await ((Task<(McaSpectrum Spectrum, ImmutableEventBatch? TraceBatch)>)Run.Invoke(service,
+            new object?[] { config, Engine(), null, config.AcquisitionClock,
+                config.Seed, new { source_mode = "discrete_lines" }, token })!).WaitAsync(TimeSpan.FromSeconds(15))).Spectrum;
 
     private static async Task CheckFailure(int mode, string phase, int? exitCode)
     {

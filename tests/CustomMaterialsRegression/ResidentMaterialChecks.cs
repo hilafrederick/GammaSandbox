@@ -175,7 +175,8 @@ internal static class ResidentMaterialChecks
             var start = new ProcessStartInfo(engine.WorkerExePath) { UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = engine.EngineDir };
             start.ArgumentList.Add("--daemon"); start.ArgumentList.Add("--threads"); start.ArgumentList.Add("1");
-            typeof(Geant4SimulationService).GetMethod("ConfigureGeant4Environment", BindingFlags.Static | BindingFlags.NonPublic)!
+            typeof(Geant4SimulationService).GetMethod("ConfigureGeant4Environment", BindingFlags.Static | BindingFlags.NonPublic,
+                    null, new[] { typeof(IDictionary<string, string?>), typeof(EngineEnvironment) }, null)!
                 .Invoke(null, new object[] { start.Environment, engine });
             _process = Process.Start(start)!;
             _stderr = _process.StandardError.ReadToEndAsync();

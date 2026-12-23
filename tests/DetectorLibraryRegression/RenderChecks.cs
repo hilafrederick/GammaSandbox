@@ -6,10 +6,12 @@ using GammaSandbox.Views;
 
 static class RenderChecks
 {
-    public static void Run(string root, bool capture = false)
+    public static void Run(string root, bool capture = false, string? outputDirectory = null)
     {
         AppBuilder.Configure<Application>().UsePlatformDetect().SetupWithoutStarting();
-        string dir=Path.Combine(root,"artifacts/phase2/render"); Directory.CreateDirectory(dir);
+        string dir = outputDirectory ?? Path.Combine(root, "artifacts/phase2/render");
+        Directory.CreateDirectory(dir);
+        var differences = new List<string>();
         var vm=new MainViewModel();
         foreach(var p in MainViewModel.Presets.Where(p=>!p.IsCustom))
         {
@@ -27,12 +29,15 @@ static class RenderChecks
                     else
                     {
                         using var bytes=new MemoryStream(); target.Save(bytes);
-                        if(!bytes.ToArray().SequenceEqual(File.ReadAllBytes(baselinePath))) throw new Exception("Protected visual changed: " + p.Id + " " + name);
+                        if (!bytes.ToArray().SequenceEqual(File.ReadAllBytes(baselinePath)))
+                            differences.Add($"{p.Id} {name}");
                     }
                 }
             }
         }
         Console.WriteLine("Rendered 2D/3D representations for every built-in preset.");
+        if (differences.Count > 0)
+            throw new Exception("Protected visuals changed: " + string.Join(", ", differences));
     }
 }
 

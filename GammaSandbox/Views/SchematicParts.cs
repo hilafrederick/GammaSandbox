@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using GammaSandbox.Models;
+using GammaSandbox.Scene;
 using GammaSandbox.ViewModels;
 using VM = GammaSandbox.ViewModels.MainViewModel;
 
@@ -41,9 +42,24 @@ internal sealed class SchematicParts
 {
     internal readonly List<SchematicPart> Items = [];
     internal PartRegion Detector { get; }
-    internal SchematicPart Source => Items[0];
+    internal SchematicPart Source => Find("source") ?? new("source", "Source", "", "", "",
+        SetupSection.Source, "", default, Enabled: false);
     internal SchematicPart? Find(string? id) =>
         Items.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    internal SchematicParts(SchematicModel2D model, Func<OrientedRegion2D, CoordinateFrame, PartRegion> canvasRegion)
+    {
+        var detector = model.DetectorBoundsMm;
+        if (!detector.IsEmpty)
+            Detector = canvasRegion(new(detector.Center, detector.Width, detector.Height),
+                model.ActivePlaneSpec.Mode == SectionFrameMode.WorldSection
+                    ? CoordinateFrame.WorldRightHandedZUpMm : CoordinateFrame.DetectorLocalMm);
+        foreach (var part in model.Parts.OrderBy(p => p.Id != "source"))
+            Items.Add(new(part.Id, part.Name, part.DimensionsText, part.MaterialKey,
+                part.ProjectionTag is { } tag ? $"{part.CoordinatesText} · {tag}" : part.CoordinatesText,
+                part.SetupTarget.Section, part.SetupTarget.PropertyName, canvasRegion(part.Region, part.ReferenceFrame),
+                part.ObjectId ?? part.SetupTarget.CustomObjectId, part.IsEnabled && part.IsValid));
+    }
 
     // The editor's -1 sentinel means to use the casing thickness. Resolve it
     // for the schematic without changing either the draft or the bounds solver.

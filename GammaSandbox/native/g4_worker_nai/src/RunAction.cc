@@ -6,6 +6,14 @@
 #include "G4Run.hh"
 #include "Randomize.hh"
 
+#ifdef GS_RUN_GEOMETRY_IDENTITY
+#include "WorldDescriptor.hh"
+#include "G4RunManager.hh"
+#include "G4RunManagerKernel.hh"
+#include "G4Version.hh"
+#include <cstdlib>
+#endif
+
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -25,6 +33,36 @@ std::chrono::steady_clock::time_point g_SimulationStartTime;
 extern std::atomic<int> g_RecordedTrajectoryCount;
 
 namespace {
+#ifdef GS_RUN_GEOMETRY_IDENTITY
+std::string CaptureGeometryIdentity(const SimConfig& config)
+{
+    if (!config.record_trajectories.enabled || config.record_trajectories.max_events <= 0)
+        return {};
+    if (const char* setting = std::getenv("GS_RUN_GEOMETRY_IDENTITY"); setting && std::string_view(setting) == "0")
+        return {};
+
+    using namespace gs::geometry;
+    try {
+        const auto* manager = G4RunManager::GetRunManager();
+        const auto* detector = dynamic_cast<const DetectorConstruction*>(manager->GetUserDetectorConstruction());
+        const auto* kernel = G4RunManagerKernel::GetRunManagerKernel();
+        const auto* world = kernel ? kernel->GetCurrentWorld() : nullptr;
+        if (!detector || !world) return {};
+        const auto descriptor = DescribeWorld(*world, *detector, config.source);
+#ifdef GS_TEST_RUN_GEOMETRY_DIAGNOSTICS
+        if (std::getenv("GS_TEST_LOG_RUN_DESCRIPTOR"))
+            std::cerr << "RUN_WORLD_DESCRIPTOR " << Encode(descriptor.physical) << '\n';
+#endif
+        return Encode(Object({{"descriptorVersion", Number(DescriptorVersion)},
+            {"physicalDigest", String(descriptor.fingerprint)}, {"geometryBuild", String(GeometryBuild())},
+            {"toolkitVersion", String(G4Version)}, {"coverage", descriptor.physical["coverage"]}}));
+    } catch (const std::exception& error) {
+        std::cerr << "Geometry identity unavailable: " << error.what() << '\n';
+        return {};
+    }
+}
+#endif
+
 std::string DecayPhotonsJson(const Run* run, bool enabled) {
     if (!enabled) return "null";
     std::ostringstream out;
@@ -89,6 +127,11 @@ void RunAction::BeginOfRunAction(const G4Run* /*run*/)
 {
     fConfig = g_ActiveSimConfig;
     if (IsMaster()) {
+#ifdef GS_RUN_GEOMETRY_IDENTITY
+        // Geant4 has initialized this run's master geometry before this callback.
+        // Re-read the active source on every run, including reused worlds.
+        fGeometryIdentity = CaptureGeometryIdentity(fConfig);
+#endif
         fStartTime = std::chrono::steady_clock::now();
         g_SimulationStartTime = fStartTime;
         g_EventCounter.store(0);
@@ -177,8 +220,10 @@ void RunAction::WriteStreamOutput(const Run* masterRun, double elapsedSeconds)
          << "\"source\":\"" << fConfig.source.isotope << "\","
          << "\"detector\":\"" << detDesc << "\","
          << "\"environment\":\"" << fConfig.environment.preset << "\","
-         << "\"atmosphere\":\"" << fConfig.environment.atmosphere << "\""
-         << "}";
+         << "\"atmosphere\":\"" << fConfig.environment.atmosphere << "\"";
+    if (masterRun && !masterRun->GetTrajectories().empty() && !fGeometryIdentity.empty())
+        meta << ",\"geometryIdentity\":" << fGeometryIdentity;
+    meta << "}";
     std::string metaStr = meta.str();
 
     std::vector<int64_t> raw64;
@@ -318,7 +363,10 @@ void RunAction::WriteJsonOutput(const Run* masterRun, double elapsedSeconds)
     out << "    \"source\": \"" << fConfig.source.isotope << "\",\n";
     out << "    \"detector\": \"" << detDesc << "\",\n";
     out << "    \"environment\": \"" << fConfig.environment.preset << "\",\n";
-    out << "    \"atmosphere\": \"" << fConfig.environment.atmosphere << "\"\n";
+    out << "    \"atmosphere\": \"" << fConfig.environment.atmosphere << "\"";
+    if (masterRun && !masterRun->GetTrajectories().empty() && !fGeometryIdentity.empty())
+        out << ",\n    \"geometryIdentity\":" << fGeometryIdentity;
+    out << '\n';
     out << "  },\n";
 
     if (fConfig.source.record_pulses && masterRun) {

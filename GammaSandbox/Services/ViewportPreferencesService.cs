@@ -1,0 +1,323 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+
+namespace GammaSandbox.Services;
+
+/// <summary>
+/// App-wide 3D viewport rendering preference stored locally outside experiment files.
+/// </summary>
+public enum Preferred3DBackend
+{
+    Compatibility,
+    Auto,
+    Gpu,
+    Software
+}
+
+/// <summary>
+/// App-wide default 2D schematic renderer stored locally outside experiment files.
+/// Individual viewports still expose an independent per-host Vector schematic toggle.
+/// </summary>
+public enum Preferred2DBackend
+{
+    Classic,
+    Vector
+}
+
+/// <summary>
+/// Local machine viewport preferences. Never serialized into .gsx.json, templates or detector files.
+/// </summary>
+public sealed record ViewportPreferences(
+    int SchemaVersion = 1,
+    Preferred3DBackend ThreeDBackend = Preferred3DBackend.Compatibility,
+    Preferred2DBackend TwoDBackend = Preferred2DBackend.Classic,
+    string PreferredAdapter = "");
+
+/// <summary>
+/// Persists local, app-wide renderer preferences and tracks startup-safe GPU recovery sentinels.
+/// Tolerates corrupt files and unknown/unavailable backend or adapter values.
+/// </summary>
+public static class ViewportPreferencesService
+{
+    public const string EnvPreferencesPath = "GS_PREFERENCES_PATH";
+    private const int CurrentSchemaVersion = 1;
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
+    public static string? LastLoadWarning { get; private set; }
+
+    public static string GetPreferencesDirectory()
+    {
+        string? envPath = Environment.GetEnvironmentVariable(EnvPreferencesPath);
+        if (!string.IsNullOrWhiteSpace(envPath))
+        {
+            string? dir = Path.GetDirectoryName(Path.GetFullPath(envPath));
+            if (!string.IsNullOrEmpty(dir)) return dir;
+        }
+
+        try
+        {
+            string localConfigDir = Path.Combine(AppContext.BaseDirectory, "config");
+            if (Directory.Exists(localConfigDir))
+                return localConfigDir;
+        }
+        catch
+        {
+            // Ignore filesystem errors probing portable directory.
+        }
+
+        string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        return string.IsNullOrWhiteSpace(appData)
+            ? Path.Combine(AppContext.BaseDirectory, "config")
+            : Path.Combine(appData, "GammaSandbox");
+    }
+
+    public static string GetPreferencesFilePath()
+    {
+        string? envPath = Environment.GetEnvironmentVariable(EnvPreferencesPath);
+        if (!string.IsNullOrWhiteSpace(envPath))
+            return Path.GetFullPath(envPath);
+        return Path.Combine(GetPreferencesDirectory(), "viewport_preferences.json");
+    }
+
+    public static string GetStartupSentinelPath() =>
+        Path.Combine(GetPreferencesDirectory(), "gpu_startup_pending.json");
+
+    public static ViewportPreferences Load()
+    {
+        LastLoadWarning = null;
+        string path = GetPreferencesFilePath();
+        try
+        {
+            if (!File.Exists(path))
+                return new ViewportPreferences();
+
+            string json = File.ReadAllText(path);
+            if (string.IsNullOrWhiteSpace(json))
+                return new ViewportPreferences();
+
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                LastLoadWarning = $"Viewport preferences at '{path}' had an unexpected root format; using defaults.";
+                return new ViewportPreferences();
+            }
+
+            var root = doc.RootElement;
+            var warnings = new List<string>();
+            int schema = CurrentSchemaVersion;
+            if (root.TryGetProperty("schemaVersion", out var sProp) || root.TryGetProperty("SchemaVersion", out sProp))
+            {
+                if (sProp.ValueKind == JsonValueKind.Number && sProp.TryGetInt32(out int parsedSchema) && parsedSchema > 0)
+                    schema = parsedSchema;
+                else
+                    warnings.Add("Invalid schemaVersion; treated as 1.");
+            }
+
+            Preferred3DBackend mode3D = Preferred3DBackend.Compatibility;
+            if (TryGetPropertyIgnoreCase(root, "threeDBackend", out var m3Prop))
+            {
+                if (m3Prop.ValueKind == JsonValueKind.String && TryParse3DBackend(m3Prop.GetString(), out var parsed3D))
+                    mode3D = parsed3D;
+                else
+                    warnings.Add($"Unavailable 3D backend '{DescribeElement(m3Prop)}'; defaulted to Compatibility.");
+            }
+
+            Preferred2DBackend mode2D = Preferred2DBackend.Classic;
+            if (TryGetPropertyIgnoreCase(root, "twoDBackend", out var m2Prop))
+            {
+                if (m2Prop.ValueKind == JsonValueKind.String && TryParse2DBackend(m2Prop.GetString(), out var parsed2D))
+                    mode2D = parsed2D;
+                else
+                    warnings.Add($"Unavailable 2D backend '{DescribeElement(m2Prop)}'; defaulted to Classic.");
+            }
+
+            string adapter = "";
+            if (TryGetPropertyIgnoreCase(root, "preferredAdapter", out var adProp))
+            {
+                if (adProp.ValueKind == JsonValueKind.String)
+                    adapter = (adProp.GetString() ?? "").Trim();
+                else if (adProp.ValueKind != JsonValueKind.Null)
+                    warnings.Add("Invalid preferredAdapter value; defaulted to System default.");
+            }
+
+            if (warnings.Count > 0)
+                LastLoadWarning = string.Join(" ", warnings);
+
+            return new ViewportPreferences(schema, mode3D, mode2D, adapter);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            LastLoadWarning = $"Could not read viewport preferences ({ex.Message}); using safe defaults.";
+            Trace.WriteLine(LastLoadWarning, "GammaSandbox Preferences");
+            return new ViewportPreferences();
+        }
+    }
+
+    public static bool Save(ViewportPreferences preferences, out string? error)
+    {
+        error = null;
+        string path = GetPreferencesFilePath();
+        try
+        {
+            string? dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+
+            var payload = new
+            {
+                schemaVersion = CurrentSchemaVersion,
+                threeDBackend = preferences.ThreeDBackend.ToString(),
+                twoDBackend = preferences.TwoDBackend.ToString(),
+                preferredAdapter = (preferences.PreferredAdapter ?? "").Trim()
+            };
+            string json = JsonSerializer.Serialize(payload, JsonOptions);
+            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllText(temp, json);
+            File.Move(temp, path, overwrite: true);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+            Trace.WriteLine($"Failed to save viewport preferences: {ex.Message}", "GammaSandbox Preferences");
+            return false;
+        }
+    }
+
+    public static bool HasPendingGpuStartupSentinel(out string? previousAttemptInfo)
+    {
+        previousAttemptInfo = null;
+        string path = GetStartupSentinelPath();
+        try
+        {
+            if (!File.Exists(path)) return false;
+            previousAttemptInfo = File.ReadAllText(path).Trim();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            previousAttemptInfo = ex.Message;
+            return false;
+        }
+    }
+
+    public static void WriteGpuStartupSentinel(string backend, string? adapter)
+    {
+        string path = GetStartupSentinelPath();
+        try
+        {
+            string? dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+            var payload = new
+            {
+                startedUtc = DateTimeOffset.UtcNow.ToString("O"),
+                pid = Environment.ProcessId,
+                backend,
+                adapter = adapter ?? "default"
+            };
+            File.WriteAllText(path, JsonSerializer.Serialize(payload, JsonOptions));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Trace.WriteLine($"Failed to write GPU startup sentinel: {ex.Message}", "GammaSandbox Preferences");
+        }
+    }
+
+    public static void ClearGpuStartupSentinel()
+    {
+        string path = GetStartupSentinelPath();
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Trace.WriteLine($"Failed to clear GPU startup sentinel: {ex.Message}", "GammaSandbox Preferences");
+        }
+    }
+
+    public static bool TryParse3DBackend(string? value, out Preferred3DBackend mode)
+    {
+        mode = Preferred3DBackend.Compatibility;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        switch (value.Trim().ToLowerInvariant())
+        {
+            case "compatibility":
+            case "classic":
+                mode = Preferred3DBackend.Compatibility;
+                return true;
+            case "auto":
+                mode = Preferred3DBackend.Auto;
+                return true;
+            case "gpu":
+            case "angle":
+                mode = Preferred3DBackend.Gpu;
+                return true;
+            case "software":
+            case "native-software":
+            case "software3d":
+                mode = Preferred3DBackend.Software;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    public static bool TryParse2DBackend(string? value, out Preferred2DBackend mode)
+    {
+        mode = Preferred2DBackend.Classic;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        switch (value.Trim().ToLowerInvariant())
+        {
+            case "classic":
+                mode = Preferred2DBackend.Classic;
+                return true;
+            case "vector":
+                mode = Preferred2DBackend.Vector;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    public static string Describe3DBackend(Preferred3DBackend mode) => mode switch
+    {
+        Preferred3DBackend.Compatibility => "Compatibility (Classic reference)",
+        Preferred3DBackend.Auto => "Auto (GPU with native software fallback)",
+        Preferred3DBackend.Gpu => "GPU (OpenGL ES / ANGLE)",
+        Preferred3DBackend.Software => "Software 3D (native Geant4 mesh on CPU)",
+        _ => mode.ToString()
+    };
+
+    public static string Describe2DBackend(Preferred2DBackend mode) => mode switch
+    {
+        Preferred2DBackend.Classic => "Classic schematic",
+        Preferred2DBackend.Vector => "Vector schematic (analytical + native)",
+        _ => mode.ToString()
+    };
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement obj, string name, out JsonElement value)
+    {
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = prop.Value;
+                return true;
+            }
+        }
+        value = default;
+        return false;
+    }
+
+    private static string DescribeElement(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.String => element.GetString() ?? "",
+        _ => element.GetRawText()
+    };
+}

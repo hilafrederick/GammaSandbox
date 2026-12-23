@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using GammaSandbox.Services;
+using GammaSandbox.Views;
 
 namespace GammaSandbox;
 
@@ -30,11 +31,19 @@ public partial class MainWindow
                 "Enter or Tab saves one boundary. Esc cancels that edit. View → MCA → Columns switches between Compact and Analysis.\n\n" +
                 "3D inspection\nAppend keeps existing events. Traces are independent of MCA histories. Choose an event, open Event details " +
                 "and use the arrow keys in Tracks to highlight a path and inspect its steps. The Particles menu mirrors the clickable legend. " +
-                "Reset filters restores all event types, particles and markers.\n\n" +
+                "Reset filters restores all event types, particles and markers. View → 3D → Geometry style switches Lit, Scientific, Wireframe and Classic reference.\n\n" +
                 "Geometry\nScroll to zoom in 2D Geometry Schematic and 3D Events & Geometry. Use the dock or View to reset the camera. " +
                 "In 2D, drag to pan. Choose View → 2D → Parts and use the arrow keys to inspect a component. " +
+                "Vector schematic and Compare with Geant4 mesh switch independently per host; Plane… selects Detector schematic or World section cuts. " +
                 "Fit selected shows a central section of thin layers at true scale. Edit in Setup opens the relevant editor. " +
                 "Layers changes the drawing only. Locate frames the affected part when known.\n\n" +
+                "Renderer preferences\nOpen View → Appearance → Renderer preferences… to configure local app-wide 3D mode (Compatibility, Auto, GPU, Software 3D), " +
+                "preferred graphics adapter and 2D default. Changes are never stored in experiment files. Restart applies 3D compositor changes. " +
+                "For a session override, set GS_3D_BACKEND=classic|auto|angle|software, GS_3D_ADAPTER=<name>, GS_2D_BACKEND=classic|vector, " +
+                "or disable a scene provider with GS_SCENE_PROVIDER_2D=0 / GS_SCENE_PROVIDER_3D=0.\n\n" +
+                "Troubleshooting & recovery\nIf a prior GPU startup did not finish cleanly, GammaSandbox starts in Software 3D recovery mode while preserving your saved preference. " +
+                "Use Reset to safe defaults in Renderer preferences (or delete viewport_preferences.json / gpu_startup_pending.json in %APPDATA%\\GammaSandbox\\) to restore Classic compatibility mode. " +
+                "If g4_geometry_export.exe is missing, Vector 2D falls back to a labeled local analytical preview without interrupting acquisition or saved experiments.\n\n" +
                 "Worker Logs\nCtrl+F filters messages. Enter and Shift+Enter move between matching lines. " +
                 "Select a line or scroll back to pause the view while the worker continues. Ctrl+C copies a line or selected text. " +
                 "Follow latest returns to live output. Clear view leaves saved reports intact.")
@@ -51,6 +60,7 @@ public partial class MainWindow
         HelpMenu.Items.Add(new Separator());
         var diagnostics = Group(HelpMenu, "Diagnostics");
         Add(diagnostics, _commands["Workspace.3"]);
+        Add(diagnostics, new("RendererDiagnostics", "Renderer diagnostics…", OpenRendererPreferencesAsync));
         Add(diagnostics, new("Reports", "Open crash reports folder", OpenReportsAsync));
         Add(diagnostics, new("Build", "Copy build information", async () =>
         {
@@ -72,7 +82,10 @@ public partial class MainWindow
         string catalogs = PresetCatalogs.Diagnostics.Count == 0 ? "Loaded" :
             string.Join(", ", PresetCatalogs.Diagnostics.Select(d => Path.GetFileName(d.FilePath) + " (built-in fallback)"));
         return $"GammaSandbox {AppVersion.Informational}\n.NET {Environment.Version}\nWorker   {worker}\n" +
-               $"Geant4 (displayed spectrum)   {(string.IsNullOrWhiteSpace(version) ? "Unknown" : version)}\nCatalogs   {catalogs}";
+               $"Geant4 (displayed spectrum)   {(string.IsNullOrWhiteSpace(version) ? "Unknown" : version)}\n" +
+               $"3D renderer   {EventDisplay3D?.Active3DBackendLabel ?? GpuViewportPreference.Active3DBackend.ToString()}\n" +
+               $"2D renderer   {(DetectorSchematic?.UseVectorRenderer == true ? "Vector schematic" : "Classic schematic")}\n" +
+               $"Catalogs   {catalogs}";
     }
 
     private Task ShowAppliedPhysicsAsync()

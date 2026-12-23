@@ -2099,6 +2099,21 @@
                                 </Flyout>
                             </Button.Flyout>
                         </Button>
+                        <ToggleButton x:Name="DraftVectorSchematicToggle" Content="Vector schematic" FontSize="12"
+                                      Padding="6,3" Margin="4,0,2,0" VerticalAlignment="Center"
+                                      ToolTip.Tip="Switch between the analytical vector schematic and Classic"/>
+                        <ToggleButton x:Name="DraftCompareMesh2DToggle" Content="Compare with Geant4 mesh"
+                                      FontSize="12" Padding="6,3" Margin="4,0,2,0"
+                                      VerticalAlignment="Center"
+                                      AutomationProperties.Name="Compare with Geant4 mesh"
+                                      ToolTip.Tip="Overlay dashed contours sliced directly from the cached native Geant4 mesh"/>
+                        <Button x:Name="DraftCompareMesh2DPlaneButton" Content="Plane…" FontSize="12" Padding="6,3"
+                                VerticalAlignment="Center"
+                                ToolTip.Tip="Select Detector schematic or World section cut plane">
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedRight"/>
+                            </Button.Flyout>
+                        </Button>
                 </WrapPanel>
                 </Border>
 
@@ -2108,6 +2123,9 @@
                     <views:DetectorSchematicControl x:Name="DialogSchematicPreview"
                                                     HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                                     IsVisible="True" ShowOverlays="False"/>
+                    <views:SchematicMeshOverlayControl x:Name="DraftSchematicMeshOverlay2D"
+                                                       HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                       IsVisible="True" IsHitTestVisible="False"/>
 
                     <!-- 3D Perspective View (configured for pure geometry preview) -->
                     <views:EventDisplay3DControl x:Name="Dialog3DPreview"
@@ -2117,6 +2135,14 @@
                                                  ShowGammas="False" ShowElectrons="False"
                                                  ShowPositrons="False" ShowAlphas="False"
                                                  ShowHits="False" ShowSourcePoints="True"/>
+                    <Border x:Name="DraftScene2DBadge" IsVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,6,8,0"
+                                    Background="{DynamicResource CardBackground}" CornerRadius="4" Padding="6,3">
+                                <TextBlock x:Name="DraftScene2DText" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                            </Border>
+                    <Border x:Name="DraftScene3DBadge" IsVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,6,8,0"
+                                    Background="{DynamicResource CardBackground}" CornerRadius="4" Padding="6,3">
+                                <TextBlock x:Name="DraftScene3DText" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                            </Border>
                 </Panel>
 
                 <!-- Helpful Footer Note -->
