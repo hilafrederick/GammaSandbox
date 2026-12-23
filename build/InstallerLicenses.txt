@@ -1,0 +1,17 @@
+GammaSandbox and bundled software
+
+This installer includes Geant4 and the G4EMLOW 8.8 physics dataset. The
+dataset's README limits its use to noncommercial purposes within Geant4.
+Get permission from the dataset's rights holders before using this build
+commercially with the bundled data. Geant4 and the other bundled components
+carry their own terms.
+
+The MIT License covers GammaSandbox's own source code. You may use, copy,
+modify and redistribute that code, including commercially, if you keep its
+copyright and license notices with copies or substantial portions. If you
+share a modified version, please describe your changes in its release notes
+or changelog. This request is voluntary.
+
+After installation, see LICENSE for the GammaSandbox terms,
+THIRD-PARTY-NOTICES.txt for the Geant4 Software License and related notices,
+and engine\data\G4EMLOW8.8\README for the dataset notice.

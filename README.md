@@ -195,7 +195,8 @@ Bare, the cylindrical castle, and the brick cave start at 0° detector tilt. Cou
 GammaSandbox/
 ├── GammaSandbox.slnx                         # Visual Studio Solution
 ├── README.md                                 # Project Documentation
-├── LICENSE                                   # MIT License
+├── LICENSE                                   # MIT License for GammaSandbox
+├── THIRD-PARTY-NOTICES.txt                    # Geant4 license and related notices
 ├── build/                                    # Packaging & Build Automation Scripts
 │   ├── InnoSetup.iss                         # Inno Setup 6 64-bit Windows Installer Script
 │   └── build-release.bat                     # Automated Release & Packaging Script
@@ -339,7 +340,9 @@ Composite foil, material and full Setup checks require the native worker. Add `-
 
 ## 📜 License & Third-Party Acknowledgments
 
-GammaSandbox is licensed under the [MIT License](LICENSE).
+The Windows installer includes Geant4 and the G4EMLOW 8.8 physics dataset. The dataset's README limits its use to noncommercial purposes within Geant4. Get permission from the dataset's rights holders before using this build commercially with the bundled data. Geant4 and the other bundled components carry their own terms. See [Third-party notices](THIRD-PARTY-NOTICES.txt) for the Geant4 Software License and dataset references.
+
+The [MIT License](LICENSE) covers GammaSandbox's own source code. You may use, copy, modify and redistribute that code, including commercially, if you retain its copyright and license notices with copies or substantial portions. If you share a modified version, please describe your changes in its release notes or changelog. This request is voluntary.
 
 ### Geant4 Attribution
 This product includes software developed by Members of the Geant4 Collaboration ([http://cern.ch/geant4](http://cern.ch/geant4)).

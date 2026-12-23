@@ -290,14 +290,10 @@ for %%f in (detectors.json environments.json containers.json encapsulations.json
 )
 echo    * Verified published preset catalogs and guide in data\presets.
 
-:: 4.4 Documentation and License
+:: 4.4 Documentation (Inno Setup packages the license files directly.)
 if exist "%ROOT_DIR%\README.md" (
     echo    * Bundling README.md...
     copy /Y "%ROOT_DIR%\README.md" "%STAGING_DIR%\" >nul
-)
-if exist "%ROOT_DIR%\LICENSE" (
-    echo    * Bundling LICENSE...
-    copy /Y "%ROOT_DIR%\LICENSE" "%STAGING_DIR%\" >nul
 )
 echo [SUCCESS] Staging layout successfully assembled.
 echo.
