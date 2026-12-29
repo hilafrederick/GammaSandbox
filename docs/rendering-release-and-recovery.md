@@ -10,7 +10,7 @@ This document covers the rendering pipeline, packaging, and recovery for GammaSa
   - **3D OpenGL ES / ANGLE** (`Lit`, `Scientific`, `Wireframe`, `Solid shaded`, Main and geometry-only Setup) on verified Intel UHD and NVIDIA GeForce RTX 4070 Laptop adapters.
   - **Native Software 3D** (CPU Z-buffered renderer sharing the exact `NativeGeometryScene` and matched event buffers as GPU).
   - **Standalone geometry helper** (`engine\g4_geometry_export.exe`) sharing construction code and read-only descriptors with `engine\g4_worker_nai.exe`.
-- **Source guards and Classic implementations remain intact:** neither protected UI range in `GammaSandbox/Views/DetectorSchematicControl.cs` nor any native, scoring, or spectrum guard was modified or retired. See the Stage 11 guard migration review in the planning pack (`progress/11/guard-migration-review.md`).
+- **Source guards and Classic implementations remain intact:** neither protected UI range in `GammaSandbox/Views/DetectorSchematicControl.cs` nor any native, scoring, or spectrum guard was modified or retired. The historical Stage 11 guard migration review is retained in the local release evidence described under Development Records.
 - **Stage 11 qualification remains partial.** Clean-machine installation, upgrade and uninstall, native-resolution display presentation timing, and independent release review are still pending.
 - **Optional stages:** Solid shaded and opacity controls cover the first part of Stage V. X-ray rendering, clipping planes, textures, and the Stage Q Geant4 Qt inspector remain future work.
 
@@ -37,10 +37,10 @@ $env:GS_3D_BACKEND = 'gpu'
 $env:GS_2D_BACKEND = 'vector'
 $env:GS_3D_ADAPTER = 'NVIDIA'
 $env:GS_PREFERENCES_PATH = "$env:TEMP\GammaSandbox-RenderingPreview\viewport_preferences.json"
-& 'D:\dev-hub\avalonia\GammaSandbox\dist\staging\GammaSandbox.exe'
+& '.\dist\staging\GammaSandbox.exe'
 ```
 
-For a fresh profile, just open the application. If a profile already saves **Compatibility** or **Classic**, open **View → Appearance → Renderer preferences**, choose **Auto** and **Vector**, save, and restart. The archived portable copy has its own `config` folder. The installer uses the current Windows user's preferences and excludes the staged `config` folder. The **2D Schematic** tab also has a per-view **Vector schematic** toggle.
+For a fresh profile, just open the application. If a profile already saves **Compatibility** or **Classic**, open **View → Appearance → Renderer preferences**, choose **Auto** and **Vector**, save, and restart. A portable copy can use its own `config` folder. The installer uses the current Windows user's preferences and excludes the staged `config` folder. The **2D Schematic** tab also has a per-view **Vector schematic** toggle.
 
 In **3D Events & Geometry**, click **Trace new (F5)** to record particles. A loaded native scene initially shows **Geometry only**. A successful trace with matching geometry shows **Matched to run**. **Lit**, **Scientific**, **Wireframe**, and **Solid shaded** are available in **Theme & colors → Geometry style**, **View → 3D → Geometry style**, and **Experiment Setup → Appearance** when 3D is active. In **Solid shaded**, reducing surface fill opacity below 100% makes solid parts translucent. Particle track opacity defaults to 75% in **Theme & colors → Particles**, and saved values take precedence. Hit markers and emission points have separate options. Compatibility mode keeps recorded events available in **Event details**.
 
@@ -114,16 +114,16 @@ Build-script overrides (for local packaging only):
 1. **Switch back to Compatibility 3D (restart required) or Classic 2D (no restart):** open **View → Appearance → Renderer preferences…**, choose **Compatibility (Classic reference)** under **3D Events & Geometry**, click **Save preferences**, and restart GammaSandbox. Turn **Vector schematic** off in Main or Setup (no restart needed).
 2. **Session override:** launch with `GS_3D_BACKEND=classic` and `GS_2D_BACKEND=classic` (and optionally `GS_SCENE_PROVIDER_2D=0`, `GS_SCENE_PROVIDER_3D=0`).
 3. **Reset to Compatibility:** choose **Load Compatibility defaults** in Renderer preferences, save, and restart. To restore first-launch Auto 3D and Vector 2D, choose those values or exit GammaSandbox and remove `viewport_preferences.json` from the profile directory.
-4. **Full revision rollback:** `skia-baseline-816e316e` points to `816e316e2865f242a91c3de334990ad9a62012aa`. From the primary checkout, create an independent checkout with `git worktree add --detach <recovery-path> skia-baseline-816e316e`. Build x64 Release with the recorded .NET, Visual Studio, Windows SDK and Geant4 versions. The archive at `D:\archives\GammaSandbox\Recovery` includes the rebuilt portable app, the original recovery files, and the build recipe. The older `alpha.5` installer is archived as a separate build with unverified provenance against the tag.
+4. **Full revision rollback:** `skia-baseline-816e316e` points to `816e316e2865f242a91c3de334990ad9a62012aa`. From the primary checkout, create an independent checkout with `git worktree add --detach <recovery-path> skia-baseline-816e316e` and follow that revision's build instructions. The verified recovery rebuild used .NET SDK `11.0.101` targeting `net10.0`, Visual Studio 18 with MSVC `19.52.37032.0`, Windows SDK `10.0.26100.0`, and Geant4 `11.4.3` MT. The detailed recipe and prior recovery hashes are retained with the local release evidence if available. The older `alpha.5` installer had unverified provenance against the tag.
 
 ### Post-retirement state (future, after guard migration & duplicate removal)
 
 1. **Driver or GL failure:** launch with `GS_3D_BACKEND=software` (shared Native Software 3D using the same `NativeGeometryScene`, dimensions, and matched run-identity rules) and keep Vector 2D enabled.
 2. **Missing/failing geometry helper:** rely on the retained local analytical preview for 2D/3D geometry inspection; acquisition continues through `g4_worker_nai.exe`.
-3. **Broader renderer regression:** launch the archived Skia portable app or rebuild from `skia-baseline-816e316e`.
+3. **Broader renderer regression:** rebuild and launch the tagged Skia baseline using the full revision rollback procedure above.
 
 ## Development Records
 
-The active checkout is `D:\dev-hub\avalonia\GammaSandbox`. The archive index at `D:\archives\GammaSandbox\README.md` points to the Astra plan, stage prompts, comparison audit, snapshots, and verification logs. Use the active checkout for future Stage V and Q work. The archived reports record their original execution paths.
+Use the active checkout for future Stage V and Q work. The optional local folder `artifacts/release-evidence/` retains the historical development plans, release verification reports, package hashes, recovery instructions, and source recovery bundles. Its `README.md` describes the retained files, and the records include their original execution paths for provenance. This folder is ignored by Git and is independent of the application build and installer.
 
 Before public distribution, review the exact packaged components and datasets against `THIRD-PARTY-NOTICES.txt`, including G4EMLOW 8.8 and CLHEP, and complete the outstanding Stage 11 qualification checks.

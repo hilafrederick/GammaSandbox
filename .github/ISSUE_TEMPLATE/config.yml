@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: GammaSandbox Documentation
+    url: https://github.com/hilafrederick/GammaSandbox#readme
+    about: Read installation, verification, validation status, and limitations before opening an issue.

@@ -1,0 +1,9 @@
+PASS Po214: 475/11996 in-window decays (3.960%); exponential expectation 4.152%.
+PASS Po212: 1630/7671 in-window decays (21.249%); exponential expectation 20.984%.
+PASS Po212: 6938/7671 in-window decays (90.445%); exponential expectation 90.513%.
+PASS same-source timing effect: Po-212 accepted decays at 0.1/1 µs = 1630/6938.
+PASS prompt Co-60: 10/1000 µs raw spectra identical; 43 counts in 2490–2520 keV sum region (not a background-subtracted peak area).
+PASS internal alpha/recoil transport: local mean 5637.55 vs legacy 5636.99 keV; recorded recoil lineages deposit 91.86–92.69 keV.
+PASS 115 physical catalog roots under local timing; 10 delayed-isomer entries retain legacy compatibility, plus equilibrium & Sr-85 window checks.
+PASS all 6 isomers (In116m, Te123m, Kr81m, Tc99m, Ag110m, Pa234m): native decays, PrimaryNuclideHistories, FEPE, and fail-fast validation.
+PASS timing selection, historical migration, snapshots and continuation identity.

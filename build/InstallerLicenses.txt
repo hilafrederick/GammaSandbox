@@ -1,17 +1,28 @@
 GammaSandbox and bundled software
 
-This installer includes Geant4 and the G4EMLOW 8.8 physics dataset. The
-dataset's README limits its use to noncommercial purposes within Geant4.
-Get permission from the dataset's rights holders before using this build
-commercially with the bundled data. Geant4 and the other bundled components
-carry their own terms.
+This Windows package includes Geant4 11.4.3, CLHEP (dynamically linked as
+G4clhep.dll under LGPL v3 / GPL v3), the G4EMLOW 8.8 physics dataset, nuclear
+structure/decay datasets (G4ENSDFSTATE 3.0, PhotonEvaporation 6.1.2,
+RadioactiveDecay 6.1.2), and .NET/UI libraries (.NET 10, Avalonia, ScottPlot,
+SkiaSharp, HarfBuzzSharp, ANGLE, Inter font, and Microsoft Visual C++ runtime
+DLLs).
+
+IMPORTANT: The README in engine\data\G4EMLOW8.8\ limits G4EMLOW 8.8 use to
+noncommercial purposes within Geant4. Obtain permission from the dataset's
+rights holders before using this build commercially with the bundled data.
+Geant4, CLHEP, and the other bundled components carry their own terms.
 
 The MIT License covers GammaSandbox's own source code. You may use, copy,
-modify and redistribute that code, including commercially, if you keep its
+modify, and redistribute that code, including commercially, if you retain its
 copyright and license notices with copies or substantial portions. If you
 share a modified version, please describe your changes in its release notes
-or changelog. This request is voluntary.
+or changelog (voluntary request).
 
-After installation, see LICENSE for the GammaSandbox terms,
-THIRD-PARTY-NOTICES.txt for the Geant4 Software License and related notices,
-and engine\data\G4EMLOW8.8\README for the dataset notice.
+GammaSandbox is alpha research and educational software. Quoted uncertainties
+in the application and preprint reflect counting statistics only; application
+to specific instruments requires external benchmarking and experimental
+validation.
+
+After installation, see LICENSE for GammaSandbox's MIT terms,
+THIRD-PARTY-NOTICES.txt for Geant4, CLHEP, and bundled library notices, and
+engine\data\G4EMLOW8.8\README for the dataset restriction notice.

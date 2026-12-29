@@ -1,0 +1,24 @@
+name: Feature Request
+description: Suggest an enhancement, detector preset, source model, or educational workflow
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Briefly describe the capability you would like to see.
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Research or educational use case
+      description: Explain how this would help spectrometry training, simulation planning, or validation.
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: References or specifications (optional)
+      description: Link relevant detector datasheets, nuclear-data references, or benchmark papers.

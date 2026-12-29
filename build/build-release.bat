@@ -319,10 +319,12 @@ if exist "%ROOT_DIR%\README.md" (
     echo    * Bundling README.md...
     copy /Y "%ROOT_DIR%\README.md" "%STAGING_DIR%\" >nul
 )
-for %%f in (LICENSE THIRD-PARTY-NOTICES.txt) do (
-    echo    * Bundling %%f...
-    copy /Y "%ROOT_DIR%\%%f" "%STAGING_DIR%\" >nul
-    if errorlevel 1 exit /b 1
+for %%f in (LICENSE THIRD-PARTY-NOTICES.txt CITATION.cff RELEASE_NOTES.md CHANGELOG.md) do (
+    if exist "%ROOT_DIR%\%%f" (
+        echo    * Bundling %%f...
+        copy /Y "%ROOT_DIR%\%%f" "%STAGING_DIR%\" >nul
+        if errorlevel 1 exit /b 1
+    )
 )
 echo [SUCCESS] Staging layout successfully assembled.
 echo.

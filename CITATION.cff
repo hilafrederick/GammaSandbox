@@ -1,0 +1,83 @@
+cff-version: 1.2.0
+title: "GammaSandbox: A Geant4-based virtual laboratory for gamma-ray spectrometry"
+message: "If you use GammaSandbox in research, teaching, or published work, please cite this software and the accompanying Geant4 toolkit."
+type: software
+authors:
+  - given-names: Frederick C.
+    family-names: Hila
+    email: fchila@pnri.dost.gov.ph
+    orcid: "https://orcid.org/0000-0002-4877-2187"
+    affiliation: "Department of Science and Technology - Philippine Nuclear Research Institute (DOST-PNRI), Quezon City, Philippines"
+repository-code: "https://github.com/hilafrederick/GammaSandbox"
+url: "https://github.com/hilafrederick/GammaSandbox"
+license: MIT
+version: "1.0.0-alpha.9"
+date-released: "2026-12-30"
+commit: "88870f3ca9fe013f1ace328887510557ae8631e8"
+abstract: >-
+  GammaSandbox is a Geant4-based virtual laboratory for gamma-ray spectrometry,
+  coupling multithreaded Monte Carlo particle transport (Geant4 11.4.3) to an
+  interactive Avalonia desktop interface with a multichannel analyser (MCA),
+  2D vector schematic and 3D event visualization, configurable detector
+  response, peak-area analysis, and reproducible checkpointing. Developed and
+  tested primarily on Windows 11 x64. This alpha pre-release supports
+  education, simulation planning, and exploratory coincidence-summing and
+  efficiency-transfer calculations; application to specific instruments
+  requires external benchmarking and experimental validation.
+keywords:
+  - gamma-ray spectrometry
+  - Geant4
+  - Monte Carlo simulation
+  - true coincidence summing
+  - efficiency transfer
+  - virtual laboratory
+  - HPGe
+  - NaI(Tl)
+  - Avalonia
+  - education
+references:
+  - type: article
+    title: "Geant4-a simulation toolkit"
+    authors:
+      - family-names: Agostinelli
+        given-names: S.
+    journal: "Nuclear Instruments and Methods in Physics Research Section A"
+    volume: 506
+    start: 250
+    end: 303
+    year: 2003
+    doi: "10.1016/S0168-9002(03)01368-8"
+  - type: article
+    title: "Geant4 developments and applications"
+    authors:
+      - family-names: Allison
+        given-names: J.
+    journal: "IEEE Transactions on Nuclear Science"
+    volume: 53
+    issue: 1
+    start: 270
+    end: 278
+    year: 2006
+    doi: "10.1109/TNS.2006.869826"
+  - type: article
+    title: "Recent developments in Geant4"
+    authors:
+      - family-names: Allison
+        given-names: J.
+    journal: "Nuclear Instruments and Methods in Physics Research Section A"
+    volume: 835
+    start: 186
+    end: 225
+    year: 2016
+    doi: "10.1016/j.nima.2016.06.125"
+preferred-citation:
+  type: unpublished
+  title: "GammaSandbox: A Geant4-based virtual laboratory for gamma-ray spectrometry"
+  authors:
+    - given-names: Frederick C.
+      family-names: Hila
+      email: fchila@pnri.dost.gov.ph
+      orcid: "https://orcid.org/0000-0002-4877-2187"
+      affiliation: "Department of Science and Technology - Philippine Nuclear Research Institute (DOST-PNRI)"
+  year: 2026
+  notes: "Draft preprint (version 6) prepared for submission; update this entry with the preprint identifier or journal DOI upon publication."

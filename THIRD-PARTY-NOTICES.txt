@@ -1,10 +1,15 @@
 GammaSandbox third-party notices
 
-The MIT License in LICENSE covers GammaSandbox's own code. Bundled software
-and datasets are covered by the terms supplied by their respective authors.
+The MIT License in LICENSE covers GammaSandbox's own source code. Bundled
+third-party software, fonts, runtimes, and physics datasets are covered by
+the terms supplied by their respective copyright holders.
 
-Geant4
-------
+============================================================================
+Native Physics Engine & Datasets (engine\ and engine\data\)
+============================================================================
+
+Geant4 (11.4.3)
+---------------
 
 This product includes software developed by Members of the Geant4 Collaboration
 ( http://cern.ch/geant4 ).
@@ -12,28 +17,172 @@ This product includes software developed by Members of the Geant4 Collaboration
 Geant4 software and copyright holders:
 https://geant4.web.cern.ch/download/license
 
-Geant4 physics datasets
------------------------
+Geant4 physics datasets (engine\data\)
+--------------------------------------
 
-The Windows installer packages G4EMLOW 8.8 (a subset), G4ENSDFSTATE 3.0,
-PhotonEvaporation 6.1.2 and RadioactiveDecay 6.1.2 under engine\data. Each
-dataset includes its upstream README. The notice in
-engine\data\G4EMLOW8.8\README limits use to Geant4 and states that the data
-are for noncommercial use only.
+The Windows distributions package G4EMLOW 8.8 (a subset), G4ENSDFSTATE 3.0,
+PhotonEvaporation 6.1.2, and RadioactiveDecay 6.1.2 under engine\data\. Each
+dataset includes its upstream README file.
+
+IMPORTANT: The notice in engine\data\G4EMLOW8.8\README states:
+    "DATA ARE *NOT* FOR COMMERCIAL USE AND MUST BE USED WITHIN GEANT4"
+Obtain permission from the dataset rights holders before any commercial use
+with the bundled G4EMLOW 8.8 data.
 
 Dataset credits and citations:
 https://geant4.web.cern.ch/download/data_files_citations
 
-CLHEP
------
+G4ENSDFSTATE 3.0, PhotonEvaporation 6.1.2, and RadioactiveDecay 6.1.2 derive
+nuclear structure, level, and decay data from the Evaluated Nuclear Structure
+Data File (ENSDF). Please consult the README file inside each dataset folder
+for upstream format notes and references.
 
-G4clhep.dll is built from the CLHEP sources bundled with Geant4. The Geant4
-11.4.3 source distribution includes the GNU LGPL v3 and GPL v3 texts in
-source/externals/clhep/COPYING.LESSER and source/externals/clhep/COPYING.
+CLHEP (bundled as G4clhep.dll)
+------------------------------
+
+G4clhep.dll is built from the CLHEP sources bundled with Geant4 11.4.3 and is
+dynamically linked in engine\. The Geant4 11.4.3 source distribution includes
+the GNU Lesser General Public License v3 (LGPL-3.0) and GNU General Public
+License v3 (GPL-3.0) texts in source/externals/clhep/COPYING.LESSER and
+source/externals/clhep/COPYING:
 https://www.geant4.org/download/11.4.3.html
+https://proj-clhep.web.cern.ch/proj-clhep/
 
+Users may replace G4clhep.dll in engine\ with a compatible rebuilt version
+under the terms of the LGPL v3.
+
+PTL (bundled as G4ptl.dll)
+---------------------------
+
+Built from the Parallel Tasking Library (PTL) sources bundled with Geant4
+11.4.3. Licensed under the MIT License:
+Copyright (c) 2020 Jonathan R. Madsen.
+
+zlib (bundled as G4zlib.dll)
+----------------------------
+
+Built from the zlib sources bundled with Geant4 11.4.3 (zlib 1.2.11).
+Copyright (C) 1995-2012 Jean-loup Gailly and Mark Adler.
+Licensed under the zlib License (provided 'as-is', without express or implied
+warranty; see source/externals/zlib/README in the Geant4 11.4.3 distribution).
+
+Microsoft Visual C++ Runtime
+----------------------------
+
+The Windows distributions include MSVCP140.dll, VCRUNTIME140.dll, and
+VCRUNTIME140_1.dll staged from the Visual Studio 2026 x64 toolchain for
+executing the native Geant4 binaries, redistributed under Microsoft's Visual
+C++ Redistributable license terms. Windows API-set and system DLLs (such as
+KERNEL32.dll and bcrypt.dll) are supplied by Windows.
+
+============================================================================
+Desktop Application Runtime, UI, Plotting & Rendering Libraries
+============================================================================
+
+.NET 10 Runtime (self-contained Windows x64)
+--------------------------------------------
+
+Copyright (c) .NET Foundation and Contributors.
+Licensed under the MIT License:
+https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
+
+Avalonia UI (11.3.12)
+---------------------
+
+Packages: Avalonia, Avalonia.Controls.ColorPicker, Avalonia.Desktop,
+Avalonia.Themes.Fluent, Avalonia.Fonts.Inter, Avalonia.Skia, Avalonia.Win32,
+Avalonia.FreeDesktop, Avalonia.Native, Avalonia.X11, Avalonia.Remote.Protocol.
+Licensed under the MIT License:
+https://github.com/AvaloniaUI/Avalonia/blob/master/licence.md
+
+Inter Font (via Avalonia.Fonts.Inter 11.3.12)
+---------------------------------------------
+
+The Inter typeface is licensed under the SIL Open Font License, Version 1.1:
+https://github.com/rsms/inter/blob/master/LICENSE.txt
+
+ANGLE (via Avalonia.Angle.Windows.Natives 2.1.25547.20250602)
+-------------------------------------------------------------
+
+Licensed under the BSD 3-Clause License (copied from the package LICENSE file):
+
+// Copyright 2018 The ANGLE Project Authors.
+// All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+//
+//     Redistributions of source code must retain the above copyright
+//     notice, this list of conditions and the following disclaimer.
+//
+//     Redistributions in binary form must reproduce the above
+//     copyright notice, this list of conditions and the following
+//     disclaimer in the documentation and/or other materials provided
+//     with the distribution.
+//
+//     Neither the name of TransGaming Inc., Google Inc., 3DLabs Inc.
+//     Ltd., nor the names of their contributors may be used to endorse
+//     or promote products derived from this software without specific
+//     prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+// FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+// COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+// INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+// BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+// CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+// LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
+// ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+// POSSIBILITY OF SUCH DAMAGE.
+
+ScottPlot & ScottPlot.Avalonia (5.0.47)
+---------------------------------------
+
+Licensed under the MIT License:
+https://github.com/ScottPlot/ScottPlot/blob/main/LICENSE
+
+SkiaSharp (2.88.9) & Google Skia
+--------------------------------
+
+Copyright (c) 2015-2016 Xamarin, Inc.
+Copyright (c) 2017-2018 Microsoft Corporation.
+SkiaSharp is licensed under the MIT License:
+https://github.com/mono/SkiaSharp/blob/main/LICENSE.md
+
+Native Skia binaries incorporate third-party components (including Google Skia,
+ANGLE, HarfBuzz, FreeType, Expat, ICU, libpng, libjpeg-turbo, libwebp, and
+others) under their respective permissive licenses. See SkiaSharp's bundled
+THIRD-PARTY-NOTICES.txt:
+https://github.com/mono/SkiaSharp/blob/main/THIRD-PARTY-NOTICES.txt
+
+HarfBuzzSharp (8.3.1.1) & HarfBuzz
+----------------------------------
+
+Copyright (c) 2015-2016 Xamarin, Inc.
+Copyright (c) 2017-2018 Microsoft Corporation.
+HarfBuzzSharp is licensed under the MIT License. HarfBuzz is licensed under
+the Old MIT License:
+https://github.com/harfbuzz/harfbuzz/blob/main/COPYING
+
+MicroCom.Runtime (0.11.0)
+-------------------------
+
+Licensed under the MIT License:
+https://github.com/kekekeks/MicroCom
+
+Tmds.DBus.Protocol (0.21.3)
+---------------------------
+
+Licensed under the MIT License:
+https://github.com/tmds/Tmds.DBus
+
+============================================================================
 Geant4 Software License (full text)
------------------------------------
+============================================================================
 
 Geant4 Software License
 Version 1.0, 28 June 2006

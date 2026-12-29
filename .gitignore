@@ -85,6 +85,7 @@ test_spec.json
 roi_report_*.csv
 *.log
 /artifacts/phase2/
+/artifacts/release-evidence/
 
 # --------------------------------------------------------------------
 # OS-Specific Metadata
@@ -94,3 +95,9 @@ ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
 .DS_Store
+
+# --------------------------------------------------------------------
+# Python Bytecode (reproducibility & verification scripts)
+# --------------------------------------------------------------------
+__pycache__/
+*.pyc

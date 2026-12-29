@@ -1,0 +1,61 @@
+name: Bug Report
+description: Report a defect in GammaSandbox (physics, geometry, UI, rendering, or packaging)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please check **Worker Logs** before sharing logs so no private local paths or sensitive experiment details are posted publicly.
+  - type: input
+    id: version
+    attributes:
+      label: GammaSandbox version & package
+      placeholder: "e.g., 1.0.0-alpha.9 (Setup.exe / portable.zip / source build)"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS, CPU, and GPU
+      placeholder: "e.g., Windows 11 24H2 x64, Intel i7 / NVIDIA RTX 4070 Laptop"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Physics / Geant4 transport
+        - Detector / Source / Environment geometry
+        - MCA spectrum / ROI analysis / Export
+        - 3D Events & Geometry viewport
+        - 2D Schematic viewport
+        - Experiment Setup / Templates / Materials
+        - Installer / Portable package / Startup
+        - Documentation / Reproducibility scripts
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the observed behavior and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Experiment Setup and select...
+        2. Run ... histories with seed ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Worker Logs or Renderer Diagnostics (optional)
+      description: Use Help -> Diagnostics -> Renderer diagnostics... -> Copy diagnostics if rendering-related.
+      render: text
