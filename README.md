@@ -1,5 +1,10 @@
 # GammaSandbox — A Geant4-Based Virtual Laboratory for Gamma-Ray Spectrometry
 
+**Download for Windows 11 (x64) — `v1.0.0-alpha.9`:**
+- **[Download Windows Installer (`Setup.exe`, 117 MiB)](https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/GammaSandbox-v1.0.0-alpha.9-Setup.exe)** — recommended for most users (no .NET or Geant4 setup required)
+- **[Download Portable Archive (`portable.zip`, 134 MiB)](https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/GammaSandbox-v1.0.0-alpha.9-win-x64-portable.zip)** — unzip and run `GammaSandbox.exe`
+- [Release notes & SHA-256 checksums](https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-alpha.9) (`SHA256SUMS.txt`) · Alpha builds are unsigned, so Windows SmartScreen may show an "unknown publisher" prompt.
+
 **GammaSandbox** is an open-source desktop research and educational platform for gamma-ray spectrometry simulation, radiation detector modelling, and multichannel analyser (MCA) training. It couples a reactive **Avalonia 11.3.12 (.NET 10)** desktop interface and **ScottPlot 5** real-time charting with a headless, multithreaded **C++17 Geant4 11.4.3** Monte Carlo transport engine (`g4_worker_nai`).
 
 Developed by the **Department of Science and Technology — Philippine Nuclear Research Institute (DOST-PNRI)**, GammaSandbox targets:
