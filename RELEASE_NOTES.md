@@ -1,6 +1,7 @@
 # GammaSandbox 1.0.0-alpha.9 — Initial Public Alpha Pre-Release
 
-> **Windows 11 (x64) download:** **[GammaSandbox-v1.0.0-alpha.9-Setup.exe](https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/GammaSandbox-v1.0.0-alpha.9-Setup.exe)** (installer) or **[GammaSandbox-v1.0.0-alpha.9-win-x64-portable.zip](https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/GammaSandbox-v1.0.0-alpha.9-win-x64-portable.zip)** (portable). Both files and `SHA256SUMS.txt` are listed under **Assets** below; no separate .NET or Geant4 installation is required.
+> **Download for Windows 11 (x64)**
+> Click **[GammaSandbox-v1.0.0-alpha.9-Setup.exe](https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/GammaSandbox-v1.0.0-alpha.9-Setup.exe)** (or download the [portable `.zip`](https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/GammaSandbox-v1.0.0-alpha.9-win-x64-portable.zip) — also listed under **Assets** below). No separate .NET or Geant4 installation is required.
 
 **GammaSandbox** is an open-source, Geant4-based desktop virtual laboratory for gamma-ray spectrometry education, sourceless efficiency calibration planning, and true coincidence summing (TCS) studies.
 
