@@ -6,8 +6,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Chrome;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using Avalonia.Threading;
@@ -23,6 +26,8 @@ namespace GammaSandbox
     public partial class MainWindow : Window
     {
         private readonly MainViewModel _viewModel;
+        private TitleBar? _titleBar;
+        private CaptionButtons? _captionButtons;
         private int _spectrumRenderPending;
         private bool _isBottomPaneMinimized;
         private GridLength _savedBottomRowHeight = new GridLength(2, GridUnitType.Star);
@@ -169,6 +174,7 @@ namespace GammaSandbox
         public MainWindow()
         {
             InitializeComponent();
+            WireTitleBar();
             WindowSettingsService.Manage(this);
             _viewModel = new MainViewModel();
             DataContext = _viewModel;
@@ -188,6 +194,7 @@ namespace GammaSandbox
 
             Loaded += (_, _) =>
             {
+                UpdateWindowChrome();
                 _viewModel.StartEngineWarmup();
                 Dispatcher.UIThread.Post(() =>
                 {
@@ -225,6 +232,117 @@ namespace GammaSandbox
             PlotControl.AddHandler(InputElement.PointerReleasedEvent, OnPlotPointerReleased, RoutingStrategies.Tunnel);
 
             ConfigureInitialPlot();
+        }
+
+        private void WireTitleBar()
+        {
+            PropertyChanged += (_, e) =>
+            {
+                if (e.Property == IsExtendedIntoWindowDecorationsProperty ||
+                    e.Property == WindowDecorationMarginProperty ||
+                    e.Property == OffScreenMarginProperty ||
+                    e.Property == WindowStateProperty)
+                {
+                    UpdateWindowChrome();
+                }
+            };
+            TopBar.PointerPressed += OnTopBarPointerPressed;
+        }
+
+        protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
+        {
+            base.OnApplyTemplate(e);
+            _titleBar = this.GetVisualDescendants().OfType<TitleBar>().FirstOrDefault();
+            AttachCaptionButtons(OperatingSystem.IsMacOS() ? null : this.GetVisualDescendants().OfType<CaptionButtons>().FirstOrDefault());
+            UpdateWindowChrome();
+        }
+
+        private void AttachCaptionButtons(CaptionButtons? buttons)
+        {
+            if (ReferenceEquals(_captionButtons, buttons)) return;
+            if (_captionButtons is not null) _captionButtons.SizeChanged -= OnCaptionButtonsSizeChanged;
+            _captionButtons = buttons;
+            if (_captionButtons is not null) _captionButtons.SizeChanged += OnCaptionButtonsSizeChanged;
+        }
+
+        private void OnCaptionButtonsSizeChanged(object? sender, SizeChangedEventArgs e)
+        {
+            if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) < 0.5) return;
+            UpdateWindowChrome();
+        }
+
+        private void UpdateWindowChrome()
+        {
+            bool extended = IsExtendedIntoWindowDecorations;
+            if (extended && _titleBar is null)
+                _titleBar = this.GetVisualDescendants().OfType<TitleBar>().FirstOrDefault();
+            if (extended && _captionButtons is null && !OperatingSystem.IsMacOS())
+                AttachCaptionButtons(this.GetVisualDescendants().OfType<CaptionButtons>().FirstOrDefault());
+            var offScreen = extended ? OffScreenMargin : default;
+            RootLayout.Margin = offScreen;
+            if (_titleBar is not null)
+                _titleBar.Margin = new Thickness(offScreen.Left, offScreen.Top, offScreen.Right, 0);
+            if (extended && OperatingSystem.IsMacOS())
+            {
+                LeftCaptionSpacer.Width = Math.Max(72, WindowDecorationMargin.Left);
+                CaptionSpacer.Width = 0;
+            }
+            else if (extended)
+            {
+                AlignCaptionButtons(45);
+                double measured = _captionButtons?.Bounds.Width ?? 0;
+                LeftCaptionSpacer.Width = 0;
+                CaptionSpacer.Width = measured > 1 ? measured : (OperatingSystem.IsWindows() ? 138 : 0);
+            }
+            else
+            {
+                LeftCaptionSpacer.Width = 0;
+                CaptionSpacer.Width = 0;
+            }
+        }
+
+        private void AlignCaptionButtons(double height)
+        {
+            if (_captionButtons is not { } buttons) return;
+            buttons.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top;
+            buttons.MinHeight = height;
+            buttons.MaxHeight = height;
+            buttons.Height = height;
+            foreach (var child in buttons.GetVisualDescendants())
+            {
+                if (child is StackPanel panel)
+                {
+                    panel.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
+                    panel.Height = double.NaN;
+                }
+                else if (child is Button button)
+                {
+                    button.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
+                    button.Height = height;
+                    button.MinHeight = height;
+                    button.MaxHeight = height;
+                    button.VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center;
+                }
+            }
+        }
+
+        private void OnTopBarPointerPressed(object? sender, PointerPressedEventArgs e)
+        {
+            if (!IsExtendedIntoWindowDecorations || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+                return;
+            for (var current = e.Source as Visual; current is not null && !ReferenceEquals(current, TopBar); current = current.GetVisualParent())
+            {
+                if (current is Menu or MenuItem or Button or ComboBox or ComboBoxItem or TextBox or CheckBox or ToggleButton or ScrollBar)
+                    return;
+            }
+            if (e.ClickCount == 2)
+            {
+                if (CanResize)
+                    WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+                e.Handled = true;
+                return;
+            }
+            BeginMoveDrag(e);
         }
 
         private void EnsurePlottableAxes(IPlottable? plottable)

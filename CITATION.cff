@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 title: "GammaSandbox: A Geant4-based virtual laboratory for gamma-ray spectrometry"
-message: "If you use GammaSandbox in research, teaching, or published work, please cite this software and the accompanying Geant4 toolkit."
+message: "Please cite GammaSandbox version 1.0.0-alpha.9 (manuscript code revision 88870f3; release tag commit eded19c) and the Geant4 toolkit in research, teaching, or published work."
 type: software
 authors:
   - given-names: Frederick C.
@@ -9,7 +9,7 @@ authors:
     orcid: "https://orcid.org/0000-0002-4877-2187"
     affiliation: "Department of Science and Technology - Philippine Nuclear Research Institute (DOST-PNRI), Quezon City, Philippines"
 repository-code: "https://github.com/hilafrederick/GammaSandbox"
-url: "https://github.com/hilafrederick/GammaSandbox"
+url: "https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-alpha.9"
 license: MIT
 version: "1.0.0-alpha.9"
 date-released: "2026-12-30"
@@ -23,7 +23,12 @@ abstract: >-
   tested primarily on Windows 11 x64. This alpha pre-release supports
   education, simulation planning, and exploratory coincidence-summing and
   efficiency-transfer calculations; application to specific instruments
-  requires external benchmarking and experimental validation.
+  requires external benchmarking and experimental validation. Simulation
+  uncertainties reflect counting statistics only. The public release tag
+  v1.0.0-alpha.9 points to eded19cbc0c3bdc8afc9062ced3d79f557a6ab01;
+  the application and native engine source match the manuscript code revision
+  recorded in commit above. MIT applies to the project code; bundled software
+  and physics datasets retain their separate license terms.
 keywords:
   - gamma-ray spectrometry
   - Geant4
@@ -80,4 +85,4 @@ preferred-citation:
       orcid: "https://orcid.org/0000-0002-4877-2187"
       affiliation: "Department of Science and Technology - Philippine Nuclear Research Institute (DOST-PNRI)"
   year: 2026
-  notes: "Draft preprint (version 6) prepared for submission; update this entry with the preprint identifier or journal DOI upon publication."
+  notes: "Draft preprint (version 6) prepared for submission; manuscript code revision 88870f3, public release tag v1.0.0-alpha.9 at eded19c. The archived production data were generated with alpha.5 (816e316); source-diff and selected byte-for-byte checks support invariance under alpha.9, not a full rerun. Update with the preprint identifier or journal DOI upon publication."

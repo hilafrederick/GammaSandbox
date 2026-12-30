@@ -8,7 +8,7 @@
     <ApplicationIcon>Assets\gammasandbox_logo.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <SatelliteResourceLanguages>en-US</SatelliteResourceLanguages>
-    <Version>1.0.0-alpha.9</Version>
+    <Version>1.0.0-beta.1</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -39,7 +39,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\**" Exclude="Assets\gammasandbox_logo.png" />
+    <AvaloniaResource Include="Assets\**" />
     <EmbeddedResource Include="data\measurement-starters\*.gsx.json"
                       LogicalName="GammaSandbox.MeasurementStarters.%(Filename)%(Extension)" />
     <None Update="data\radionuclides.json">

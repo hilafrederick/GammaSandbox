@@ -15,6 +15,9 @@
         Width="1400" Height="880"
         MinWidth="1200" MinHeight="700"
         KeyDown="OnWindowKeyDown"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="PreferSystemChrome"
+        ExtendClientAreaTitleBarHeightHint="46"
         WindowStartupLocation="CenterScreen">
 
     <Window.Styles>
@@ -228,6 +231,12 @@
             <Setter Property="Background" Value="{DynamicResource TableRowSelectedBackground}"/>
         </Style>
 
+        <Style Selector="TitleBar">
+            <Setter Property="Height" Value="46"/>
+        </Style>
+        <Style Selector="Menu#MainMenuBar">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
         <!-- Compact ComboBox Styling: Prevents template clipping at Height="28" -->
         <Style Selector="ComboBox">
             <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -237,36 +246,48 @@
         </Style>
     </Window.Styles>
 
-    <!-- Clean DockPanel Root Layout: Menu on Top, 100% Client Width Central Workspace -->
-    <DockPanel Margin="0" Background="{DynamicResource AppWindowBackground}">
-        <!-- Top Menu Bar: Full Desktop Application Menu -->
-        <Border DockPanel.Dock="Top" Background="{DynamicResource MenuBarBackground}" BorderBrush="{DynamicResource MenuBarBorderBrush}" BorderThickness="0,0,0,1" Padding="8,2">
-            <Menu x:Name="MainMenuBar">
-                <MenuItem x:Name="FileMenu" Header="_File">
-                    <MenuItem x:Name="SetupMenuItem"/>
-                    <Separator/>
-                    <MenuItem x:Name="LoadSetupTemplateMenuItem"/>
-                    <MenuItem x:Name="SaveSetupTemplateMenuItem"/>
-                    <MenuItem x:Name="TemplatesMenuItem"/>
-                    <Separator/>
-                    <MenuItem x:Name="FileExportMenu" Header="Export results"/>
-                    <Separator/>
-                    <MenuItem Header="E_xit" Click="OnExitClicked" InputGesture="Alt+F4"/>
-                </MenuItem>
-                <MenuItem x:Name="SourceMenu" Header="_Source" IsEnabled="{Binding CanEditParameters}"/>
-                <MenuItem x:Name="DetectorMenu" Header="_Detector" IsEnabled="{Binding CanEditParameters}"/>
-                <MenuItem x:Name="EnvironmentMenu" Header="_Environment" IsEnabled="{Binding CanEditParameters}">
-                    <MenuItem x:Name="EnvironmentSettingsMenuItem"/>
-                    <Separator/>
-                    <MenuItem x:Name="EnvironmentPresetsMenuItem" Header="_Enclosure" IsEnabled="{Binding CanEditParameters}"/>
-                    <MenuItem x:Name="EnvironmentAccessoriesMenuItem" Header="_Accessory" IsEnabled="{Binding CanEditParameters}"/>
-                    <MenuItem x:Name="ApertureMenuItem" IsVisible="{Binding IsAttenuationPlateSelected}"/>
-                </MenuItem>
-                <MenuItem x:Name="AcquisitionMenu" Header="_Acquisition"/>
-                <MenuItem x:Name="PhysicsMenu" Header="_Physics"/>
-                <MenuItem x:Name="ViewMenu" Header="_View"/>
-                <MenuItem x:Name="HelpMenu" Header="_Help"/>
-            </Menu>
+    <!-- Clean DockPanel Root Layout: Unified Title & Menu Bar on Top, 100% Client Width Central Workspace -->
+    <DockPanel x:Name="RootLayout" Margin="0" Background="{DynamicResource AppWindowBackground}">
+        <!-- Unified Title & Application Menu Bar -->
+        <Border x:Name="TopBar" DockPanel.Dock="Top" Height="46" Background="{DynamicResource AppTitleBarBackground}" BorderBrush="{DynamicResource MenuBarBorderBrush}" BorderThickness="0,0,0,1" Padding="14,0,0,0">
+            <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
+                <Border x:Name="LeftCaptionSpacer" Width="0" IsHitTestVisible="False"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                    <Image x:Name="TitleBarLogo" Source="/Assets/gammasandbox_logo.png" Width="32" Height="32"
+                           Stretch="Uniform" VerticalAlignment="Center"
+                           RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                    <TextBlock Text="GammaSandbox" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+                    <Border Background="{DynamicResource AppDividerBrush}" Width="1" Height="20" Margin="7,0,4,0"/>
+                </StackPanel>
+                <Menu x:Name="MainMenuBar" Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0">
+                    <MenuItem x:Name="FileMenu" Header="_File">
+                        <MenuItem x:Name="SetupMenuItem"/>
+                        <Separator/>
+                        <MenuItem x:Name="LoadSetupTemplateMenuItem"/>
+                        <MenuItem x:Name="SaveSetupTemplateMenuItem"/>
+                        <MenuItem x:Name="TemplatesMenuItem"/>
+                        <Separator/>
+                        <MenuItem x:Name="FileExportMenu" Header="Export results"/>
+                        <Separator/>
+                        <MenuItem Header="E_xit" Click="OnExitClicked" InputGesture="Alt+F4"/>
+                    </MenuItem>
+                    <MenuItem x:Name="SourceMenu" Header="_Source" IsEnabled="{Binding CanEditParameters}"/>
+                    <MenuItem x:Name="DetectorMenu" Header="_Detector" IsEnabled="{Binding CanEditParameters}"/>
+                    <MenuItem x:Name="EnvironmentMenu" Header="_Environment" IsEnabled="{Binding CanEditParameters}">
+                        <MenuItem x:Name="EnvironmentSettingsMenuItem"/>
+                        <Separator/>
+                        <MenuItem x:Name="EnvironmentPresetsMenuItem" Header="_Enclosure" IsEnabled="{Binding CanEditParameters}"/>
+                        <MenuItem x:Name="EnvironmentAccessoriesMenuItem" Header="_Accessory" IsEnabled="{Binding CanEditParameters}"/>
+                        <MenuItem x:Name="ApertureMenuItem" IsVisible="{Binding IsAttenuationPlateSelected}"/>
+                    </MenuItem>
+                    <MenuItem x:Name="AcquisitionMenu" Header="_Acquisition"/>
+                    <MenuItem x:Name="PhysicsMenu" Header="_Physics"/>
+                    <MenuItem x:Name="ViewMenu" Header="_View"/>
+                    <MenuItem x:Name="HelpMenu" Header="_Help"/>
+                </Menu>
+                <Border Grid.Column="3" Background="Transparent"/>
+                <Border x:Name="CaptionSpacer" Grid.Column="4" Width="0" IsHitTestVisible="False"/>
+            </Grid>
         </Border>
 
         <Border DockPanel.Dock="Bottom" Padding="12,4" Background="{DynamicResource StatusBarBackground}"

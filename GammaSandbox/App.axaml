@@ -10,7 +10,8 @@
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="AppWindowBackground">#FFFFFF</SolidColorBrush>
                     <SolidColorBrush x:Key="AppDialogBackground">#F1F5F9</SolidColorBrush>
-                    <SolidColorBrush x:Key="MenuBarBackground">#F8FAFC</SolidColorBrush>
+                    <SolidColorBrush x:Key="MenuBarBackground">#FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppTitleBarBackground">#F8FAFC</SolidColorBrush>
                     <SolidColorBrush x:Key="MenuBarBorderBrush">#E2E8F0</SolidColorBrush>
                     <SolidColorBrush x:Key="StatusBarBackground">#F1F5F9</SolidColorBrush>
                     <SolidColorBrush x:Key="StatusBarBorderBrush">#CBD5E1</SolidColorBrush>
@@ -73,8 +74,9 @@
                 <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="AppWindowBackground">#0F172A</SolidColorBrush>
                     <SolidColorBrush x:Key="AppDialogBackground">#0B1120</SolidColorBrush>
-                    <SolidColorBrush x:Key="MenuBarBackground">#0B1120</SolidColorBrush>
-                    <SolidColorBrush x:Key="MenuBarBorderBrush">#1E293B</SolidColorBrush>
+                    <SolidColorBrush x:Key="MenuBarBackground">#162032</SolidColorBrush>
+                    <SolidColorBrush x:Key="AppTitleBarBackground">#162032</SolidColorBrush>
+                    <SolidColorBrush x:Key="MenuBarBorderBrush">#263449</SolidColorBrush>
                     <SolidColorBrush x:Key="StatusBarBackground">#0B1120</SolidColorBrush>
                     <SolidColorBrush x:Key="StatusBarBorderBrush">#1E293B</SolidColorBrush>
                     <SolidColorBrush x:Key="SectionCardBackground">#162032</SolidColorBrush>
