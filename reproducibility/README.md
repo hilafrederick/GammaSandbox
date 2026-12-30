@@ -4,11 +4,11 @@ This directory archives the simulation outputs, analysis scripts, plotting scrip
 
 > **Frederick C. Hila**, *"GammaSandbox: A Geant4-based virtual laboratory for gamma-ray spectrometry"*, Department of Science and Technology — Philippine Nuclear Research Institute (DOST-PNRI), 2026.
 
-Reference software build: **GammaSandbox `1.0.0-alpha.9`** (revision `88870f3ca9fe013f1ace328887510557ae8631e8`, Windows x64, Geant4 `11.4.3` MT, Standard EM Option 4, 0.1 mm range cuts, 16 threads).
+Reference software build: **GammaSandbox `1.0.0-beta.1`** (revision `377c6d9e41c63c98f30d67958901218e0bc3b0b1`, Windows x64, Geant4 `11.4.3` MT, Standard EM Option 4, 0.1 mm range cuts, 16 threads).
 
-> **Provenance note:** As detailed in [README.txt](README.txt), the 22 archived production CSVs were originally generated with `1.0.0-alpha.5` (`816e316`); invariance under `1.0.0-alpha.9` (`88870f3`) was verified by inspecting the full diff between `816e316` and `88870f3` (no changes to transport physics, detector construction, stepping, scoring, broadening, ROI, or preset definitions) and by byte-for-byte SHA-256 spot-checks of `nai100_single.csv`, `nai100_single_roi.csv`, `ge100_single.csv`, `ge100_single_roi.csv`, `nai-3x3.json`, and `hpge-bulletized.json`. All data are **simulated** and quoted uncertainties reflect **counting statistics only**.
+> **Provenance note:** As detailed in [README.txt](README.txt), the 22 archived production CSVs were originally generated with `1.0.0-alpha.5` (`816e316`) and were subsequently re-executed in full (all 22 runs, 16 threads, Windows 11 x64) on `1.0.0-beta.1` (`377c6d9`; managed code unchanged at rerun checkout `36976c0`, native worker source unchanged since `5ec47e0`), matching the archived outputs byte-for-byte by SHA-256 across all **48/48 files** (22 spectra CSVs, 22 ROI CSVs, and 4 detector preset JSONs). All data are **simulated** and quoted uncertainties reflect **counting statistics only**.
 
-The public [release tag](https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-alpha.9) points to `eded19c` and preserves the manuscript application/native engine source. The version-pinned ancillary snapshots below are retained as originally archived. The historical mention of three additional custom detector starters refers to legacy entries removed in `fa40ea8`; the alpha.9 shipped catalog contains 20 built-in presets and supports custom editing.
+The public [release tag](https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-beta.1) points to `377c6d9` and preserves the manuscript application/native engine source. The version-pinned ancillary snapshots below are retained unchanged from `88870f3` (`radionuclides.json`, `docs/detector-presets.md`, and `docs/physics-settings.md` are identical in `1.0.0-beta.1`). The historical mention of three additional custom detector starters refers to legacy entries removed in `fa40ea8`; the shipped catalog contains 20 built-in presets and supports custom editing.
 
 ## Contents
 
@@ -21,7 +21,7 @@ The public [release tag](https://github.com/hilafrederick/GammaSandbox/releases/
 | `<run>.csv`, `<run>_roi.csv` | 22 production spectra (10^6 histories each) and matching ROI integration bounds/results (`nai100`, `nai10`, `nai1`, `well`, `ge100`, `ge10`, `ge1` with `_decay`/`_single`; `air`, `water`, `silica15`, `silica20` with 7-line and `_mono` 661.66 keV controls). |
 | `nai-3x3.json`, `nai-well-3x3.json`, `hpge-bulletized.json`, `hpge-large-coaxial.json` | Serialized detector preset definitions used in the 22 production runs. |
 | `angular.txt`, `timing.txt` | Summary outputs from the $^{60}\mathrm{Co}$ cascade angular-correlation and $^{212}\mathrm{Po}$/$^{60}\mathrm{Co}$ decay-time gating checks. |
-| `supplementary/` | Version-pinned snapshots for `1.0.0-alpha.9` (`88870f3`): `radionuclides.csv` (127 entries: 125 nuclides/isomers + 2 equilibrium series presets), `detector-presets.md`, `physics-settings.md`, and `README.txt`. |
+| `supplementary/` | Version-pinned snapshots (originally exported at `88870f3`; unchanged in `1.0.0-beta.1` / `377c6d9`): `radionuclides.csv` (127 entries: 125 nuclides/isomers + 2 equilibrium series presets), `detector-presets.md`, `physics-settings.md`, and `README.txt`. |
 
 ## Quick Verification (No Geant4 Required)
 

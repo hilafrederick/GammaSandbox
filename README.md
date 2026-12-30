@@ -61,12 +61,11 @@ Stored raw spectra can be re-broadened without repeating transport. For radioact
 
 [Manuscript reproducibility materials](reproducibility/README.md) include 22 simulated production spectra and ROI tables (10⁶ histories per run; 14 Co-60 TCS and 8 Marinelli matrix-transfer runs), detector JSONs, analysis and plotting scripts, the transport driver, verification summaries and version-pinned catalog snapshots. These are archived **in the repository**, not the portable application package.
 
-The archived production runs were originally generated with `1.0.0-alpha.5` (`816e316`); the code diff and byte-for-byte spot-checks support invariance for `1.0.0-alpha.9`. Not all 22 runs were re-executed. See the [original provenance note](reproducibility/README.txt).
+All 22 archived production runs and four detector preset JSONs were re-executed on `1.0.0-beta.1` (`377c6d9`, 16 threads, Windows 11 x64) and matched the archived outputs byte-for-byte across all 48/48 files (SHA-256). See the [provenance note](reproducibility/README.txt).
 
-- **Manuscript code revision:** [`88870f3`](https://github.com/hilafrederick/GammaSandbox/commit/88870f3ca9fe013f1ace328887510557ae8631e8)
-- **Manuscript reference release:** [`v1.0.0-alpha.9`](https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-alpha.9), commit [`eded19c`](https://github.com/hilafrederick/GammaSandbox/commit/eded19cbc0c3bdc8afc9062ced3d79f557a6ab01). Application and native engine source match the manuscript code revision.
+- **Manuscript reference release:** [`v1.0.0-beta.1`](https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-beta.1), commit [`377c6d9`](https://github.com/hilafrederick/GammaSandbox/commit/377c6d9e41c63c98f30d67958901218e0bc3b0b1).
 
-Please cite F. C. Hila, *GammaSandbox: A Geant4-based virtual laboratory for gamma-ray spectrometry*, version 1.0.0-alpha.9, DOST-PNRI, 2026 (draft preprint in preparation), and the Geant4 toolkit ([2003](https://doi.org/10.1016/S0168-9002(03)01368-8), [2006](https://doi.org/10.1109/TNS.2006.869826), [2016](https://doi.org/10.1016/j.nima.2016.06.125)). See [CITATION.cff](CITATION.cff) or GitHub's **Cite this repository**.
+Please cite F. C. Hila, *GammaSandbox: A Geant4-based virtual laboratory for gamma-ray spectrometry*, version 1.0.0-beta.1, DOST-PNRI, 2026 (draft preprint in preparation), and the Geant4 toolkit ([2003](https://doi.org/10.1016/S0168-9002(03)01368-8), [2006](https://doi.org/10.1109/TNS.2006.869826), [2016](https://doi.org/10.1016/j.nima.2016.06.125)). See [CITATION.cff](CITATION.cff) or GitHub's **Cite this repository**.
 
 ## Documentation & Support
 

@@ -35,7 +35,7 @@ See the [public README](https://github.com/hilafrederick/GammaSandbox#quick-star
 
 - Unified the title and menu bar with a larger GammaSandbox logo and wordmark.
 - The installer preserves user-created files and backs up customized shipped catalogs and examples before upgrades or removal. Backups are stored under `%ProgramData%\GammaSandbox\catalog-backups`.
-- The manuscript reference build and the archived production data remain pinned to their original revisions.
+- All 22 manuscript production runs and four detector preset JSONs were re-executed on `v1.0.0-beta.1` (`377c6d9`) and verified byte-for-byte across all 48/48 files (SHA-256).
 
 ## Included capabilities
 
@@ -50,9 +50,8 @@ See the [public README](https://github.com/hilafrederick/GammaSandbox#quick-star
 
 Frederick C. Hila, *GammaSandbox: A Geant4-based virtual laboratory for gamma-ray spectrometry*, DOST-PNRI, 2026 (draft preprint in preparation).
 
-- Manuscript application/native engine code: [`88870f3ca9fe013f1ace328887510557ae8631e8`](https://github.com/hilafrederick/GammaSandbox/commit/88870f3ca9fe013f1ace328887510557ae8631e8).
-- Manuscript reference release [`v1.0.0-alpha.9`](https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-alpha.9): [`eded19c`](https://github.com/hilafrederick/GammaSandbox/commit/eded19cbc0c3bdc8afc9062ced3d79f557a6ab01), with unchanged application/native engine source.
-- The [repository reproducibility archive](https://github.com/hilafrederick/GammaSandbox/tree/v1.0.0-alpha.9/reproducibility) contains the 22 production spectra and ROI tables (10⁶ histories each), detector definitions, Python analysis and plotting scripts, transport driver, verification summaries and catalog snapshots. The production CSVs were generated under `alpha.5` (`816e316`); source-diff inspection and byte-for-byte spot-checks support invariance for `alpha.9`. Not all runs were re-executed. See [provenance](https://github.com/hilafrederick/GammaSandbox/blob/v1.0.0-alpha.9/reproducibility/README.md).
+- Manuscript reference release [`v1.0.0-beta.1`](https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-beta.1): [`377c6d9e41c63c98f30d67958901218e0bc3b0b1`](https://github.com/hilafrederick/GammaSandbox/commit/377c6d9e41c63c98f30d67958901218e0bc3b0b1).
+- The [repository reproducibility archive](https://github.com/hilafrederick/GammaSandbox/tree/main/reproducibility) contains the 22 production spectra and ROI tables (10⁶ histories each), detector definitions, Python analysis and plotting scripts, transport driver, verification summaries and catalog snapshots. All 22 runs and four detector preset JSONs were re-executed on `1.0.0-beta.1` (`377c6d9`, 16 threads, Windows 11 x64), reproducing the archive byte-for-byte (48/48 SHA-256 matches). See [provenance](https://github.com/hilafrederick/GammaSandbox/blob/main/reproducibility/README.md).
 - Cite GammaSandbox and Geant4 using [CITATION.cff](https://github.com/hilafrederick/GammaSandbox/blob/main/CITATION.cff).
 
 ## Validation status & known limitations
@@ -61,15 +60,15 @@ Frederick C. Hila, *GammaSandbox: A Geant4-based virtual laboratory for gamma-ra
 - **External validation pending:** Code-to-code benchmarking (FLUKA, EGSnrc, P-TReCK-TCS, ICRM TCS benchmark) and detector-specific experimental validation have not been completed. Do not assume absolute laboratory calibration accuracy.
 - **Counting statistics only:** Uncertainties omit window-choice/continuum bias, nuclear data, material composition/density and detector geometry tolerances.
 - **Response model:** Empirical Gaussian broadening omits charge trapping, light-collection non-uniformity, incomplete charge-collection tails, electronic shaping, dead time, random pile-up and ambient background. Some detector parameters are representative or lack recorded calibration sources.
-- **Preserved geometry finding:** Sampled overlap checking reports `ContactPin_Phys` overlapping `DeadLayer_Phys` by approximately 141 µm at the rounded tip in the protected `hpge-bulletized` preset, retained unchanged for baseline parity. See the [verification report](https://github.com/hilafrederick/GammaSandbox/blob/v1.0.0-alpha.9/docs/phase2-verification.md).
+- **Preserved geometry finding:** Sampled overlap checking reports `ContactPin_Phys` overlapping `DeadLayer_Phys` by approximately 141 µm at the rounded tip in the protected `hpge-bulletized` preset, retained unchanged for baseline parity. See the [verification report](https://github.com/hilafrederick/GammaSandbox/blob/v1.0.0-beta.1/docs/phase2-verification.md).
 - **Platform and qualification:** Windows 11 x64 packages only. Linux/macOS end-to-end testing, clean-machine install/upgrade/uninstall, native-resolution display timing and independent release review are pending. Cross-platform bitwise reproducibility is not guaranteed.
 - **Checkpoints:** Session-only in-memory state; exported spectra cannot resume an interrupted run after restarting the app.
 
 ## Licensing & third-party notices
 
-- GammaSandbox project code: [MIT License](https://github.com/hilafrederick/GammaSandbox/blob/v1.0.0-alpha.9/LICENSE).
+- GammaSandbox project code: [MIT License](https://github.com/hilafrederick/GammaSandbox/blob/v1.0.0-beta.1/LICENSE).
 - Bundled **G4EMLOW 8.8** physics data carries an upstream notice (`engine\data\G4EMLOW8.8\README`): *"DATA ARE \*NOT\* FOR COMMERCIAL USE AND MUST BE USED WITHIN GEANT4."* Obtain permission from the rights holders before commercial use with the bundled data.
-- Geant4 11.4.3 (Geant4 Software License v1.0), CLHEP (`G4clhep.dll`, LGPL v3 / GPL v3), and other bundled software and datasets retain their respective terms. See [THIRD-PARTY-NOTICES.txt](https://github.com/hilafrederick/GammaSandbox/blob/v1.0.0-alpha.9/THIRD-PARTY-NOTICES.txt) for complete notices.
+- Geant4 11.4.3 (Geant4 Software License v1.0), CLHEP (`G4clhep.dll`, LGPL v3 / GPL v3), and other bundled software and datasets retain their respective terms. See [THIRD-PARTY-NOTICES.txt](https://github.com/hilafrederick/GammaSandbox/blob/v1.0.0-beta.1/THIRD-PARTY-NOTICES.txt) for complete notices.
 
 > This product includes software developed by Members of the Geant4 Collaboration ([http://cern.ch/geant4](http://cern.ch/geant4)).
 

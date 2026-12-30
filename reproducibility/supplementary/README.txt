@@ -1,10 +1,12 @@
-Supplementary Catalog Snapshots | GammaSandbox 1.0.0-alpha.9 (revision 88870f3)
+Supplementary Catalog Snapshots | GammaSandbox 1.0.0-beta.1 (revision 377c6d9)
 
 Scope
 This subfolder provides version-pinned reference snapshots of the built-in
 radionuclide, detector-preset, and electromagnetic physics libraries in
-GammaSandbox 1.0.0-alpha.9 (git commit 88870f3). These catalogs document the
-software's preset library and may evolve across future releases.
+GammaSandbox 1.0.0-beta.1 (git commit 377c6d9; originally exported at 88870f3,
+with radionuclides.json, docs/detector-presets.md, and docs/physics-settings.md
+unchanged through 377c6d9). These catalogs document the software's preset
+library and may evolve across future releases.
 
 Files
 - radionuclides.csv

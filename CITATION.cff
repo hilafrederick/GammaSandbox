@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 title: "GammaSandbox: A Geant4-based virtual laboratory for gamma-ray spectrometry"
-message: "Please cite GammaSandbox version 1.0.0-alpha.9 (manuscript code revision 88870f3; release tag commit eded19c) and the Geant4 toolkit in research, teaching, or published work."
+message: "Please cite GammaSandbox version 1.0.0-beta.1 (revision 377c6d9) and the Geant4 toolkit in research, teaching, or published work."
 type: software
 authors:
   - given-names: Frederick C.
@@ -9,26 +9,25 @@ authors:
     orcid: "https://orcid.org/0000-0002-4877-2187"
     affiliation: "Department of Science and Technology - Philippine Nuclear Research Institute (DOST-PNRI), Quezon City, Philippines"
 repository-code: "https://github.com/hilafrederick/GammaSandbox"
-url: "https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-alpha.9"
+url: "https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-beta.1"
 license: MIT
-version: "1.0.0-alpha.9"
+version: "1.0.0-beta.1"
 date-released: "2026-12-30"
-commit: "88870f3ca9fe013f1ace328887510557ae8631e8"
+commit: "377c6d9e41c63c98f30d67958901218e0bc3b0b1"
 abstract: >-
   GammaSandbox is a Geant4-based virtual laboratory for gamma-ray spectrometry,
   coupling multithreaded Monte Carlo particle transport (Geant4 11.4.3) to an
   interactive Avalonia desktop interface with a multichannel analyser (MCA),
   2D vector schematic and 3D event visualization, configurable detector
   response, peak-area analysis, and reproducible checkpointing. Developed and
-  tested primarily on Windows 11 x64. This alpha pre-release supports
-  education, simulation planning, and exploratory coincidence-summing and
+  tested primarily on Windows 11 x64. This public beta supports education,
+  simulation planning, and exploratory coincidence-summing and
   efficiency-transfer calculations; application to specific instruments
   requires external benchmarking and experimental validation. Simulation
   uncertainties reflect counting statistics only. The public release tag
-  v1.0.0-alpha.9 points to eded19cbc0c3bdc8afc9062ced3d79f557a6ab01;
-  the application and native engine source match the manuscript code revision
-  recorded in commit above. MIT applies to the project code; bundled software
-  and physics datasets retain their separate license terms.
+  v1.0.0-beta.1 points to 377c6d9e41c63c98f30d67958901218e0bc3b0b1. MIT
+  applies to the project code; bundled software and physics datasets retain
+  their separate license terms.
 keywords:
   - gamma-ray spectrometry
   - Geant4
@@ -85,4 +84,4 @@ preferred-citation:
       orcid: "https://orcid.org/0000-0002-4877-2187"
       affiliation: "Department of Science and Technology - Philippine Nuclear Research Institute (DOST-PNRI)"
   year: 2026
-  notes: "Draft preprint (version 6) prepared for submission; manuscript code revision 88870f3, public release tag v1.0.0-alpha.9 at eded19c. The archived production data were generated with alpha.5 (816e316); source-diff and selected byte-for-byte checks support invariance under alpha.9, not a full rerun. Update with the preprint identifier or journal DOI upon publication."
+  notes: "Draft preprint prepared for submission; reference release v1.0.0-beta.1 (commit 377c6d9). All 22 production runs and four detector preset JSONs were re-executed on 1.0.0-beta.1 and matched the archived outputs byte-for-byte across all 48 files (SHA-256). Update with the preprint identifier or journal DOI upon publication."

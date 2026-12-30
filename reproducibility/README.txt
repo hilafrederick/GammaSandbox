@@ -3,14 +3,13 @@ GammaSandbox | Numerical data for the spectrometry calculations
 Scope
 The archive contains 22 production runs, each with 1,000,000 histories.
 All energies are in keV. The reference application version for the paper is
-1.0.0-alpha.9 at revision 88870f3 (Windows x64, 16 threads, Geant4 11.4.3).
+1.0.0-beta.1 at revision 377c6d9 (Windows x64, 16 threads, Geant4 11.4.3).
 The archived CSVs were originally generated with 1.0.0-alpha.5 at revision
-816e316 (all 22 runs were not re-executed on 1.0.0-alpha.9); invariance under
-1.0.0-alpha.9 (88870f3) was verified by inspecting the full code diff between
-816e316 and 88870f3 (no changes to transport physics, detector construction,
-stepping, scoring, broadening, ROI, or preset definitions) and by byte-for-byte
-SHA-256 spot-checks of nai100_single.csv, nai100_single_roi.csv,
-ge100_single.csv, ge100_single_roi.csv, nai-3x3.json, and hpge-bulletized.json.
+816e316 and were subsequently re-executed in full (all 22 runs, 16 threads,
+Windows 11 x64) on 1.0.0-beta.1 (revision 377c6d9; managed code unchanged at
+rerun checkout 36976c0 and native worker source unchanged since 5ec47e0).
+Every generated file matched the archive byte-for-byte by SHA-256 (48/48
+files: 22 spectra CSVs, 22 ROI CSVs, and 4 detector preset JSONs).
 All files are simulated data. The event display in the paper illustrates a
 separately recorded history.
 
@@ -73,8 +72,9 @@ separate software benchmarks and are outside the scope of the driver.
 
 Supplementary catalogs (supplementary/)
 The supplementary/ subfolder contains version-pinned reference snapshots of the
-GammaSandbox 1.0.0-alpha.9 (88870f3) preset library (which may evolve across
-releases): radionuclides.csv (all 127 entries from radionuclides.json, clearly
+GammaSandbox 1.0.0-beta.1 (377c6d9) preset library (originally exported at
+88870f3; radionuclides.json, detector-presets.md, and physics-settings.md are
+unchanged through 377c6d9 and may evolve across future releases): radionuclides.csv (all 127 entries from radionuclides.json, clearly
 distinguishing the 125 nuclides/isomers from the 2 equilibrium series presets),
 sanitized copies of detector-presets.md and physics-settings.md, and a local
 README.txt describing each file.
