@@ -67,11 +67,10 @@
     :root {
       color-scheme: light dark;
       --scroll-offset: 78px;
-      --bg: #f6f8fc;
+      --bg: #f9fafc;
       --surface: #ffffff;
-      --surface-soft: #f0f4fa;
-      --grid: rgba(15, 23, 42, 0.045);
-      --border: #d9e2ef;
+      --surface-soft: #f0f3f8;
+      --border: #dce3ed;
       --text: #0f172a;
       --text-2: #334155;
       --muted: #5b6b82;
@@ -80,14 +79,14 @@
       --accent-soft: #e7f0ff;
       --on-accent: #ffffff;
       --teal: #0f766e;
-      --shot-matte: #e8eef5;
+      --shot-matte: #edf1f6;
       --warn-bg: #fff8e6;
       --warn-border: #eab308;
       --warn-text: #713f12;
       --code-bg: #0f172a;
       --code-text: #e2e8f0;
-      --shadow: 0 12px 34px rgba(15, 23, 42, 0.08);
-      --radius: 14px;
+      --shadow: 0 20px 48px rgba(15, 23, 42, 0.08);
+      --radius: 16px;
     }
 
     @media (prefers-color-scheme: dark) {
@@ -95,7 +94,6 @@
         --bg: #0b1220;
         --surface: #111a2c;
         --surface-soft: #162238;
-        --grid: rgba(148, 163, 184, 0.06);
         --border: #26344e;
         --text: #f1f5f9;
         --text-2: #cbd5e1;
@@ -111,7 +109,7 @@
         --warn-text: #fde68a;
         --code-bg: #070c16;
         --code-text: #e2e8f0;
-        --shadow: 0 16px 40px rgba(0, 0, 0, 0.38);
+        --shadow: 0 20px 48px rgba(0, 0, 0, 0.26);
       }
     }
 
@@ -125,11 +123,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       color: var(--text);
       background-color: var(--bg);
-      background-image:
-        linear-gradient(to right, var(--grid) 1px, transparent 1px),
-        linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
-      background-size: 32px 32px;
-      line-height: 1.6;
+      line-height: 1.65;
       -webkit-font-smoothing: antialiased;
     }
 
@@ -142,7 +136,7 @@
     code { overflow-wrap: anywhere; }
 
     .container {
-      width: min(1140px, calc(100% - 2rem));
+      width: min(1160px, calc(100% - 3rem));
       margin: 0 auto;
     }
 
@@ -160,7 +154,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 1rem;
-      min-height: 62px;
+      min-height: 65px;
     }
     .brand {
       display: inline-flex;
@@ -175,7 +169,7 @@
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 1.15rem;
+      gap: 1.5rem;
       flex-wrap: wrap;
       font-size: 0.92rem;
       font-weight: 500;
@@ -186,56 +180,59 @@
     /* Hero */
     .hero {
       margin: 0;
-      padding: 2.25rem 0 0;
-      text-align: center;
+      padding: 3.75rem 0 0;
+    }
+    .hero-intro {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+      align-items: end;
+      gap: clamp(2rem, 5vw, 4.5rem);
     }
     .pill {
       display: inline-flex;
       align-items: center;
       gap: 0.5rem;
-      padding: 0.34rem 0.85rem;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-      color: var(--accent);
+      color: var(--text-2);
       font-size: 0.84rem;
       font-weight: 600;
-      margin-bottom: 0.9rem;
+      margin-bottom: 1rem;
     }
     .pill-dot {
       width: 7px;
       height: 7px;
       border-radius: 50%;
       background: var(--teal);
+      flex-shrink: 0;
     }
     h1 {
-      margin: 0 auto 0.85rem;
-      max-width: 29ch;
-      font-size: clamp(2rem, 4vw, 3.15rem);
-      line-height: 1.12;
-      letter-spacing: -0.025em;
+      margin: 0 0 1.1rem;
+      max-width: 20ch;
+      font-size: clamp(2.5rem, 4.25vw, 3.65rem);
+      line-height: 1.08;
+      letter-spacing: -0.04em;
       text-wrap: balance;
     }
+    .keep-together { white-space: nowrap; }
     .subtitle {
-      margin: 0 auto 1.35rem;
-      max-width: 78ch;
-      font-size: clamp(1.02rem, 1.5vw, 1.18rem);
+      margin: 0;
+      max-width: 60ch;
+      font-size: clamp(1.04rem, 1.5vw, 1.15rem);
       color: var(--text-2);
-      line-height: 1.5;
+      line-height: 1.6;
     }
     .cta-row {
       display: flex;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 0.75rem;
-      margin-bottom: 0.8rem;
+      flex-direction: column;
+      gap: 0.65rem;
+      margin-bottom: 1rem;
     }
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 0.55rem;
-      padding: 0.85rem 1.45rem;
+      min-height: 48px;
+      padding: 0.75rem 1.25rem;
       border-radius: 10px;
       font-weight: 600;
       font-size: 0.98rem;
@@ -248,7 +245,7 @@
     .btn-primary {
       background: var(--accent);
       color: var(--on-accent);
-      box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 28%, transparent);
+      box-shadow: 0 2px 4px rgba(15, 23, 42, 0.08);
     }
     .btn-primary:hover { background: var(--accent-hover); }
     .btn-secondary {
@@ -269,38 +266,38 @@
     }
     .btn-label svg { flex-shrink: 0; }
     .download-meta {
-      font-size: 0.86rem;
+      font-size: 0.88rem;
       color: var(--muted);
-      line-height: 1.5;
-      max-width: 101ch;
-      margin: 0 auto;
+      line-height: 1.55;
     }
     .download-meta p { margin: 0; }
     .download-meta p + p { margin-top: 0.25rem; }
     .download-meta a { color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; }
     .download-meta a:hover { color: var(--accent); }
     .download-resources {
-      margin: 0 0 1rem;
-      font-size: 0.88rem;
-      color: var(--text-2);
+      display: flex;
+      gap: 0.5rem 1.2rem;
+      flex-wrap: wrap;
+      margin: 1.25rem 0 0;
+      font-size: 0.92rem;
     }
     .download-resources a { text-decoration: underline; text-underline-offset: 2px; }
 
     /* Screenshot Showcase */
     .showcase {
-      margin: 1.5rem auto 0;
+      margin: 2rem 0 0;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 18px;
       box-shadow: var(--shadow);
       overflow: hidden;
     }
     .tabs {
       display: flex;
       gap: 0.35rem;
-      padding: 0.5rem 0.75rem;
+      padding: 0.65rem 0.8rem;
       border-bottom: 1px solid var(--border);
-      background: var(--surface-soft);
+      background: var(--surface);
     }
     .tab-btn {
       appearance: none;
@@ -325,7 +322,7 @@
     .shot-panel[hidden] { display: none; }
     .shot-panel:focus-visible { outline-offset: -3px; }
     .shot-frame {
-      padding: 0.5rem;
+      padding: 0.75rem;
       background: var(--shot-matte);
     }
     .shot-panel img {
@@ -337,102 +334,185 @@
       border-radius: 5px;
     }
     .shot-caption {
-      padding: 0.85rem 1.2rem;
-      font-size: 0.88rem;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+      padding: 1rem 1.25rem;
+      font-size: 0.9rem;
       color: var(--muted);
       border-top: 1px solid var(--border);
       text-align: left;
     }
+    .shot-caption p { margin: 0; max-width: 90ch; }
     .shot-caption a {
-      display: inline-block;
-      margin-top: 0.3rem;
+      flex-shrink: 0;
+      white-space: nowrap;
       text-decoration: underline;
       text-underline-offset: 2px;
     }
 
     /* Sections */
-    section { margin: 3.25rem 0 0; }
+    section { margin: clamp(3.5rem, 6vw, 5.75rem) 0 0; }
     .section-head {
-      margin-bottom: 1.5rem;
+      margin-bottom: 1.65rem;
     }
     .section-head h2 {
-      margin: 0 0 0.35rem;
-      font-size: clamp(1.45rem, 2.5vw, 1.9rem);
-      letter-spacing: -0.02em;
+      margin: 0 0 0.45rem;
+      font-size: clamp(1.65rem, 2.8vw, 2.2rem);
+      letter-spacing: -0.035em;
+      line-height: 1.2;
     }
     .section-head p {
       margin: 0;
       color: var(--muted);
       max-width: 72ch;
+      font-size: 1.02rem;
     }
 
     /* Steps */
     .steps {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 1rem;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.75rem;
     }
     .step {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 1.25rem 1.3rem;
+      display: grid;
+      grid-template-columns: 36px minmax(0, 1fr);
+      align-items: start;
+      gap: 0.85rem;
+      padding: 1.25rem 0 0;
+      border-top: 1px solid var(--border);
     }
     .step-num {
       display: inline-grid;
       place-items: center;
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
       background: var(--accent-soft);
       color: var(--accent);
       font-weight: 700;
       font-size: 0.88rem;
-      margin-bottom: 0.65rem;
     }
-    .step h3 { margin: 0 0 0.35rem; font-size: 1.02rem; }
-    .step p { margin: 0; font-size: 0.92rem; color: var(--text-2); }
+    .step h3 { margin: 0 0 0.4rem; font-size: 1.08rem; line-height: 1.35; }
+    .step p { margin: 0; color: var(--text-2); }
 
     /* Capabilities Grid */
     .grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 1rem;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.7rem 2.25rem;
     }
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 1.25rem 1.3rem;
+      padding: clamp(1.25rem, 2.5vw, 1.75rem);
+    }
+    .grid .card {
+      background: transparent;
+      border: 0;
+      border-top: 1px solid var(--border);
+      border-radius: 0;
+      padding: 1.25rem 0 0.75rem;
     }
     .card h3 {
-      margin: 0 0 0.45rem;
-      font-size: 1.02rem;
+      margin: 0 0 0.55rem;
+      font-size: 1.13rem;
+      line-height: 1.4;
     }
     .card p {
       margin: 0;
-      font-size: 0.92rem;
       color: var(--text-2);
     }
+    .card p + p { margin-top: 0.85rem; }
+
+    /* Expandable technical information */
+    .detail-panel {
+      margin-top: 1.5rem;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+    }
+    .detail-panel summary, .inline-detail summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      min-height: 48px;
+      padding: 0.8rem 1.15rem;
+      color: var(--text);
+      font-weight: 600;
+      list-style: none;
+      cursor: pointer;
+    }
+    summary::-webkit-details-marker { display: none; }
+    .detail-panel summary::after, .inline-detail summary::after {
+      content: "";
+      flex: 0 0 0.5rem;
+      width: 0.5rem;
+      height: 0.5rem;
+      margin-right: 0.2rem;
+      border-right: 2px solid currentColor;
+      border-bottom: 2px solid currentColor;
+      transform: rotate(45deg);
+    }
+    details[open] > summary::after { transform: rotate(225deg); }
+    .detail-panel summary:hover, .inline-detail summary:hover { color: var(--accent); }
+    .detail-panel[open] > summary { border-bottom: 1px solid var(--border); }
+    .detail-content {
+      padding: 1.25rem 1.15rem;
+      color: var(--text-2);
+    }
+    .detail-content > :first-child { margin-top: 0; }
+    .detail-content > :last-child { margin-bottom: 0; }
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.5rem 2rem;
+      margin-top: 1.5rem;
+    }
+    .spec-grid h3 {
+      margin: 0 0 0.4rem;
+      font-size: 1rem;
+      color: var(--text);
+    }
+    .spec-grid p { margin: 0; }
+    .inline-detail {
+      margin-top: 1.25rem;
+      border-top: 1px solid var(--border);
+    }
+    .inline-detail summary { padding: 0.75rem 0 0; }
+    .inline-detail[open] > summary { margin-bottom: 0.75rem; }
 
     /* Notice / Validation */
     .two-col {
       display: grid;
-      grid-template-columns: 1.15fr 0.85fr;
-      gap: 1rem;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.25rem;
+      align-items: start;
     }
     .notice-box {
       background: var(--warn-bg);
       border: 1px solid var(--warn-border);
       border-radius: var(--radius);
-      padding: 1.15rem 1.3rem;
-      font-size: 0.92rem;
-      color: var(--warn-text);
+      padding: clamp(1.25rem, 2.5vw, 1.75rem);
+      color: var(--text-2);
     }
-    .notice-box h3 { margin: 0 0 0.4rem; font-size: 1rem; }
-    .notice-box p { margin: 0 0 0.6rem; }
+    .notice-box h3 { margin: 0 0 0.55rem; font-size: 1.13rem; color: var(--warn-text); }
+    .notice-box strong { color: var(--warn-text); }
+    .notice-box p { margin: 0 0 0.85rem; }
     .notice-box p:last-child { margin-bottom: 0; }
     .notice-box a { text-decoration: underline; text-underline-offset: 2px; }
+    .notice-box .inline-detail { border-color: var(--warn-border); }
+    .notice-box blockquote {
+      margin: 0 0 0.85rem;
+      padding-left: 0.9rem;
+      border-left: 3px solid var(--warn-border);
+      color: var(--warn-text);
+      font-weight: 600;
+    }
     .notice-box code {
       background: rgba(0, 0, 0, 0.08);
       padding: 0.08rem 0.32rem;
@@ -440,8 +520,8 @@
       font-size: 0.85em;
     }
 
-    .list-tight { margin: 0.5rem 0 0; padding-left: 1.2rem; color: var(--text-2); font-size: 0.92rem; }
-    .list-tight li { margin-bottom: 0.42rem; }
+    .list-tight { margin: 0; padding-left: 1.2rem; color: var(--text-2); }
+    .list-tight li + li { margin-top: 0.9rem; }
 
     /* Citation */
     .cite-box {
@@ -453,22 +533,22 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 0.82rem;
       line-height: 1.5;
-      margin: 0.75rem 0;
+      margin: 0;
       white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
     .copy-row {
       display: flex;
       align-items: center;
-      gap: 0.6rem;
+      gap: 0.75rem;
       flex-wrap: wrap;
       font-size: 0.88rem;
     }
     .copy-btn {
       display: inline-flex;
       align-items: center;
-      min-height: 40px;
-      padding: 0.5rem 0.85rem;
+      min-height: 44px;
+      padding: 0.55rem 1rem;
       font-family: inherit;
       font-size: 0.85rem;
       border-radius: 8px;
@@ -485,35 +565,71 @@
     /* Download band */
     .download-strip {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 1rem;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.25rem;
     }
     .dl-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 1.35rem;
+      padding: clamp(1.25rem, 2.5vw, 1.75rem);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 0.9rem;
+      gap: 1.35rem;
     }
-    .dl-card h3 { margin: 0 0 0.25rem; font-size: 1.08rem; }
-    .dl-card p { margin: 0; color: var(--text-2); font-size: 0.92rem; }
+    .dl-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.35rem 0.75rem; align-items: baseline; }
+    .dl-card h3 { margin: 0; font-size: 1.2rem; line-height: 1.4; }
+    .dl-size { font-size: 0.9rem; color: var(--muted); white-space: nowrap; }
+    .dl-card p { margin: 0.65rem 0 0; color: var(--text-2); }
+    .dl-card .btn { width: 100%; }
+    .download-note {
+      margin: 1rem 0 1.25rem;
+      padding: 0.9rem 1.1rem;
+      border-left: 3px solid var(--warn-border);
+      border-radius: 0 8px 8px 0;
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      font-size: 0.92rem;
+    }
+    .download-note a { text-decoration: underline; text-underline-offset: 2px; }
     .hash {
       display: block;
       margin-top: 0.5rem;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 0.74rem;
+      font-size: 0.84rem;
       color: var(--muted);
       word-break: break-all;
     }
+    .resource-links {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0 2rem;
+    }
+    .resource-links a {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      border-bottom: 1px solid var(--border);
+      padding: 0.9rem 0;
+      font-weight: 600;
+    }
+    .resource-links a::after {
+      content: "";
+      flex: 0 0 0.45rem;
+      width: 0.45rem;
+      height: 0.45rem;
+      border-top: 2px solid currentColor;
+      border-right: 2px solid currentColor;
+      transform: rotate(45deg);
+    }
 
     footer {
-      margin-top: 4rem;
+      margin-top: clamp(4rem, 7vw, 6rem);
       border-top: 1px solid var(--border);
       background: var(--surface);
-      padding: 2rem 0 2.4rem;
+      padding: 2.5rem 0 3rem;
       font-size: 0.88rem;
       color: var(--muted);
     }
@@ -530,21 +646,33 @@
       align-items: center;
     }
     .footer-note {
-      margin: 1rem 0 0;
-      padding-top: 1rem;
+      margin: 1.5rem 0 0;
+      padding-top: 1.25rem;
       border-top: 1px solid var(--border);
       font-size: 0.82rem;
     }
+    .footer-note p { margin: 0; max-width: 102ch; }
+    .footer-note p + p { margin-top: 0.55rem; }
 
+    @media (max-width: 980px) {
+      .hero { padding-top: 2.75rem; }
+      .hero-intro { grid-template-columns: 1fr; gap: 1.5rem; }
+      h1 { max-width: 24ch; }
+      .cta-row { flex-direction: row; flex-wrap: wrap; }
+      .download-meta { max-width: 72ch; }
+    }
     @media (max-width: 880px) {
-      .steps, .two-col, .download-strip { grid-template-columns: 1fr; }
+      .two-col { grid-template-columns: 1fr; }
       .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .hero { padding-top: 1.75rem; }
       .nav-links { gap: 0.75rem; font-size: 0.86rem; }
+      .shot-caption { flex-direction: column; gap: 0.5rem; }
+      .steps { gap: 1.25rem; }
+      .step { grid-template-columns: 1fr; gap: 0.6rem; }
     }
 
     @media (max-width: 640px) {
       :root { --scroll-offset: 108px; }
+      .container { width: calc(100% - 2rem); }
       .nav {
         flex-direction: column;
         align-items: flex-start;
@@ -557,20 +685,20 @@
         gap: 0.15rem 0.5rem;
       }
       .nav-links a { padding: 0.45rem 0; }
-      .hero { padding-top: 1.25rem; }
-      .pill { margin-bottom: 0.7rem; }
-      h1 { font-size: clamp(1.8rem, 8vw, 2.1rem); }
-      .subtitle { font-size: 1rem; margin-bottom: 1rem; }
+      .hero { padding-top: 1.75rem; }
+      .hero-intro { gap: 1.15rem; }
+      .pill { margin-bottom: 0.7rem; line-height: 1.5; }
+      h1 { font-size: clamp(2rem, 8.8vw, 2.5rem); margin-bottom: 0.9rem; }
+      .subtitle { font-size: 1.02rem; }
       .cta-row {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
-        max-width: 400px;
-        margin: 0 auto 0.75rem;
+        margin: 0 0 0.8rem;
         gap: 0.5rem;
       }
       .cta-row .btn { padding: 0.6rem 0.8rem; min-height: 44px; }
-      .cta-row .btn-primary { flex-direction: column; gap: 0.05rem; }
-      .showcase { margin-top: 1rem; }
+      .cta-row .btn-primary { flex-wrap: wrap; gap: 0.25rem 0.5rem; }
+      .showcase { margin-top: 1.4rem; }
       .tabs {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -579,10 +707,12 @@
       }
       .tab-btn { padding: 0.35rem 0.25rem; font-size: 0.83rem; min-height: 44px; }
       .shot-frame { padding: 0.3rem; }
-      .shot-caption { padding: 0.75rem; }
-      section { margin-top: 2.5rem; }
-      .grid { grid-template-columns: 1fr; }
-      .dl-card .btn { width: 100%; }
+      .shot-caption { padding: 0.9rem; }
+      section { margin-top: 3.5rem; }
+      .steps, .grid, .spec-grid, .resource-links, .download-strip { grid-template-columns: 1fr; }
+      .step { grid-template-columns: 36px minmax(0, 1fr); gap: 0.85rem; }
+      .grid { gap: 0.25rem; }
+      .section-head { margin-bottom: 1.25rem; }
       .copy-btn { min-height: 44px; }
     }
 
@@ -613,31 +743,33 @@
   <main id="top">
     <div class="container">
       <section class="hero">
-        <div class="pill"><span class="pill-dot"></span>Alpha Pre-Release &middot; v1.0.0-alpha.9 &middot; Windows 11 x64</div>
-        <h1>A Geant4-based virtual laboratory for gamma-ray spectrometry</h1>
-        <p class="subtitle">
-          Interactive desktop Monte Carlo simulation coupling multithreaded <strong>Geant4 11.4.3</strong> transport
-          to a live multichannel analyzer (MCA), 2D vector schematic, 3D event visualization, configurable detector response,
-          and reproducible peak-area analysis—built at DOST-PNRI for education and calibration research.
-        </p>
-
-        <div class="cta-row">
-          <a class="btn btn-primary" href="https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/GammaSandbox-v1.0.0-alpha.9-Setup.exe">
-            <span class="btn-label">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              Download Windows 11 Installer
-            </span>
-            <span class="btn-meta">(Setup.exe &middot; 117 MiB)</span>
-          </a>
-          <a class="btn btn-secondary" href="https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/GammaSandbox-v1.0.0-alpha.9-win-x64-portable.zip">
-            Portable ZIP <span class="btn-meta">(134 MiB)</span>
-          </a>
-        </div>
-
-        <div class="download-meta">
-          <p>Alpha binaries are unsigned; Windows SmartScreen may display an &ldquo;unknown publisher&rdquo; prompt.
-            Verify <a href="https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/SHA256SUMS.txt">SHA-256 checksums</a> before running.</p>
-          <p>Simulated efficiencies are exploratory; uncertainties reflect counting statistics only and external validation is pending.</p>
+        <div class="hero-intro">
+          <div>
+            <div class="pill"><span class="pill-dot"></span>Alpha pre-release &middot; v1.0.0-alpha.9 &middot; Windows 11 x64</div>
+            <h1>A virtual laboratory for <span class="keep-together">gamma-ray</span> spectrometry</h1>
+            <p class="subtitle">
+              Explore detector response, spectra and radiation transport with <strong>Geant4 11.4.3</strong>.
+              Developed at DOST-PNRI for education and calibration research.
+            </p>
+          </div>
+          <div class="hero-actions">
+            <div class="cta-row">
+              <a class="btn btn-primary" href="https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/GammaSandbox-v1.0.0-alpha.9-Setup.exe">
+                <span class="btn-label">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  Download Windows 11 Installer
+                </span>
+                <span class="btn-meta">117 MiB</span>
+              </a>
+              <a class="btn btn-secondary" href="https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/GammaSandbox-v1.0.0-alpha.9-win-x64-portable.zip">
+                Portable ZIP <span class="btn-meta">134 MiB</span>
+              </a>
+            </div>
+            <div class="download-meta">
+              <p>Unsigned alpha binaries. <a href="https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/SHA256SUMS.txt">Verify checksums</a> before running.</p>
+              <p><a href="#validation">External validation pending</a>. Simulated efficiencies are exploratory, with counting-statistics uncertainties only.</p>
+            </div>
+          </div>
         </div>
 
         <div class="showcase" aria-label="GammaSandbox interface screenshots">
@@ -651,7 +783,7 @@
               <img src="assets/screenshot-3d.webp" alt="GammaSandbox 3D Events and Geometry workspace showing Co-60 gamma tracks inside a Pb/Sn/Cu graded shield castle around a coaxial HPGe detector" width="1600" height="956">
             </div>
             <div class="shot-caption">
-              <strong>3D Events &amp; Geometry:</strong> OpenGL ES 3 / ANGLE viewport (with automatic software 3D fallback) displaying particle tracks and energy-scaled interaction markers through a translucent Pb/Sn/Cu graded shield around coaxial HPGe.
+              <p><strong>3D Events &amp; Geometry:</strong> OpenGL ES 3 / ANGLE viewport (with automatic software 3D fallback) displaying particle tracks and energy-scaled interaction markers through a translucent Pb/Sn/Cu graded shield around coaxial HPGe.</p>
               <a href="assets/screenshot-3d.webp" target="_blank" rel="noopener" aria-label="View full-size 3D Events and Geometry screenshot (opens in a new tab)">View full-size screenshot</a>
             </div>
           </div>
@@ -660,7 +792,7 @@
               <img src="assets/screenshot-mca.webp" alt="GammaSandbox MCA Spectrum workspace showing logarithmic Co-60 pulse-height spectrum with 1173.2, 1332.5, and 2505.7 keV sum peaks and ROI table" width="1600" height="955" loading="lazy">
             </div>
             <div class="shot-caption">
-              <strong>MCA Spectrum &amp; ROIs:</strong> Logarithmic <sup>60</sup>Co HPGe spectrum (500,000 histories) with expected-line markers, shaded ROI windows, the 2505.7 keV true-coincidence sum peak, counting uncertainties, and <em>FEPE / Unavailable</em> classifications.
+              <p><strong>MCA Spectrum &amp; ROIs:</strong> Logarithmic <sup>60</sup>Co HPGe spectrum (500,000 histories) with expected-line markers, shaded ROI windows, the 2505.7 keV true-coincidence sum peak, counting uncertainties, and <em>FEPE / Unavailable</em> classifications.</p>
               <a href="assets/screenshot-mca.webp" target="_blank" rel="noopener" aria-label="View full-size MCA Spectrum and ROIs screenshot (opens in a new tab)">View full-size screenshot</a>
             </div>
           </div>
@@ -669,7 +801,7 @@
               <img src="assets/screenshot-2d.webp" alt="GammaSandbox 2D Schematic workspace showing axial cross-section with dashed Geant4 mesh contours and Parts inspector" width="1600" height="956" loading="lazy">
             </div>
             <div class="shot-caption">
-              <strong>2D Vector Schematic:</strong> Axial cross-section drawn from exact solid dimensions with dashed Geant4 mesh verification contours and a clickable <em>Parts</em> inspector displaying material, thickness, and coordinates.
+              <p><strong>2D Vector Schematic:</strong> Axial cross-section drawn from exact solid dimensions with dashed Geant4 mesh verification contours and a clickable <em>Parts</em> inspector displaying material, thickness, and coordinates.</p>
               <a href="assets/screenshot-2d.webp" target="_blank" rel="noopener" aria-label="View full-size 2D Vector Schematic screenshot (opens in a new tab)">View full-size screenshot</a>
             </div>
           </div>
@@ -684,18 +816,24 @@
         <div class="steps">
           <div class="step">
             <div class="step-num">1</div>
-            <h3>Install or Extract</h3>
-            <p>Run <code>GammaSandbox-v1.0.0-alpha.9-Setup.exe</code> on Windows 11 (x64), or unzip the portable package to any writable folder and launch <code>GammaSandbox.exe</code>.</p>
+            <div>
+              <h3>Install or Extract</h3>
+              <p>Use the Windows 11 installer, or extract the portable ZIP to a writable folder and launch <code>GammaSandbox.exe</code>.</p>
+            </div>
           </div>
           <div class="step">
             <div class="step-num">2</div>
-            <h3>Configure Experiment</h3>
-            <p>Press <strong>Ctrl+,</strong> to open <em>Experiment Setup</em>. Choose a detector preset (e.g., NaI(Tl)), a source (e.g., Cs-137), and the experiment settings. Select <strong>Save</strong>.</p>
+            <div>
+              <h3>Configure Experiment</h3>
+              <p>Open <em>Experiment Setup</em> (<strong>Ctrl+,</strong>). Choose a detector, such as NaI(Tl), a source, such as Cs-137, and settings. Select <strong>Save</strong>.</p>
+            </div>
           </div>
           <div class="step">
             <div class="step-num">3</div>
-            <h3>Run, Inspect &amp; Export</h3>
-            <p>Choose the number of histories and press <strong>F5</strong> on <em>MCA Spectrum</em> to acquire (or <strong>F6</strong> for continuous playback). Inspect the spectrum, trace events in <strong>3D Events &amp; Geometry</strong>, or export results.</p>
+            <div>
+              <h3>Run, Inspect &amp; Export</h3>
+              <p>Choose histories in <em>MCA Spectrum</em>. Press <strong>F5</strong> to acquire or <strong>F6</strong> for continuous playback. Inspect spectra, trace 3D events or export results.</p>
+            </div>
           </div>
         </div>
       </section>
@@ -703,53 +841,85 @@
       <section id="features">
         <div class="section-head">
           <h2>Key Capabilities</h2>
-          <p>Built on a headless C++17 Geant4 11.4.3 MT worker linked via JSON IPC and reproducible PRNG checkpoints to an Avalonia 11.3.12 (.NET 10) desktop interface.</p>
+          <p>Configure experiments, simulate radiation transport and analyze detector spectra in one workspace.</p>
         </div>
         <div class="grid">
           <div class="card">
             <h3>Sources &amp; Sample Geometries</h3>
-            <p>125 radionuclides/isomers plus 2 equilibrium series presets (127 catalog entries), multi-nuclide mixtures with decay-during-acquisition kinetics, discrete gamma lines, and continuous photon histograms in disc, vial/tube, or Marinelli beaker containers.</p>
+            <p>127 catalog entries, radionuclide mixtures, photon spectra, and disc, vial or Marinelli samples.</p>
           </div>
           <div class="card">
             <h3>20 Built-in Detector Presets</h3>
-            <p>Customizable configurations covering NaI(Tl), CsI, LaBr<sub>3</sub>, CeBr<sub>3</sub>, BGO, SrI<sub>2</sub>, GAGG, PVT, NaI(Tl)/HPGe well counters, coaxial &amp; broad-energy HPGe, and planar CZT/CdTe with explicit dead layers, windows, reflectors, and housings.</p>
+            <p>Customizable HPGe, scintillator, well-counter and planar semiconductor detector models.</p>
           </div>
           <div class="card">
             <h3>Shielding &amp; Environments</h3>
-            <p>Bare air or vacuum, cylindrical Pb/Sn/Cu graded shield castle (100/1.5/1 mm), stacked 50 mm Pb brick cave, counting room with Al bench, attenuation plate, X-ray filter, backscatter block, and custom 3D objects/materials.</p>
+            <p>Model graded shields, counting rooms, attenuation setups and custom materials.</p>
           </div>
           <div class="card">
             <h3>Configurable Geant4 Physics</h3>
-            <p>Six EM constructors (Options 1–4, Livermore, Penelope), independent &gamma;/e<sup>&minus;</sup>/e<sup>+</sup> range cuts (default 0.1 mm), fluorescence, Auger, Rayleigh, bremsstrahlung, and &gamma;&ndash;&gamma; angular correlation toggles, plus configurable coincidence window.</p>
+            <p>Choose electromagnetic constructors, range cuts, angular correlations and coincidence windows.</p>
           </div>
           <div class="card">
             <h3>MCA Spectrum &amp; ROIs</h3>
-            <p>64–32,768 channels, raw vs. broadened overlays, instant Gaussian re-broadening (sampled or convolved), linear/log display, expected-line markers, automatic/manual ROIs, net area, CPS, FWHM, efficiency &plusmn; &sigma;<sub>stat</sub>, and <em>FEPE / Apparent / Unavailable</em> labels.</p>
+            <p>Inspect energy spectra, define peak windows, and calculate areas, resolution and efficiency.</p>
           </div>
           <div class="card">
             <h3>Reproducibility &amp; Models</h3>
-            <p>Session-only CLHEP PRNG checkpointing across pauses and 3D event tracing, shareable <code>.gsx.json</code> templates, editable catalogs, and a repository archive of manuscript reproducibility data (22 production runs, analysis and plotting scripts).</p>
+            <p>Share experiment templates, checkpoint active simulation sessions and access archived research data.</p>
           </div>
         </div>
+        <details class="detail-panel" id="technical-specifications">
+          <summary>Technical specifications</summary>
+          <div class="detail-content">
+            <p>Interactive desktop Monte Carlo simulation coupling multithreaded <strong>Geant4 11.4.3</strong> transport
+              to a live multichannel analyzer (MCA), 2D vector schematic, 3D event visualization, configurable detector response,
+              and reproducible peak-area analysis—built at DOST-PNRI for education and calibration research.</p>
+            <p>Built on a headless C++17 Geant4 11.4.3 MT worker linked via JSON IPC and reproducible PRNG checkpoints to an Avalonia 11.3.12 (.NET 10) desktop interface.</p>
+            <div class="spec-grid">
+              <div>
+                <h3>Sources &amp; Sample Geometries</h3>
+                <p>125 radionuclides/isomers plus 2 equilibrium series presets (127 catalog entries), multi-nuclide mixtures with decay-during-acquisition kinetics, discrete gamma lines, and continuous photon histograms in disc, vial/tube, or Marinelli beaker containers.</p>
+              </div>
+              <div>
+                <h3>Detector Presets</h3>
+                <p>Customizable configurations covering NaI(Tl), CsI, LaBr<sub>3</sub>, CeBr<sub>3</sub>, BGO, SrI<sub>2</sub>, GAGG, PVT, NaI(Tl)/HPGe well counters, coaxial &amp; broad-energy HPGe, and planar CZT/CdTe with explicit dead layers, windows, reflectors, and housings.</p>
+              </div>
+              <div>
+                <h3>Shielding &amp; Environments</h3>
+                <p>Bare air or vacuum, cylindrical Pb/Sn/Cu graded shield castle (100/1.5/1 mm), stacked 50 mm Pb brick cave, counting room with Al bench, attenuation plate, X-ray filter, backscatter block, and custom 3D objects/materials.</p>
+              </div>
+              <div>
+                <h3>Geant4 Physics</h3>
+                <p>Six EM constructors (Options 1–4, Livermore, Penelope), independent &gamma;/e<sup>&minus;</sup>/e<sup>+</sup> range cuts (default 0.1 mm), fluorescence, Auger, Rayleigh, bremsstrahlung, and &gamma;&ndash;&gamma; angular correlation toggles, plus configurable coincidence window.</p>
+              </div>
+              <div>
+                <h3>MCA Spectrum &amp; ROIs</h3>
+                <p>64–32,768 channels, raw vs. broadened overlays, instant Gaussian re-broadening (sampled or convolved), linear/log display, expected-line markers, automatic/manual ROIs, net area, CPS, FWHM, efficiency &plusmn; &sigma;<sub>stat</sub>, and <em>FEPE / Apparent / Unavailable</em> labels.</p>
+              </div>
+              <div>
+                <h3>Reproducibility &amp; Models</h3>
+                <p>Session-only CLHEP PRNG checkpointing across pauses and 3D event tracing, shareable <code>.gsx.json</code> templates, editable catalogs, and a repository archive of manuscript reproducibility data (22 production runs, analysis and plotting scripts).</p>
+              </div>
+            </div>
+          </div>
+        </details>
       </section>
 
       <section id="download">
         <div class="section-head">
-          <h2>Download v1.0.0-alpha.9 (Windows 11 x64)</h2>
-          <p>Both packages bundle the self-contained .NET 10 runtime, native Geant4 11.4.3 engine (zero Qt/visualization DLLs), required physics datasets, example models, and notices.</p>
+          <h2>Download v1.0.0-alpha.9</h2>
+          <p>Windows 11 x64. Both packages are self-contained; no .NET or Geant4 setup is required.</p>
         </div>
-        <p class="download-resources">
-          Self-contained (no .NET or Geant4 setup required) &middot;
-          <a href="https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-alpha.9">Release notes &amp; Assets</a> &middot;
-          <a href="https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/SHA256SUMS.txt">SHA256SUMS.txt</a> &middot;
-          <a href="https://github.com/hilafrederick/GammaSandbox">Source code (MIT)</a>
-        </p>
+        <p class="download-note"><strong>Alpha binaries are unsigned.</strong> Windows SmartScreen may display an &ldquo;unknown publisher&rdquo; prompt. Verify SHA-256 checksums before running.</p>
         <div class="download-strip">
           <div class="dl-card">
             <div>
-              <h3>Windows Installer (Recommended)</h3>
-              <p><code>GammaSandbox-v1.0.0-alpha.9-Setup.exe</code> (117 MiB). Adds Start Menu / optional Desktop shortcuts and runs a one-time Geant4 warmup check. Stores preferences in <code>%APPDATA%\GammaSandbox\</code>.</p>
-              <span class="hash">SHA-256: d93e3ad3fe6079923e5b63462b89f8dc2bbe78f2488ab69fdedb153de08a810c</span>
+              <div class="dl-heading">
+                <h3>Windows Installer</h3>
+                <span class="dl-size">117 MiB</span>
+              </div>
+              <p>Recommended for standard installation, with Start Menu and optional Desktop shortcuts.</p>
             </div>
             <div>
               <a class="btn btn-primary" href="https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/GammaSandbox-v1.0.0-alpha.9-Setup.exe">Download Setup.exe</a>
@@ -757,38 +927,74 @@
           </div>
           <div class="dl-card">
             <div>
-              <h3>Portable ZIP Archive</h3>
-              <p><code>GammaSandbox-v1.0.0-alpha.9-win-x64-portable.zip</code> (134 MiB). Extract anywhere and run <code>GammaSandbox.exe</code>. Includes a local <code>config\</code> folder for portable settings and user templates.</p>
-              <span class="hash">SHA-256: 9d873816d5536cb1348356962ce21a1758bdce4e5e3d2ccd74e3348883da857e</span>
+              <div class="dl-heading">
+                <h3>Portable ZIP Archive</h3>
+                <span class="dl-size">134 MiB</span>
+              </div>
+              <p>Extract to a writable folder and run GammaSandbox with portable settings and templates.</p>
             </div>
             <div>
               <a class="btn btn-secondary" href="https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/GammaSandbox-v1.0.0-alpha.9-win-x64-portable.zip">Download Portable ZIP</a>
             </div>
           </div>
         </div>
+        <div class="download-resources">
+          <a href="https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-alpha.9">Release notes &amp; Assets</a>
+          <a href="https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/SHA256SUMS.txt">SHA256SUMS.txt</a>
+          <a href="https://github.com/hilafrederick/GammaSandbox">Source code (MIT)</a>
+        </div>
+        <details class="detail-panel" id="package-details">
+          <summary>Package details and SHA-256 checksums</summary>
+          <div class="detail-content">
+            <p>Both packages bundle the self-contained .NET 10 runtime, native Geant4 11.4.3 engine (zero Qt/visualization DLLs), required physics datasets, example models, and notices.</p>
+            <div class="spec-grid">
+              <div>
+                <h3>Windows Installer (Recommended)</h3>
+                <p><code>GammaSandbox-v1.0.0-alpha.9-Setup.exe</code> (117 MiB). Adds Start Menu / optional Desktop shortcuts and runs a one-time Geant4 warmup check. Stores preferences in <code>%APPDATA%\GammaSandbox\</code>.</p>
+                <span class="hash">SHA-256: d93e3ad3fe6079923e5b63462b89f8dc2bbe78f2488ab69fdedb153de08a810c</span>
+              </div>
+              <div>
+                <h3>Portable ZIP Archive</h3>
+                <p><code>GammaSandbox-v1.0.0-alpha.9-win-x64-portable.zip</code> (134 MiB). Extract anywhere and run <code>GammaSandbox.exe</code>. Includes a local <code>config\</code> folder for portable settings and user templates.</p>
+                <span class="hash">SHA-256: 9d873816d5536cb1348356962ce21a1758bdce4e5e3d2ccd74e3348883da857e</span>
+              </div>
+            </div>
+          </div>
+        </details>
       </section>
 
       <section id="validation">
         <div class="section-head">
-          <h2>Validation Status, Limitations &amp; Licensing</h2>
+          <h2>Validation &amp; Licensing</h2>
           <p>GammaSandbox is an alpha pre-release for teaching, simulation planning, and exploratory modeling.</p>
         </div>
         <div class="two-col">
           <div class="card">
-            <h3>Current Validation &amp; Limitations</h3>
-            <ul class="list-tight">
-              <li><strong>Verified internally:</strong> <sup>60</sup>Co cascade angular correlation (<code>R = 1.1044 &plusmn; 0.0101</code> vs. <code>1.1101</code> theoretical), <sup>212</sup>Po/<sup>60</sup>Co coincidence time-gating, identical 1-thread / 4-thread / paused-and-resumed spectrum checksums under the same build and data, native CTests, source guards, and regression suites.</li>
-              <li><strong>External validation pending:</strong> Code-to-code benchmarking (FLUKA, EGSnrc, P-TReCK-TCS, ICRM TCS benchmark) and detector-specific experimental validation are required before quantitative laboratory use.</li>
-              <li><strong>Uncertainties &amp; response:</strong> Quoted uncertainties reflect <em>counting statistics only</em> and exclude peak-window/continuum bias, nuclear-data, material and geometry uncertainties. Empirical Gaussian broadening omits charge trapping, light-collection non-uniformity, incomplete charge-collection tails, pulse shaping, dead time, random pile-up and ambient background. Some detector parameters are representative or lack recorded calibration sources.</li>
-              <li><strong>Known legacy geometry finding:</strong> The protected <code>hpge-bulletized</code> preset retains a ~141 &mu;m sampled <code>ContactPin_Phys</code>/<code>DeadLayer_Phys</code> overlap for baseline parity.</li>
-              <li><strong>Platform status:</strong> Packaged builds target Windows 11 x64; Linux/macOS end-to-end testing, clean-machine install/upgrade/uninstall qualification, native-resolution display timing, independent release review and code signing remain future work. Cross-platform bitwise PRNG equality is not guaranteed. Exported spectra cannot resume an acquisition after the application closes.</li>
-            </ul>
+            <h3>External validation pending</h3>
+            <p>Simulated efficiencies are exploratory; uncertainties reflect <strong>counting statistics only</strong>.</p>
+            <p>Independent code-to-code benchmarking and detector-specific experimental validation are required before quantitative laboratory use.</p>
+            <details class="inline-detail" id="validation-details">
+              <summary>Validation results and known limitations</summary>
+              <ul class="list-tight">
+                <li><strong>Verified internally:</strong> <sup>60</sup>Co cascade angular correlation (<code>R = 1.1044 &plusmn; 0.0101</code> vs. <code>1.1101</code> theoretical), <sup>212</sup>Po/<sup>60</sup>Co coincidence time-gating, identical 1-thread / 4-thread / paused-and-resumed spectrum checksums under the same build and data, native CTests, source guards, and regression suites.</li>
+                <li><strong>External validation pending:</strong> Code-to-code benchmarking (FLUKA, EGSnrc, P-TReCK-TCS, ICRM TCS benchmark) and detector-specific experimental validation are required before quantitative laboratory use.</li>
+                <li><strong>Uncertainties &amp; response:</strong> Quoted uncertainties reflect <em>counting statistics only</em> and exclude peak-window/continuum bias, nuclear-data, material and geometry uncertainties. Empirical Gaussian broadening omits charge trapping, light-collection non-uniformity, incomplete charge-collection tails, pulse shaping, dead time, random pile-up and ambient background. Some detector parameters are representative or lack recorded calibration sources.</li>
+                <li><strong>Known legacy geometry finding:</strong> The protected <code>hpge-bulletized</code> preset retains a ~141 &mu;m sampled <code>ContactPin_Phys</code>/<code>DeadLayer_Phys</code> overlap for baseline parity.</li>
+                <li><strong>Platform status:</strong> Packaged builds target Windows 11 x64; Linux/macOS end-to-end testing, clean-machine install/upgrade/uninstall qualification, native-resolution display timing, independent release review and code signing remain future work. Cross-platform bitwise PRNG equality is not guaranteed. Exported spectra cannot resume an acquisition after the application closes.</li>
+              </ul>
+            </details>
           </div>
           <div class="notice-box">
             <h3>Licensing &amp; Physics Data Notice</h3>
             <p><strong>GammaSandbox source code:</strong> Licensed under the <a href="https://github.com/hilafrederick/GammaSandbox/blob/main/LICENSE">MIT License</a>.</p>
-            <p><strong>Important restriction on bundled physics data:</strong> The Windows packages bundle a subset of <strong>G4EMLOW 8.8</strong>, whose upstream README (<code>engine\data\G4EMLOW8.8\README</code>) states: <em>&ldquo;DATA ARE *NOT* FOR COMMERCIAL USE AND MUST BE USED WITHIN GEANT4.&rdquo;</em> Obtain rights-holder permission before any commercial use with the bundled data.</p>
-            <p><strong>Other bundled components:</strong> Geant4 11.4.3 (Geant4 Software License v1.0), CLHEP (<code>G4clhep.dll</code>, LGPL v3 / GPL v3), PTL (MIT), zlib, G4ENSDFSTATE 3.0, PhotonEvaporation 6.1.2, RadioactiveDecay 6.1.2, .NET 10, Avalonia, Inter (SIL OFL 1.1), ANGLE (BSD-3-Clause), ScottPlot, SkiaSharp, HarfBuzzSharp, and MSVC runtime DLLs. See <a href="https://github.com/hilafrederick/GammaSandbox/blob/main/THIRD-PARTY-NOTICES.txt">THIRD-PARTY-NOTICES.txt</a>.</p>
+            <p>The Windows packages bundle a subset of <strong>G4EMLOW 8.8</strong>. Its upstream README states:</p>
+            <blockquote>&ldquo;DATA ARE *NOT* FOR COMMERCIAL USE AND MUST BE USED WITHIN GEANT4.&rdquo;</blockquote>
+            <p>Obtain rights-holder permission before any commercial use with the bundled data.</p>
+            <details class="inline-detail" id="license-details">
+              <summary>Other bundled components and licenses</summary>
+              <p>The G4EMLOW data restriction is documented in the upstream <code>engine\data\G4EMLOW8.8\README</code>.</p>
+              <p>Geant4 11.4.3 (Geant4 Software License v1.0), CLHEP (<code>G4clhep.dll</code>, LGPL v3 / GPL v3), PTL (MIT), zlib, G4ENSDFSTATE 3.0, PhotonEvaporation 6.1.2, RadioactiveDecay 6.1.2, .NET 10, Avalonia, Inter (SIL OFL 1.1), ANGLE (BSD-3-Clause), ScottPlot, SkiaSharp, HarfBuzzSharp, and MSVC runtime DLLs. See <a href="https://github.com/hilafrederick/GammaSandbox/blob/main/THIRD-PARTY-NOTICES.txt">THIRD-PARTY-NOTICES.txt</a>.</p>
+            </details>
           </div>
         </div>
       </section>
@@ -796,14 +1002,20 @@
       <section id="reproducibility">
         <div class="section-head">
           <h2>Manuscript Reproducibility &amp; Example Models</h2>
-          <p>All 22 production runs (10<sup>6</sup> histories each), detector preset JSONs, analysis/plotting scripts, transport driver and version-pinned catalogs are archived in the repository, not bundled in the portable package. Production CSVs were generated with alpha.5 (<code>816e316</code>); source-diff inspection and selected byte-for-byte spot-checks support invariance under alpha.9 (<code>88870f3</code>), not a full rerun.</p>
+          <p>Explore the archived 22 production runs, example models, detector catalogs and documentation.</p>
         </div>
-        <div class="copy-row">
-          <a class="btn btn-secondary" href="https://github.com/hilafrederick/GammaSandbox/blob/main/reproducibility/README.md">Reproducibility &amp; provenance</a>
-          <a class="btn btn-secondary" href="https://github.com/hilafrederick/GammaSandbox/tree/main/GammaSandbox/data/examples">Example .gsx.json Models</a>
-          <a class="btn btn-secondary" href="https://github.com/hilafrederick/GammaSandbox/blob/main/docs/detector-presets.md">Detector Catalog</a>
-          <a class="btn btn-secondary" href="https://github.com/hilafrederick/GammaSandbox/tree/main/docs">Documentation &amp; physics guides</a>
+        <div class="resource-links">
+          <a href="https://github.com/hilafrederick/GammaSandbox/blob/main/reproducibility/README.md">Reproducibility &amp; provenance</a>
+          <a href="https://github.com/hilafrederick/GammaSandbox/tree/main/GammaSandbox/data/examples">Example .gsx.json Models</a>
+          <a href="https://github.com/hilafrederick/GammaSandbox/blob/main/docs/detector-presets.md">Detector Catalog</a>
+          <a href="https://github.com/hilafrederick/GammaSandbox/tree/main/docs">Documentation &amp; physics guides</a>
         </div>
+        <details class="detail-panel" id="provenance-details">
+          <summary>Manuscript build and data provenance</summary>
+          <div class="detail-content">
+            <p>All 22 production runs (10<sup>6</sup> histories each), detector preset JSONs, analysis/plotting scripts, transport driver and version-pinned catalogs are archived in the repository, not bundled in the portable package. Production CSVs were generated with alpha.5 (<code>816e316</code>); source-diff inspection and selected byte-for-byte spot-checks support invariance under alpha.9 (<code>88870f3</code>), not a full rerun.</p>
+          </div>
+        </details>
       </section>
 
       <section id="cite">
@@ -811,7 +1023,15 @@
           <h2>Citation</h2>
           <p>If you use GammaSandbox in research, teaching, or published work, please cite GammaSandbox (reference build <code>1.0.0-alpha.9</code>, manuscript code revision <code>88870f3</code>, release commit <code>eded19c</code>) and the Geant4 toolkit.</p>
         </div>
-        <pre class="cite-box" id="bibtex">@misc{Hila2026GammaSandbox,
+        <div class="copy-row">
+          <button class="copy-btn" type="button" id="copy-bibtex">Copy BibTeX</button>
+          <a class="copy-btn" href="https://github.com/hilafrederick/GammaSandbox/blob/main/CITATION.cff" style="text-decoration:none;">View CITATION.cff</a>
+          <span class="copy-status" id="copy-status" aria-live="polite"></span>
+        </div>
+        <details class="detail-panel" id="citation-details">
+          <summary>View BibTeX</summary>
+          <div class="detail-content">
+            <pre class="cite-box" id="bibtex">@misc{Hila2026GammaSandbox,
   author       = {Hila, Frederick C.},
   title        = {{GammaSandbox}: A {Geant4}-based virtual laboratory for gamma-ray spectrometry},
   year         = {2026},
@@ -820,11 +1040,8 @@
   url          = {https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-alpha.9},
   note         = {Tag v1.0.0-alpha.9 (commit eded19c; application and engine source match 88870f3). Draft preprint in preparation.}
 }</pre>
-        <div class="copy-row">
-          <button class="copy-btn" type="button" id="copy-bibtex">Copy BibTeX</button>
-          <a class="copy-btn" href="https://github.com/hilafrederick/GammaSandbox/blob/main/CITATION.cff" style="text-decoration:none;">View CITATION.cff</a>
-          <span class="copy-status" id="copy-status" aria-live="polite"></span>
-        </div>
+          </div>
+        </details>
       </section>
     </div>
   </main>
@@ -846,11 +1063,11 @@
           <a href="https://github.com/hilafrederick/GammaSandbox/blob/main/CHANGELOG.md">Changelog</a>
         </div>
       </div>
-      <p class="footer-note">
-        This product includes software developed by Members of the Geant4 Collaboration (<a href="http://cern.ch/geant4" target="_blank" rel="noopener">http://cern.ch/geant4</a>).
-        Funded and monitored primarily by the Department of Science and Technology &mdash; Philippine Council for Industry, Energy, and Emerging Technology Research and Development (DOST-PCIEERD) under Project No. 1213067 (2025).
-        Developed iteratively with generative AI assistance (Google Antigravity and OpenAI Codex); the author reviewed and takes full responsibility for the software and documentation.
-      </p>
+      <div class="footer-note">
+        <p>This product includes software developed by Members of the Geant4 Collaboration (<a href="http://cern.ch/geant4" target="_blank" rel="noopener">http://cern.ch/geant4</a>).</p>
+        <p>Funded and monitored primarily by the Department of Science and Technology &mdash; Philippine Council for Industry, Energy, and Emerging Technology Research and Development (DOST-PCIEERD) under Project No. 1213067 (2025).</p>
+        <p>Developed iteratively with generative AI assistance (Google Antigravity and OpenAI Codex); the author reviewed and takes full responsibility for the software and documentation.</p>
+      </div>
     </div>
   </footer>
 
@@ -906,6 +1123,7 @@
             status.dataset.state = 'success';
             status.textContent = 'Copied to clipboard.';
           } catch {
+            document.getElementById('citation-details').open = true;
             status.dataset.state = 'error';
             status.textContent = 'Could not copy automatically. Select and copy the citation text.';
           }
