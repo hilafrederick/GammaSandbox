@@ -1,6 +1,6 @@
 # Phase 2 detector library
 
-The library contains 20 built-in detector configurations and three custom starting points, grouped into six categories in Experiment Setup. [The generated catalog](detector-presets.md) lists every stable ID, material, full dimensions, coefficients, reference width, provenance and assumptions. Regenerate it with `dotnet run --project tests/DetectorLibraryRegression -- --catalog`.
+At the historical Phase 2 milestone, the library contained 20 built-in detector configurations and three custom starting points, grouped into six categories in Experiment Setup. The dedicated custom starters were subsequently removed in `fa40ea8`; the alpha.9 release contains 20 built-in presets and supports custom editing. [The generated catalog](detector-presets.md) lists every stable ID, material, full dimensions, coefficients, reference width, provenance and assumptions. Regenerate it with `dotnet run --project tests/DetectorLibraryRegression -- --catalog` when intentionally updating the catalog.
 
 ## Protected configurations and compatibility
 

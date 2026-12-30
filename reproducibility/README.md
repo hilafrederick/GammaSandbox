@@ -8,6 +8,8 @@ Reference software build: **GammaSandbox `1.0.0-alpha.9`** (revision `88870f3ca9
 
 > **Provenance note:** As detailed in [README.txt](README.txt), the 22 archived production CSVs were originally generated with `1.0.0-alpha.5` (`816e316`); invariance under `1.0.0-alpha.9` (`88870f3`) was verified by inspecting the full diff between `816e316` and `88870f3` (no changes to transport physics, detector construction, stepping, scoring, broadening, ROI, or preset definitions) and by byte-for-byte SHA-256 spot-checks of `nai100_single.csv`, `nai100_single_roi.csv`, `ge100_single.csv`, `ge100_single_roi.csv`, `nai-3x3.json`, and `hpge-bulletized.json`. All data are **simulated** and quoted uncertainties reflect **counting statistics only**.
 
+The public [release tag](https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-alpha.9) points to `eded19c` and preserves the manuscript application/native engine source. The version-pinned ancillary snapshots below are retained as originally archived. The historical mention of three additional custom detector starters refers to legacy entries removed in `fa40ea8`; the alpha.9 shipped catalog contains 20 built-in presets and supports custom editing.
+
 ## Contents
 
 | Path | Description |

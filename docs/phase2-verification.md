@@ -35,8 +35,10 @@ Local reproducible evidence lives under ignored `artifacts/phase2/`: complete ca
 
 ## Reproduction
 
+Run from the repository root with the required Geant4 installation configured. The original checks used a local development checkout.
+
 ```powershell
-dotnet build D:\dev-hub\avalonia\GammaSandbox\GammaSandbox\GammaSandbox.csproj
+dotnet build GammaSandbox\GammaSandbox.csproj
 cmd /c GammaSandbox\native\g4_worker_nai\build.bat
 dotnet run --project tests/DetectorLibraryRegression -- --native --smoke --density
 dotnet run --project tests/DetectorLibraryRegression -- --render

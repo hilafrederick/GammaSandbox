@@ -1,33 +1,26 @@
 # Security Policy
 
-## Scope
+GammaSandbox is an **offline alpha research and educational application**, not certified for regulatory compliance, radiation protection licensing, clinical dosimetry or safety-critical operational decisions.
 
-GammaSandbox is an **alpha research and educational desktop application** for offline gamma-ray spectrometry simulation. It is **not** certified for regulatory compliance, radiation protection licensing, clinical dosimetry, or safety-critical operational decisions.
+It stores preferences locally (`%APPDATA%\GammaSandbox\` or portable `config\`), parses user-supplied JSON templates and communicates with the native worker and geometry exporter over local pipes.
 
-GammaSandbox runs offline and stores preferences locally (`%APPDATA%\GammaSandbox\` or portable `config\`). It parses user-supplied JSON configuration/template files (`.gsx.json`, preset catalogs, legacy detector JSON) and communicates over local stdin/stdout pipes with its bundled native worker (`engine\g4_worker_nai.exe`) and geometry exporter (`engine\g4_geometry_export.exe`).
+## Supported versions
 
-## Supported Versions
-
-| Version | Supported |
+| Version | Support |
 | --- | --- |
-| `1.0.0-alpha.9` (pre-release) | Security fixes on a best-effort basis |
-| Earlier internal alpha builds | Not supported |
+| `1.0.0-alpha.9` | Security fixes on a best-effort basis |
+| Earlier internal builds | Not supported |
 
-## Reporting a Vulnerability
+## Report a vulnerability privately
 
-Please **do not** open a public GitHub issue for security vulnerabilities (for example, unsafe file parsing, command injection, archive/installer tampering, or local privilege issues).
+Do **not** open a public issue for unsafe file parsing, command injection, installer/archive tampering or other vulnerabilities.
 
-Instead, report vulnerabilities privately via:
-- **GitHub Private Vulnerability Reporting** (if enabled on the repository), or
-- **Email:** `fchila@pnri.dost.gov.ph` with subject `[GammaSandbox Security] <short summary>`
+Use [GitHub Private Vulnerability Reporting](https://github.com/hilafrederick/GammaSandbox/security/advisories/new) if enabled, or email `fchila@pnri.dost.gov.ph` with subject `[GammaSandbox Security] <short summary>`.
 
-Please include:
-- GammaSandbox version and package type (installer, portable zip, or source build)
-- Steps to reproduce or minimal proof-of-concept file (without sensitive personal data)
-- Expected vs. observed behavior
+Include the version, package type, steps to reproduce or a minimal proof-of-concept file, and expected versus observed behavior. Remove sensitive information. Allow reasonable time for triage and coordinated disclosure.
 
-Please allow reasonable time for triage and coordination before public disclosure.
+## Verify downloads
 
-## Verifying Downloads
+Download packages from the [official release](https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-alpha.9) and compare their SHA-256 hashes against [SHA256SUMS.txt](https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/SHA256SUMS.txt) before running. See [verification instructions](RELEASE_NOTES.md#verify-downloads).
 
-Always verify downloaded release packages against `SHA256SUMS.txt` published with the GitHub release before running them. Note that alpha Windows binaries are not yet Authenticode code-signed; Windows SmartScreen may display an "unknown publisher" warning.
+Alpha Windows binaries are unsigned (not Authenticode code-signed); Windows SmartScreen may display an “unknown publisher” warning.

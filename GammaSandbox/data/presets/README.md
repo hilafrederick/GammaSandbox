@@ -2,6 +2,8 @@
 
 GammaSandbox reads the catalogs from `data/presets` beside the executable. This is also their location in build, Windows publish, and installer output. Restart GammaSandbox after saving changes. Use [versioned setup templates](../examples/USER_MODELS.md) to share individual detectors, sources, environments, and experiments.
 
+The Windows installer updates the shipped catalogs with each release. Before an upgrade or uninstall, it backs up customized catalogs, radionuclide data, and example models to a dated folder under `%ProgramData%\GammaSandbox\catalog-backups`. The first upgrade from an older installer backs up all existing shipped JSON data files because their original contents are unknown. The installer reports the backup location and preserves user templates, preferences, and additional user files. Review any backed-up catalog against the new release before restoring your changes. If you use the portable ZIP, keep a copy of your edited files before extracting a new release.
+
 ## Files and version
 
 | File | Contents of `Data` |

@@ -14,9 +14,9 @@ body:
     id: motivation
     attributes:
       label: Research or educational use case
-      description: Explain how this would help spectrometry training, simulation planning, or validation.
+      description: A short explanation of how this would help students, educators, or researchers is welcome.
     validations:
-      required: true
+      required: false
   - type: textarea
     id: references
     attributes:

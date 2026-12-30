@@ -74,6 +74,8 @@ Build-script overrides (for local packaging only):
   - `data\radionuclides.json`, `data\examples\*`, `data\presets\*`.
   - `README.md`, `LICENSE`, and `THIRD-PARTY-NOTICES.txt`. The installer shows `build/InstallerLicenses.txt` and includes both notice files through explicit Inno Setup entries.
   - The executable, window, and installer use `GammaSandbox\Assets\gammasandbox_logo.ico`. The installer gives Start menu and desktop shortcuts their own `GammaSandbox-friendly.ico` path and requests an Explorer refresh after installing.
+  - The title bar uses the original ribbon gamma at 32 px, a 16 px bold wordmark, 9 px brand spacing and a 46 px unified header.
+  - To switch back to the square gamma tile, select `gammasandbox_logo_tile.png` and `gammasandbox_logo_tile.ico` in `MainWindow.axaml`, `GammaSandbox.csproj` and `build/InnoSetup.iss`, and set the title bar logo's width and height to 30 px. Both asset variants are retained under `GammaSandbox\Assets`.
 - **Native engine payload (`engine\`):**
   - `g4_worker_nai.exe` (headless MT Geant4 transport worker with `GS_RUN_GEOMETRY_IDENTITY` enabled, `GS_TEST_RUN_GEOMETRY_DIAGNOSTICS` off).
   - `g4_geometry_export.exe` (standalone read-only geometry exporter, no transport/scoring/Qt).
@@ -81,7 +83,7 @@ Build-script overrides (for local packaging only):
   - `engine\data\`: minimal Geant4 datasets (`G4EMLOW8.8` subset, `G4ENSDFSTATE3.0`, `PhotonEvaporation6.1.2`, `RadioactiveDecay6.1.2`).
 - **Shaders:** embedded directly in `GammaSandbox/Views/NativeGeometryGlSurface.cs` (GLSL ES 300); no external shader asset files exist.
 - **Optional viewer:** Qt inspector (`Q`) is not built or bundled.
-- **Uninstall behavior:** removes `{app}\engine`, `{app}\data`, `{app}\*.log`, `{app}\*.tmp`, and `{app}\*.json`; preserves `%APPDATA%\GammaSandbox\` and user-saved `.gsx.json` files elsewhere.
+- **Uninstall behavior:** removes installer-tracked files, preserves user-created files and settings, and backs up customized shipped JSON data to `%ProgramData%\GammaSandbox\catalog-backups`.
 
 ## Failure Matrix
 

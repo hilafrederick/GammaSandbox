@@ -1,5 +1,11 @@
 blank_issues_enabled: true
 contact_links:
-  - name: GammaSandbox Documentation
-    url: https://github.com/hilafrederick/GammaSandbox#readme
-    about: Read installation, verification, validation status, and limitations before opening an issue.
+  - name: Getting started with GammaSandbox
+    url: https://hilafrederick.github.io/GammaSandbox/#quickstart
+    about: Download GammaSandbox and run your first simulation.
+  - name: Documentation and limitations
+    url: https://github.com/hilafrederick/GammaSandbox/blob/main/docs/README.md
+    about: Find setup guides, scientific verification evidence and known limitations.
+  - name: Report a security concern privately
+    url: https://github.com/hilafrederick/GammaSandbox/security/policy
+    about: Follow the security policy instead of opening a public issue.

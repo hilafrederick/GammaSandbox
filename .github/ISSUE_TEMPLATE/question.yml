@@ -1,0 +1,25 @@
+name: Question or Teaching Help
+description: Ask about installation, simulation setup, classroom exercises, or result interpretation
+title: "[Question]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        New to GammaSandbox? Start with the [quick start](https://github.com/hilafrederick/GammaSandbox#quick-start). Please report security concerns privately using the [security policy](https://github.com/hilafrederick/GammaSandbox/security/policy).
+  - type: textarea
+    id: question
+    attributes:
+      label: What would you like help with?
+      description: Describe your question in your own words. No coding knowledge is required.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: GammaSandbox version and package (if known)
+      placeholder: "e.g., 1.0.0-alpha.9 installer"
+  - type: textarea
+    id: context
+    attributes:
+      label: What have you tried? (optional)
+      description: Add context or screenshots if helpful; remove private details.

@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for reporting a bug! Please check **Worker Logs** before sharing logs so no private local paths or sensitive experiment details are posted publicly.
+        Thank you for reporting a bug! You do not need programming experience. Check **Worker Logs** before sharing and remove private local paths or sensitive experiment details. Report vulnerabilities privately using the [security policy](https://github.com/hilafrederick/GammaSandbox/security/policy).
   - type: input
     id: version
     attributes:
@@ -17,10 +17,11 @@ body:
   - type: input
     id: environment
     attributes:
-      label: OS, CPU, and GPU
-      placeholder: "e.g., Windows 11 24H2 x64, Intel i7 / NVIDIA RTX 4070 Laptop"
+      label: Operating system and hardware (if known)
+      description: CPU/GPU details are especially helpful for rendering or performance issues and are optional otherwise.
+      placeholder: "e.g., Windows 11 x64"
     validations:
-      required: true
+      required: false
   - type: dropdown
     id: area
     attributes:
@@ -34,6 +35,7 @@ body:
         - Experiment Setup / Templates / Materials
         - Installer / Portable package / Startup
         - Documentation / Reproducibility scripts
+        - Other / Not sure
     validations:
       required: true
   - type: textarea
