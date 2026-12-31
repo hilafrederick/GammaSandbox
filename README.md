@@ -53,7 +53,7 @@ Stored raw spectra can be re-broadened without repeating transport. For radioact
 - External code-to-code benchmarking (e.g., FLUKA, EGSnrc, P-TReCK-TCS, ICRM TCS benchmarks) and detector-specific multi-energy/matrix experimental validation remain pending. Do not assume absolute laboratory calibration accuracy.
 - Counting-statistics-only uncertainties exclude peak-window/continuum-model bias, nuclear data, material composition, density and detector geometry tolerances.
 - Empirical Gaussian broadening omits light-collection non-uniformity, charge trapping, incomplete charge-collection tails, electronic shaping, dead time, random pile-up and ambient background. Some presets use representative dimensions or empirical resolution coefficients without recorded calibration sources.
-- **Preserved geometry finding:** Sampled overlap checking reports `ContactPin_Phys` overlapping `DeadLayer_Phys` by approximately 141 µm at the rounded tip in the protected legacy `hpge-bulletized` preset, retained for baseline parity. [Verification report](docs/phase2-verification.md).
+- **HPGe contact pin:** The `hpge-bulletized` preset in beta.1 uses a 32.0 mm copper pin with clearance at the rounded bore tip. The earlier 32.6 mm pin overlap was fixed before the manuscript calculations. [Verification report](docs/phase2-verification.md).
 - Packaged builds target Windows 11 x64 only. Linux/macOS end-to-end testing, clean-machine install/upgrade/uninstall qualification, native-resolution display timing and independent release review remain pending. Cross-platform bitwise PRNG equality is not guaranteed.
 - Checkpoints are in-memory, session-only state: exported spectra cannot resume an interrupted run after restarting the application.
 

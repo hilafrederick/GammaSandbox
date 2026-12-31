@@ -37,7 +37,7 @@ Start with the [project README](../README.md#quick-start) or [project website](h
 - [Event timing and pile-up](event-timing-and-pileup.md)
 - [Coaxial source contact and mixed-source FEPE](coaxial-source-and-fepe.md)
 - [Type M composite foil source](type-m-foil-source.md)
-- [Phase 2 detector library](phase2-detector-library.md) and [verification / preserved HPGe overlap finding](phase2-verification.md)
+- [Phase 2 detector library](phase2-detector-library.md) and [verification, including the HPGe contact pin fix](phase2-verification.md)
 - [Manuscript reproducibility archive](../reproducibility/README.md): production spectra, ROI tables, analysis, plotting, transport driver and version-pinned catalogs.
 
 See the [current validation status and limitations](../README.md#validation-status--limitations). These reports document internal checks; they do not constitute completed external benchmarking or detector-specific experimental validation.

@@ -69,4 +69,4 @@ Every other new or integrated preset is representative, with inherited response 
 
 The model is Geant4 particle transport and active-volume energy deposition followed by empirical Gaussian broadening. It does not add fields/carrier transport, trapping, weighting potentials, coplanar-grid or pixel readout, asymmetric charge-loss tails, scintillator nonproportionality, optical collection, electronics gain, intrinsic radioactive background, new pileup/dead-time logic or anti-coincidence rejection. Natural La in a material does not generate LaBr3 intrinsic background. BGO remains an ordinary active crystal. PVT gamma response is Compton-dominated; photoelectric/full-energy events are not forced to zero.
 
-See [verification and the protected contact conflict](phase2-verification.md). Geometry and Gaussian-width checks do not establish quantitative efficiency, peak-to-Compton performance or complete detector-response accuracy.
+See [verification and the subsequent HPGe contact pin fix](phase2-verification.md). Geometry and Gaussian-width checks do not establish quantitative efficiency, peak-to-Compton performance or complete detector-response accuracy.

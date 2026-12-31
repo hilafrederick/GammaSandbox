@@ -1,10 +1,12 @@
 # Phase 2 verification — 20 October 2026
 
+**Update for 1.0.0-beta.1:** Commit [`c3fde5d`](https://github.com/hilafrederick/GammaSandbox/commit/c3fde5dd14307acc3524536355416033b5ddf1f3) shortened the `hpge-bulletized` copper contact pin from 32.6 mm to 32.0 mm and added clearance validation in the managed application and native worker. The fix predates both the original manuscript runs and beta.1. A sampled Geant4 audit of the installed beta.1 build found zero overlaps in 59 tested configurations covering all 20 detector presets, the built-in containers and encapsulations, environment settings, and fitted and example setups. The six HPGe manuscript runs replayed at 1, 10, and 100 mm with all 13 output files matching the archive by SHA-256.
+
 ## Outcome and conflict
 
 The library has 20 built-in configurations plus three custom starting points. Both protected presets passed complete pre-change configuration/reference-width comparisons, full detector IPC comparisons after switching from every entry, legacy full-configuration loading, immutable native geometry/material/scoring/response source guards, fixed-seed raw-spectrum equality and byte-identical protected 2D/3D renders.
 
-**Preserved conflict:** sampled native overlap checking reports `ContactPin_Phys` overlapping `DeadLayer_Phys` in the protected bulletized HPGe, approximately 141 µm at the sampled rounded-tip contact. The original constructor is unchanged and fixed-seed raw transport is identical. This is a finding in the preserved geometry, not a claim that its overlap test passed. Fixing it would violate the protection constraint and was not done. The new large coaxial preset instead uses a shorter, 54-mm pin and passes its overlap check. All other built-in detectors pass sampled overlap checks.
+**Historical finding:** At this milestone, sampled native overlap checking found that `ContactPin_Phys` overlapped `DeadLayer_Phys` in `hpge-bulletized` by approximately 141 µm at the rounded bore tip. The constructor was preserved at that stage so the pre-change fixed-seed spectra could be compared. The large coaxial preset used a 54 mm pin and passed its overlap check. All other built-in detectors passed the sampled overlap checks.
 
 ## Build and regression results
 
@@ -55,15 +57,15 @@ Live keyboard navigation, file-picker interaction and dragging/orbiting inside t
 
 No manufacturer-matched housing/electrode drawing, measured multi-energy calibration, quantitative efficiency/peak-to-Compton reference, detector electric/optical readout model, intrinsic background, new anti-coincidence or new dead-time model was supplied or validated. The primary sources, approximation classes and detailed model boundaries are in [the implementation notes](phase2-detector-library.md) and [per-preset catalog](detector-presets.md).
 
-## Recorded cases
+## Cases recorded in October 2026
 
 | Preset ID | Photon energy (keV) | Scored histories | Scored fraction ±1σ (%) | Active volume (mm³) | Sampled overlaps |
 |---|---:|---:|---:|---:|---|
 | `nai-3x3` | 661.657 | 857 | 20.92 ± 0.64 | 347499.99 | none reported |
 | `nai-2x2` | 661.657 | 550 | 13.43 ± 0.53 | 102962.96 | none reported |
 | `nai-well-3x3` | 661.657 | 2325 | 56.76 ± 0.77 | 336163.05 | none reported |
-| `hpge-bulletized` | 59.5 | 150 | 3.66 ± 0.29 | 122846.03 | preserved contact conflict |
-| `hpge-bulletized` | 1332 | 419 | 10.23 ± 0.47 | 122846.03 | preserved contact conflict |
+| `hpge-bulletized` | 59.5 | 150 | 3.66 ± 0.29 | 122846.03 | historical pin overlap |
+| `hpge-bulletized` | 1332 | 419 | 10.23 ± 0.47 | 122846.03 | historical pin overlap |
 | `labr3-2x2` | 661.657 | 648 | 15.82 ± 0.57 | 102962.96 | none reported |
 | `bgo-2x2` | 661.657 | 848 | 20.70 ± 0.63 | 102962.96 | none reported |
 | `nai-well-2x2` | 661.657 | 1591 | 38.84 ± 0.76 | 93805.47 | none reported |
