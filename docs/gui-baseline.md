@@ -2,7 +2,7 @@
 
 13 December 2026 · Stage 0 · `main` at `d28e44e8d178737386f15271d43243bedb9214d7` · 1.0.0-alpha.4
 
-This records the application before the [GUI plan](internal/gui-implementation-plan.md). All changes in this stage are tests and documentation. **The same physics edit has different consequences depending on its entry point.** A direct setter leaves a stale spectrum. Saving in Setup or loading the file from File clears the results. A pending target alone is insufficient evidence that F5 will resume.
+This historical baseline records the application before the GUI overhaul. All changes in this stage are tests and documentation. **The same physics edit has different consequences depending on its entry point.** A direct setter leaves a stale spectrum. Saving in Setup or loading the file from File clears the results. A pending target alone is insufficient evidence that F5 will resume. See the [later GUI verification report](gui-verification.md) for the follow-up checks.
 
 ## Reproduce the checks
 

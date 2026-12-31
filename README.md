@@ -8,7 +8,7 @@ GammaSandbox is a desktop virtual laboratory for teaching, research and simulati
 - **[Download Portable ZIP](https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-beta.1/GammaSandbox-v1.0.0-beta.1-win-x64-portable.zip)** — extract to a writable folder and run `GammaSandbox.exe`.
 - [Release notes and assets](https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-beta.1) · [SHA-256 checksums](https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-beta.1/SHA256SUMS.txt) · [Project website](https://hilafrederick.github.io/GammaSandbox/)
 
-Both packages are self-contained: **no separate .NET or Geant4 installation is required**. The installer adds shortcuts and performs a one-time Geant4 warmup check. Portable settings and user templates stay in the local `config\` folder.
+Both packages include .NET and Geant4. The installer adds shortcuts and performs a one-time Geant4 warmup check. To keep portable settings and user templates with the application, create a `config\` folder beside `GammaSandbox.exe` before launching. Otherwise the app uses `%APPDATA%\GammaSandbox\`.
 
 > **Before running:** Beta binaries are unsigned (not Authenticode code-signed), so Windows SmartScreen may show an “unknown publisher” warning. Verify the downloaded file against the published [SHA256SUMS.txt](https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-beta.1/SHA256SUMS.txt). The [release notes](RELEASE_NOTES.md#verify-downloads) explain how.
 

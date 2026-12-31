@@ -1,12 +1,12 @@
 # GammaSandbox Documentation
 
-Start with the [project README](../README.md#quick-start) or [project website](https://hilafrederick.github.io/GammaSandbox/) if you are new to GammaSandbox. This index separates user guides, scientific methods and historical verification evidence.
+Start with the [quick start](../README.md#quick-start) or the [project website](https://hilafrederick.github.io/GammaSandbox/) if you are new to GammaSandbox.
 
 ## Using GammaSandbox
 
 | Guide | Purpose |
 | --- | --- |
-| [Release notes](../RELEASE_NOTES.md) | Windows 11 x64 downloads, SHA-256 verification, alpha status |
+| [Beta.1 release notes](../RELEASE_NOTES.md) | Windows 11 x64 downloads, SHA-256 verification and known limitations |
 | [Example setups](../GammaSandbox/data/examples/) · [User models](../GammaSandbox/data/examples/USER_MODELS.md) | Ready-to-open models and versioned setup templates |
 | [Preset catalogs](../GammaSandbox/data/presets/README.md) | Edit detector, environment, container and source catalogs |
 | [Detector presets](detector-presets.md) | Materials, dimensions, response coefficients and provenance |
@@ -56,7 +56,6 @@ See the [current validation status and limitations](../README.md#validation-stat
 
 - [Contributing and build instructions](../CONTRIBUTING.md) · [Changelog](../CHANGELOG.md) · [Security policy](../SECURITY.md).
 - [GUI setup framework](gui-setup-framework.md) and [acquisition impact](gui-acquisition-impact.md).
-- [GUI baseline](gui-baseline.md) and [GUI release verification](gui-verification.md). Historical links to ignored local outputs are shown as repository-relative paths, not public download links. Recreate them with the documented commands.
-- [Internal development archive](internal/README.md): historical prompts, handoffs and audit records, not instructions for users of the public release.
+- [Historical GUI baseline](gui-baseline.md) and [GUI verification report](gui-verification.md) describe the tests, results and commands for reproducing the checks.
 
-The manuscript-reference build is `1.0.0-alpha.9` (code `88870f3`, release tag target `eded19c`). [CITATION.cff](../CITATION.cff) provides citation details. For licensing, see [LICENSE](../LICENSE) and [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt).
+The manuscript reference release is [v1.0.0-beta.1](https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-beta.1) at commit [377c6d9](https://github.com/hilafrederick/GammaSandbox/commit/377c6d9e41c63c98f30d67958901218e0bc3b0b1). See the [citation metadata](../CITATION.cff), [project license](../LICENSE) and [third-party notices](../THIRD-PARTY-NOTICES.txt).

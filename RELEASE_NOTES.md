@@ -6,7 +6,7 @@ Released 30 December 2026 · Windows 11 (x64)
 - **[Download Portable ZIP](https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-beta.1/GammaSandbox-v1.0.0-beta.1-win-x64-portable.zip)** — extract to a writable folder and launch `GammaSandbox.exe`.
 - [SHA256SUMS.txt](https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-beta.1/SHA256SUMS.txt) · [Release assets](https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-beta.1) · [Project website](https://hilafrederick.github.io/GammaSandbox/)
 
-Both packages include the .NET 10 runtime, required Geant4 11.4.3 MT engine and physics datasets. No separate Geant4 or .NET installation is required. Portable settings and templates are kept in the local `config\` directory.
+Both packages include the .NET 10 runtime, Geant4 11.4.3 MT engine and required physics datasets. To keep portable settings and user templates with the application, create a `config\` folder beside `GammaSandbox.exe` before launching. Otherwise the app uses `%APPDATA%\GammaSandbox\`.
 
 > **SmartScreen:** Beta Windows binaries are unsigned (not Authenticode code-signed). Windows SmartScreen may show an “unknown publisher” warning. Verify the downloaded file against the published SHA-256 checksums before running.
 

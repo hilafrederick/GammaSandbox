@@ -1,14 +1,15 @@
 # Security Policy
 
-GammaSandbox is an **offline alpha research and educational application**, not certified for regulatory compliance, radiation protection licensing, clinical dosimetry or safety-critical operational decisions.
+GammaSandbox is an **offline research and educational application in public beta**. It has no certification for regulatory compliance, radiation protection licensing, clinical dosimetry or safety-critical operational decisions.
 
-It stores preferences locally (`%APPDATA%\GammaSandbox\` or portable `config\`), parses user-supplied JSON templates and communicates with the native worker and geometry exporter over local pipes.
+Preferences are stored in `%APPDATA%\GammaSandbox\` or in a `config\` folder beside the portable executable when that folder exists. The application parses user-supplied JSON templates and communicates with the native worker and geometry exporter over local pipes.
 
 ## Supported versions
 
 | Version | Support |
 | --- | --- |
-| `1.0.0-alpha.9` | Security fixes on a best-effort basis |
+| `1.0.0-beta.1` | Security fixes on a best-effort basis |
+| `1.0.0-alpha.9` | Superseded by beta.1 |
 | Earlier internal builds | Not supported |
 
 ## Report a vulnerability privately
@@ -21,6 +22,6 @@ Include the version, package type, steps to reproduce or a minimal proof-of-conc
 
 ## Verify downloads
 
-Download packages from the [official release](https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-alpha.9) and compare their SHA-256 hashes against [SHA256SUMS.txt](https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-alpha.9/SHA256SUMS.txt) before running. See [verification instructions](RELEASE_NOTES.md#verify-downloads).
+Download packages from the [official beta.1 release](https://github.com/hilafrederick/GammaSandbox/releases/tag/v1.0.0-beta.1) and compare their SHA-256 hashes against [SHA256SUMS.txt](https://github.com/hilafrederick/GammaSandbox/releases/download/v1.0.0-beta.1/SHA256SUMS.txt) before running. See the [verification instructions](RELEASE_NOTES.md#verify-downloads).
 
-Alpha Windows binaries are unsigned (not Authenticode code-signed); Windows SmartScreen may display an “unknown publisher” warning.
+The Windows beta binaries are unsigned. Windows SmartScreen may display an “unknown publisher” warning.

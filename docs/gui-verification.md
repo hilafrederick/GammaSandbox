@@ -2,16 +2,16 @@
 
 13 December 2026 · Windows x64 · local changes on `main` at `d28e44e` · application version `1.0.0-alpha.4`
 
-**Ready for local release-candidate testing.** The Release build, 22 standalone suites, seven walkthroughs on the available host, native comparisons, packaging and five native CTests passed. No unexplained loss of results, mismatched spectra, sustained memory growth or blocked Stop action was observed. The main remaining performance concern is slower Setup opening during short sessions. Physical mixed-DPI moves, spoken screen-reader output and launching the system report handler remain unverified. Installation and distribution were outside this pass.
+**Historical release-candidate verification.** The Release build, 22 standalone suites, seven walkthroughs on the available host, native comparisons, packaging and five native CTests passed. No unexplained loss of results, mismatched spectra, sustained memory growth or blocked Stop action was observed. The main remaining performance concern was slower Setup opening during short sessions. Physical mixed-DPI moves, spoken screen-reader output and launching the system report handler remained unverified. Installation and distribution were outside this pass.
 
-See the [handoff](internal/gui-implementation-status.md), [implementation plan](internal/gui-implementation-plan.md) and [Stage 0 measurements](gui-baseline.md). Historical paths point into the local test directory (`bin/gui-stage7/11f57fb2`). Those logs and images are ignored by Git and are not publicly linked.
+See the [Stage 0 measurements](gui-baseline.md), [Experiment Setup framework](gui-setup-framework.md) and [acquisition behavior](gui-acquisition-impact.md) for context. The historical paths under `bin/gui-stage7/11f57fb2` refer to local logs and screenshots from this run.
 
 ## What changed in this pass
 
 - On short displays, Setup and its owned windows could extend below the working area. Windows now fit the available area when opened and when the display or scaling changes. Returning to a large area restores the usual minimum dimensions. Template metadata and color controls scroll while decisions remain visible. An empty template name keeps the dialog open and its error in view.
 - Windows exposed numeric text fields and spinner buttons without the name on their parent. Those template parts now expose the field name and the increase or decrease action. CPU threads, playback speed, activity, cooling and template fields have explicit names.
 - A plot legend could cover a region caption near the right edge. The selected region now has priority even with expected lines hidden. Other captions can move below the legend or give way to higher priority labels. Region windows, markers, table rows and reports remain available. See the selected right-edge case (`bin/gui-stage7/11f57fb2/plots/mca/right-edge-roi-Light-1200x700.png`).
-- Corrected the Setup file route in prompts and guides, updated Getting started (`bin/gui-stage7/11f57fb2/walk/exports/help-Dark-1200x700.png`) and documented the shared commands and installer precautions in the [README](../README.md). The installer now tests literal XAML markers in PowerShell.
+- Corrected the Setup file route in the guides, updated Getting started (`bin/gui-stage7/11f57fb2/walk/exports/help-Dark-1200x700.png`) and documented the shared commands and installer precautions in the [README](../README.md). The installer now tests literal XAML markers in PowerShell.
 
 ## Workspaces, menus and editors
 
